@@ -115,7 +115,7 @@ const resetMetricsWindow = (s: FrameStats) => {
   s.windowDone = false;
 };
 
-const StressTestGame = () => {
+export const StressLevelScene = () => {
   const [runCount, setRunCount] = useState(0);
   const [areShadersReady, setAreShadersReady] = useState(false);
   // The heavy scene must not render before every 3D model (all 5 enemy types,
@@ -336,5 +336,3 @@ const StressTestGame = () => {
     </div>
   );
 };
-
-export const StressLevelScene = StressTestGame;

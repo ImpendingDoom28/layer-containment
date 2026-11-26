@@ -34,6 +34,11 @@ const AppRoutes: FC = () => {
 
   useGameAudioSystem();
 
+  const onOpenLevelEditor = () => navigate("/editor");
+  const onOpenTestingLevel = () => navigate("/testing-level");
+  const onOpenStressLevel = () => navigate("/stress");
+  const onOpenMainMenu = () => navigate("/");
+
   return (
     <Routes>
       <Route
@@ -42,10 +47,10 @@ const AppRoutes: FC = () => {
           <WorldProvider world={world}>
             <EntityIdProvider>
               <GamePage
-              onOpenLevelEditor={() => navigate("/editor")}
-              onOpenTestingLevel={() => navigate("/testing-level")}
-              onOpenStressLevel={() => navigate("/stress")}
-            />
+                onOpenLevelEditor={onOpenLevelEditor}
+                onOpenTestingLevel={onOpenTestingLevel}
+                onOpenStressLevel={onOpenStressLevel}
+              />
             </EntityIdProvider>
           </WorldProvider>
         }
@@ -63,7 +68,7 @@ const AppRoutes: FC = () => {
                   />
                 }
               >
-                <LevelEditorPage onBackToGame={() => navigate("/")} />
+                <LevelEditorPage onBackToGame={onOpenMainMenu} />
               </Suspense>
             </EntityIdProvider>
           </WorldProvider>
@@ -82,7 +87,7 @@ const AppRoutes: FC = () => {
                   />
                 }
               >
-                <TestingLevelPage onBackToMenu={() => navigate("/")} />
+                <TestingLevelPage onBackToMenu={onOpenMainMenu} />
               </Suspense>
             </EntityIdProvider>
           </WorldProvider>

@@ -75,6 +75,15 @@ const STRESS_BASE_HEALTH = 1_000_000;
 const MODEL_SETTLE_EXTRA_MS = 60_000;
 /** Poll interval for the model-settlement check. */
 const MODEL_SETTLE_POLL_MS = 250;
+/**
+ * How many consecutive failed level loads to tolerate before giving up on the
+ * stress run. A *rejected* start (level load failure) resets the game config —
+ * `isGameConfigLoaded` flips to false — which the config hook then reloads back
+ * to true, re-arming the start effect. Without a bound, the same failing load
+ * would retry forever. A successful start resets the counter, so a run that
+ * starts fine and later remounts (React StrictMode) still restarts.
+ */
+const MAX_START_RETRIES = 3;
 
 const createFrameStats = (): FrameStats => ({
   fps: 0,
@@ -117,6 +126,8 @@ const resetMetricsWindow = (s: FrameStats) => {
 
 export const StressLevelScene = () => {
   const [runCount, setRunCount] = useState(0);
+  const [startFailed, setStartFailed] = useState(false);
+  const startFailuresRef = useRef(0);
   const [areShadersReady, setAreShadersReady] = useState(false);
   // The heavy scene must not render before every 3D model (all 5 enemy types,
   // the base, and all 6 tower types from the game config) has loaded: while a
@@ -213,22 +224,35 @@ export const StressLevelScene = () => {
       .startRun(STRESS_LEVEL_ID)
       .then((applied) => {
         if (!applied) return;
+        // A successful start resets the failure budget, so a run that starts
+        // fine and later remounts (React StrictMode) gets a fresh budget.
+        startFailuresRef.current = 0;
         spawnBase(STRESS_BASE_HEALTH);
       })
       .catch((error) => {
         console.error("Failed to start the stress run.", error);
+        // A rejected start resets the game config, and the config hook then
+        // reloads it to `true`, re-arming the start effect below — a load
+        // that keeps failing would retry forever. Give up after a bounded
+        // number of consecutive failures instead (the scene shows a
+        // terminal message; reloading the page restores the full budget).
+        startFailuresRef.current += 1;
+        if (startFailuresRef.current >= MAX_START_RETRIES) {
+          setStartFailed(true);
+        }
       });
   }, [session, spawnBase]);
 
-  // Start the unattended run once the game config is loaded. No started-once
-  // guard: the unmount cleanup ends the run and resets the config, so on a
-  // remount (e.g. React StrictMode's simulated unmount) the effect must be
-  // able to start the run again. In-flight starts are invalidated by the
-  // cleanup, so a double start cannot leak.
+  // Start the unattended run once the game config is loaded, unless the run of
+  // failed level loads has already exhausted the retry budget (see beginRun).
+  // No started-once guard: the unmount cleanup ends the run and resets the
+  // config, so on a remount (e.g. React StrictMode's simulated unmount) the
+  // effect must be able to start the run again. In-flight starts are
+  // invalidated by the cleanup, so a double start cannot leak.
   useEffect(() => {
-    if (!isGameConfigLoaded) return;
+    if (!isGameConfigLoaded || startFailed) return;
     beginRun();
-  }, [isGameConfigLoaded, beginRun]);
+  }, [isGameConfigLoaded, startFailed, beginRun]);
 
   const restart = useCallback(() => {
     void session
@@ -327,6 +351,17 @@ export const StressLevelScene = () => {
       </AppCanvas>
 
       <StressOverlay statsRef={statsRef} runCount={runCount} />
+
+      {/* Rendered outside the canvas gate: a failed level load leaves
+          `isLevelConfigLoaded` false forever, so the in-canvas loading
+          message (gated on it) would never show the failure. */}
+      {startFailed && (
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center">
+          <div className="rounded-md bg-black/70 px-4 py-3 text-sm text-red-300">
+            Failed to load the stress level. Reload the page to retry.
+          </div>
+        </div>
+      )}
 
       {!areShadersReady && (
         <div className="pointer-events-none fixed bottom-3 right-3 z-50 rounded-md bg-black/70 px-3 py-2 text-[12px] text-gray-300">

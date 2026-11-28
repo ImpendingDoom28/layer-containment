@@ -7,7 +7,7 @@ import {
   useRef,
 } from "react";
 
-import { Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import { Group, Mesh, MeshStandardMaterial } from "three";
 
 import {
   pathYOffsetSelector,
@@ -36,14 +36,13 @@ import { getCssColorValue } from "../ui/lib/cssUtils";
 
 type PlacementHoverKey = "idle" | "canPlace" | "cannotPlace";
 
-// The tile's top face (the shore) sits at pathYOffset above the ground
-// sphere, so the water has a 0.05 basin between the shore and the sphere.
-// Recess the water top face to the middle of that basin — 0.025 above the
-// sphere, 0.025 below the shore — so the ±~0.020 swell (WATER_AMPLITUDE ×
-// field peak ~0.78) neither pokes through the shoreline nor digs through
-// the ground sphere: the pool swells inside the basin instead of crossing
-// the terrain it sits in.
-const WATER_BED_OFFSET = 0.025;
+// The land is flush with the ground sphere, and each pool sits in a shallow
+// basin carved in it (see `WaterBasin`, floor at `WATER_BASIN_DEPTH`). The
+// water top face is recessed to the middle of the swell: 0.025 below the
+// shore, so the ±~0.020 swell (WATER_AMPLITUDE × field peak ~0.78) neither
+// pokes through the shoreline (crest at 0.005 below) nor digs through the
+// basin floor (trough at 0.045 below, 0.035 above the 0.08 floor).
+const WATER_TOP_DEPTH = 0.025;
 
 // The hover tints and the dry-land material are identical on every water tile
 // that shows them, so each is a single lazy shared instance (never disposed —
@@ -162,9 +161,10 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       return canPlace ? "canPlace" : "cannotPlace";
     }, [isHovered, canPlace]);
 
-    // The radial recess moves the mesh, not the slab's local coordinates, so
-    // the top face is still at local y = pathYOffset/2 — that is what the
-    // material's top-face mask keys off.
+    // The slab's local top face is at local y = pathYOffset/2 (that is what
+    // the material's top-face mask keys off); the pose moves the slab so that
+    // face lands at the water's recessed level (mid-swell), with the slab
+    // bottom a slab-height below it — inside the carved basin.
     const waterTopY = pathYOffset / 2;
     const isAnimatedWater = placementHoverKey === "idle";
     const slabGeometry = useMemo(
@@ -172,27 +172,26 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       [tileSize, pathYOffset, isAnimatedWater]
     );
     const planetPose = useMemo(
-      () => getSphereTilePose(gridX, gridZ, gridSize, tileSize, waterTopY),
+      () =>
+        getSphereTilePose(
+          gridX,
+          gridZ,
+          gridSize,
+          tileSize,
+          -(WATER_TOP_DEPTH + waterTopY)
+        ),
       [gridX, gridZ, gridSize, tileSize, waterTopY]
     );
 
-    // The slab keeps the full pathYOffset height; the recess is a radial push
-    // of the whole mesh down the tile's surface normal (its local Y), so the
-    // top face sits exactly at waterTopY and the material's mask displaces it.
-    const waterMeshPosition = useMemo(
-      () =>
-        isAnimatedWater
-          ? new Vector3(0, -WATER_BED_OFFSET, 0)
-              .applyQuaternion(planetPose.quaternion)
-              .add(planetPose.position)
-          : planetPose.position,
-      [isAnimatedWater, planetPose]
-    );
+    // The slab keeps the full pathYOffset height; the recess is the pose
+    // itself (top face at the mid-swell level), so the mesh position is the
+    // pose for both the animated and the flat variants.
+    const waterMeshPosition = planetPose.position;
 
     // A partial water tile (a non-full `variant`) is drawn as two slabs that
     // partition the tile: a recessed animated water slab over the wet half,
-    // plus a shore-level regolith land slab over the dry half, so the water
-    // meets the ground at a crisp shore. `full` (the default) keeps the single
+    // plus a flush regolith land slab over the dry half, so the water meets
+    // the ground at a crisp shore. `full` (the default) keeps the single
     // full-tile box above.
     const variantSlabs = useMemo(
       () =>
@@ -259,8 +258,11 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       [material, shared]
     );
 
-    // A partial water tile: the recessed wet half plus the shore-level dry
-    // half, grouped so one pointer handler covers the whole tile.
+    // A partial water tile: the recessed wet half plus the dry half, grouped
+    // so one pointer handler covers the whole tile. The group sits at the
+    // water slab's pose (the same as the full-tile box); the wet slab is at
+    // the group origin and the dry slab rides up a slab half-height, so its
+    // top face is flush with the land (the shore).
     if (
       isPartialWater &&
       variantSlabs.water != null &&
@@ -274,13 +276,13 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
           quaternion={planetPose.quaternion}
         >
           <mesh
-            position={[0, -WATER_BED_OFFSET, 0]}
             geometry={variantSlabs.water}
             material={material}
             castShadow
             receiveShadow
           />
           <mesh
+            position={[0, waterTopY, 0]}
             geometry={variantSlabs.land}
             material={landSlab}
             castShadow

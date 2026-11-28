@@ -11,6 +11,7 @@ import {
   canyonsSelector,
   gridSizeSelector,
   useLevelStore,
+  watersSelector,
 } from "../../../core/stores/useLevelStore";
 import {
   tileSizeSelector,
@@ -24,10 +25,14 @@ import {
   getBasinCapBBox,
   getCanyonWorldBBox,
 } from "../../../utils/canyonBridges";
+import {
+  getWaterBasinCapBBox,
+  getWaterPoolBBoxes,
+} from "../../../utils/waterBasin";
 import { freezeSubtree } from "../../../utils/freezeSubtree";
 import { createPlanetGroundMaterial } from "../../../utils/planetGroundMaterial";
 import { getCssColorValue } from "../../ui/lib/cssUtils";
-import type { CanyonConfig } from "../../../core/types/game";
+import type { CanyonConfig, WaterBodyConfig } from "../../../core/types/game";
 
 const SPHERE_WIDTH_SEGMENTS = 100;
 const SPHERE_HEIGHT_SEGMENTS = 100;
@@ -170,7 +175,7 @@ const clipTriangle = (
 };
 
 export const cutSphereAtCanyon = (
-  source: SphereGeometry,
+  source: BufferGeometry,
   minX: number,
   maxX: number,
   minZ: number,
@@ -269,24 +274,43 @@ export type GroundProps = {
   /** The canyon cells that cut the basin hole in the sphere; defaults to the
       published level. */
   canyons?: CanyonConfig[];
+  /** The water bodies that cut the pool basins in the sphere (one cap per
+      pool); defaults to the published level. The game scene passes them so
+      the pools read as recesses the water fills; the editor keeps its
+      water as raised slabs and omits the prop. */
+  waters?: WaterBodyConfig[];
 };
 
 export const Ground: FC<GroundProps> = memo(
-  ({ gridSize: gridSizeProp, canyons: canyonsProp }: GroundProps) => {
+  ({
+    gridSize: gridSizeProp,
+    canyons: canyonsProp,
+    waters: watersProp,
+  }: GroundProps) => {
     const storeGridSize = useLevelStore(gridSizeSelector);
     const storeCanyons = useLevelStore(canyonsSelector);
+    const storeWaters = useLevelStore(watersSelector);
     const tileSize = useGameStore(tileSizeSelector);
     const gridSize = gridSizeProp ?? storeGridSize;
     const canyons = canyonsProp ?? storeCanyons;
+    const waters = watersProp ?? storeWaters;
 
   const radius = getPlanetRadius(gridSize, tileSize);
 
-  const bbox = useMemo(
+  const canyonBBox = useMemo(
     () =>
       canyons.length === 0
         ? null
         : getCanyonWorldBBox(canyons, gridSize, tileSize),
     [canyons, gridSize, tileSize]
+  );
+
+  // One cap per water pool (a contiguous group of water tiles), grown by the
+  // basin bank so the cut's rim and the floor's bank share one edge.
+  const waterCaps = useMemo(
+    () =>
+      getWaterPoolBBoxes(waters, gridSize, tileSize).map(getWaterBasinCapBBox),
+    [waters, gridSize, tileSize]
   );
 
   const baseGeometry = useMemo(
@@ -296,16 +320,28 @@ export const Ground: FC<GroundProps> = memo(
   );
 
   const geometry = useMemo(() => {
-    if (!bbox) return baseGeometry;
-    const cap = getBasinCapBBox(bbox);
-    return cutSphereAtCanyon(
-      baseGeometry,
-      cap.minX,
-      cap.maxX,
-      cap.minZ,
-      cap.maxZ
-    );
-  }, [baseGeometry, bbox]);
+    let geometry: BufferGeometry = baseGeometry;
+    if (canyonBBox) {
+      const cap = getBasinCapBBox(canyonBBox);
+      geometry = cutSphereAtCanyon(
+        geometry,
+        cap.minX,
+        cap.maxX,
+        cap.minZ,
+        cap.maxZ
+      );
+    }
+    for (const cap of waterCaps) {
+      geometry = cutSphereAtCanyon(
+        geometry,
+        cap.minX,
+        cap.maxX,
+        cap.minZ,
+        cap.maxZ
+      );
+    }
+    return geometry;
+  }, [baseGeometry, canyonBBox, waterCaps]);
 
   // The exposed ring around the board wears the same procedural regolith as
   // the tile tops (world-space XZ, one shared field), darkened so it reads

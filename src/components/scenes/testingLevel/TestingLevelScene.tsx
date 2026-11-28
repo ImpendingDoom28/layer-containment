@@ -6,6 +6,7 @@ import { Grid } from "../../entities/Grid";
 import { Path } from "../../entities/Path";
 import { Portal } from "../../entities/Portal";
 import { Building } from "../../entities/Building";
+import { WaterBasin } from "../../entities/WaterBasin";
 import { Tower } from "../../entities/Tower";
 import { Enemy } from "../../entities/Enemy";
 import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
@@ -89,7 +90,8 @@ export const TestingLevelScene: FC = () => {
 
       <Skybox />
       <Light />
-      <Ground />
+      <Ground waters={waters} />
+      <WaterBasin />
 
       <TestingLevelCamera />
 

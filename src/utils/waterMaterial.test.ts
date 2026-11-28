@@ -237,9 +237,9 @@ const waterHeightAt = (x: number, y: number, t: number) => {
 };
 
 describe("wave field range", () => {
-  it("keeps the swell inside the tile's 0.05 basin at the tile amplitude", () => {
-    // The water top face sits mid-basin (0.025 above the ground sphere,
-    // 0.025 below the shore), so the swell must stay under 0.025 both ways.
+  it("keeps the swell within the shore clearance at the tile amplitude", () => {
+    // The water top face sits mid-swell (0.025 below the flush shore, 0.055
+    // above the basin floor), so the swell must stay under 0.025 both ways.
     let maxAbs = 0;
     for (let t = 0; t < 30; t += 0.5) {
       for (let x = -5; x <= 5; x += 0.25) {

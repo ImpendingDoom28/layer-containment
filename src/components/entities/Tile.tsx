@@ -148,8 +148,12 @@ export const Tile: FC<TileProps> = memo(
       () => getSlabGeometry(tileSize, pathYOffset, false),
       [tileSize, pathYOffset]
     );
+    // The slab's top face is the land's visible top: flush with the sphere
+    // surface (the tile is one plane with the ground, so the board has no
+    // raised-plate step). The slab's bottom sits a slab-height inside the
+    // sphere, where it is hidden.
     const planetPose = useMemo(
-      () => getSphereTilePose(gridX, gridZ, gridSize, tileSize, pathYOffset / 2),
+      () => getSphereTilePose(gridX, gridZ, gridSize, tileSize, -pathYOffset / 2),
       [gridX, gridZ, gridSize, tileSize, pathYOffset]
     );
 

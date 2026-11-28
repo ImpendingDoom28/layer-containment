@@ -24,9 +24,9 @@ type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 const gridSize = 20;
 const tileSize = 1;
 const pathYOffset = 0.05;
-// The water bed recess: the top face sits at the middle of the 0.05 basin
-// between the shore (pathYOffset) and the sphere (0).
-const waterBedOffset = 0.025;
+// The water top recess below the flush shore: the top face sits at the
+// middle of the swell, 0.025 below the land surface.
+const waterTopDepth = 0.025;
 const gridX = 10;
 const gridZ = 9;
 // A partial variant (corner-nw): the water is the quarter at the inner corner,
@@ -51,9 +51,9 @@ const findGroup = (renderer: Renderer): Group | null =>
     .find((g) => g.children.length === 2) ?? null;
 
 // The mesh centre of the full-tile slab: the sphere surface point at the tile
-// cell lifted to the shore (pathYOffset/2) and recessed into the basin
-// (WATER_BED_OFFSET along the local -Y) — here those cancel, so the slab
-// centre sits exactly on the surface.
+// cell, recessed by the full path height (the top face is at the mid-swell
+// level, pathYOffset/2 below the surface, and the slab is a full pathYOffset
+// tall, so its centre is pathYOffset/2 further below that).
 const expectedSlabCenter = () => {
   const worldX = tileToWorldCoordinate(gridX, gridSize, tileSize);
   const worldZ = tileToWorldCoordinate(gridZ, gridSize, tileSize);
@@ -65,11 +65,11 @@ const expectedSlabCenter = () => {
   );
   return surfacePoint
     .clone()
-    .addScaledVector(normal, pathYOffset / 2 - waterBedOffset);
+    .addScaledVector(normal, -(waterTopDepth + pathYOffset / 2));
 };
 
 describe("WaterSurface", () => {
-  it("renders one full-tile box slab recessed into the water basin", async () => {
+  it("renders one full-tile box slab recessed mid-swell below the flush shore", async () => {
     setupStores();
     const renderer = await ReactThreeTestRenderer.create(
       <WaterSurface gridX={gridX} gridZ={gridZ} canPlace={false} />
@@ -87,7 +87,7 @@ describe("WaterSurface", () => {
       expect((mesh.geometry as BoxGeometry).parameters.height).toBe(pathYOffset);
 
       // The slab sits on the sphere at the tile's cell, recessed so the top
-      // face (the water surface) is a half-basin below the shore.
+      // face (the water surface) is mid-swell below the flush shore.
       expect(mesh.position.distanceTo(expectedSlabCenter())).toBeLessThan(1e-6);
     } finally {
       await renderer.unmount();
@@ -113,15 +113,16 @@ describe("WaterSurface", () => {
       const meshes = getMeshes(renderer);
       expect(meshes).toHaveLength(2);
 
-      // In the group's local frame the water slab is recessed a half basin
-      // below the shore; the land slab sits at the shore (the group origin).
+      // In the group's local frame the water slab sits at the group origin
+      // (the mid-swell level); the dry land slab rides up a slab half-height
+      // so its top face is flush with the land surface.
       const positions = meshes.map((m) => m.position.y).sort((a, b) => a - b);
-      expect(positions[0]).toBeCloseTo(-waterBedOffset, 10);
-      expect(positions[1]).toBeCloseTo(0, 10);
+      expect(positions[0]).toBeCloseTo(0, 10);
+      expect(positions[1]).toBeCloseTo(pathYOffset / 2, 10);
 
       // The wet slab carries the per-tile animated water material (not a
       // shared standard material); the dry slab the seeded regolith.
-      const water = meshes.find((m) => m.position.y < 0)!;
+      const water = meshes.find((m) => m.position.y <= 0)!;
       expect((water.material as MeshStandardMaterial).type).toBe("MeshStandardMaterial");
     } finally {
       await renderer.unmount();

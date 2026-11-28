@@ -27,14 +27,15 @@ type CreateWaterMaterialParams = {
 /**
  * Peak vertex displacement (world units) of the animated water surface.
  *
- * The water surface is the planet-mapped tile: its top face is recessed
- * below the land plane, and its trough must not dig through the ground
- * sphere while its crest must not poke through the shore. With the surface
- * centered in the tile's 0.05 basin the clearance to both is pathYOffset/2,
- * so the swell must stay below that. The wave field's real peak is ~0.78
- * (not the 0.5 a rough bound assumes), so 0.025 keeps the swell at ±~0.020
- * with margin in both directions. Exported so every water surface shares one
- * value instead of each hard-coding its own.
+ * The water surface is the planet-mapped tile: its top face sits mid-swell
+ * at 0.025 below the flush land plane, with the carved basin floor 0.08 below
+ * it. The trough must not dig through the basin floor while the crest must
+ * not poke through the flush shore, so the swell must stay below the smaller
+ * of the two clearances (0.025 to the shore). The wave field's real peak is
+ * ~0.78 (not the 0.5 a rough bound assumes), so 0.025 keeps the swell at
+ * ±~0.020: crest ~0.005 under the shore, trough ~0.045 (0.035 above the
+ * floor). Exported so every water surface shares one value instead of each
+ * hard-coding its own.
  */
 export const WATER_AMPLITUDE = 0.025;
 

@@ -15,7 +15,6 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import {
-  pathYOffsetSelector,
   selectedTowerTypeToPlaceSelector,
   tileSizeSelector,
   towerTypesSelector,
@@ -67,7 +66,6 @@ type OverlayCell = {
 export const PlacementHighlightOverlay: FC = memo(() => {
   const selectedTowerType = useGameStore(selectedTowerTypeToPlaceSelector);
   const towerTypes = useGameStore(towerTypesSelector);
-  const pathYOffset = useGameStore(pathYOffsetSelector);
   const tileSize = useGameStore(tileSizeSelector);
 
   const gridSize = useLevelStore(gridSizeSelector);
@@ -139,7 +137,9 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     [gridSize, tileSize]
   );
 
-  const heightAlongNormal = pathYOffset + PLACEMENT_OVERLAY_Y_EPSILON;
+  // The land's visible top is flush with the sphere surface, so the tints
+  // hover a hair above it (no slab height to clear).
+  const heightAlongNormal = PLACEMENT_OVERLAY_Y_EPSILON;
   const planeSize = tileSize * PLANE_INSET;
 
   // The hovered cell's plane pose, computed only while a cell is actually
@@ -325,11 +325,14 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     ).range;
     if (!range || range <= 0.01) return null;
 
+    // A hair above the cell tints (same offset the hover plane uses) so the
+    // ring and the tinted cell face don't z-fight; the land is flush, so the
+    // offset is measured from the surface itself.
     const { position, quaternion } = flatFieldToSphereOverlayPlanePose(
       wx,
       wz,
       planetRadius,
-      pathYOffset + PLACEMENT_OVERLAY_Y_EPSILON + 0.004
+      PLACEMENT_OVERLAY_Y_EPSILON + 0.004
     );
 
     // The ring lies in the plane's local XY (its geometry's face normal is
@@ -369,7 +372,6 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     gridSize,
     tileSize,
     planetRadius,
-    pathYOffset,
   ]);
 
   if (!selectedTowerType || cells.length === 0) {

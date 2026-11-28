@@ -35,11 +35,7 @@ import {
   gridSizeSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
-import {
-  pathYOffsetSelector,
-  tileSizeSelector,
-  useGameStore,
-} from "../../core/stores/useGameStore";
+import { tileSizeSelector, useGameStore } from "../../core/stores/useGameStore";
 import { ModelLoadErrorBoundary } from "./ModelLoadErrorBoundary";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 
@@ -98,8 +94,9 @@ const UP = new Vector3(0, 1, 0);
  * presence/variant/offset/rotation/scale on every load (and in the level
  * editor), so the rubble "spawns randomly" without ever re-rolling a given
  * level. `surfaceTopHeight` is the height of the land's visible top face above
- * the sphere surface (the slab's full `pathYOffset`), so each prop's grounded
- * base rests on the surface rather than half-buried in the slab.
+ * the sphere surface (the land slabs are flush with the sphere, so 0), so each
+ * prop's grounded base rests on the surface rather than half-buried in the
+ * slab.
  */
 export type RubbleInstance = {
   matrix: Matrix4;
@@ -346,14 +343,13 @@ const RubbleVariantSlot: FC<RubbleVariantProps> = ({ spec, instances }) => {
 // same level scatters the same rubble in the same places.
 export const PlanetTileDecorations: FC<PlanetTileDecorationsProps> = memo(
   ({ occupancy, gridSize: gridSizeProp }) => {
-    const pathYOffset = useGameStore(pathYOffsetSelector);
     const tileSize = useGameStore(tileSizeSelector);
     const storeGridSize = useLevelStore(gridSizeSelector);
     const gridSize = gridSizeProp ?? storeGridSize;
 
     const instancesPerVariant = useMemo(
-      () => buildRubbleMatrices(occupancy, gridSize, tileSize, pathYOffset),
-      [occupancy, gridSize, tileSize, pathYOffset]
+      () => buildRubbleMatrices(occupancy, gridSize, tileSize, 0),
+      [occupancy, gridSize, tileSize]
     );
 
     if (instancesPerVariant.every((instances) => instances.length === 0)) {

@@ -36,6 +36,7 @@ import {
   useState,
 } from "react";
 import { Stats } from "@react-three/drei";
+import { useTranslation } from "react-i18next";
 import { useActions, useWorld } from "koota/react";
 
 import { AppCanvas } from "../shared/AppCanvas";
@@ -125,6 +126,7 @@ const resetMetricsWindow = (s: FrameStats) => {
 };
 
 export const StressLevelScene = () => {
+  const { t } = useTranslation();
   const [runCount, setRunCount] = useState(0);
   const [startFailed, setStartFailed] = useState(false);
   const startFailuresRef = useRef(0);
@@ -358,7 +360,7 @@ export const StressLevelScene = () => {
       {startFailed && (
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center">
           <div className="rounded-md bg-black/70 px-4 py-3 text-sm text-red-300">
-            Failed to load the stress level. Reload the page to retry.
+            {t("stressLevel.loadFailed")}
           </div>
         </div>
       )}

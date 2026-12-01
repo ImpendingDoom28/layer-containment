@@ -438,6 +438,7 @@ export const en = {
     description:
       "A 64x64 board with 150 towers, 500 animated water tiles and 20 waves of ~4,260 enemies, run unattended from a pinned end-of-map camera. The overlay shows live FPS, frame time, draw calls and triangles; the run restarts itself forever.",
     backToMenu: "Back to menu",
+    loadFailed: "Failed to load the stress level. Reload the page to retry.",
   },
   rewardText: "+${{amount}}",
 } as const;

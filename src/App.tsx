@@ -36,7 +36,9 @@ const AppRoutes: FC = () => {
 
   const onOpenLevelEditor = () => navigate("/editor");
   const onOpenTestingLevel = () => navigate("/testing-level");
-  const onOpenStressLevel = () => navigate("/stress");
+  // Carry the debug flag in the target so reloading the stress page keeps the
+  // flag (it is read from the URL once at boot) and the route stays accessible.
+  const onOpenStressLevel = () => navigate("/stress?m=debug");
   const onOpenMainMenu = () => navigate("/");
 
   return (

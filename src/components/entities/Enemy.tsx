@@ -20,6 +20,7 @@ import {
   type Group,
   type Mesh,
   type Object3D,
+  type Material,
 } from "three";
 import type { Entity } from "koota";
 import { useActions } from "koota/react";
@@ -48,6 +49,7 @@ import { EnemySlow } from "../../core/ecs/traits/slow";
 import { Position } from "../../core/ecs/traits/position";
 import { PathSwap } from "../../core/ecs/traits/pathSwap";
 import { useSimulationClock } from "../../core/contexts/SimulationClockContext";
+import { useReducedMotion } from "../../core/hooks/useReducedMotion";
 import { HitFlash } from "./effects/HitFlash";
 import { MedicHealBurstEffect } from "./effects/MedicHealBurstEffect";
 import { PathSwapEffect } from "./effects/PathSwapEffect";
@@ -104,9 +106,29 @@ type HealthTier = (typeof HEALTH_TIER_ORDER)[number];
 const getHealthTier = (percent: number): HealthTier =>
   percent > 0.5 ? "high" : percent > 0.25 ? "medium" : "low";
 
+// An enemy pops out of the portal over this window: it scales up from the
+// portal's mouth and fades in from nothing (ease-out), so the portal reads as
+// the source of the enemy rather than a trigger it pops beside. 0.25s is the
+// spec's 0.2-0.3s middle.
+const SPAWN_IN_DURATION = 0.25;
+// A floor on the starting scale so a slow first frame doesn't snap the body
+// from full size (the scale-up would otherwise begin from the wrong end).
+const SPAWN_IN_MIN_SCALE = 0.03;
+
+// Drives the fade on a per-instance material copy: the body's (baked) materials
+// are shared by every enemy of a type, so one enemy fading must not fade its
+// siblings. `transparent` is left false while opaque (no depth-sort cost) and
+// flips only while actually fading.
+const setSpawnInOpacity = (material: Material, opacity: number): void => {
+  material.opacity = opacity;
+  material.transparent = opacity < 0.999;
+  material.depthWrite = !material.transparent;
+};
+
 export const Enemy: FC<EnemyProps> = memo(
   ({ entity, debug = false }) => {
     const { getSimulationTime, getTimeScale } = useSimulationClock();
+    const reducedMotion = useReducedMotion();
 
     // Read the cold state once at mount: every field the JSX uses
     // (size, color, upgrades, healPulse, maxHealth) is set at spawn and never
@@ -200,6 +222,20 @@ export const Enemy: FC<EnemyProps> = memo(
     const hasPathSwapRef = useRef(false);
     const prevHealthRef = useRef(snapshot?.health ?? 0);
     const hitFlashRef = useRef(0);
+    // The portal pop-out (see `useFrame` below): the sim-time the pop started
+    // (`-1` = not started), and whether the fade is in flight.
+    const spawnInStartRef = useRef(-1);
+    const spawnInFadingRef = useRef(false);
+    // The body's per-instance material copies (cloned from the baked, shared
+    // ones for the fade), one entry per body mesh: the mesh that holds the
+    // clone, the shared original to restore on settle, and the clone itself.
+    const spawnInMaterialRefs = useRef<
+      { object: Object3D; original: Material; clone: Material }[] | null
+    >(null);
+    // True when the enemy emerged from a portal (path progress near 0 at spawn).
+    // Set in the spawn-effect effect below. Splitter children spawn mid-path, so
+    // they carry no pop-out (they render at rest, fully opaque).
+    const spawnFromPortalRef = useRef(true);
 
     // Per-enemy material for the hit-flash overlay: the body itself shares a
     // cached material per color, so a flash must live on its own mesh to avoid
@@ -220,17 +256,27 @@ export const Enemy: FC<EnemyProps> = memo(
     );
     useEffect(() => () => flashMaterial.dispose(), [flashMaterial]);
 
+    // The portal pop-out's per-instance material copies are not shared (unlike
+    // the body's baked materials), so dispose them with the enemy.
+    useEffect(
+      () => () => {
+        spawnInMaterialRefs.current?.forEach(({ clone }) => clone.dispose());
+      },
+      []
+    );
+
     const size = snapshot?.size ?? 0;
 
     useEffect(() => {
       if (!snapshot) return;
 
       const motionData = entity.get(EnemyMotion);
-      if (
-        !hasTriggeredSpawnEffect.current &&
-        motionData &&
-        motionData.pathProgress < 0.01
-      ) {
+      const atPortal = !!motionData && motionData.pathProgress < 0.01;
+      // A portal spawn: the enemy is still at the portal (progress near 0).
+      // Splitter children spawn mid-path, so they carry no pop-out and render
+      // at rest, fully opaque.
+      spawnFromPortalRef.current = atPortal;
+      if (atPortal && !hasTriggeredSpawnEffect.current) {
         const spawnPosition = getPositionAlongMultiplePaths(
           pathWaypoints,
           snapshot.pathIndex,
@@ -292,6 +338,76 @@ export const Enemy: FC<EnemyProps> = memo(
       if (hasPathSwapRef.current !== hasPathSwapNow) {
         hasPathSwapRef.current = hasPathSwapNow;
         setHasPathSwap(hasPathSwapNow);
+      }
+
+      // Portal pop-out (see the constants above): a portal-born enemy scales
+      // up from the portal's mouth and fades in over `SPAWN_IN_DURATION`
+      // (ease-out), driven off a sim-time stamp so it freezes on pause. The
+      // scale is on the whole enemy group and the fade on a per-instance
+      // material copy of the body (the baked materials are shared by every
+      // enemy of a type, so one fading must not fade its siblings). Splitter
+      // children spawn mid-path and carry no pop-out — they render at rest.
+      const isSpawningIn =
+        spawnFromPortalRef.current &&
+        (spawnInStartRef.current < 0 || spawnInFadingRef.current);
+      if (isSpawningIn) {
+        if (!reducedMotion && meshRef.current && bodyModelRef.current) {
+          // Clone the body's baked materials once, on the first frame the body
+          // exists, so the fade runs on per-instance copies. The hit-flash
+          // marker's material (a per-enemy instance) stays shared so the enemy's
+          // flash still works.
+          if (!spawnInMaterialRefs.current) {
+            const entries: {
+              object: Object3D;
+              original: Material;
+              clone: Material;
+            }[] = [];
+            bodyModelRef.current.traverse((object) => {
+              const mesh = object as {
+                isMesh?: boolean;
+                material?: Material | Material[];
+              };
+              if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+              if (!mesh.material || mesh.material === flashMaterial) return;
+              const original = mesh.material;
+              const clone = original.clone();
+              mesh.material = clone;
+              entries.push({ object, original, clone });
+            });
+            spawnInMaterialRefs.current = entries;
+          }
+          const time = getSimulationTime(state.clock.elapsedTime);
+          if (spawnInStartRef.current < 0) {
+            spawnInStartRef.current = time;
+            spawnInFadingRef.current = true;
+          }
+          const progress = Math.min(
+            (time - spawnInStartRef.current) / SPAWN_IN_DURATION,
+            1
+          );
+          // Ease-out: fast start, slow finish (matches the portal's own reveal).
+          const eased = 1 - (1 - progress) ** 3;
+          meshRef.current.scale.setScalar(Math.max(SPAWN_IN_MIN_SCALE, eased));
+          for (const { clone } of spawnInMaterialRefs.current!) {
+            setSpawnInOpacity(clone, eased);
+          }
+          if (progress >= 1) {
+            // Settle: full scale, and restore the shared baked materials so the
+            // body stops carrying per-instance copies (and transparency) for the
+            // rest of its life.
+            spawnInFadingRef.current = false;
+            meshRef.current.scale.setScalar(1);
+            for (const entry of spawnInMaterialRefs.current!) {
+              (entry.object as unknown as { material: Material }).material =
+                entry.original;
+              entry.clone.dispose();
+            }
+            spawnInMaterialRefs.current = null;
+          }
+        } else if (!spawnInFadingRef.current) {
+          // Not a pop-out (a splitter child), or reduced motion: rest pose.
+          if (meshRef.current) meshRef.current.scale.setScalar(1);
+        }
       }
 
       // Dead splitter in its pre-burst window: the ECS holds the entity back

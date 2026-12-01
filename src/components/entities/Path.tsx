@@ -18,12 +18,17 @@ import { getCssColorValue } from "../ui/lib/cssUtils";
 import { GUINextWavePreview } from "../gui/GUINextWavePreview";
 import {
   cometRevealSelector,
+  currentWaveSelector,
   gridSizeSelector,
   levelEnterRunSelector,
   pathWaypointsSelector,
+  totalWavesSelector,
   useLevelStore,
+  waveConfigsSelector,
 } from "../../core/stores/useLevelStore";
 import {
+  enemyTypesSelector,
+  enemyUpgradesSelector,
   pathWidthSelector,
   pathYOffsetSelector,
   tileSizeSelector,
@@ -35,6 +40,8 @@ import {
 } from "../../core/stores/useUpgradeStore";
 import type { PathWaypoint } from "../../core/types/game";
 import { countUpgradePicks } from "../../utils/enemyUpgradeTierEffects";
+import { applyEnemyUpgradeCounts } from "../../utils/waveEnemyCounts";
+import { getPortalEnemySize } from "../../utils/portalEnemySize";
 import {
   flatFieldToSphereSurface,
   flatFieldToSphereTileMeshCenter,
@@ -95,6 +102,15 @@ export const Path: FC<PathProps> = memo(
     const pathWidth = useGameStore(pathWidthSelector);
     const upgradeStack = useUpgradeStore(levelEnemyUpgradeStackSelector);
 
+    // For the portal's size (it adjusts to the enemy emerging from it): the
+    // next wave's enemies (Reinforcements-scaled/capped, mirroring the spawn
+    // queue and the next-wave preview) and the enemy body sizes.
+    const enemyTypes = useGameStore(enemyTypesSelector);
+    const enemyUpgrades = useGameStore(enemyUpgradesSelector);
+    const currentWave = useLevelStore(currentWaveSelector);
+    const totalWaves = useLevelStore(totalWavesSelector);
+    const waveConfigs = useLevelStore(waveConfigsSelector);
+
     const [path, segments] = useMemo(() => {
       const path = pathWaypoints[pathIndex];
       return [path, path ? getPathRenderSegments(path) : []];
@@ -153,6 +169,38 @@ export const Path: FC<PathProps> = memo(
       upgradeStack,
       "reinforcements"
     );
+
+    // The size the portal adjusts to: the largest regular enemy the next wave
+    // emits from this portal (mirrors the next-wave preview's per-portal
+    // resolution; bosses are excluded — they live in a separate `boss` config,
+    // not in the wave's enemy groups). `null` when there is no next wave or the
+    // portal emits nothing, so the portal sits at its default size.
+    const portalEnemySize = useMemo(() => {
+      if (currentWave <= 0 || currentWave >= totalWaves) return null;
+      const nextWave = waveConfigs[currentWave];
+      if (!nextWave) return null;
+      const { groups } = applyEnemyUpgradeCounts(
+        nextWave.enemies,
+        upgradeStack,
+        enemyUpgrades,
+        nextWave.totalEnemies
+      );
+      const pathCount = pathWaypoints.length;
+      const enemySizes: Record<string, number> = {};
+      for (const [type, config] of Object.entries(enemyTypes ?? {})) {
+        enemySizes[type] = config.size;
+      }
+      return getPortalEnemySize(groups, pathIndex, pathCount, enemySizes);
+    }, [
+      currentWave,
+      totalWaves,
+      waveConfigs,
+      upgradeStack,
+      enemyUpgrades,
+      enemyTypes,
+      pathWaypoints,
+      pathIndex,
+    ]);
 
     const portalProps = useMemo(() => {
       if (!path || path.length === 0) return null;
@@ -369,6 +417,10 @@ export const Path: FC<PathProps> = memo(
             quaternion={portalProps.quaternion}
             surfaceNormal={portalProps.surfaceNormal}
             reinforcementsTier={reinforcementsTier}
+            // The portal adjusts to the largest regular enemy the next wave
+            // throws from this portal (bosses excluded); `null` keeps it at its
+            // default size.
+            size={portalEnemySize}
             // The comet's reveal for this level load: the portal is hidden
             // while the comet flies (`armed`) and grows out of the scorch once
             // it strikes (`revealed`). The reveal only applies while it belongs

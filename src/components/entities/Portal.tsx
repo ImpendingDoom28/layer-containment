@@ -37,6 +37,13 @@ const baseDiscMaterial: MeshStandardMaterial | null =
 // (e.g. a showcase portal) the portal stays at rest.
 const ENTRY_DURATION = 1.0;
 
+// The portal adjusts its size to the enemy emerging from it (bosses excluded):
+// the enemy's body radius maps to a scale factor (fast units → a modest portal,
+// a tank → a wide opening), clamped so the extremes stay tasteful. `null` (no
+// upcoming enemy, or a boss wave) leaves the portal at its default size.
+const getPortalScale = (enemySize: number | null): number =>
+  enemySize === null ? 1 : Math.min(Math.max(enemySize * 3 - 0.2, 0.7), 1.35);
+
 /** Maps the Reinforcements tier (0-3) to a green->orange lerp factor. */
 const getReinforcementTint = (tier: number): number =>
   (Math.min(Math.max(tier, 0), 3) / 3) * REINFORCEMENT_TINT_MAX;
@@ -48,6 +55,14 @@ type PortalProps = {
   surfaceNormal?: [number, number, number];
   /** Reinforcements tier picked for the run (0 = none); tints the portal orange. */
   reinforcementsTier?: number;
+  /**
+   * The next enemy this portal throws (its body radius, from the next-wave
+   * preview), or `null` for a portal with no upcoming enemy. Drives the portal's
+   * size so it adjusts to the enemy emerging from it — bosses are excluded
+   * (the caller passes `null` for a boss wave), and `null`/absent falls back to
+   * the default portal size. The size eases smoothly as the value changes.
+   */
+  size?: number | null;
   /**
    * The portal's comet reveal, when it participates in one. `phase` is a
    * small state machine: `armed` = the comet is still in flight, so the
@@ -66,6 +81,7 @@ export const Portal: FC<PortalProps> = memo(
     quaternion,
     surfaceNormal,
     reinforcementsTier = 0,
+    size = null,
     entry,
   }) => {
     const outerRingRef = useRef<Mesh>(null);
@@ -99,6 +115,10 @@ export const Portal: FC<PortalProps> = memo(
     const outerRingAngleRef = useRef(0);
     const middleRingAngleRef = useRef(0);
     const innerRingAngleRef = useRef(0);
+    // The portal's current size scale (the x/z multiplier from `getPortalScale`),
+    // smoothed toward its target so the portal eases to the enemy's size rather
+    // than snapping when the next wave's enemy changes.
+    const sizeScaleRef = useRef(1);
 
     // The portal is decorative motion, so drive it with the shared
     // pause-aware simulation clock: its rings, core pulse, and particles slow
@@ -233,10 +253,19 @@ export const Portal: FC<PortalProps> = memo(
         // (surface-normal) scale eases from flattened to *exactly* full, so a
         // settled portal is an un-squished ring rather than a squashed one.
         const squish = 0.15 + 0.85 * entryEase;
+        // The size scale eases (frame-rate independent) toward the enemy's
+        // size so the portal adjusts smoothly to the enemy emerging from it
+        // (1 = default size; see `getPortalScale`).
+        const sizeTarget = getPortalScale(size);
+        sizeScaleRef.current += (sizeTarget - sizeScaleRef.current) * 0.12;
+        if (Math.abs(sizeScaleRef.current - sizeTarget) < 0.001) {
+          sizeScaleRef.current = sizeTarget;
+        }
+        const scaledRise = rise * sizeScaleRef.current;
         groupRef.current.scale.set(
-          rise,
+          scaledRise,
           Math.max(squish, 1e-3),
-          rise
+          scaledRise
         );
       }
     });
@@ -382,6 +411,7 @@ export const Portal: FC<PortalProps> = memo(
       prevProps.quaternion === nextProps.quaternion &&
       prevProps.surfaceNormal === nextProps.surfaceNormal &&
       prevProps.reinforcementsTier === nextProps.reinforcementsTier &&
+      prevProps.size === nextProps.size &&
       prevProps.entry?.run === nextProps.entry?.run &&
       prevProps.entry?.phase === nextProps.entry?.phase
     );

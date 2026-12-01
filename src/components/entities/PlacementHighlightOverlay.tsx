@@ -142,6 +142,13 @@ export const PlacementHighlightOverlay: FC = memo(() => {
   // The land's visible top is flush with the sphere surface, so the tints
   // hover a hair above it (no slab height to clear).
   const heightAlongNormal = PLACEMENT_OVERLAY_Y_EPSILON;
+  // The path deck is a 0.02-thick strip on top of the `pathYOffset`-raised
+  // tile, so its walkable top sits `pathYOffset + 0.02` above the flush land.
+  // Path-cell feedback (tint, hover plane, range ring) must clear that top,
+  // otherwise the opaque deck hides it — the pre-flush baseline measured from
+  // the flush surface (a hair above the deck top) and is reused here as the
+  // offset above the deck top.
+  const pathDeckTopAlongNormal = pathYOffset + 0.02;
   const planeSize = tileSize * PLANE_INSET;
 
   // The hovered cell's plane pose, computed only while a cell is actually
@@ -173,7 +180,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     const height =
       heightAlongNormal +
       0.004 +
-      (placementState.isOnPath ? pathYOffset : 0);
+      (placementState.isOnPath ? pathDeckTopAlongNormal : 0);
     const { position, quaternion } = flatFieldToSphereOverlayPlanePose(
       wx,
       wz,
@@ -203,7 +210,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     tileSize,
     planetRadius,
     heightAlongNormal,
-    pathYOffset,
+    pathDeckTopAlongNormal,
     planeSize,
   ]);
 
@@ -228,11 +235,12 @@ export const PlacementHighlightOverlay: FC = memo(() => {
         const canPlace = !placementState.isBlocked;
         const wx = tileToWorldCoordinate(gridX, gridSize, tileSize);
         const wz = tileToWorldCoordinate(gridZ, gridSize, tileSize);
-        // Path cells stay raised (the deck is `pathYOffset` above the flush
-        // land), so the tint must clear the deck or it would be hidden under
-        // it; land cells are flush.
+        // Path cells keep the pre-flush baseline measured from the deck top
+        // (the deck is `pathYOffset + 0.02` above the flush land); land cells
+        // sit a hair above the flush surface.
         const height =
-          heightAlongNormal + (placementState.isOnPath ? pathYOffset : 0);
+          heightAlongNormal +
+          (placementState.isOnPath ? pathDeckTopAlongNormal : 0);
 
         const { position, quaternion } = flatFieldToSphereOverlayPlanePose(
           wx,
@@ -259,6 +267,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     towers,
     planetRadius,
     heightAlongNormal,
+    pathDeckTopAlongNormal,
   ]);
 
   // The per-tile planes are static for the level, so they bake into one
@@ -354,7 +363,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
       planetRadius,
       PLACEMENT_OVERLAY_Y_EPSILON +
         0.004 +
-        (rangePlacementState.isOnPath ? pathYOffset : 0)
+        (rangePlacementState.isOnPath ? pathDeckTopAlongNormal : 0)
     );
 
     // The ring lies in the plane's local XY (its geometry's face normal is
@@ -392,7 +401,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     towerTypes,
     towers,
     tileBlockage,
-    pathYOffset,
+    pathDeckTopAlongNormal,
     gridSize,
     tileSize,
     planetRadius,

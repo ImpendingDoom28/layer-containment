@@ -224,13 +224,6 @@ skip too. When the hook cannot determine the changed files, it verifies.
 git commit -am "docs: update README" && git push   # → skip message
 ```
 
-### Performance Stress Test
-
-A dedicated, unattended stress-test entry for renderer/simulation
-saturating. See [`stress/README.md`](stress/README.md) for the scenario, the
-`dev:stress` / `build:stress` / `test:e2e:stress` commands, the profiling
-tooling, and the optimization notes.
-
 ### Live Browser Checks (for AI agents)
 
 Agents can verify the app in a browser (any browser MCP works, or Playwright for scripted checks):

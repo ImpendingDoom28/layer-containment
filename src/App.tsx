@@ -7,6 +7,7 @@ import { HUDLoading } from "./components/hud/HUDLoading";
 import { GamePage } from "./components/pages/GamePage";
 import { EntityIdProvider } from "./core/contexts/EntityIdContext";
 import { useGameAudioSystem } from "./core/audio/useGameAudioSystem";
+import { isDebugFlag } from "./core/flags/isDebugFlag";
 import { editorWorld, world } from "./core/ecs/world";
 
 const LevelEditorPage = lazy(() =>
@@ -21,11 +22,24 @@ const TestingLevelPage = lazy(() =>
   }))
 );
 
+const StressLevelPage = lazy(() =>
+  import("./components/pages/StressLevelPage").then((mod) => ({
+    default: mod.StressLevelPage,
+  }))
+);
+
 const AppRoutes: FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
   useGameAudioSystem();
+
+  const onOpenLevelEditor = () => navigate("/editor");
+  const onOpenTestingLevel = () => navigate("/testing-level");
+  // Carry the debug flag in the target so reloading the stress page keeps the
+  // flag (it is read from the URL once at boot) and the route stays accessible.
+  const onOpenStressLevel = () => navigate("/stress?m=debug");
+  const onOpenMainMenu = () => navigate("/");
 
   return (
     <Routes>
@@ -35,9 +49,10 @@ const AppRoutes: FC = () => {
           <WorldProvider world={world}>
             <EntityIdProvider>
               <GamePage
-              onOpenLevelEditor={() => navigate("/editor")}
-              onOpenTestingLevel={() => navigate("/testing-level")}
-            />
+                onOpenLevelEditor={onOpenLevelEditor}
+                onOpenTestingLevel={onOpenTestingLevel}
+                onOpenStressLevel={onOpenStressLevel}
+              />
             </EntityIdProvider>
           </WorldProvider>
         }
@@ -55,7 +70,7 @@ const AppRoutes: FC = () => {
                   />
                 }
               >
-                <LevelEditorPage onBackToGame={() => navigate("/")} />
+                <LevelEditorPage onBackToGame={onOpenMainMenu} />
               </Suspense>
             </EntityIdProvider>
           </WorldProvider>
@@ -74,10 +89,29 @@ const AppRoutes: FC = () => {
                   />
                 }
               >
-                <TestingLevelPage onBackToMenu={() => navigate("/")} />
+                <TestingLevelPage onBackToMenu={onOpenMainMenu} />
               </Suspense>
             </EntityIdProvider>
           </WorldProvider>
+        }
+      />
+      <Route
+        path="/stress"
+        element={
+          isDebugFlag ? (
+            <Suspense
+              fallback={
+                <HUDLoading
+                  className="fixed inset-0"
+                  message={t("common.loading")}
+                />
+              }
+            >
+              <StressLevelPage onBackToMenu={() => navigate("/")} />
+            </Suspense>
+          ) : (
+            <Navigate to="/" replace />
+          )
         }
       />
       <Route path="*" element={<Navigate to="/" replace />} />

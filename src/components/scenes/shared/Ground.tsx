@@ -11,7 +11,6 @@ import {
   canyonsSelector,
   gridSizeSelector,
   useLevelStore,
-  watersSelector,
 } from "../../../core/stores/useLevelStore";
 import {
   tileSizeSelector,
@@ -275,11 +274,15 @@ export type GroundProps = {
       published level. */
   canyons?: CanyonConfig[];
   /** The water bodies that cut the pool basins in the sphere (one cap per
-      pool); defaults to the published level. The game scene passes them so
+      pool); opt-in, no store fallback: the game and testing scenes pass them so
       the pools read as recesses the water fills; the editor keeps its
       water as raised slabs and omits the prop. */
   waters?: WaterBodyConfig[];
 };
+
+// Stable no-op default for the `waters`-omitted path (an inline `[]` would
+// change identity each render and recompute the cut geometry).
+const NO_WATERS: WaterBodyConfig[] = [];
 
 export const Ground: FC<GroundProps> = memo(
   ({
@@ -289,11 +292,15 @@ export const Ground: FC<GroundProps> = memo(
   }: GroundProps) => {
     const storeGridSize = useLevelStore(gridSizeSelector);
     const storeCanyons = useLevelStore(canyonsSelector);
-    const storeWaters = useLevelStore(watersSelector);
     const tileSize = useGameStore(tileSizeSelector);
     const gridSize = gridSizeProp ?? storeGridSize;
     const canyons = canyonsProp ?? storeCanyons;
-    const waters = watersProp ?? storeWaters;
+    // Opt-in (no store fallback): the editor omits the prop but has draft water
+    // in the store, and it mounts no `WaterBasin` — falling back to the store
+    // here would carve holes in the editor with no basin floor. Same for the
+    // main menu. A stable constant, so the omitted path's identity never
+    // changes and the geometry memo doesn't recompute every render.
+    const waters = watersProp ?? NO_WATERS;
 
   const radius = getPlanetRadius(gridSize, tileSize);
 

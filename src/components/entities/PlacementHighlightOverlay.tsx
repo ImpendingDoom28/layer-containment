@@ -15,6 +15,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import {
+  pathYOffsetSelector,
   selectedTowerTypeToPlaceSelector,
   tileSizeSelector,
   towerTypesSelector,
@@ -67,6 +68,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
   const selectedTowerType = useGameStore(selectedTowerTypeToPlaceSelector);
   const towerTypes = useGameStore(towerTypesSelector);
   const tileSize = useGameStore(tileSizeSelector);
+  const pathYOffset = useGameStore(pathYOffsetSelector);
 
   const gridSize = useLevelStore(gridSizeSelector);
   const towers = useLevelStore(towersSelector);
@@ -165,12 +167,18 @@ export const PlacementHighlightOverlay: FC = memo(() => {
       tileSize
     );
     // A hair above the cell tints (same offset the range ring uses) so the
-    // two coplanar transparent planes can't fight at the shared cell face.
+    // two coplanar transparent planes can't fight at the shared cell face. The
+    // hovered cell lifts over a raised path deck the same way the tints do, so
+    // the "cannot place" tint and the ring both stay visible on path cells.
+    const height =
+      heightAlongNormal +
+      0.004 +
+      (placementState.isOnPath ? pathYOffset : 0);
     const { position, quaternion } = flatFieldToSphereOverlayPlanePose(
       wx,
       wz,
       planetRadius,
-      heightAlongNormal + 0.004
+      height
     );
     return {
       position: [position.x, position.y, position.z] as [
@@ -195,6 +203,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     tileSize,
     planetRadius,
     heightAlongNormal,
+    pathYOffset,
     planeSize,
   ]);
 
@@ -219,12 +228,17 @@ export const PlacementHighlightOverlay: FC = memo(() => {
         const canPlace = !placementState.isBlocked;
         const wx = tileToWorldCoordinate(gridX, gridSize, tileSize);
         const wz = tileToWorldCoordinate(gridZ, gridSize, tileSize);
+        // Path cells stay raised (the deck is `pathYOffset` above the flush
+        // land), so the tint must clear the deck or it would be hidden under
+        // it; land cells are flush.
+        const height =
+          heightAlongNormal + (placementState.isOnPath ? pathYOffset : 0);
 
         const { position, quaternion } = flatFieldToSphereOverlayPlanePose(
           wx,
           wz,
           planetRadius,
-          heightAlongNormal
+          height
         );
 
         items.push({
@@ -326,13 +340,21 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     if (!range || range <= 0.01) return null;
 
     // A hair above the cell tints (same offset the hover plane uses) so the
-    // ring and the tinted cell face don't z-fight; the land is flush, so the
-    // offset is measured from the surface itself.
+    // ring and the tinted cell face don't z-fight. The ring sits over the
+    // hovered cell, so it lifts over a raised path deck like the tints do.
+    const rangePlacementState = getTilePlacementState({
+      gridX: hoveredTile.gridX,
+      gridZ: hoveredTile.gridZ,
+      blockage: tileBlockage,
+      towers,
+    });
     const { position, quaternion } = flatFieldToSphereOverlayPlanePose(
       wx,
       wz,
       planetRadius,
-      PLACEMENT_OVERLAY_Y_EPSILON + 0.004
+      PLACEMENT_OVERLAY_Y_EPSILON +
+        0.004 +
+        (rangePlacementState.isOnPath ? pathYOffset : 0)
     );
 
     // The ring lies in the plane's local XY (its geometry's face normal is
@@ -369,6 +391,8 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     hoveredTile,
     towerTypes,
     towers,
+    tileBlockage,
+    pathYOffset,
     gridSize,
     tileSize,
     planetRadius,

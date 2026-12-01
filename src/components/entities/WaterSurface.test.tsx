@@ -114,11 +114,12 @@ describe("WaterSurface", () => {
       expect(meshes).toHaveLength(2);
 
       // In the group's local frame the water slab sits at the group origin
-      // (the mid-swell level); the dry land slab rides up a slab half-height
-      // so its top face is flush with the land surface.
+      // (the mid-swell level); the dry land slab rides up by WATER_TOP_DEPTH
+      // (the water's recess below the flush shore) so its top face — a slab
+      // half-height above its own origin — lands exactly on the land surface.
       const positions = meshes.map((m) => m.position.y).sort((a, b) => a - b);
       expect(positions[0]).toBeCloseTo(0, 10);
-      expect(positions[1]).toBeCloseTo(pathYOffset / 2, 10);
+      expect(positions[1]).toBeCloseTo(waterTopDepth, 10);
 
       // The wet slab carries the per-tile animated water material (not a
       // shared standard material); the dry slab the seeded regolith.

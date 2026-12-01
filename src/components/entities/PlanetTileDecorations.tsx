@@ -41,6 +41,11 @@ import { getCssColorValue } from "../ui/lib/cssUtils";
 
 export type PlanetTileDecorationsProps = {
   occupancy: TileOccupancyMasks;
+  /** The land's visible top face above the sphere surface. The game's land
+       slabs are flush with the sphere (0); the editor's thin land slabs are
+       raised by its tile height, so it passes that to keep the rubble seated
+       on top of them. */
+  surfaceTopHeight?: number;
   /** The board size; defaults to the published level. The editor passes its
       draft grid so the rubble scatters over the board being built. */
   gridSize?: number;
@@ -94,9 +99,9 @@ const UP = new Vector3(0, 1, 0);
  * presence/variant/offset/rotation/scale on every load (and in the level
  * editor), so the rubble "spawns randomly" without ever re-rolling a given
  * level. `surfaceTopHeight` is the height of the land's visible top face above
- * the sphere surface (the land slabs are flush with the sphere, so 0), so each
- * prop's grounded base rests on the surface rather than half-buried in the
- * slab.
+ * the sphere surface (0 in the game, where the slabs sit flush with the sphere;
+ * the editor passes its raised thin-slab height), so each prop's grounded base
+ * rests on the surface rather than half-buried in the slab.
  */
 export type RubbleInstance = {
   matrix: Matrix4;
@@ -342,14 +347,18 @@ const RubbleVariantSlot: FC<RubbleVariantProps> = ({ spec, instances }) => {
 // randomizer is deterministic (hashGrid2D per tile), so every load of the
 // same level scatters the same rubble in the same places.
 export const PlanetTileDecorations: FC<PlanetTileDecorationsProps> = memo(
-  ({ occupancy, gridSize: gridSizeProp }) => {
+  ({
+    occupancy,
+    gridSize: gridSizeProp,
+    surfaceTopHeight = 0,
+  }) => {
     const tileSize = useGameStore(tileSizeSelector);
     const storeGridSize = useLevelStore(gridSizeSelector);
     const gridSize = gridSizeProp ?? storeGridSize;
 
     const instancesPerVariant = useMemo(
-      () => buildRubbleMatrices(occupancy, gridSize, tileSize, 0),
-      [occupancy, gridSize, tileSize]
+      () => buildRubbleMatrices(occupancy, gridSize, tileSize, surfaceTopHeight),
+      [occupancy, gridSize, tileSize, surfaceTopHeight]
     );
 
     if (instancesPerVariant.every((instances) => instances.length === 0)) {

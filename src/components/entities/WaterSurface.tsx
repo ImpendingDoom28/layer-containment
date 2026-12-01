@@ -162,9 +162,13 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
     }, [isHovered, canPlace]);
 
     // The slab's local top face is at local y = pathYOffset/2 (that is what
-    // the material's top-face mask keys off); the pose moves the slab so that
-    // face lands at the water's recessed level (mid-swell), with the slab
-    // bottom a slab-height below it — inside the carved basin.
+    // the material's top-face mask keys off). In the game the pose moves the
+    // slab so that face lands at the water's recessed level (mid-swell,
+    // WATER_TOP_DEPTH below the flush shore), with the slab bottom a slab
+    // height below it — inside the carved basin. In the editor the ground has
+    // no basin cut (the editor's `Ground` renders no water basins), so the
+    // water stays raised at the surface to remain visible against the solid
+    // sphere.
     const waterTopY = pathYOffset / 2;
     const isAnimatedWater = placementHoverKey === "idle";
     const slabGeometry = useMemo(
@@ -178,9 +182,9 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
           gridZ,
           gridSize,
           tileSize,
-          -(WATER_TOP_DEPTH + waterTopY)
+          editorMode ? 0 : -(WATER_TOP_DEPTH + waterTopY)
         ),
-      [gridX, gridZ, gridSize, tileSize, waterTopY]
+      [gridX, gridZ, gridSize, tileSize, waterTopY, editorMode]
     );
 
     // The slab keeps the full pathYOffset height; the recess is the pose
@@ -282,7 +286,7 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
             receiveShadow
           />
           <mesh
-            position={[0, waterTopY, 0]}
+            position={[0, WATER_TOP_DEPTH, 0]}
             geometry={variantSlabs.land}
             material={landSlab}
             castShadow

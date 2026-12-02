@@ -351,7 +351,24 @@ export const Enemy: FC<EnemyProps> = memo(
         spawnFromPortalRef.current &&
         (spawnInStartRef.current < 0 || spawnInFadingRef.current);
       if (isSpawningIn) {
-        if (!reducedMotion && meshRef.current && bodyModelRef.current) {
+        if (reducedMotion) {
+          // Reduced motion: no pop. Settle immediately — restore the shared
+          // materials (disposing the fade clones), reset the scale, and mark
+          // the animation complete so a later preference change can't start or
+          // resume it on an already-walking enemy (which would drop it back to
+          // the tiny, invisible start).
+          spawnInStartRef.current = 1;
+          spawnInFadingRef.current = false;
+          if (spawnInMaterialRefs.current) {
+            for (const entry of spawnInMaterialRefs.current) {
+              (entry.object as unknown as { material: Material }).material =
+                entry.original;
+              entry.clone.dispose();
+            }
+            spawnInMaterialRefs.current = null;
+          }
+          if (meshRef.current) meshRef.current.scale.setScalar(1);
+        } else if (meshRef.current && bodyModelRef.current) {
           // Clone the body's baked materials once, on the first frame the body
           // exists, so the fade runs on per-instance copies. The hit-flash
           // marker's material (a per-enemy instance) stays shared so the enemy's
@@ -404,9 +421,10 @@ export const Enemy: FC<EnemyProps> = memo(
             }
             spawnInMaterialRefs.current = null;
           }
-        } else if (!spawnInFadingRef.current) {
-          // Not a pop-out (a splitter child), or reduced motion: rest pose.
-          if (meshRef.current) meshRef.current.scale.setScalar(1);
+        } else if (!spawnInFadingRef.current && meshRef.current) {
+          // A portal pop-out whose body isn't mounted yet: hold the rest pose
+          // (the pop starts on the first frame the body exists).
+          meshRef.current.scale.setScalar(1);
         }
       }
 

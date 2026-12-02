@@ -253,13 +253,18 @@ export const Portal: FC<PortalProps> = memo(
         // (surface-normal) scale eases from flattened to *exactly* full, so a
         // settled portal is an un-squished ring rather than a squashed one.
         const squish = 0.15 + 0.85 * entryEase;
-        // The size scale eases (frame-rate independent) toward the enemy's
-        // size so the portal adjusts smoothly to the enemy emerging from it
-        // (1 = default size; see `getPortalScale`).
+        // The size scale eases toward the enemy's size so the portal adjusts
+        // smoothly to the enemy emerging from it (1 = default size; see
+        // `getPortalScale`). The step derives from `dt` (the pause-aware sim
+        // delta), so the transition is frame-rate independent and freezes with
+        // the world on pause.
         const sizeTarget = getPortalScale(size);
-        sizeScaleRef.current += (sizeTarget - sizeScaleRef.current) * 0.12;
-        if (Math.abs(sizeScaleRef.current - sizeTarget) < 0.001) {
-          sizeScaleRef.current = sizeTarget;
+        if (dt > 0) {
+          sizeScaleRef.current +=
+            (sizeTarget - sizeScaleRef.current) * Math.min(1, dt * 6);
+          if (Math.abs(sizeScaleRef.current - sizeTarget) < 0.001) {
+            sizeScaleRef.current = sizeTarget;
+          }
         }
         const scaledRise = rise * sizeScaleRef.current;
         groupRef.current.scale.set(

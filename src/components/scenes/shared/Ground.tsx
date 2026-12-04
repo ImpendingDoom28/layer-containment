@@ -33,8 +33,28 @@ import { createPlanetGroundMaterial } from "../../../utils/planetGroundMaterial"
 import { getCssColorValue } from "../../ui/lib/cssUtils";
 import type { CanyonConfig, WaterBodyConfig } from "../../../core/types/game";
 
-const SPHERE_WIDTH_SEGMENTS = 100;
-const SPHERE_HEIGHT_SEGMENTS = 100;
+// The board's tiles sit tangent to the analytic (true) sphere, but the ground
+// is a faceted SphereGeometry whose chord surface sags *below* the true
+// sphere. Right at the board's rim that sag reads as a raised-plate step and
+// the dark rim line (the tiles "floating" above the planet). The sag at the
+// board's farthest point (its corner) scales as ~radius / segments^2, so the
+// segment count scales with sqrt(radius) to keep the rim gap sub-pixel
+// (~4mm) for every board size — 100 segments (the old fixed value) leaves a
+// ~32mm gap on the 20x20 board and a ~100mm gap on the 64x64 stress board.
+const MIN_GROUND_SEGMENTS = 100;
+const MAX_GROUND_SEGMENTS = 1024;
+const GROUND_RIM_TARGET_GAP = 0.004; // world units to keep at the board rim
+// Empirical chord-sag coefficient: rim gap ~= COEFF * radius / segments^2.
+const GROUND_SAG_COEFFICIENT = 1.25;
+const getGroundSegments = (radius: number): number => {
+  const segments = Math.sqrt(
+    (GROUND_SAG_COEFFICIENT * radius) / GROUND_RIM_TARGET_GAP
+  );
+  return Math.min(
+    MAX_GROUND_SEGMENTS,
+    Math.max(MIN_GROUND_SEGMENTS, Math.round(segments))
+  );
+};
 
 /**
  * The sphere is cut where a basin needs to be: every triangle whose bounding
@@ -424,11 +444,10 @@ export const Ground: FC<GroundProps> = memo(
     [waters, gridSize, tileSize]
   );
 
-  const baseGeometry = useMemo(
-    () =>
-      new SphereGeometry(radius, SPHERE_WIDTH_SEGMENTS, SPHERE_HEIGHT_SEGMENTS),
-    [radius]
-  );
+  const baseGeometry = useMemo(() => {
+    const segments = getGroundSegments(radius);
+    return new SphereGeometry(radius, segments, segments);
+  }, [radius]);
 
   const geometry = useMemo(() => {
     const caps = [

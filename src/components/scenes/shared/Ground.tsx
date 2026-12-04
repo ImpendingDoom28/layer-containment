@@ -38,20 +38,28 @@ const SPHERE_HEIGHT_SEGMENTS = 100;
 
 /**
  * The sphere is cut where a basin needs to be: every triangle whose bounding
- * box overlaps the basin cap's XZ rectangle is clipped against that
- * rectangle, keeping only the portion OUTSIDE the cap — the ground over the
- * basin is cut away and the carved bowl (see `CanyonBasin`) fills the hole.
- * Clipping only the pole-cap fan (the first ring) is not enough, because an
- * edge canyon extends beyond that ring: a later triangle over the basin would
- * otherwise be left in place and hide the basin floor. The clip rectangle is
- * the basin cap's span (`getBasinCapBBox`), so the hole's rim and the cap's
- * rim share one edge: the cap's rim band (under the neighboring land tiles)
- * covers the faceted cut edge — the cone sagging slightly below the analytic
- * sphere — so the seam shows no gap and no sliver.
+ * box overlaps a basin cap's XZ rectangle is clipped against that rectangle,
+ * keeping only the portion OUTSIDE the cap — the ground over the basin is cut
+ * away and the carved bowl (see `CanyonBasin`) fills the hole. Clipping only
+ * the pole-cap fan (the first ring) is not enough, because an edge canyon
+ * extends beyond that ring: a later triangle over the basin would otherwise be
+ * left in place and hide the basin floor. The clip rectangle is the basin
+ * cap's span (`getBasinCapBBox`), so the hole's rim and the cap's rim share
+ * one edge: the cap's rim band (under the neighboring land tiles) covers the
+ * faceted cut edge — the cone sagging slightly below the analytic sphere — so
+ * the seam shows no gap and no sliver.
+ *
+ * All caps are cut in ONE pass over the index buffer (one clone, one walk):
+ * a sequential clone-and-rewalk per cap costs O(caps × triangles) — ~90 s on
+ * the 500-pool stress level at high resolution — while the single pass is one
+ * walk. Caps are looked up through a uniform xz grid, so a triangle only
+ * tests the caps in the cells its own bbox covers (usually zero or one).
  */
 type CutPoint = { x: number; y: number; z: number };
 
 type HalfPlane = { axis: "x" | "z"; keepMin: boolean; value: number };
+
+type BasinCap = { minX: number; maxX: number; minZ: number; maxZ: number };
 
 // Sutherland–Hodgman clip of a convex polygon against one axis-aligned
 // half-plane. `keepMin` keeps the `axis <= value` side, otherwise the
@@ -128,23 +136,93 @@ const outsideRegionPlanes = (
   ],
 ];
 
-// Clip one triangle against the cap: keep the portion OUTSIDE the cap
-// rectangle (the ground), drop the interior (the basin hole). A triangle
-// wholly inside the cap contributes nothing; one wholly outside survives
-// unchanged. `sourceVerts` is parallel to `vertices` (its k-th entry is the
-// source index of `vertices[k]`); a clip point that coincides with one of the
-// triangle's own corners reuses that source vertex — no coincident duplicates.
-const clipTriangle = (
+// Uniform xz grid over the caps' union: a triangle only tests the caps in
+// the cells its own bbox covers (usually zero or one), keeping the cut a
+// single O(triangles + caps) walk instead of one full re-walk per cap. The
+// cell count is bounded by the cap count (and by the board, since every cap
+// fits on it), so the grid stays small no matter how many pools there are.
+type CapGrid = {
+  cells: number[][];
+  minGX: number;
+  minGZ: number;
+  cellW: number;
+  cellH: number;
+  count: number;
+};
+
+const buildCapGrid = (caps: BasinCap[], boardSize: number): CapGrid => {
+  const count = Math.min(
+    Math.max(1, Math.ceil(Math.sqrt(caps.length))),
+    Math.max(1, Math.ceil(boardSize / 4))
+  );
+  let minGX = Infinity;
+  let maxGX = -Infinity;
+  let minGZ = Infinity;
+  let maxGZ = -Infinity;
+  for (const cap of caps) {
+    minGX = Math.min(minGX, cap.minX);
+    maxGX = Math.max(maxGX, cap.maxX);
+    minGZ = Math.min(minGZ, cap.minZ);
+    maxGZ = Math.max(maxGZ, cap.maxZ);
+  }
+  const cellW = (maxGX - minGX) / count;
+  const cellH = (maxGZ - minGZ) / count;
+  const cells = Array.from({ length: count * count }, () => [] as number[]);
+  for (let i = 0; i < caps.length; i++) {
+    const cap = caps[i];
+    const c0x = Math.max(0, Math.floor((cap.minX - minGX) / cellW));
+    const c1x = Math.min(count - 1, Math.ceil((cap.maxX - minGX) / cellW));
+    const c0z = Math.max(0, Math.floor((cap.minZ - minGZ) / cellH));
+    const c1z = Math.min(count - 1, Math.ceil((cap.maxZ - minGZ) / cellH));
+    for (let cz = c0z; cz <= c1z; cz++) {
+      for (let cx = c0x; cx <= c1x; cx++) {
+        cells[cz * count + cx].push(i);
+      }
+    }
+  }
+  return { cells, minGX, minGZ, cellW, cellH, count };
+};
+
+// Clip one triangle against every overlapping cap: keep the portion OUTSIDE
+// each cap's rectangle (the ground), drop the interior (the basin hole). A
+// cap's outside regions are disjoint convex half-plane sets, so clipping one
+// piece against a cap yields at most four convex pieces; the caps are applied
+// in turn, so overlapping caps intersect — exactly what sequential
+// clone-and-rewalk passes produced. A triangle wholly inside a cap
+// contributes nothing. `sourceVerts` is parallel to `vertices` (its k-th
+// entry is the source index of `vertices[k]`); a clip point that coincides
+// with one of the triangle's own corners reuses that source vertex — no
+// coincident duplicates.
+const clipAgainstCaps = (
   vertices: Array<{ x: number; y: number; z: number }>,
   sourceVerts: number[],
-  planes: HalfPlane[][],
+  caps: BasinCap[],
+  capIds: number[],
   index: number[],
   nextVertex: (pt: CutPoint) => number
 ): void => {
-  for (const plane of planes) {
-    const poly = clipRegion(vertices, plane);
-    if (poly.length < 3 || Math.abs(polygonArea2(poly)) < 1e-9) continue;
+  let pieces: CutPoint[][] = [vertices];
+  for (const id of capIds) {
+    const cap = caps[id];
+    const regions = outsideRegionPlanes(
+      cap.minX,
+      cap.maxX,
+      cap.minZ,
+      cap.maxZ
+    );
+    const next: CutPoint[][] = [];
+    for (const piece of pieces) {
+      for (const region of regions) {
+        const poly = clipRegion(piece, region);
+        if (poly.length < 3 || Math.abs(polygonArea2(poly)) < 1e-9) continue;
+        next.push(poly);
+      }
+    }
+    pieces = next;
+    if (pieces.length === 0) return;
+  }
 
+  for (const poly of pieces) {
     const used = new Set<number>();
     const vertexFor = (pt: CutPoint): number => {
       for (let k = 0; k < vertices.length; k++) {
@@ -175,11 +253,10 @@ const clipTriangle = (
 
 export const cutSphereAtCanyon = (
   source: BufferGeometry,
-  minX: number,
-  maxX: number,
-  minZ: number,
-  maxZ: number
+  caps: BasinCap[],
+  boardSize: number
 ): BufferGeometry => {
+  if (caps.length === 0) return source;
   const geometry = source.clone();
   const position = geometry.getAttribute("position");
   const normal = geometry.getAttribute("normal");
@@ -202,15 +279,15 @@ export const cutSphereAtCanyon = (
     y: position.getY(i),
     z: position.getZ(i),
   });
-  const planes = outsideRegionPlanes(minX, maxX, minZ, maxZ);
+  const grid = buildCapGrid(caps, boardSize);
 
   // Every source triangle is considered in order (so the index buffer keeps
   // the sphere's winding and ordering). A triangle whose bounding box does not
-  // overlap the cap's XZ rectangle — which includes everything on the far side
-  // of the sphere — is kept untouched; only triangles near the cap (the board)
-  // are clipped. This is what removes ground over an edge canyon that lies
-  // partly beyond the pole fan's first ring, where clipping only the fan would
-  // leave an overhang.
+  // overlap any cap's XZ rectangle — which includes everything on the far side
+  // of the sphere — is kept untouched; only triangles near the caps (the
+  // board) are clipped. This is what removes ground over an edge canyon that
+  // lies partly beyond the pole fan's first ring, where clipping only the fan
+  // would leave an overhang.
   const srcIndex = sourceIndex.array;
   for (let i = 0; i + 2 < srcIndex.length; i += 3) {
     const v0 = srcIndex[i];
@@ -220,25 +297,52 @@ export const cutSphereAtCanyon = (
     const q0 = vertex(v1);
     const q1 = vertex(v2);
 
-    // Bounding-box quick reject: no overlap with the cap's XZ rectangle means
-    // the triangle is clear of the basin and needs no clipping.
+    // Bounding-box quick reject: no overlap with any cap's XZ rectangle
+    // means the triangle is clear of every basin and needs no clipping.
     const minXTri = Math.min(p.x, q0.x, q1.x);
     const maxXTri = Math.max(p.x, q0.x, q1.x);
     const minZTri = Math.min(p.z, q0.z, q1.z);
     const maxZTri = Math.max(p.z, q0.z, q1.z);
-    const overlapsCapX = minXTri <= maxX && maxXTri >= minX;
-    const overlapsCapZ = minZTri <= maxZ && maxZTri >= minZ;
+    const capIds: number[] = [];
+    const g0x = Math.max(0, Math.floor((minXTri - grid.minGX) / grid.cellW));
+    const g1x = Math.min(
+      grid.count - 1,
+      Math.ceil((maxXTri - grid.minGX) / grid.cellW)
+    );
+    const g0z = Math.max(0, Math.floor((minZTri - grid.minGZ) / grid.cellH));
+    const g1z = Math.min(
+      grid.count - 1,
+      Math.ceil((maxZTri - grid.minGZ) / grid.cellH)
+    );
+    if (g0x <= g1x && g0z <= g1z) {
+      for (let cz = g0z; cz <= g1z; cz++) {
+        for (let cx = g0x; cx <= g1x; cx++) {
+          for (const id of grid.cells[cz * grid.count + cx]) {
+            if (capIds.includes(id)) continue;
+            const cap = caps[id];
+            if (
+              minXTri <= cap.maxX &&
+              maxXTri >= cap.minX &&
+              minZTri <= cap.maxZ &&
+              maxZTri >= cap.minZ
+            ) {
+              capIds.push(id);
+            }
+          }
+        }
+      }
+    }
     // Only the board (a small cap around the north pole) is ever cut. The
-    // basin cap's xz footprint also covers the opposite (south) pole, so
+    // basin caps' xz footprints also cover the opposite (south) pole, so
     // require the triangle to be on the north-pole side (y > 0) — otherwise
     // the clip would carve a matching hole through the far side of the planet.
     const minY = Math.min(p.y, q0.y, q1.y);
-    if (!overlapsCapX || !overlapsCapZ || minY <= 0) {
+    if (capIds.length === 0 || minY <= 0) {
       index.push(v0, v1, v2);
       continue;
     }
 
-    clipTriangle([p, q0, q1], [v0, v1, v2], planes, index, nextVertex);
+    clipAgainstCaps([p, q0, q1], [v0, v1, v2], caps, capIds, index, nextVertex);
   }
 
   geometry.setIndex(index);
@@ -327,28 +431,12 @@ export const Ground: FC<GroundProps> = memo(
   );
 
   const geometry = useMemo(() => {
-    let geometry: BufferGeometry = baseGeometry;
-    if (canyonBBox) {
-      const cap = getBasinCapBBox(canyonBBox);
-      geometry = cutSphereAtCanyon(
-        geometry,
-        cap.minX,
-        cap.maxX,
-        cap.minZ,
-        cap.maxZ
-      );
-    }
-    for (const cap of waterCaps) {
-      geometry = cutSphereAtCanyon(
-        geometry,
-        cap.minX,
-        cap.maxX,
-        cap.minZ,
-        cap.maxZ
-      );
-    }
-    return geometry;
-  }, [baseGeometry, canyonBBox, waterCaps]);
+    const caps = [
+      ...(canyonBBox ? [getBasinCapBBox(canyonBBox)] : []),
+      ...waterCaps,
+    ];
+    return cutSphereAtCanyon(baseGeometry, caps, gridSize * tileSize);
+  }, [baseGeometry, canyonBBox, waterCaps, gridSize, tileSize]);
 
   // The exposed ring around the board wears the same procedural regolith as
   // the tile tops (world-space XZ, one shared field), darkened so it reads

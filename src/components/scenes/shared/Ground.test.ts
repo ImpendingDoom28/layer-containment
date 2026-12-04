@@ -21,13 +21,8 @@ const SEGMENTS = 100;
 const CAP = { minX: -5, maxX: 5, minZ: -3, maxZ: 3 };
 
 const source = new SphereGeometry(RADIUS, SEGMENTS, SEGMENTS);
-const cut = cutSphereAtCanyon(
-  source,
-  CAP.minX,
-  CAP.maxX,
-  CAP.minZ,
-  CAP.maxZ
-);
+const BOARD_SIZE = GRID * TILE;
+const cut = cutSphereAtCanyon(source, [CAP], BOARD_SIZE);
 
 const inCap = (x: number, z: number) =>
   x >= CAP.minX && x <= CAP.maxX && z >= CAP.minZ && z <= CAP.maxZ;
@@ -145,13 +140,7 @@ describe("cutSphereAtCanyon — a basin reaching beyond the pole fan", () => {
   // is covered only by triangles in the later rings — clipping just the fan
   // would leave ground over it (an overhang that hides the basin floor).
   const EDGE_CAP = { minX: -35, maxX: 35, minZ: -3, maxZ: 3 };
-  const edgeCut = cutSphereAtCanyon(
-    source,
-    EDGE_CAP.minX,
-    EDGE_CAP.maxX,
-    EDGE_CAP.minZ,
-    EDGE_CAP.maxZ
-  );
+  const edgeCut = cutSphereAtCanyon(source, [EDGE_CAP], BOARD_SIZE);
 
   it("cuts the ground over the basin part beyond the first ring", () => {
     // (32, 0) is inside the basin but past the first ring — no ground there.

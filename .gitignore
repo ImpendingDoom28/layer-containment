@@ -39,3 +39,6 @@ release/
 # Stress-test profiling artifacts (cpuprofiles, traces; written to
 # profiling/ at the repo root by the stress/scripts tooling)
 profiling/
+
+# local reviewer-reply scratch
+.cr-replies-*.md

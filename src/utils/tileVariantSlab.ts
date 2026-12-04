@@ -8,10 +8,11 @@ type Vec2 = [number, number];
  * Partial-tile water/land slab geometry for the 9-tile water scheme.
  *
  * A water tile whose `variant` is not `full` is drawn as two slabs that
- * partition the tile: a recessed animated *water* slab over the water
- * footprint, and a shore-level *land* slab (regolith) over the complement.
- * Both slabs are centered on the tile origin (the same pose as the full-tile
- * box), so they sit in the same 0.05 basin and share the same shore plane.
+ * partition the tile: an animated *water* slab (its top face recessed
+ * mid-swell below the flush shore) over the water footprint, and a *land*
+ * slab (regolith) over the complement, raised a slab half-height so its top
+ * face is flush with the land surface. Both slabs are centered on the tile
+ * origin (the same pose as the full-tile box).
  *
  * Footprints are defined in tile-local 2D coordinates `u` (east) and `v`
  * (north), in the range `[-tileSize/2, tileSize/2]`, and mapped to three.js

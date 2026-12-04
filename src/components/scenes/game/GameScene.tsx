@@ -4,6 +4,7 @@ import { AudioListenerSync } from "@webgamedevkit/audio-engine/r3f";
 import { Bridge } from "../../entities/Bridge";
 import { CanyonBasin } from "../../entities/CanyonBasin";
 import { CanyonBoulders } from "../../entities/CanyonBoulders";
+import { WaterBasin } from "../../entities/WaterBasin";
 import { Grid } from "../../entities/Grid";
 import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
 import { PlacementDenialRipple } from "../../entities/PlacementDenialRipple";
@@ -105,8 +106,12 @@ export const GameScene: React.FC<GameSceneProps> = ({
     <>
       <Skybox />
       <Light />
-      <Ground />
+      <Ground waters={waters} />
       <CanyonBasin />
+      {/* The pools sit in shallow basins carved in the ground: the ground
+          sphere is cut at each pool's cap and the bowl fills the hole, so the
+          recessed water reads as a wet dip below the flush shore. */}
+      <WaterBasin />
 
       <GameCamera
         movementSpeed={10}

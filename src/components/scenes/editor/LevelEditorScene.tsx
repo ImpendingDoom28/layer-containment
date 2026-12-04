@@ -39,7 +39,7 @@ import { getLevelGridOffset } from "../../../utils/levelEditor";
 import { useTileOccupancyMasks } from "../../../core/hooks/utils/useTileOccupancyMasks";
 import { getCssColorValue } from "../../ui/lib/cssUtils";
 import { LevelEditorCamera } from "./LevelEditorCamera";
-import { EditorSphereTile } from "./EditorSphereTile";
+import { EditorSphereTile, LEVEL_EDITOR_TILE_HEIGHT } from "./EditorSphereTile";
 
 const BUILDING_OUTLINE_SCALE = 1.06;
 
@@ -352,6 +352,9 @@ export const LevelEditorScene = () => {
       <PlanetTileDecorations
         occupancy={occupancy}
         gridSize={draftLevel.gridSize}
+        // The editor's land slabs are raised by the thin editor tile height
+        // (the game's land is flush), so the rubble seats on top of them.
+        surfaceTopHeight={LEVEL_EDITOR_TILE_HEIGHT}
       />
 
       {/* The path strip, baked on the sphere exactly as the game renders it

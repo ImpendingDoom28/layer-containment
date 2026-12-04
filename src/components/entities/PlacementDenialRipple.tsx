@@ -13,7 +13,6 @@ import type {
   UiActionDeniedData,
 } from "../../core/types/game";
 import {
-  pathYOffsetSelector,
   tileSizeSelector,
   towerHeightSelector,
   useGameStore,
@@ -33,8 +32,8 @@ import { DeniedPlacementRippleFX } from "./effects/DeniedPlacementRippleFX";
 const MAX_ACTIVE_RIPPLES = 4;
 // The X floats this far above the top of whatever occupies the tile, so it
 // clears towers, buildings, portals, and the base (each rises `height` above
-// the ground, i.e. `height − pathYOffset` above the tile's top surface) and
-// never z-fights the tile.
+// the ground, which is the land's flush top surface) and never z-fights the
+// tile.
 const X_CLEARANCE_ABOVE_TOP = 0.3;
 // The portal is a vertical ring structure at the first waypoint: its outer
 // ring (radius 0.4 + tube 0.04) reaches ~0.86 above the ground, and the
@@ -50,7 +49,6 @@ type BlockedOccupants = {
   towers: Tower[];
   buildings: Building[];
   towerHeight: number;
-  pathYOffset: number;
   pathWaypoints: PathWaypoint[][];
 };
 
@@ -82,23 +80,23 @@ const gridFromWaypoint = (
 };
 
 // Height (along the surface normal) of the tallest thing on the tile,
-// measured from the tile's top surface: 0 for a bare blocked tile (path,
-// water), `towerHeight − pathYOffset` for a tower, the building's height for a
-// building, the portal's height for a spawn portal, and the base's height for
-// the path end. The X floats `X_CLEARANCE_ABOVE_TOP` above it.
+// measured from the land's top surface (flush with the sphere): 0 for a bare
+// blocked tile (path, water), `towerHeight` for a tower, the building's height
+// for a building, the portal's height for a spawn portal, and the base's
+// height for the path end. The X floats `X_CLEARANCE_ABOVE_TOP` above it.
 const blockedTileTopHeight = (
   gridX: number,
   gridZ: number,
-  { towers, buildings, towerHeight, pathYOffset, pathWaypoints }: BlockedOccupants,
+  { towers, buildings, towerHeight, pathWaypoints }: BlockedOccupants,
   { gridSize, tileSize }: GridAndSize
 ): number => {
   let top = 0;
   if (towers.some((tower) => tower.gridX === gridX && tower.gridZ === gridZ)) {
-    top = Math.max(top, towerHeight - pathYOffset);
+    top = Math.max(top, towerHeight);
   }
   for (const building of buildings) {
     if (building.gridX === gridX && building.gridZ === gridZ) {
-      top = Math.max(top, building.height - pathYOffset);
+      top = Math.max(top, building.height);
     }
   }
   for (const path of pathWaypoints) {
@@ -109,10 +107,10 @@ const blockedTileTopHeight = (
       portalCell.gridX === gridX &&
       portalCell.gridZ === gridZ
     ) {
-      top = Math.max(top, PORTAL_TOP_HEIGHT - pathYOffset);
+      top = Math.max(top, PORTAL_TOP_HEIGHT);
     }
     if (baseCell.gridX === gridX && baseCell.gridZ === gridZ) {
-      top = Math.max(top, BASE_TOP_HEIGHT - pathYOffset);
+      top = Math.max(top, BASE_TOP_HEIGHT);
     }
   }
   return top + X_CLEARANCE_ABOVE_TOP;
@@ -140,7 +138,6 @@ export const PlacementDenialRipple = memo(() => {
   const towers = useLevelStore(towersSelector);
   const buildings = useLevelStore(buildingsSelector);
   const pathWaypoints = useLevelStore(pathWaypointsSelector);
-  const pathYOffset = useGameStore(pathYOffsetSelector);
   const tileSize = useGameStore(tileSizeSelector);
   const towerHeight = useGameStore(towerHeightSelector);
   const { getNextId } = useNextId();
@@ -162,13 +159,12 @@ export const PlacementDenialRipple = memo(() => {
         data.worldPosition.x,
         data.worldPosition.z,
         planetRadius,
-        pathYOffset +
-          blockedTileTopHeight(
-            gridX,
-            gridZ,
-            { towers, buildings, towerHeight, pathYOffset, pathWaypoints },
-            { gridSize, tileSize }
-          )
+        blockedTileTopHeight(
+          gridX,
+          gridZ,
+          { towers, buildings, towerHeight, pathWaypoints },
+          { gridSize, tileSize }
+        )
       );
 
       setRipples((prev) => [
@@ -187,7 +183,6 @@ export const PlacementDenialRipple = memo(() => {
     };
   }, [
     planetRadius,
-    pathYOffset,
     gridSize,
     tileSize,
     towers,

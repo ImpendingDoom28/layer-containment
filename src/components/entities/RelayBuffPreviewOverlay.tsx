@@ -11,7 +11,6 @@ import {
 
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import {
-  pathYOffsetSelector,
   selectedTowerTypeToPlaceSelector,
   tileSizeSelector,
   useGameStore,
@@ -167,7 +166,6 @@ type RelayBuffPreviewOverlayProps = {
 export const RelayBuffPreviewOverlay: FC<RelayBuffPreviewOverlayProps> = memo(
   ({ selectedTower }) => {
     const selectedTowerType = useGameStore(selectedTowerTypeToPlaceSelector);
-    const pathYOffset = useGameStore(pathYOffsetSelector);
     const tileSize = useGameStore(tileSizeSelector);
 
     const gridSize = useLevelStore(gridSizeSelector);
@@ -198,7 +196,9 @@ export const RelayBuffPreviewOverlay: FC<RelayBuffPreviewOverlayProps> = memo(
       return `#${c.getHexString()}`;
     }, []);
 
-    const overlayY = pathYOffset + PLACEMENT_OVERLAY_Y_EPSILON;
+    // The land's visible top is flush with the sphere surface, so the
+    // preview planes hover a hair above it.
+    const overlayY = PLACEMENT_OVERLAY_Y_EPSILON;
     const planeSize = tileSize * PLANE_INSET;
     const planetRadius = useMemo(
       () => getPlanetRadius(gridSize, tileSize),

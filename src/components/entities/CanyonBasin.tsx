@@ -1,9 +1,7 @@
 import { FC, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import {
-  BufferGeometry,
   DoubleSide,
-  Float32BufferAttribute,
   Mesh,
   MeshStandardMaterial,
 } from "three";
@@ -14,124 +12,29 @@ import {
   useLevelStore,
 } from "../../core/stores/useLevelStore";
 import { tileSizeSelector, useGameStore } from "../../core/stores/useGameStore";
-import {
-  flatFieldToSphereSurface,
-  getPlanetRadius,
-} from "../../utils/planetSurfaceMapping";
+import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import {
   getBasinCapBBox,
   getCanyonWorldBBox,
   sampleBasinFloorY,
   type CanyonWorldBBox,
 } from "../../utils/canyonBridges";
+import {
+  buildBasinMeshes,
+  buildBasinSkirt,
+} from "../../utils/basinMeshes";
 import { freezeSubtree } from "../../utils/freezeSubtree";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import type { CanyonConfig } from "../../core/types/game";
 
-// Vertex grid resolution of the bowl: the floor is a smooth curve, so it needs
-// enough vertices to round (a handful of quads could only tilt like a tile).
-const GRID_SEGMENTS = 40;
-// Skirt resolution along each perimeter edge: the wall follows the sphere's
-// curvature, so it needs enough points to track the surface and the floor.
-const SKIRT_SEGMENTS = 24;
-
-const buildCapGrid = (
-  capBBox: CanyonWorldBBox,
-  canyonBBox: CanyonWorldBBox,
-  radius: number
-): { positions: number[]; indices: number[] } => {
-  const positions: number[] = [];
-  const cols = GRID_SEGMENTS + 1;
-  for (let j = 0; j < cols; j++) {
-    for (let i = 0; i < cols; i++) {
-      const x =
-        capBBox.minX + (i / GRID_SEGMENTS) * (capBBox.maxX - capBBox.minX);
-      const z =
-        capBBox.minZ + (j / GRID_SEGMENTS) * (capBBox.maxZ - capBBox.minZ);
-      const y = sampleBasinFloorY(x, z, canyonBBox, radius);
-      positions.push(x, y, z);
-    }
-  }
-
-  const indices: number[] = [];
-  for (let j = 0; j < GRID_SEGMENTS; j++) {
-    for (let i = 0; i < GRID_SEGMENTS; i++) {
-      const a = j * cols + i;
-      const b = a + 1;
-      const c = a + cols;
-      const d = c + 1;
-      indices.push(a, d, b, a, c, d);
-    }
-  }
-  return { positions, indices };
-};
-
-// The perimeter of the canyon rectangle as an ordered, closed CCW loop (from
-// above), sampled at SKIRT_SEGMENTS per edge. The first vertex of each edge is
-// the corner; the last is the next corner, so consecutive samples are adjacent.
-const buildPerimeter = (bbox: CanyonWorldBBox): Array<[number, number]> => {
-  const out: Array<[number, number]> = [];
-  const edge = (
-    x0: number,
-    z0: number,
-    x1: number,
-    z1: number
-  ) => {
-    for (let i = 0; i < SKIRT_SEGMENTS; i++) {
-      const t = i / SKIRT_SEGMENTS;
-      out.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]);
-    }
-  };
-  edge(bbox.minX, bbox.minZ, bbox.maxX, bbox.minZ); // south
-  edge(bbox.maxX, bbox.minZ, bbox.maxX, bbox.maxZ); // east
-  edge(bbox.maxX, bbox.maxZ, bbox.minX, bbox.maxZ); // north
-  edge(bbox.minX, bbox.maxZ, bbox.minX, bbox.minZ); // west
-  return out;
-};
-
-// The vertical cliff wall at the canyon's perimeter: for each perimeter sample
-// a quad from the basin floor (full depth) up to the planet surface — the
-// visible side of the bowl. Winding (from a CCW-perimeter, above) is outward;
-// the material is DoubleSide so the inner face (seen from the floor) renders.
+// The perimeter cliff wall at the canyon's edge: the visible side of the
+// carved bowl. Exported so the test can assert its geometry without a
+// renderer.
 export const buildSkirt = (
   bbox: CanyonWorldBBox,
   radius: number
-): { positions: number[]; indices: number[] } => {
-  const perimeter = buildPerimeter(bbox);
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (let i = 0; i < perimeter.length; i++) {
-    const [x, z] = perimeter[i];
-    const floorY = sampleBasinFloorY(x, z, bbox, radius);
-    const { surfacePoint } = flatFieldToSphereSurface(x, z, radius);
-    const bottom = positions.length / 3;
-    positions.push(x, floorY, z); // bottom (on the floor)
-    positions.push(x, surfacePoint.y, z); // top (at the surface)
-    // Wrap the last sample back to the first so the wall closes into a loop
-    // (the final edge segment is covered by the wrapping quad).
-    const nextBottom = ((i + 1) % perimeter.length) * 2;
-    const a = bottom;
-    const b = bottom + 1; // top of current
-    const c = nextBottom;
-    const d = nextBottom + 1; // top of next
-    // (a, b, d) + (a, d, c): outward-facing for a CCW perimeter.
-    indices.push(a, b, d, a, d, c);
-  }
-  return { positions, indices };
-};
-
-const buildGeometry = (
-  part: { positions: number[]; indices: number[] }
-): BufferGeometry => {
-  const geometry = new BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new Float32BufferAttribute(part.positions, 3)
-  );
-  geometry.setIndex(part.indices);
-  geometry.computeVertexNormals();
-  return geometry;
-};
+): { positions: number[]; indices: number[] } =>
+  buildBasinSkirt(bbox, (x, z) => sampleBasinFloorY(x, z, bbox, radius), radius);
 
 /**
  * The carved basin bowl filling the hole cut in the ground sphere (see
@@ -171,16 +74,16 @@ export const CanyonBasin: FC<CanyonBasinProps> = memo(
     [canyons, gridSize, tileSize]
   );
 
-  const bowlGeometry = useMemo(() => {
+  const meshes = useMemo(() => {
     if (!canyonBBox) return null;
-    return buildGeometry(
-      buildCapGrid(getBasinCapBBox(canyonBBox), canyonBBox, radius)
+    const sampleFloor = (x: number, z: number) =>
+      sampleBasinFloorY(x, z, canyonBBox, radius);
+    return buildBasinMeshes(
+      getBasinCapBBox(canyonBBox),
+      canyonBBox,
+      sampleFloor,
+      radius
     );
-  }, [canyonBBox, radius]);
-
-  const cliffGeometry = useMemo(() => {
-    if (!canyonBBox) return null;
-    return buildGeometry(buildSkirt(canyonBBox, radius));
   }, [canyonBBox, radius]);
 
   const bowlMaterial = useMemo(
@@ -206,15 +109,15 @@ export const CanyonBasin: FC<CanyonBasinProps> = memo(
 
   useEffect(
     () => () => {
-      bowlGeometry?.dispose();
+      meshes?.bowl.dispose();
     },
-    [bowlGeometry]
+    [meshes]
   );
   useEffect(
     () => () => {
-      cliffGeometry?.dispose();
+      meshes?.skirt.dispose();
     },
-    [cliffGeometry]
+    [meshes]
   );
   useEffect(() => () => bowlMaterial.dispose(), [bowlMaterial]);
   useEffect(() => () => cliffMaterial.dispose(), [cliffMaterial]);
@@ -222,18 +125,18 @@ export const CanyonBasin: FC<CanyonBasinProps> = memo(
   const bowlRef = useRef<Mesh>(null);
   const cliffRef = useRef<Mesh>(null);
   useLayoutEffect(() => {
-    if (bowlRef.current && bowlGeometry) freezeSubtree(bowlRef.current);
-    if (cliffRef.current && cliffGeometry) freezeSubtree(cliffRef.current);
-  }, [bowlGeometry, cliffGeometry]);
+    if (bowlRef.current && meshes) freezeSubtree(bowlRef.current);
+    if (cliffRef.current && meshes) freezeSubtree(cliffRef.current);
+  }, [meshes]);
 
-  if (!bowlGeometry || !cliffGeometry) return null;
+  if (!meshes) return null;
 
   return (
     <>
       <mesh
         ref={bowlRef}
         name="canyon-basin"
-        geometry={bowlGeometry}
+        geometry={meshes.bowl}
         material={bowlMaterial}
         castShadow
         receiveShadow
@@ -241,7 +144,7 @@ export const CanyonBasin: FC<CanyonBasinProps> = memo(
       <mesh
         ref={cliffRef}
         name="canyon-basin-cliff"
-        geometry={cliffGeometry}
+        geometry={meshes.skirt}
         material={cliffMaterial}
         castShadow
         receiveShadow

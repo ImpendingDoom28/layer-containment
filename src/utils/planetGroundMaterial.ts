@@ -17,10 +17,11 @@ export type PlanetGroundMaterialParams = {
  * so the surface runs continuously from a tile top across the exposed
  * planet — no per-tile patchwork, no UV seams, no texture asset.
  *
- * The tile tops sit `pathYOffset` above the sphere, so the ring reads as the
- * terrain *under* the slabs: the same field, shifted off the tile's sample
- * point and darkened, so a tile top and the ring beneath it are obviously the
- * same material and the ring stays a step quieter than the board. The FBM grain
+ * The land-tile tops are flush with the sphere, so the ring is the same-level
+ * continuation of the board terrain: the same field, sampled at the sphere's
+ * own positions and darkened, so a tile top and the ring around it are
+ * obviously the same material and the ring stays a step quieter than the
+ * board. The FBM grain
  * also modulates the roughness and the fragment normal (tilted against the
  * analytic gradient, the same closed-form derivative the path material uses),
  * kept small so the planet reads as weathered stone, not relief.

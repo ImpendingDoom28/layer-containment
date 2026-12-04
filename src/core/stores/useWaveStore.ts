@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import type { PortalNextEnemySizes } from "../../utils/portalNextEnemySize";
+
 type WaveStore = {
   nextWaveReady: boolean;
   setNextWaveReady: (ready: boolean) => void;
@@ -20,7 +22,17 @@ type WaveStore = {
    */
   waveClearedPulse: number;
   bumpWaveClearedPulse: () => void;
+  /**
+   * The body size of the *next* enemy each portal will spawn (null = the
+   * portal emits no more / has no upcoming enemy), published by the wave
+   * system during the build phase and as the spawn queue drains. Drives the
+   * portal adjusting its size to the specific enemy about to emerge from it.
+   */
+  portalNextEnemySize: PortalNextEnemySizes;
+  setPortalNextEnemySize: (sizes: PortalNextEnemySizes) => void;
 };
+
+const NO_PORTAL_SIZES: PortalNextEnemySizes = {};
 
 export const useWaveStore = create<WaveStore>((set) => ({
   nextWaveReady: true,
@@ -34,6 +46,10 @@ export const useWaveStore = create<WaveStore>((set) => ({
   waveClearedPulse: 0,
   bumpWaveClearedPulse: () =>
     set((state) => ({ waveClearedPulse: state.waveClearedPulse + 1 })),
+  portalNextEnemySize: NO_PORTAL_SIZES,
+  setPortalNextEnemySize: (sizes) => {
+    set({ portalNextEnemySize: sizes });
+  },
 }));
 
 export const nextWaveReadySelector = (state: WaveStore) => state.nextWaveReady;
@@ -42,3 +58,7 @@ export const setNextWaveReadySelector = (state: WaveStore) =>
 export const revealSettledSelector = (state: WaveStore) => state.revealSettled;
 export const setRevealSettledSelector = (state: WaveStore) =>
   state.setRevealSettled;
+export const portalNextEnemySizeSelector = (state: WaveStore) =>
+  state.portalNextEnemySize;
+export const setPortalNextEnemySizeSelector = (state: WaveStore) =>
+  state.setPortalNextEnemySize;

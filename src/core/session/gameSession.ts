@@ -79,6 +79,10 @@ export const createGameSession = ({
     useUpgradeStore.getState().resetLevelEnemyUpgrades();
     useWaveStore.getState().setNextWaveReady(true);
     useWaveStore.getState().setRevealSettled(true);
+    // A new run has no upcoming enemy yet: clear the previous run's per-portal
+    // sizes so no portal eases toward a stale enemy before the first tick
+    // publishes the new run's wave-1 preview.
+    useWaveStore.getState().setPortalNextEnemySize({});
     worldBaseActions(world).removeBase();
 
     for (const entity of world.query(IsEffect)) {

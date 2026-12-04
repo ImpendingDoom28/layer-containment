@@ -30,6 +30,10 @@ import {
   useGameStore,
 } from "../../core/stores/useGameStore";
 import {
+  portalNextEnemySizeSelector,
+  useWaveStore,
+} from "../../core/stores/useWaveStore";
+import {
   levelEnemyUpgradeStackSelector,
   useUpgradeStore,
 } from "../../core/stores/useUpgradeStore";
@@ -94,6 +98,15 @@ export const Path: FC<PathProps> = memo(
     const pathYOffset = useGameStore(pathYOffsetSelector);
     const pathWidth = useGameStore(pathWidthSelector);
     const upgradeStack = useUpgradeStore(levelEnemyUpgradeStackSelector);
+
+    // The size the portal adjusts to: the *next* enemy this portal will
+    // actually spawn, published by the wave system. It pre-builds the next
+    // wave's spawn queue during the build phase (so the portal already knows
+    // the true randomized order before the wave starts) and re-publishes it as
+    // the queue drains — each portal thus readsjusts right before its next
+    // enemy emerges. Bosses are excluded from the sizing.
+    const portalNextSizes = useWaveStore(portalNextEnemySizeSelector);
+    const portalEnemySize = portalNextSizes[pathIndex] ?? null;
 
     const [path, segments] = useMemo(() => {
       const path = pathWaypoints[pathIndex];
@@ -369,6 +382,10 @@ export const Path: FC<PathProps> = memo(
             quaternion={portalProps.quaternion}
             surfaceNormal={portalProps.surfaceNormal}
             reinforcementsTier={reinforcementsTier}
+            // The portal adjusts to the largest regular enemy the next wave
+            // throws from this portal (bosses excluded); `null` keeps it at its
+            // default size.
+            size={portalEnemySize}
             // The comet's reveal for this level load: the portal is hidden
             // while the comet flies (`armed`) and grows out of the scorch once
             // it strikes (`revealed`). The reveal only applies while it belongs

@@ -7,6 +7,7 @@ import {
   applyEnemyUpgradeCounts,
   buildWaveSpawnQueue,
 } from "../../utils/waveEnemyCounts";
+import { getPortalNextEnemySizes } from "../../utils/portalNextEnemySize";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { spawnLevelEnemy } from "../ecs/spawnLevelEnemy";
 import { useGameStore } from "../stores/useGameStore";
@@ -78,7 +79,17 @@ export const createWaveSystem = ({
   let waveStartedAt: number | null = null;
   let waveClearedAt: number | null = null;
   let waveStarted = false;
-  let initializedWave = 0;
+  // The next wave's spawn queue, built once during the build phase (the
+  // current wave has fully cleared but the next hasn't started yet — the
+  // upgrade stack is final at that point). `startWave` reuses it so the
+  // portals' "next enemy" preview (driven off this same queue) matches the
+  // order the wave actually spawns in. Rebuilt only when the stack or the
+  // wave changes (e.g. the player re-picks an upgrade in a reopened gate).
+  let prebuiltQueue: SpawnQueueItem[] | null = null;
+  let prebuiltQueueWave = 0;
+  let prebuiltQueueStackKey = "";
+
+  const stackKey = (stack: readonly EnemyUpgradeId[]) => stack.join("|");
 
   const getRemainingEnemyCount = () =>
     enemyActions(world).getRemainingEnemyCount();
@@ -89,25 +100,24 @@ export const createWaveSystem = ({
     waveStartedAt = null;
     waveClearedAt = null;
     waveStarted = false;
-    initializedWave = 0;
+    prebuiltQueue = null;
+    prebuiltQueueWave = 0;
+    prebuiltQueueStackKey = "";
   };
 
-  const initializeWave = (currentWave: number) => {
-    initializedWave = currentWave;
-    spawnQueue = [];
-    spawnQueueIndex = 0;
-    waveStartedAt = null;
-    waveClearedAt = null;
-    waveStarted = false;
-
+  const buildQueueFor = (
+    wave: number,
+    stack: readonly EnemyUpgradeId[]
+  ): SpawnQueueItem[] | null => {
     const { totalWaves, waveConfigs, pathWaypoints, boss } =
       useLevelStore.getState();
-    if (currentWave <= 0 || currentWave > totalWaves) return;
+    if (wave <= 0 || wave > totalWaves) return null;
+    const waveConfig = waveConfigs[wave - 1];
+    if (!waveConfig) return null;
 
-    const waveConfig = waveConfigs[currentWave - 1];
-    if (!waveConfig) return;
-
-    const waveUpgrades = [...useUpgradeStore.getState().levelEnemyUpgradeStack];
+    // A mutable copy (the wave store hands out the stack as `readonly` and
+    // the queue items carry it as-is).
+    const waveUpgrades = [...stack];
     const availableEnemyTypes = applyEnemyUpgradeCounts(
       waveConfig.enemies,
       waveUpgrades,
@@ -115,7 +125,7 @@ export const createWaveSystem = ({
       waveConfig.totalEnemies
     ).groups;
 
-    spawnQueue = buildWaveSpawnQueue(
+    const queue: SpawnQueueItem[] = buildWaveSpawnQueue(
       availableEnemyTypes,
       pathWaypoints.length
     ).map((item) => ({
@@ -130,12 +140,12 @@ export const createWaveSystem = ({
     // inherits the player's full current upgrade stack. Each later appearance
     // is stronger: its base HP is scaled by `hpGrowthPerAppearance` per
     // appearance, so the boss keeps scaling without a new mechanic.
-    if (boss && isBossWave(boss, currentWave)) {
+    if (boss && isBossWave(boss, wave)) {
       const { baseStats, name, pathSwap } = boss;
       // A rule is active only from its `minAppearance`-th boss appearance
       // (1-based), so later appearances gain extra crosses without affecting
       // the earlier, simpler ones.
-      const appearance = currentWave / boss.everyNthWave;
+      const appearance = wave / boss.everyNthWave;
       const activePathSwap = pathSwap
         ? pathSwap
             .filter((rule) => (rule.minAppearance ?? 1) <= appearance)
@@ -144,7 +154,7 @@ export const createWaveSystem = ({
               targetPathIndex: rule.targetPathIndex,
             }))
         : undefined;
-      spawnQueue.unshift({
+      queue.unshift({
         type: "tank",
         delaySeconds: 0,
         // The boss always emerges from path 0 (the Ferryman's first cross then
@@ -153,7 +163,7 @@ export const createWaveSystem = ({
         upgrades: waveUpgrades,
         boss: {
           name,
-          health: bossHealthForWave(boss, currentWave),
+          health: bossHealthForWave(boss, wave),
           speed: baseStats.speed,
           size: baseStats.size,
           healthLoss: baseStats.healthLoss,
@@ -164,13 +174,68 @@ export const createWaveSystem = ({
         },
       });
     }
+    return queue;
   };
 
-  const syncWave = () => {
-    const currentWave = useLevelStore.getState().currentWave;
-    if (currentWave !== initializedWave) initializeWave(currentWave);
-    return currentWave;
+  // Publish the per-portal body size of the next enemy each portal will
+  // spawn from the (possibly still prebuilt) wave queue at the given index
+  // (bosses excluded). The portals read this from the wave store and ease
+  // their size to the specific enemy about to emerge.
+  const publishPortalNextEnemySizes = (
+    queue: SpawnQueueItem[],
+    index: number
+  ) => {
+    const { pathWaypoints } = useLevelStore.getState();
+    const { enemyTypes } = useGameStore.getState();
+    if (pathWaypoints.length === 0) return;
+    const enemySizes: Record<string, number> = {};
+    for (const [type, config] of Object.entries(enemyTypes ?? {})) {
+      enemySizes[type] = config.size;
+    }
+    useWaveStore
+      .getState()
+      .setPortalNextEnemySize(
+        getPortalNextEnemySizes(
+          queue,
+          index,
+          pathWaypoints.length,
+          enemySizes
+        )
+      );
   };
+
+  // Build the *next* wave's queue once, during the build phase — when the
+  // current wave has fully cleared (`waveCleared`: queue drained, no living
+  // enemies, the completion delay run) but the next hasn't started yet. That's
+  // the window the player spends placing towers and picking the next wave's
+  // upgrades, so the queue is built with the (final) upgrade stack. Called
+  // from `tick`; cheap no-op once built, so it only re-runs (and re-publishes
+  // the portals' next-enemy preview) when the stack or the wave changes.
+  const ensureNextWaveBuilt = (currentWave: number) => {
+    const { totalWaves } = useLevelStore.getState();
+    // Build the *next* wave's queue during the build phase (the current wave
+    // has fully cleared / no wave has started yet, but the next hasn't). At
+    // wave 0 that's the initial build phase (preview wave 1 before it starts).
+    const nextWave = currentWave + 1;
+    if (nextWave <= 0 || nextWave > totalWaves) return;
+    const stack = useUpgradeStore.getState().levelEnemyUpgradeStack;
+    const key = stackKey(stack);
+    if (
+      prebuiltQueue &&
+      prebuiltQueueWave === nextWave &&
+      key === prebuiltQueueStackKey
+    ) {
+      return; // already built with this stack — the preview is current
+    }
+    const queue = buildQueueFor(nextWave, stack);
+    if (!queue) return;
+    prebuiltQueue = queue;
+    prebuiltQueueWave = nextWave;
+    prebuiltQueueStackKey = key;
+    publishPortalNextEnemySizes(queue, 0);
+  };
+
+  const syncWave = () => useLevelStore.getState().currentWave;
 
   const startWave = () => {
     const { currentWave, totalWaves, pathWaypoints } = useLevelStore.getState();
@@ -217,7 +282,33 @@ export const createWaveSystem = ({
           : tower
       )
     );
-    initializeWave(nextWave);
+
+    // The spawn queue was pre-built in the build phase (`ensureNextWaveBuilt`,
+    // with the final upgrade stack) so the portals' next-enemy preview matches
+    // the order the wave actually spawns in. Reuse it unless the stack changed
+    // since (e.g. the last gate reopened), in which case rebuild with the
+    // current stack and refresh the preview.
+    const stack = useUpgradeStore.getState().levelEnemyUpgradeStack;
+    const key = stackKey(stack);
+    if (
+      prebuiltQueue &&
+      prebuiltQueueWave === nextWave &&
+      key === prebuiltQueueStackKey
+    ) {
+      spawnQueue = prebuiltQueue;
+    } else {
+      const queue = buildQueueFor(nextWave, stack);
+      if (!queue) return;
+      prebuiltQueue = queue;
+      prebuiltQueueWave = nextWave;
+      prebuiltQueueStackKey = key;
+      spawnQueue = queue;
+    }
+    spawnQueueIndex = 0;
+    waveStartedAt = null;
+    waveClearedAt = null;
+    waveStarted = false;
+    publishPortalNextEnemySizes(spawnQueue, 0);
 
     const waypoint = pathWaypoints[0]?.[0];
     gameEvents.emit(GameEvent.WAVE_STARTED, {
@@ -266,6 +357,13 @@ export const createWaveSystem = ({
     if (useWaveStore.getState().revealSettled !== revealSettled) {
       useWaveStore.getState().setRevealSettled(revealSettled);
     }
+
+    // During the build phase (the current wave has cleared, or no wave has
+    // started yet at wave 0), build the next wave's queue so the portals can
+    // preview the specific enemy about to emerge from each — and re-build it
+    // if the upgrade stack changes (the player re-picks in a reopened gate).
+    // Called before the wave-0 early return so the initial build phase works.
+    ensureNextWaveBuilt(currentWave);
 
     if (currentWave === 0 || currentWave > totalWaves) return;
 
@@ -341,6 +439,10 @@ export const createWaveSystem = ({
           : undefined
       );
       spawnQueueIndex += 1;
+      // The portal's "next enemy" is now the following queued enemy: refresh
+      // the per-portal preview so the next portal adjusts to it right before
+      // it emerges.
+      publishPortalNextEnemySizes(spawnQueue, spawnQueueIndex);
     }
   };
 

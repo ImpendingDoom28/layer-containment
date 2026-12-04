@@ -226,6 +226,12 @@ export const Enemy: FC<EnemyProps> = memo(
     // (`-1` = not started), and whether the fade is in flight.
     const spawnInStartRef = useRef(-1);
     const spawnInFadingRef = useRef(false);
+    // Extra lift along the surface normal while the pop-out runs: with the
+    // group scaled to `s`, the body center sits `s*size/2` above the feet, so a
+    // lift of `(1-s)*size/2` pins the body center (≈ the portal center) in
+    // place and the whole enemy grows out of the portal mouth instead of from
+    // its feet on the rock.
+    const spawnInLiftRef = useRef(0);
     // The body's per-instance material copies (cloned from the baked, shared
     // ones for the fade), one entry per body mesh: the mesh that holds the
     // clone, the shared original to restore on settle, and the clone itself.
@@ -367,6 +373,7 @@ export const Enemy: FC<EnemyProps> = memo(
             }
             spawnInMaterialRefs.current = null;
           }
+          spawnInLiftRef.current = 0;
           if (meshRef.current) meshRef.current.scale.setScalar(1);
         } else if (meshRef.current && bodyModelRef.current) {
           // Clone the body's baked materials once, on the first frame the body
@@ -404,7 +411,12 @@ export const Enemy: FC<EnemyProps> = memo(
           );
           // Ease-out: fast start, slow finish (matches the portal's own reveal).
           const eased = 1 - (1 - progress) ** 3;
-          meshRef.current.scale.setScalar(Math.max(SPAWN_IN_MIN_SCALE, eased));
+          const scale = Math.max(SPAWN_IN_MIN_SCALE, eased);
+          meshRef.current.scale.setScalar(scale);
+          // Pin the body center to the portal center for the duration of the
+          // pop (see `spawnInLiftRef` above); the movement block below applies
+          // it to the group position.
+          spawnInLiftRef.current = (1 - scale) * (size / 2);
           for (const { clone } of spawnInMaterialRefs.current!) {
             setSpawnInOpacity(clone, eased);
           }
@@ -413,6 +425,7 @@ export const Enemy: FC<EnemyProps> = memo(
             // body stops carrying per-instance copies (and transparency) for the
             // rest of its life.
             spawnInFadingRef.current = false;
+            spawnInLiftRef.current = 0;
             meshRef.current.scale.setScalar(1);
             for (const entry of spawnInMaterialRefs.current!) {
               (entry.object as unknown as { material: Material }).material =
@@ -460,6 +473,15 @@ export const Enemy: FC<EnemyProps> = memo(
           facing
         );
         meshRef.current.position.copy(footing.position);
+        // While the pop-out runs, lift the group along the surface normal so
+        // the body center stays pinned at the portal center as it scales up
+        // (`applySphereFooting` left the normal in `scratchNormal`).
+        if (spawnInLiftRef.current > 0) {
+          meshRef.current.position.addScaledVector(
+            scratchNormal.current,
+            spawnInLiftRef.current
+          );
+        }
         // Smooth the rotation toward the new facing so corner turns read as
         // a gradual turn instead of an instant snap (the same ease the old
         // UpgradeEffect travel-direction smoothing gave).

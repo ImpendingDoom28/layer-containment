@@ -267,9 +267,13 @@ export const Portal: FC<PortalProps> = memo(
           }
         }
         const scaledRise = rise * sizeScaleRef.current;
+        // The size scale is uniform (all three axes) so the ring stays a
+        // circle as it adjusts to the enemy's size — scaling X/Z alone would
+        // turn it into an ellipse. `squish` still drives the comet reveal
+        // (flattened → full); the size factor is multiplied in on top.
         groupRef.current.scale.set(
           scaledRise,
-          Math.max(squish, 1e-3),
+          Math.max(squish, 1e-3) * sizeScaleRef.current,
           scaledRise
         );
       }

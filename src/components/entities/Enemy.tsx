@@ -226,11 +226,14 @@ export const Enemy: FC<EnemyProps> = memo(
     // (`-1` = not started), and whether the fade is in flight.
     const spawnInStartRef = useRef(-1);
     const spawnInFadingRef = useRef(false);
-    // Extra lift along the surface normal while the pop-out runs: with the
-    // group scaled to `s`, the body center sits `s*size/2` above the feet, so a
-    // lift of `(1-s)*size/2` pins the body center (≈ the portal center) in
-    // place and the whole enemy grows out of the portal mouth instead of from
-    // its feet on the rock.
+    // Extra lift along the surface normal while the pop-out runs. The group is
+    // scaled from the feet, so at scale `s` the body center sits `s*size/2`
+    // above the feet. The portal center is at `pathY + 0.5` while the body
+    // center rests at `pathY + size`. A lift of `(1-s)*(0.5 - size/2)` puts the
+    // point-sized enemy exactly at the portal center at `s→0` and is 0 at `s=1`,
+    // so the enemy materializes at the portal and eases to its walking rest as
+    // it grows (regular enemies sink down to rest, bosses rise up to it) — a
+    // clean "teleport out of the portal" with no snap when it settles.
     const spawnInLiftRef = useRef(0);
     // The body's per-instance material copies (cloned from the baked, shared
     // ones for the fade), one entry per body mesh: the mesh that holds the
@@ -416,7 +419,7 @@ export const Enemy: FC<EnemyProps> = memo(
           // Pin the body center to the portal center for the duration of the
           // pop (see `spawnInLiftRef` above); the movement block below applies
           // it to the group position.
-          spawnInLiftRef.current = (1 - scale) * (size / 2);
+          spawnInLiftRef.current = (1 - scale) * (0.5 - size / 2);
           for (const { clone } of spawnInMaterialRefs.current!) {
             setSpawnInOpacity(clone, eased);
           }
@@ -473,10 +476,12 @@ export const Enemy: FC<EnemyProps> = memo(
           facing
         );
         meshRef.current.position.copy(footing.position);
-        // While the pop-out runs, lift the group along the surface normal so
-        // the body center stays pinned at the portal center as it scales up
-        // (`applySphereFooting` left the normal in `scratchNormal`).
-        if (spawnInLiftRef.current > 0) {
+        // While the pop-out runs, shift the group along the surface normal so
+        // it materializes at the portal center and settles to its rest height
+        // as it grows (`applySphereFooting` left the normal in `scratchNormal`).
+        // The lift is positive for regular enemies (they sink down to the
+        // ground) and negative for bosses (they rise up from the portal).
+        if (spawnInLiftRef.current !== 0) {
           meshRef.current.position.addScaledVector(
             scratchNormal.current,
             spawnInLiftRef.current

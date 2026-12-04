@@ -358,12 +358,19 @@ export const createWaveSystem = ({
       useWaveStore.getState().setRevealSettled(revealSettled);
     }
 
-    // During the build phase (the current wave has cleared, or no wave has
-    // started yet at wave 0), build the next wave's queue so the portals can
-    // preview the specific enemy about to emerge from each — and re-build it
-    // if the upgrade stack changes (the player re-picks in a reopened gate).
-    // Called before the wave-0 early return so the initial build phase works.
-    ensureNextWaveBuilt(currentWave);
+    // During the build phase (the current wave has cleared — queue drained, no
+    // living enemies, the completion delay run — or no wave has started yet at
+    // wave 0), build the next wave's queue so the portals can preview the
+    // specific enemy about to emerge from each — and re-build it if the
+    // upgrade stack changes (the player re-picks in a reopened gate). While a
+    // wave is active the portals' preview must keep pointing at that wave's own
+    // queue (published as it drains above), so the build is build-phase-only:
+    // without the guard, the next wave's preview would clobber the active
+    // wave's on its first tick. Called before the wave-0 early return so the
+    // initial build phase works.
+    if (currentWave === 0 || waveCleared) {
+      ensureNextWaveBuilt(currentWave);
+    }
 
     if (currentWave === 0 || currentWave > totalWaves) return;
 

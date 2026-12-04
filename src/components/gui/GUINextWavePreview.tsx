@@ -31,6 +31,7 @@ import { bossHealthWithUpgrades, isBossWave } from "../../utils/bossHp";
 import { applyEnemyUpgradeCounts } from "../../utils/waveEnemyCounts";
 import {
   nextWaveReadySelector,
+  revealSettledSelector,
   useWaveStore,
 } from "../../core/stores/useWaveStore";
 
@@ -111,6 +112,7 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
 }) => {
   const t = useTranslationInCanvas();
   const nextWaveReady = useWaveStore(nextWaveReadySelector);
+  const revealSettled = useWaveStore(revealSettledSelector);
   const pathWaypoints = useLevelStore(pathWaypointsSelector);
   const totalWaves = useLevelStore(totalWavesSelector);
   const waveConfigs = useLevelStore(waveConfigsSelector);
@@ -126,9 +128,18 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
 
   const discoveredEnemies = useAlmanacStore(discoveredEnemiesSelector);
 
+  // The next wave must be startable and one must exist. During the initial
+  // build phase (`currentWave === 0`, the first wave) it is withheld until the
+  // level's comet reveal has settled and the portals have dropped onto the
+  // ground — the same gate the HUD's "start next wave" button uses. Later
+  // build phases always show it (the reveal is long done by then).
   const shouldShow = useMemo(() => {
-    return nextWaveReady && currentWave > 0 && currentWave < totalWaves;
-  }, [nextWaveReady, currentWave, totalWaves]);
+    return (
+      nextWaveReady &&
+      currentWave < totalWaves &&
+      (currentWave > 0 || revealSettled)
+    );
+  }, [nextWaveReady, currentWave, totalWaves, revealSettled]);
 
   const nextWaveConfig = useMemo(() => {
     if (!shouldShow) return null;

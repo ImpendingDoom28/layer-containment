@@ -107,6 +107,19 @@ const getMeshes = (renderer: Renderer): Mesh[] =>
 const countGeometry = (renderer: Renderer, type: string): number =>
   getMeshes(renderer).filter((mesh) => mesh.geometry.type === type).length;
 
+// Count scene nodes by their three.js object `type` (e.g. "Points"), which is
+// how a `<points>` stream is detected (its geometry is a plain BufferGeometry).
+const countByType = (renderer: Renderer, type: string): number =>
+  renderer.scene.findAll((node) => node.type === type).length;
+
+// The live `Points` object for a `<points>` stream in the scene.
+const pointsObject = (
+  renderer: Renderer
+): { geometry: { type: string } } | null => {
+  const node = renderer.scene.findAll((n) => n.type === "Points")[0];
+  return node ? (objectOf(node) as { geometry: { type: string } }) : null;
+};
+
 describe("UpgradeEffect", () => {
   it("renders one shield plate per tier (Armored)", async () => {
     useGameStore.setState({ enemyUpgrades: upgradeConfigs });
@@ -180,12 +193,39 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-      // 1 ground ring per stack; the particle stream grows with the tier
-      // (3 + tier - 1) so tiers are distinguishable.
+      // 1 ground ring per stack; the rising stream is a single `Points` object
+      // per enemy (one draw call) whose visible count is tier-driven via
+      // drawRange, so tiers differ only by how many points that object draws.
       expect(countGeometry(tier1, "RingGeometry")).toBe(1);
       expect(countGeometry(tier3, "RingGeometry")).toBe(1);
-      expect(countGeometry(tier1, "SphereGeometry")).toBe(3);
-      expect(countGeometry(tier3, "SphereGeometry")).toBe(5);
+      expect(countByType(tier1, "Points")).toBe(1);
+      expect(countByType(tier3, "Points")).toBe(1);
+      expect(countGeometry(tier1, "SphereGeometry")).toBe(0);
+      expect(countGeometry(tier3, "SphereGeometry")).toBe(0);
+      // Each enemy owns its stream buffer (positions/progress are mutated per
+      // frame), so the two `Points` objects must not share a geometry.
+      expect(pointsObject(tier1)?.geometry).not.toBe(
+        pointsObject(tier3)?.geometry
+      );
+
+      // The animated wave band (the range-circle's traveling swell) is the
+      // single plain-BufferGeometry mesh in a regen-only scene (the stream is
+      // a `Points`, the ground ring a `RingGeometry`), standing on the ring
+      // line with an indexed quad band and a 4-item per-vertex alpha colour
+      // carrying the crest fade.
+      const waveA = getMeshes(tier1).find(
+        (mesh) => mesh.geometry.type === "BufferGeometry"
+      );
+      const waveB = getMeshes(tier3).find(
+        (mesh) => mesh.geometry.type === "BufferGeometry"
+      );
+      expect(waveA).toBeTruthy();
+      expect(waveB).toBeTruthy();
+      expect((waveA.geometry.getAttribute("color") as { itemSize: number }).itemSize).toBe(4);
+      expect(waveA.geometry.index).toBeTruthy();
+      // Each enemy owns its wave buffer (the crest is mutated per frame), so
+      // the two bands must not share a geometry.
+      expect(waveA.geometry).not.toBe(waveB.geometry);
     } finally {
       tier1.unmount();
       tier3.unmount();

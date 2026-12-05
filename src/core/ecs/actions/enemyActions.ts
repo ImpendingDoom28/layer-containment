@@ -35,6 +35,7 @@ import { splitRequest } from "../traits/split";
 import { isBase } from "../traits/base";
 import { damageRequest } from "../traits/damage";
 import { slowRequest } from "../traits/slow";
+import { EnemyPhase } from "../traits/phase";
 
 /** Enemy id → entity registry; internal to the enemy domain. */
 const enemyEntitiesById = new Map<number, Entity>();
@@ -77,6 +78,7 @@ const enemyToState = (enemyData: Enemy): EnemyStateData => ({
   nextHealPulseAt: enemyData.nextHealPulseAt,
   healPulse: enemyData.healPulse,
   split: enemyData.split,
+  phase: enemyData.phase,
 });
 
 const enemyToMotion = (enemyData: Enemy): EnemyMotionData => ({
@@ -207,6 +209,12 @@ export const enemyActions = createActions((world) => ({
     entity.set(Position, enemyToPosition(enemyData));
     entity.set(FacingDirection, enemyToFacing(enemyData));
     entity.add(EnemyLocomotion(enemyToLocomotion(enemyData)));
+    // Only enemies whose config defines a `phase` carry the cycle (and the
+    // invulnerability gate on it); the PhaseSystem baselines the timestamp on
+    // its first pass, so the trait here is just the "has the behavior" marker.
+    if (enemyData.phase) {
+      entity.add(EnemyPhase);
+    }
 
     enemyEntitiesById.set(enemyData.id, entity);
 
@@ -344,6 +352,12 @@ export const enemyActions = createActions((world) => ({
 
     const enemy = entity.get(EnemyState);
     if (!enemy) return false;
+
+    // A phased Phantom (EnemyPhase present only on phased-cycling enemies,
+    // `isPhased` while in its invulnerable window) drops the whole hit: no
+    // health change, no stats receipt, no kill, no dodge roll.
+    const phase = entity.get(EnemyPhase);
+    if (phase?.isPhased) return false;
 
     if (
       enemy.health > 0 &&

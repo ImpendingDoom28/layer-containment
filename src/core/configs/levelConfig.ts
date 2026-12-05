@@ -9,6 +9,7 @@ import type {
   Enemy,
   EnemyUpgradeStack,
   PathWaypoint,
+  PhaseConfig,
   Projectile,
   WaterBody,
   WaterBodyConfig,
@@ -24,7 +25,14 @@ const towerTypeSchema = z.enum([
   "relay",
   "chain",
 ]);
-const enemyTypeSchema = z.enum(["basic", "fast", "tank", "medic", "splitter"]);
+const enemyTypeSchema = z.enum([
+  "basic",
+  "fast",
+  "tank",
+  "medic",
+  "splitter",
+  "phantom",
+]);
 
 const healPulseConfigSchema = z.object({
   radius: z.number(),
@@ -34,6 +42,11 @@ const healPulseConfigSchema = z.object({
 const splitConfigSchema = z.object({
   minChildren: z.number().int().min(1),
   maxChildren: z.number().int().min(1),
+});
+const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
+  solidSeconds: z.number().positive(),
+  phaseSeconds: z.number().positive(),
+  phaseSpeedMultiplier: z.number().positive(),
 });
 const projectileTypeSchema = z.enum([
   "aoe",
@@ -267,6 +280,7 @@ const enemySchema: z.ZodType<Enemy> = z.object({
   healPulse: healPulseConfigSchema.optional(),
   nextHealPulseAt: z.number().optional(),
   split: splitConfigSchema.optional(),
+  phase: phaseConfigSchema.optional(),
 });
 
 const projectileSchema: z.ZodType<Projectile> = z.object({

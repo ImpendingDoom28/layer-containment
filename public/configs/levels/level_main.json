@@ -15,7 +15,8 @@
     "basic": 10,
     "fast": 5,
     "medic": 1,
-    "tank": 2
+    "tank": 2,
+    "phantom": 2
   },
   "gridSize": 20,
   "waters": [],

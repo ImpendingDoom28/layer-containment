@@ -2,6 +2,7 @@ import type { SimulationFrame } from "./types";
 
 export type SimulationPipelineSystems = {
   applySlow: (simulationTimeSeconds: number) => void;
+  applyPhase: (simulationTimeSeconds: number) => void;
   applyEffects: () => void;
   settleEnemyDeaths: (simulationTimeSeconds: number) => void;
   splitEnemies: () => void;
@@ -23,6 +24,10 @@ export const runSimulationPipeline = (
 ): void => {
   if (frame.canResolveGameplay) {
     systems.applySlow(frame.simulationTimeSeconds);
+    // The phase toggle runs with the other gameplay-resolving systems (it
+    // freezes on pause, like slow expiry and heal pulses) and before movement
+    // so the frame's movement uses the fresh solid/phase speed.
+    systems.applyPhase(frame.simulationTimeSeconds);
     systems.healEnemies(frame.simulationTimeSeconds);
   }
   systems.applyEffects();

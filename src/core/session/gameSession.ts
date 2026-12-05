@@ -16,6 +16,7 @@ import { runEnemySplitSystem } from "../ecs/systems/enemySplitSystem";
 import { runBaseDefeatSystem } from "../ecs/systems/gameProcessSystem";
 import { runMedicHealPulseSystem } from "../ecs/systems/medicHealPulseSystem";
 import { runPathSwapSystem } from "../ecs/systems/pathSwapSystem";
+import { runPhaseSystem } from "../ecs/systems/phaseSystem";
 import { runSlowSystem } from "../ecs/systems/slowSystem";
 import { runStatsSystem } from "../ecs/systems/statsSystem";
 import { isBase, requestBaseDefeat } from "../ecs/traits/base";
@@ -184,6 +185,7 @@ export const createGameSession = ({
 
   const systems = {
     applySlow: (time: number) => runSlowSystem(world, time),
+    applyPhase: (time: number) => runPhaseSystem(world, time),
     applyEffects: () => runApplyEffectSystem(world),
     settleEnemyDeaths: (time: number) => runEnemyDeathSystem(world, time),
     splitEnemies: () => runEnemySplitSystem(world, getNextEnemyId),

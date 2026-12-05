@@ -5,6 +5,7 @@ import { runEnemyMovementSystem } from "./enemyMovementSystem";
 import { enemyActions } from "../actions/enemyActions";
 import { getEnemySnapshots } from "../selectors/enemySnapshots";
 import { EnemyMotion, EnemyState } from "../traits/enemy";
+import { EnemyPhase } from "../traits/phase";
 import { EnemySlow } from "../traits/slow";
 import { PathSwap } from "../traits/pathSwap";
 import { Position } from "../traits/position";
@@ -105,6 +106,42 @@ describe("enemyMovementSystem", () => {
 
     expect(motionOf(entity).pathProgress).toBeCloseTo(0.1);
     expect(positionOf(entity).x).toBeCloseTo(1);
+  });
+
+  const phantom = (id: number, overrides: Partial<Enemy> = {}): Enemy => ({
+    ...makeEnemy(id, { type: "phantom", speed: 1.6, ...overrides }),
+    phase: { solidSeconds: 3, phaseSeconds: 2, phaseSpeedMultiplier: 1.5 },
+  });
+
+  it("moves a phased phantom at the phase-multiplied speed", () => {
+    const entity = enemyActions(testWorld).spawnEnemy(phantom(1));
+    entity.set(EnemyPhase, { isPhased: true, nextTransitionAt: 100 });
+
+    // effective speed = 1.6 * 1.5 = 2.4 -> 0.48 world units of travel.
+    run(0.2, 4);
+
+    expect(positionOf(entity).x).toBeCloseTo(0.48, 5);
+  });
+
+  it("composes slow and phase multipliers", () => {
+    const entity = enemyActions(testWorld).spawnEnemy(phantom(1));
+    entity.add(EnemySlow({ multiplier: 0.5, until: 100 }));
+    entity.set(EnemyPhase, { isPhased: true, nextTransitionAt: 100 });
+
+    // effective speed = 1.6 * 0.5 * 1.5 = 1.2 -> 0.24 world units.
+    run(0.2, 4);
+
+    expect(positionOf(entity).x).toBeCloseTo(0.24, 5);
+  });
+
+  it("moves a solid phantom at its base speed (no multiplier)", () => {
+    const entity = enemyActions(testWorld).spawnEnemy(phantom(1));
+    entity.set(EnemyPhase, { isPhased: false, nextTransitionAt: 100 });
+
+    // effective speed = 1.6 -> 0.32 world units of travel.
+    run(0.2, 1);
+
+    expect(positionOf(entity).x).toBeCloseTo(0.32, 5);
   });
 
   it("moves at the same world-space speed on a longer path", () => {

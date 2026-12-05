@@ -46,6 +46,7 @@ const ALL_ENEMY_TYPES: EnemyType[] = [
   "tank",
   "medic",
   "splitter",
+  "phantom",
 ];
 
 type LevelEditorStoreState = {

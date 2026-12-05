@@ -2,6 +2,7 @@ import type { World } from "koota";
 import { Vector3 } from "three";
 
 import { EnemyMotion, EnemyState } from "../traits/enemy";
+import { EnemyPhase } from "../traits/phase";
 import { EnemySlow } from "../traits/slow";
 import { PathSwap } from "../traits/pathSwap";
 import { Position } from "../traits/position";
@@ -92,10 +93,17 @@ export const runEnemyMovementSystem = (
         // a slow is in effect, so absence means full speed. `until > effectiveTime`
         // (effectiveTime >= 0) already implies the slow is not expired.
         const slow = entity.get(EnemySlow);
-        const effectiveSpeed =
+        let effectiveSpeed =
           slow && slow.until > effectiveTime && slow.multiplier < 1
             ? state.speed * slow.multiplier
             : state.speed;
+        // A phased Phantom moves at its phase speed (the PhaseSystem toggles
+        // the flag this frame, before movement runs); slow and phase multiply
+        // together — a slow tower still slows it while it is phased.
+        const phase = entity.get(EnemyPhase);
+        if (phase?.isPhased && state.phase) {
+          effectiveSpeed *= state.phase.phaseSpeedMultiplier;
+        }
 
         const path = pathWaypoints[state.pathIndex];
         const pathLength = path ? getPathLength(path) : 0;

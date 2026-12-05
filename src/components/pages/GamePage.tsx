@@ -28,6 +28,7 @@ import { KeyboardHandlingSystem } from "../systems/KeyboardHandlingSystem";
 import { PostFX } from "../scenes/shared/PostFX";
 import { ShaderReadyGate } from "../systems/ShaderReadyGate";
 import { BackgroundGameLoopSystem } from "../systems/BackgroundGameLoopSystem";
+import { SimTimeTracker } from "../systems/SimTimeTracker";
 import {
   PLAYABLE_LEVEL_IDS,
   type PlayableLevelId,
@@ -292,6 +293,7 @@ export const GamePage: FC<GamePageProps> = ({
         )}
 
         <SimulationClockProvider>
+          <SimTimeTracker />
           <WaterClockProvider>
             <GameSessionSystem session={session}>
               <Suspense fallback={<HUDLoading message={loadingMessage} />}>

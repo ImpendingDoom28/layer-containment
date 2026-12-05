@@ -220,10 +220,10 @@ const REGEN_POINT_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uColor;
   varying float vProgress;
   void main() {
-    if (uMap == nullptr) {
-      gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0);
-      return;
-    }
+    // The glow texture is always present in the browser (a canvas 2d context
+    // always exists there); node (RTTR) never compiles this shader, so no
+    // null guard is possible or needed — GLSL can't compare a sampler2D
+    // against null anyway.
     // Fade in on spawn and out on the way up (sine, the old behaviour) so the
     // stream reads as a continuous plume rather than a popping line.
     float alpha = 0.85 * sin(vProgress * 3.14159265359);
@@ -256,10 +256,14 @@ const getRegenPointMaterial = (color: string): ShaderMaterial => {
   regenPointMaterialCache.set(color, material);
   return material;
 };
-// Shared buffer for the (up-to max-tier) points; the visible count is set per
-// enemy via drawRange. Never disposed.
+// The stream buffer is sized for the max tier; the visible count is set per
+// enemy via drawRange. The attributes are mutated every frame, so each enemy
+// owns its own geometry — a shared one would let the last-updated enemy
+// clobber every other regenerating enemy's stream. The texture and materials
+// stay shared; the per-enemy geometry is disposed on unmount (same pattern as
+// the shield/strap merged geometries).
 const REGEN_POINT_MAX = REGEN_PARTICLE_BASE + 2 * REGEN_PARTICLE_STEP;
-const REGEN_POINT_GEOMETRY: BufferGeometry = (() => {
+const createRegenPointGeometry = (): BufferGeometry => {
   const positions = new Float32Array(REGEN_POINT_MAX * 3);
   const progress = new Float32Array(REGEN_POINT_MAX);
   const geometry = new BufferGeometry();
@@ -278,7 +282,7 @@ const REGEN_POINT_GEOMETRY: BufferGeometry = (() => {
   bounds.max.set(0.75, 0.85, 0.75);
   geometry.boundingBox = bounds;
   return geometry;
-})();
+};
 
 const _mergeM = new Matrix4();
 const _mergeQ = new Quaternion();
@@ -521,6 +525,18 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
       };
     }, [strapGeometry]);
 
+    // Each enemy owns its regen stream buffer (positions + progress are
+    // mutated per frame), so it must not be shared between enemies.
+    const regenPointGeometry = useMemo(
+      () => (layout.hasRegen ? createRegenPointGeometry() : null),
+      [layout.hasRegen]
+    );
+    useEffect(() => {
+      return () => {
+        regenPointGeometry?.dispose();
+      };
+    }, [regenPointGeometry]);
+
     useFrame((state, delta) => {
       const scaledDelta = delta * getTimeScale();
       timeRef.current += scaledDelta;
@@ -658,7 +674,7 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
                 positions/progress by the frame loop above. */}
             <points
               ref={regenPointsRef}
-              geometry={REGEN_POINT_GEOMETRY}
+              geometry={regenPointGeometry}
               material={getRegenPointMaterial(layout.regenColor)}
               frustumCulled={false}
             />

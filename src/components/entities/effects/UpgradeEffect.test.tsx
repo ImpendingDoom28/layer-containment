@@ -112,6 +112,14 @@ const countGeometry = (renderer: Renderer, type: string): number =>
 const countByType = (renderer: Renderer, type: string): number =>
   renderer.scene.findAll((node) => node.type === type).length;
 
+// The live `Points` object for a `<points>` stream in the scene.
+const pointsObject = (
+  renderer: Renderer
+): { geometry: { type: string } } | null => {
+  const node = renderer.scene.findAll((n) => n.type === "Points")[0];
+  return node ? (objectOf(node) as { geometry: { type: string } }) : null;
+};
+
 describe("UpgradeEffect", () => {
   it("renders one shield plate per tier (Armored)", async () => {
     useGameStore.setState({ enemyUpgrades: upgradeConfigs });
@@ -194,6 +202,11 @@ describe("UpgradeEffect", () => {
       expect(countByType(tier3, "Points")).toBe(1);
       expect(countGeometry(tier1, "SphereGeometry")).toBe(0);
       expect(countGeometry(tier3, "SphereGeometry")).toBe(0);
+      // Each enemy owns its stream buffer (positions/progress are mutated per
+      // frame), so the two `Points` objects must not share a geometry.
+      expect(pointsObject(tier1)?.geometry).not.toBe(
+        pointsObject(tier3)?.geometry
+      );
     } finally {
       tier1.unmount();
       tier3.unmount();

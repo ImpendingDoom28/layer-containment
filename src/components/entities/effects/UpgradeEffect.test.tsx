@@ -107,6 +107,11 @@ const getMeshes = (renderer: Renderer): Mesh[] =>
 const countGeometry = (renderer: Renderer, type: string): number =>
   getMeshes(renderer).filter((mesh) => mesh.geometry.type === type).length;
 
+// Count scene nodes by their three.js object `type` (e.g. "Points"), which is
+// how a `<points>` stream is detected (its geometry is a plain BufferGeometry).
+const countByType = (renderer: Renderer, type: string): number =>
+  renderer.scene.findAll((node) => node.type === type).length;
+
 describe("UpgradeEffect", () => {
   it("renders one shield plate per tier (Armored)", async () => {
     useGameStore.setState({ enemyUpgrades: upgradeConfigs });
@@ -180,12 +185,15 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-      // 1 ground ring per stack; the particle stream grows with the tier
-      // (3 + tier - 1) so tiers are distinguishable.
+      // 1 ground ring per stack; the rising stream is a single `Points` object
+      // per enemy (one draw call) whose visible count is tier-driven via
+      // drawRange, so tiers differ only by how many points that object draws.
       expect(countGeometry(tier1, "RingGeometry")).toBe(1);
       expect(countGeometry(tier3, "RingGeometry")).toBe(1);
-      expect(countGeometry(tier1, "SphereGeometry")).toBe(3);
-      expect(countGeometry(tier3, "SphereGeometry")).toBe(5);
+      expect(countByType(tier1, "Points")).toBe(1);
+      expect(countByType(tier3, "Points")).toBe(1);
+      expect(countGeometry(tier1, "SphereGeometry")).toBe(0);
+      expect(countGeometry(tier3, "SphereGeometry")).toBe(0);
     } finally {
       tier1.unmount();
       tier3.unmount();

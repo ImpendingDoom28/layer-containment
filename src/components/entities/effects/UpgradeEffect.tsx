@@ -2,18 +2,23 @@ import { useFrame } from "@react-three/fiber";
 import { FC, memo, useEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending,
+  BufferAttribute,
   CanvasTexture,
+  Color,
   DoubleSide,
   Euler,
+  Float32BufferAttribute,
   Matrix4,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Quaternion,
-  SphereGeometry,
+  ShaderMaterial,
   Vector3,
-  type BufferGeometry,
+  Box3,
+  BufferGeometry,
   type Group,
   type Mesh,
+  type Points,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
@@ -26,7 +31,6 @@ import type {
   EnemyUpgradeStack,
 } from "../../../core/types/game";
 
-import { EmissiveParticleSphere } from "./primitives/EmissiveParticleSphere";
 import {
   GLOW_SHELL_GEOMETRY,
   REGEN_RING_GEOMETRY,
@@ -40,12 +44,36 @@ type UpgradeEffectProps = {
 };
 
 const FALLBACK_COLOR = "#ffffff";
-const REGEN_PARTICLE_BASE = 3;
-const REGEN_RING_SCALE_BASE = 1.1;
-const REGEN_RING_SCALE_STEP = 0.15;
-// Mid radius of the ring annulus (see REGEN_RING_GEOMETRY); particles rise
-// from the band at this distance from the body.
-const REGEN_RING_RADIUS = 1.41;
+// The regen ring is a crisp ground stripe hugging the body's base (unit radius
+// 1, see REGEN_RING_GEOMETRY). The tier scale keeps it clear of the body and
+// grows it slightly each tier; the same value anchors the particle stream.
+const REGEN_RING_SCALE_BASE = 1.04;
+const REGEN_RING_SCALE_STEP = 0.05;
+// The rising glow points: more per tier (readable tier difference), faster
+// than before so the stream doesn't sit on the enemy.
+const REGEN_PARTICLE_BASE = 4;
+const REGEN_PARTICLE_STEP = 2;
+const REGEN_POINT_SIZE = 0.22;
+const REGEN_POINT_SIZE_GROWTH = 1.0;
+
+// The ground ring uses the same crisp basic material as the selected tower's
+// range circle (unlit, fully opaque-ish, double-sided) — the "same ring on the
+// bottom as the range circle" look — only tinted with the upgrade color.
+// Cached per color; never disposed (app-lifetime, tiny).
+const regenRingMaterialCache = new Map<string, MeshBasicMaterial>();
+const getRegenRingMaterial = (color: string): MeshBasicMaterial => {
+  const entry = regenRingMaterialCache.get(color);
+  if (entry) return entry;
+  const material = new MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.9,
+    side: DoubleSide,
+    depthWrite: false,
+  });
+  regenRingMaterialCache.set(color, material);
+  return material;
+};
 
 /**
  * White-to-transparent fade along the strap length (u=0 is the tail, u=1 the
@@ -140,9 +168,117 @@ const STRAP_MATERIAL = new MeshBasicMaterial({
 });
 if (STRAP_FADE_TEXTURE) STRAP_MATERIAL.map = STRAP_FADE_TEXTURE;
 
-// The rising regen particles are small enough that one shared 0.06-radius
-// sphere covers every tier; it is not disposed.
-const REGEN_PARTICLE_GEOMETRY = new SphereGeometry(0.06, 8, 8);
+// One soft radial-gradient sprite shared by every regen glow point (a canvas
+// glow: white core fading to transparent). Lazily created so importing this
+// module in a DOM-less (node) test environment never touches `document`.
+let regenGlowTexture: CanvasTexture | null = null;
+const getRegenGlowTexture = (): CanvasTexture | null => {
+  if (regenGlowTexture) return regenGlowTexture;
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, "rgba(255,255,255,1)");
+  gradient.addColorStop(0.35, "rgba(255,255,255,0.65)");
+  gradient.addColorStop(0.7, "rgba(255,255,255,0.2)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 64, 64);
+  regenGlowTexture = new CanvasTexture(canvas);
+  return regenGlowTexture;
+};
+
+// A single soft glow point instead of a faceted sphere: the previous small
+// SphereGeometry particles read as hard, chunky dots (low-poly shading + a
+// hard alpha edge), so each is now a billboarding point sprite — a radial
+// gradient that is soft-edged, round, and camera-facing, and blends additively
+// so overlapping points merge into a continuous stream instead of separate
+// spheres. One `Points` object per enemy (one draw call) replaces the per-
+// particle meshes; positions and per-point progress are written to the buffer
+// in `useFrame`. The point size follows three's size-attenuation convention
+// (`size * halfViewportHeight / -mvPosition.z`), so the points shrink with
+// distance exactly like the rest of the scene.
+const REGEN_POINT_VERTEX_SHADER = /* glsl */ `
+  attribute float aProgress;
+  uniform float uSize;
+  uniform float uScale;
+  uniform float uGrowth;
+  varying float vProgress;
+  void main() {
+    vProgress = aProgress;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = uSize * (1.0 + uGrowth * aProgress) * uScale / max(-mvPosition.z, 1e-4);
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+const REGEN_POINT_FRAGMENT_SHADER = /* glsl */ `
+  precision highp float;
+  uniform sampler2D uMap;
+  uniform vec3 uColor;
+  varying float vProgress;
+  void main() {
+    if (uMap == nullptr) {
+      gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0);
+      return;
+    }
+    // Fade in on spawn and out on the way up (sine, the old behaviour) so the
+    // stream reads as a continuous plume rather than a popping line.
+    float alpha = 0.85 * sin(vProgress * 3.14159265359);
+    gl_FragColor = vec4(uColor, alpha);
+    gl_FragColor *= texture2D(uMap, gl_PointCoord);
+  }
+`;
+// One Points material per color (the stream is tinted by the upgrade's
+// indicator color); every enemy of that color shares the program. Never
+// disposed (app-lifetime, tiny).
+const regenPointMaterialCache = new Map<string, ShaderMaterial>();
+const getRegenPointMaterial = (color: string): ShaderMaterial => {
+  const entry = regenPointMaterialCache.get(color);
+  if (entry) return entry;
+  const material = new ShaderMaterial({
+    vertexShader: REGEN_POINT_VERTEX_SHADER,
+    fragmentShader: REGEN_POINT_FRAGMENT_SHADER,
+    uniforms: {
+      uSize: { value: REGEN_POINT_SIZE },
+      uScale: { value: 1 },
+      uGrowth: { value: REGEN_POINT_SIZE_GROWTH },
+      uColor: { value: new Color(color) },
+      uMap: { value: getRegenGlowTexture() },
+    },
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    blending: AdditiveBlending,
+  });
+  regenPointMaterialCache.set(color, material);
+  return material;
+};
+// Shared buffer for the (up-to max-tier) points; the visible count is set per
+// enemy via drawRange. Never disposed.
+const REGEN_POINT_MAX = REGEN_PARTICLE_BASE + 2 * REGEN_PARTICLE_STEP;
+const REGEN_POINT_GEOMETRY: BufferGeometry = (() => {
+  const positions = new Float32Array(REGEN_POINT_MAX * 3);
+  const progress = new Float32Array(REGEN_POINT_MAX);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute(positions, 3)
+  );
+  geometry.setAttribute("aProgress", new BufferAttribute(progress, 1));
+  // Static, conservative bounds covering the largest enemy's stream (x/z
+  // ~0.7, y up to ~0.8). The points are `frustumCulled={false}`, so three
+  // never tests them directly; these bounds only feed the enemy group's own
+  // frustum-culling radius (which reads `geometry.boundingBox` for Points) so
+  // a rising stream never outgrows the culling sphere at the view boundary.
+  const bounds = new Box3();
+  bounds.min.set(-0.75, 0, -0.75);
+  bounds.max.set(0.75, 0.85, 0.75);
+  geometry.boundingBox = bounds;
+  return geometry;
+})();
 
 const _mergeM = new Matrix4();
 const _mergeQ = new Quaternion();
@@ -240,7 +376,8 @@ const buildEffectLayout = (
       case "regenerating":
         layout.hasRegen = true;
         layout.regenTier = stack.tier;
-        layout.regenParticleCount = REGEN_PARTICLE_BASE + (stack.tier - 1);
+        layout.regenParticleCount =
+          REGEN_PARTICLE_BASE + (stack.tier - 1) * REGEN_PARTICLE_STEP;
         layout.regenColor = colorOf(stack.id);
         break;
       case "swift":
@@ -266,8 +403,9 @@ const buildEffectLayout = (
  *   body (1/2/3 per tier).
  * - Unstoppable: a shallow purple glow shell hugging the body; the higher the
  *   tier, the wider and brighter the halo.
- * - Regenerating: a green disc on the ground emitting a stream of green
- *   particles that rise and fade out.
+ * - Regenerating: a crisp green ground ring hugging the body (the same flat
+ *   strip style as the selected tower's range circle) emitting a smooth stream
+ *   of green glow points that rise and fade out.
  * - Swift: white speed straps trailing behind the enemy along its travel
  *   direction (1/2/3 per tier).
  * - Missing Out: a pale blue "phantom" shell hugging the body that pulses in
@@ -283,7 +421,7 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
     const glowRef = useRef<Mesh>(null);
     const ghostRef = useRef<Mesh>(null);
     const ringRef = useRef<Mesh>(null);
-    const particleRefs = useRef<(Mesh | null)[]>([]);
+    const regenPointsRef = useRef<Points>(null);
 
     const layout = useMemo(
       () => buildEffectLayout(upgradeStacks, enemyUpgrades),
@@ -383,7 +521,7 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
       };
     }, [strapGeometry]);
 
-    useFrame((_, delta) => {
+    useFrame((state, delta) => {
       const scaledDelta = delta * getTimeScale();
       timeRef.current += scaledDelta;
       const time = timeRef.current;
@@ -407,37 +545,48 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
       }
 
       if (layout.hasRegen) {
-        // Per-tier ring scale keeps the band outside the body and wider each
-        // tier; the same value anchors the particle stream to the band.
+        // Per-tier ring scale keeps the band hugging the body and a touch
+        // wider each tier; the same value anchors the glow stream to the band.
         const ringScale =
           REGEN_RING_SCALE_BASE +
           (layout.regenTier - 1) * REGEN_RING_SCALE_STEP;
         if (ringRef.current) {
           ringRef.current.scale.setScalar(enemySize * ringScale * pulse);
         }
-        const particleCount = layout.regenParticleCount;
-        for (let i = 0; i < particleCount; i++) {
-          const particle = particleRefs.current[i];
-          if (!particle) continue;
-          const progress = (time * 0.6 + i * (1 / particleCount)) % 1;
-          // Particles rise from the ring's circumference (not the body core),
-          // each anchored to a fixed angle on the band and drifting outward a
-          // touch as it climbs, so the stream reads as emanating from the ring
-          // itself.
-          const angle = i * ((Math.PI * 2) / particleCount) + time * 0.25;
-          const radius =
-            enemySize * ringScale * (REGEN_RING_RADIUS + progress * 0.1);
-          particle.position.set(
-            Math.cos(angle) * radius,
-            enemySize * (0.06 + progress * 1.5),
-            Math.sin(angle) * radius
-          );
-          particle.scale.setScalar(0.7 + progress * 1.3);
-          (particle.material as MeshStandardMaterial).opacity =
-            0.9 * Math.sin(progress * Math.PI);
+        const points = regenPointsRef.current;
+        if (points) {
+          const { position, aProgress } = points.geometry.attributes as {
+            position: BufferAttribute;
+            aProgress: BufferAttribute;
+          };
+          const posArray = position.array as Float32Array;
+          const progressArray = aProgress.array as Float32Array;
+          const particleCount = layout.regenParticleCount;
+          // Only the tier's points are drawn (the shared buffer is sized for
+          // the max tier).
+          points.geometry.setDrawRange(0, particleCount);
+          for (let i = 0; i < particleCount; i++) {
+            const progress = (time * 0.8 + i / particleCount) % 1;
+            // Each point is anchored to a fixed angle on the ring and slowly
+            // spirals as it climbs, so the stream reads as emanating from the
+            // ring itself (the radius drifts out slightly with the climb).
+            const angle =
+              i * ((Math.PI * 2) / particleCount) + time * 0.25;
+            const radius =
+              enemySize * ringScale * (0.98 + progress * 0.12);
+            posArray[i * 3] = Math.cos(angle) * radius;
+            posArray[i * 3 + 1] = enemySize * (0.05 + progress * 1.4);
+            posArray[i * 3 + 2] = Math.sin(angle) * radius;
+            progressArray[i] = progress;
+          }
+          position.needsUpdate = true;
+          aProgress.needsUpdate = true;
+          // Match three's size-attenuation scale (half the viewport height) so
+          // the glow points shrink with distance exactly like the scene.
+          const material = points.material as ShaderMaterial;
+          material.uniforms["uScale"].value = state.size.height * 0.5;
         }
       }
-
     });
 
     if (upgradeStacks.length === 0) return null;
@@ -502,23 +651,17 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
                   (layout.regenTier - 1) * REGEN_RING_SCALE_STEP)
               }
               geometry={REGEN_RING_GEOMETRY}
-              // Faint: the ring is a subtle emitter, not a bold green slab —
-              // the particle stream carries the "regenerating" read.
-              material={getEmissiveMaterial(layout.regenColor, 0.3, 0.7)}
+              material={getRegenRingMaterial(layout.regenColor)}
             />
-            {Array.from({ length: layout.regenParticleCount }, (_, index) => (
-              <EmissiveParticleSphere
-                key={`regen-particle-${index}`}
-                ref={(el) => {
-                  if (el) particleRefs.current[index] = el;
-                }}
-                radius={0.06}
-                geometry={REGEN_PARTICLE_GEOMETRY}
-                color={layout.regenColor}
-                emissiveIntensity={1.5}
-                opacity={0.9}
-              />
-            ))}
+            {/* One `Points` object (one draw call) for the whole stream: the
+                per-tier count is driven by `drawRange` and the point
+                positions/progress by the frame loop above. */}
+            <points
+              ref={regenPointsRef}
+              geometry={REGEN_POINT_GEOMETRY}
+              material={getRegenPointMaterial(layout.regenColor)}
+              frustumCulled={false}
+            />
           </>
         )}
       </group>

@@ -6,6 +6,7 @@ export const FALLBACK_ENEMY_TYPES: EnemyType[] = [
   "tank",
   "medic",
   "splitter",
+  "phantom",
 ];
 
 export const getEnemyTypeOptions = (

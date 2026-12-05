@@ -14,6 +14,7 @@ const frame: SimulationFrame = {
 
 const createSystems = (calls: string[]): SimulationPipelineSystems => ({
   applySlow: () => calls.push("slow"),
+  applyPhase: () => calls.push("phase"),
   applyEffects: () => calls.push("effects"),
   settleEnemyDeaths: () => calls.push("death"),
   splitEnemies: () => calls.push("split"),
@@ -36,6 +37,7 @@ describe("runSimulationPipeline", () => {
 
     expect(calls).toEqual([
       "slow",
+      "phase",
       "heal",
       "effects",
       "death",

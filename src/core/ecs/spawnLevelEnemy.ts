@@ -28,7 +28,14 @@ import { PathSwap } from "./traits/pathSwap";
 export type SpawnLevelEnemyOverrides = Partial<
   Pick<
     EnemyConfig,
-    "health" | "speed" | "size" | "healthLoss" | "reward" | "name" | "color"
+    | "health"
+    | "speed"
+    | "size"
+    | "healthLoss"
+    | "reward"
+    | "name"
+    | "color"
+    | "phase"
   >
 > & {
   /** Tags the spawned entity with `IsBoss` (the HUD boss bar watches for it). */
@@ -135,6 +142,9 @@ export const spawnLevelEnemy = (
     regeneration,
     slowResistance,
     dodgeChance,
+    // A boss can carry its own phase cycle (e.g. the Salt Colossus) even when
+    // the base type does not define one; the type's config is the default.
+    phase: overrides?.phase ?? enemyConfig.phase,
   };
 
   const entity = enemyActions(world).spawnEnemy(enemy);

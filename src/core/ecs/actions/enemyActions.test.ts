@@ -31,6 +31,8 @@ import {
   endPauseSegment,
   getEffectiveGameTime,
 } from "../../../utils/pauseClock";
+import { EnemyPhase } from "../traits/phase";
+import { runPhaseSystem } from "../systems/phaseSystem";
 
 const baseEnemy = (id: number, health: number): Enemy => ({
   id,
@@ -369,6 +371,63 @@ describe("enemyActions", () => {
 
     expect(killed).toBe(false);
     expect(testWorld.query(EnemyState)[0]?.get(EnemyState)!.health).toBe(70);
+    expect(testWorld.query(damageDealtRequest)).toHaveLength(1);
+  });
+
+  const phantomEnemy = (id: number, health: number): Enemy => ({
+    ...baseEnemy(id, health),
+    type: "phantom",
+    health: 70,
+    maxHealth: 70,
+    speed: 1.6,
+    reward: 16,
+    healthLoss: 2,
+    phase: { solidSeconds: 3, phaseSeconds: 2, phaseSpeedMultiplier: 1.5 },
+  });
+
+  it("a phased phantom drops every hit: no damage, no stats receipt", () => {
+    statsActions(testWorld).startRunStats();
+    const entity = enemyActions(testWorld).spawnEnemy(phantomEnemy(1, 70));
+
+    // t=0 establishes the baseline (solid until t=3); t=3 flips it phased.
+    runPhaseSystem(testWorld, 0);
+    runPhaseSystem(testWorld, 3);
+    expect(entity.get(EnemyPhase)).toEqual({
+      isPhased: true,
+      nextTransitionAt: 5,
+    });
+
+    const dodgedSpy = vi.fn();
+    gameEvents.on(GameEvent.ENEMY_DODGED, dodgedSpy);
+    const dropped = enemyActions(testWorld).damageEnemy(1, 10, {
+      towerType: "basic",
+    });
+
+    expect(dropped).toBe(false);
+    expect(
+      testWorld.query(EnemyState)[0]?.get(EnemyState)!.health
+    ).toBe(70);
+    expect(testWorld.query(damageDealtRequest)).toHaveLength(0);
+    expect(dodgedSpy).not.toHaveBeenCalled();
+    gameEvents.off(GameEvent.ENEMY_DODGED, dodgedSpy);
+  });
+
+  it("a solid phantom takes damage normally", () => {
+    statsActions(testWorld).startRunStats();
+    enemyActions(testWorld).spawnEnemy(phantomEnemy(2, 70));
+
+    // Baseline only: still solid at t=1.
+    runPhaseSystem(testWorld, 0);
+    runPhaseSystem(testWorld, 1);
+
+    const killed = enemyActions(testWorld).damageEnemy(2, 30, {
+      towerType: "basic",
+    });
+
+    expect(killed).toBe(false);
+    expect(
+      testWorld.query(EnemyState)[0]?.get(EnemyState)!.health
+    ).toBe(40);
     expect(testWorld.query(damageDealtRequest)).toHaveLength(1);
   });
 

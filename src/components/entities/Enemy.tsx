@@ -44,6 +44,7 @@ import {
 } from "../../utils/planetSurfaceMapping";
 import { useFrustumCulling } from "../../core/hooks/useFrustumCulling";
 import { EnemyMotion, EnemyState } from "../../core/ecs/traits/enemy";
+import { EnemyPhase } from "../../core/ecs/traits/phase";
 import { FacingDirection } from "../../core/ecs/traits/facing";
 import { EnemySlow } from "../../core/ecs/traits/slow";
 import { Position } from "../../core/ecs/traits/position";
@@ -51,6 +52,7 @@ import { PathSwap } from "../../core/ecs/traits/pathSwap";
 import { useSimulationClock } from "../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../core/hooks/useReducedMotion";
 import { HitFlash } from "./effects/HitFlash";
+import { PhaseGlow } from "./effects/PhaseGlow";
 import { MedicHealBurstEffect } from "./effects/MedicHealBurstEffect";
 import { PathSwapEffect } from "./effects/PathSwapEffect";
 import { SlowEffect } from "./effects/SlowEffect";
@@ -246,6 +248,16 @@ export const Enemy: FC<EnemyProps> = memo(
     // they carry no pop-out (they render at rest, fully opaque).
     const spawnFromPortalRef = useRef(true);
 
+    // The Phantom's phase-fade material copies: the body's (baked) materials
+    // are shared by every enemy of a type, so a phased Phantom fading must not
+    // fade its siblings — the clone-once/restore-on-settle pattern the spawn
+    // pop-out uses. `phaseFadingRef` stays true while the body carries its
+    // per-instance copies, so the unmount cleanup knows to restore + dispose
+    // (the koota entity is gone by then, so the trait can't be read).
+    const phaseMaterialRefs = useRef<
+      { object: Object3D; original: Material; clone: Material }[] | null
+    >(null);
+    const phaseFadingRef = useRef(false);
     // Per-enemy material for the hit-flash overlay: the body itself shares a
     // cached material per color, so a flash must live on its own mesh to avoid
     // lighting every same-colored enemy at once. Emissive is kept dim so the
@@ -270,6 +282,23 @@ export const Enemy: FC<EnemyProps> = memo(
     useEffect(
       () => () => {
         spawnInMaterialRefs.current?.forEach(({ clone }) => clone.dispose());
+      },
+      []
+    );
+
+    // The phase-fade copies are the same: if the enemy unmounts mid-phase the
+    // per-instance clones must go back to the shared originals and be disposed
+    // (the koota entity is already gone, so the restore can't be driven by the
+    // trait anymore).
+    useEffect(
+      () => () => {
+        if (phaseFadingRef.current && phaseMaterialRefs.current) {
+          for (const entry of phaseMaterialRefs.current) {
+            (entry.object as unknown as { material: Material }).material =
+              entry.original;
+            entry.clone.dispose();
+          }
+        }
       },
       []
     );
@@ -441,6 +470,67 @@ export const Enemy: FC<EnemyProps> = memo(
           // A portal pop-out whose body isn't mounted yet: hold the rest pose
           // (the pop starts on the first frame the body exists).
           meshRef.current.scale.setScalar(1);
+        }
+      }
+
+      // The Phantom's phase fade: while `isPhased` (toggled by the PhaseSystem)
+      // the body fades to a translucent ghost, solid it fades back to full
+      // opacity. Same clone-once/restore-on-settle pattern as the spawn pop-out
+      // (the baked materials are shared by every enemy of a type, so the fade
+      // rides on per-instance copies). It composes with the pop-out: both use
+      // the same `setSpawnInOpacity` semantics and, while the pop runs, the pop
+      // writes the clones last (it owns them until it settles).
+      if (snapshot?.phase && bodyModelRef.current) {
+        const phased = entity.get(EnemyPhase)?.isPhased === true;
+        if (phased && !phaseFadingRef.current && !spawnInMaterialRefs.current) {
+          // Clone the body's baked materials once, on the first frame the body
+          // exists while phased, so the fade runs on per-instance copies. The
+          // hit-flash marker's material (a per-enemy instance) stays shared so
+          // the enemy's flash still works.
+          const entries: {
+            object: Object3D;
+            original: Material;
+            clone: Material;
+          }[] = [];
+          bodyModelRef.current.traverse((object) => {
+            const mesh = object as {
+              isMesh?: boolean;
+              material?: Material | Material[];
+            };
+            if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+            if (!mesh.material || mesh.material === flashMaterial) return;
+            const original = mesh.material;
+            const clone = original.clone();
+            mesh.material = clone;
+            entries.push({ object, original, clone });
+          });
+          phaseMaterialRefs.current = entries;
+          phaseFadingRef.current = true;
+        }
+        if (phaseFadingRef.current && phaseMaterialRefs.current) {
+          // Eased opacity toward the phased target (frame-rate-independent,
+          // scaled by the time scale so the fade slows into stillness with the
+          // world); the per-enemy cycle offset comes from the sim-time stamp.
+          const targetOpacity = phased ? 0.45 : 1;
+          for (const { clone } of phaseMaterialRefs.current) {
+            const current = clone.opacity;
+            const next =
+              current +
+              (targetOpacity - current) *
+                Math.min(1, delta * getTimeScale() * 5);
+            setSpawnInOpacity(clone, next);
+          }
+          if (!phased && phaseMaterialRefs.current.every((e) => e.clone.opacity > 0.995)) {
+            // Settle: restore the shared baked materials so the body stops
+            // carrying per-instance copies (and transparency) while solid.
+            for (const entry of phaseMaterialRefs.current) {
+              (entry.object as unknown as { material: Material }).material =
+                entry.original;
+              entry.clone.dispose();
+            }
+            phaseMaterialRefs.current = null;
+            phaseFadingRef.current = false;
+          }
         }
       }
 
@@ -627,6 +717,12 @@ export const Enemy: FC<EnemyProps> = memo(
             or fallback alike) from the entity's locomotion trait. */}
         <group position={[0, size / 2, 0]}>
           <EnemyLocomotion entity={entity} modelRef={bodyModelRef}>
+            {/* The Phantom's phase telegraph (glow shell breathing while
+                phased, fading out while solid). Inside the locomotion group
+                so the shell bobs with the body. */}
+            {snapshot.phase && (
+              <PhaseGlow entity={entity} enemySize={size} color={snapshot.color} />
+            )}
             <HitFlash
               markerRef={hitMarkerRef}
               flashMaterial={flashMaterial}

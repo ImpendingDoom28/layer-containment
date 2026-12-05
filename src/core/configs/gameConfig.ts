@@ -4,6 +4,7 @@ import type {
   TowerConfig,
   EnemyConfig,
   EnemyUpgradeConfig,
+  PhaseConfig,
   SplitConfig,
 } from "../types/game";
 import { loadFile } from "../../utils/fileLoader";
@@ -30,7 +31,14 @@ const towerTypeSchema = z.enum([
   "relay",
   "chain",
 ]);
-const enemyTypeSchema = z.enum(["basic", "fast", "tank", "medic", "splitter"]);
+const enemyTypeSchema = z.enum([
+  "basic",
+  "fast",
+  "tank",
+  "medic",
+  "splitter",
+  "phantom",
+]);
 
 const healPulseConfigSchema = z.object({
   radius: z.number(),
@@ -40,6 +48,11 @@ const healPulseConfigSchema = z.object({
 const splitConfigSchema: z.ZodType<SplitConfig> = z.object({
   minChildren: z.number().int().min(1),
   maxChildren: z.number().int().min(1),
+});
+const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
+  solidSeconds: z.number().positive(),
+  phaseSeconds: z.number().positive(),
+  phaseSpeedMultiplier: z.number().positive(),
 });
 const enemyUpgradeIdSchema = z.enum([
   "armored",
@@ -108,6 +121,7 @@ const enemyConfigSchema: z.ZodType<EnemyConfig> = z.object({
   description: z.string().optional(),
   healPulse: healPulseConfigSchema.optional(),
   split: splitConfigSchema.optional(),
+  phase: phaseConfigSchema.optional(),
 });
 
 const enemyUpgradeTierSchema = z.object({

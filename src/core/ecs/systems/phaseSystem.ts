@@ -68,6 +68,14 @@ export const runPhaseSystem = (world: World, effectiveTime: number): void => {
         curTime += windowSeconds(curState);
         curState = !curState;
       }
+      // Float-precision guard: a whole-cycle count that rounded down by one
+      // ulp (e.g. 32.3 - 7.3 = 24.999999999999996) leaves a reached deadline
+      // behind — advance the extra boundary so the stored phase matches the
+      // time.
+      if (curTime + windowSeconds(curState) <= effectiveTime) {
+        curTime += windowSeconds(curState);
+        curState = !curState;
+      }
 
       // `curState` is the state at `effectiveTime`; the next flip is one full
       // window after the current window's start.

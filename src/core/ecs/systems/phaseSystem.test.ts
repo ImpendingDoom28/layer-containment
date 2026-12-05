@@ -123,6 +123,26 @@ describe("phaseSystem", () => {
     });
   });
 
+  it("does not undercount a reached deadline by float rounding", () => {
+    // 32.3 - 7.3 is 24.999999999999996 in binary, so a naive
+    // floor(remaining / cycle) yields four whole cycles instead of five and
+    // leaves a reached deadline (32.3) behind — the phantom would read as
+    // vulnerable while it is in its phase window.
+    const entity = enemyActions(testWorld).spawnEnemy(makePhantom(1));
+    // Solid with a deadline at 7.3 — exactly 5 s (one cycle) below 32.3, the
+    // float-precision trap the test guards (the cycle is state-neutral, so the
+    // true state at 32.3 is determined by where 32.3 falls in the window).
+    entity.set(EnemyPhase, { isPhased: false, nextTransitionAt: 7.3 });
+
+    runPhaseSystem(testWorld, 32.3);
+
+    // 32.3 sits in the phase window [32.3, 34.3): phased, next flip at 34.3.
+    expect(entity.get(EnemyPhase)).toEqual({
+      isPhased: true,
+      nextTransitionAt: 34.3,
+    });
+  });
+
   it("leaves non-phased enemies without the trait alone", () => {
     const plain = enemyActions(testWorld).spawnEnemy({
       ...makePhantom(1),

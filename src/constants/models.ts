@@ -40,6 +40,10 @@ export const ENEMY_MODELS = {
     url: "assets/models/tankee.glb?v=2",
     node: "Enemy_Tank_ROOT",
   },
+  phantom: {
+    url: "assets/models/phantom.glb?v=1",
+    node: "Enemy_Phantom_ROOT",
+  },
 } as const satisfies Record<EnemyType, EnemyModelSpec>;
 
 // Every enemy model faces the same way: the nose points along the model's

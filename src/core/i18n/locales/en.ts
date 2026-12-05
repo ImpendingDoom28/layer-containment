@@ -239,6 +239,12 @@ export const en = {
   },
   bossBar: {
     health: "Boss health",
+    phase: {
+      phased: "Phased",
+      solid: "Solid",
+      countdownPhased: "Solid in {{seconds}}s",
+      countdownSolid: "Phased in {{seconds}}s",
+    },
   },
   editor: {
     backToGame: "Back to game",
@@ -396,6 +402,11 @@ export const en = {
       name: "Splitter",
       description:
         "Unstable colony. On death it bursts into 2-4 weaker shrapnel that continue along the path and pay no gold.",
+    },
+    phantom: {
+      name: "Phantom",
+      description:
+        "Cycles between solid and phased. While phased it is invulnerable and moves faster; land damage in its solid windows.",
     },
   },
   enemyUpgrades: {

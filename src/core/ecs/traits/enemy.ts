@@ -6,6 +6,7 @@ import type {
   EnemyUpgradeId,
   EnemyUpgradeStack,
   HealPulseConfig,
+  PhaseConfig,
   SplitConfig,
 } from "../../types/game";
 import type { PositionData } from "./position";
@@ -57,6 +58,8 @@ export type EnemyStateData = {
   healPulse?: HealPulseConfig;
   /** Present on the Splitter: death spawns 2-4 weaker zero-reward children. */
   split?: SplitConfig;
+  /** Present on the Phantom: solid/phase cycling (periodic invulnerability). */
+  phase?: PhaseConfig;
 };
 
 export const createDefaultEnemyState = (): EnemyStateData => ({
@@ -137,4 +140,5 @@ export const toEnemySnapshot = (
   nextHealPulseAt: state.nextHealPulseAt,
   healPulse: state.healPulse,
   split: state.split,
+  phase: state.phase,
 });

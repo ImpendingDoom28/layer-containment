@@ -6,6 +6,7 @@ import { UITypography } from "../ui/UITypography";
 import { UICard, UICardContent } from "../ui/UICard";
 import { useBossInfo } from "../../core/hooks/useBossInfo";
 import { useIsMobile } from "../../core/hooks/useIsMobile";
+import { useSimTimeRaf } from "../../core/hooks/useSimTimeRaf";
 import { HUDWrapper } from "./HUDWrapper";
 
 /**
@@ -14,15 +15,31 @@ import { HUDWrapper } from "./HUDWrapper";
  * boss takes damage. Hides itself the moment the boss dies — the `IsBoss`
  * tag goes with it — and does not block camera input (no
  * `data-game-camera-block`).
+ *
+ * A boss carrying the Phantom phase behavior (an `EnemyPhase` trait) gets a
+ * second line under the health bar: the current state (solid = vulnerable /
+ * phased = invulnerable) and a countdown to the next flip, driven by the
+ * pause-aware simulation time (via the `useSimTimeRaf` bridge, since the HUD
+ * lives outside the Canvas). The countdown freezes on pause with the game.
  */
 export const HUDBossBar: FC = () => {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const boss = useBossInfo();
 
+  const hasPhase = !!boss?.phase;
+  // The sim-time poll runs only while a phased boss is on the field; a
+  // non-phased boss (or no boss) renders no countdown (and no rAF loop).
+  const simTime = useSimTimeRaf(hasPhase);
+
   if (!boss || boss.maxHealth <= 0) return null;
 
   const percent = Math.max(0, Math.min(1, boss.health / boss.maxHealth));
+  const phase = boss.phase;
+  const secondsToFlip =
+    phase && phase.nextTransitionAt >= 0
+      ? Math.max(0, phase.nextTransitionAt - simTime)
+      : null;
 
   const bar = (
     <UICard
@@ -57,6 +74,38 @@ export const HUDBossBar: FC = () => {
             style={{ width: `${percent * 100}%` }}
           />
         </div>
+        {hasPhase && phase && (
+          <div className="flex items-center justify-between gap-3">
+            <UITypography
+              variant="small"
+              data-testid="boss-bar-phase-state"
+              className={
+                phase.isPhased
+                  ? "font-semibold uppercase tracking-[0.14em] text-purple-400"
+                  : "text-muted-foreground uppercase tracking-[0.14em]"
+              }
+            >
+              {phase.isPhased
+                ? t("bossBar.phase.phased")
+                : t("bossBar.phase.solid")}
+            </UITypography>
+            {secondsToFlip !== null && (
+              <UITypography
+                variant="small"
+                data-testid="boss-bar-phase-countdown"
+                className="tabular-nums"
+              >
+                {phase.isPhased
+                  ? t("bossBar.phase.countdownPhased", {
+                      seconds: secondsToFlip.toFixed(1),
+                    })
+                  : t("bossBar.phase.countdownSolid", {
+                      seconds: secondsToFlip.toFixed(1),
+                    })}
+              </UITypography>
+            )}
+          </div>
+        )}
       </UICardContent>
     </UICard>
   );

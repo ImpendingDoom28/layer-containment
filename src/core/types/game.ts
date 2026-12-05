@@ -49,12 +49,31 @@ export type MoneyEarnedData = {
   amount: number;
 };
 
-export type EnemyType = "basic" | "fast" | "tank" | "medic" | "splitter";
+export type EnemyType =
+  | "basic"
+  | "fast"
+  | "tank"
+  | "medic"
+  | "splitter"
+  | "phantom";
 
 export type HealPulseConfig = {
   radius: number;
   intervalSeconds: number;
   healAmount: number;
+};
+
+/**
+ * Phantom phase cycling: the enemy alternates between a `solid` window
+ * (vulnerable, full speed) and a `phase` window (invulnerable — every damage
+ * hit is dropped — and `phaseSpeedMultiplier`× faster). `solidSeconds` /
+ * `phaseSeconds` are the window lengths in simulation seconds; the cycle
+ * starts solid at spawn.
+ */
+export type PhaseConfig = {
+  solidSeconds: number;
+  phaseSeconds: number;
+  phaseSpeedMultiplier: number;
 };
 
 /**
@@ -252,6 +271,8 @@ export type EnemyConfig = {
   healPulse?: HealPulseConfig;
   /** Present on the Splitter: on death, spawns 2-4 weaker zero-reward children. */
   split?: SplitConfig;
+  /** Present on the Phantom: solid/phase cycling (periodic invulnerability). */
+  phase?: PhaseConfig;
 };
 
 // Enemy instance
@@ -270,6 +291,8 @@ export type Enemy = Omit<EnemyConfig, "id"> & {
   /** Missing-out: chance (0-1) to dodge an incoming tower damage hit. */
   dodgeChance?: number;
   nextHealPulseAt?: number;
+  /** Present on the Phantom: solid/phase cycling (periodic invulnerability). */
+  phase?: PhaseConfig;
 };
 
 // Projectile instance

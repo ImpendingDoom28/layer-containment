@@ -73,6 +73,14 @@ export const ENEMY_LOCOMOTION: Record<EnemyType, EnemyLocomotionSpec> = {
     bobAmplitudeRatio: WRAITH_BOB_AMPLITUDE_RATIO,
     bobFrequency: WRAITH_BOB_FREQUENCY,
   },
+  phantom: {
+    // The wraith hovers with the same bob (it is a flickering wraith); the
+    // phase fade + glow are the renderer's job (driven by the EnemyPhase
+    // trait), not locomotion.
+    ...NO_LOCOMOTION,
+    bobAmplitudeRatio: WRAITH_BOB_AMPLITUDE_RATIO,
+    bobFrequency: WRAITH_BOB_FREQUENCY,
+  },
   splitter: {
     ...NO_LOCOMOTION,
     breathAmplitude: SPLITTER_BREATH_AMPLITUDE,

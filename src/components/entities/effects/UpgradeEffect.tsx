@@ -21,6 +21,7 @@ import {
   type Points,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import {
   enemyUpgradesSelector,
@@ -284,6 +285,103 @@ const createRegenPointGeometry = (): BufferGeometry => {
   return geometry;
 };
 
+// The regen ring's animated wave: the same traveling-swelling band the
+// selected tower's range circle uses (RangeFadeWall) — one quad per segment,
+// standing on the ring line and reaching up to a crest that travels around
+// the ring, fading to transparent at the top. Two counter-rotating
+// sine components (a slow 3-crest swell plus a faster 7-crest ripple)
+// sharpened to crest-like peaks, exactly as in RangeFadeWall. Built at unit
+// radius and scaled per enemy; the per-enemy geometry is mutated in
+// `useFrame` and disposed on unmount (same ownership rule as the point
+// stream buffer).
+const REGEN_WAVE_SEGMENTS = 96;
+const REGEN_WAVE_DELTA = (Math.PI * 2) / REGEN_WAVE_SEGMENTS;
+// The regen ring is small (hugging the body), so the swell is scaled down to
+// a gentle crest (~a fifth of the ring radius) — the same traveling-swelling
+// character as the range wall, which crests at ~19% of its (much larger)
+// range, rather than a tall plume on a tiny ring. The range wall's crest is a
+// fixed 0.75 world units, but the ring's geometry is unit-radius and scaled
+// per enemy, so this multiplier keeps the crest proportional to the ring.
+const REGEN_WAVE_HEIGHT = 0.25;
+const REGEN_WAVE_BASE = 0.12;
+const REGEN_WAVE_A1 = 0.45;
+const REGEN_WAVE_K1 = 3;
+const REGEN_WAVE_S1 = 1.2;
+const REGEN_WAVE_A2 = 0.18;
+const REGEN_WAVE_K2 = 7;
+const REGEN_WAVE_S2 = 2.1;
+
+// The traveling swell: the sum of two counter-rotating sine components
+// (a slow 3-crest swell plus a faster 7-crest ripple), sharpened to
+// crest-like peaks (the same formula as RangeFadeWall's waveHeight).
+const regenWaveCrest = (theta: number, t: number): number => {
+  const s1 = 0.5 + 0.5 * Math.sin(theta * REGEN_WAVE_K1 - t * REGEN_WAVE_S1);
+  const s2 = 0.5 + 0.5 * Math.sin(theta * REGEN_WAVE_K2 + t * REGEN_WAVE_S2);
+  return (
+    (REGEN_WAVE_BASE +
+      REGEN_WAVE_A1 * s1 * s1 * s1 +
+      REGEN_WAVE_A2 * s2 * s2 * s2) *
+    REGEN_WAVE_HEIGHT
+  );
+};
+
+const createRegenWaveGeometry = (): BufferGeometry => {
+  const delta = (Math.PI * 2) / REGEN_WAVE_SEGMENTS;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < REGEN_WAVE_SEGMENTS; i += 1) {
+    const thetaA = i * delta;
+    const thetaB = (i + 1) * delta;
+    const hA = regenWaveCrest(thetaA, 0);
+    const hB = regenWaveCrest(thetaB, 0);
+    // 0: base/left, 1: base/right, 2: top/right, 3: top/left.
+    positions.push(
+      Math.cos(thetaA),
+      0,
+      Math.sin(thetaA),
+      Math.cos(thetaB),
+      0,
+      Math.sin(thetaB),
+      Math.cos(thetaB),
+      hB,
+      Math.sin(thetaB),
+      Math.cos(thetaA),
+      hA,
+      Math.sin(thetaA)
+    );
+    // Per-vertex alpha: a solid base at the ring line fading to 0 at the
+    // crest (white is carried by the shared additive material's color).
+    colors.push(1, 1, 1, 0.45, 1, 1, 1, 0.45, 1, 1, 1, 0, 1, 1, 1, 0);
+    const base = i * 4;
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new Float32BufferAttribute(colors, 4));
+  geometry.setIndex(indices);
+  return geometry;
+};
+
+// All regen waves share the indicator color, so one material per color
+// (tinted additive, vertex alpha carries the crest fade); never disposed
+// (app-lifetime, tiny).
+const regenWaveMaterialCache = new Map<string, MeshBasicMaterial>();
+const getRegenWaveMaterial = (color: string): MeshBasicMaterial => {
+  const entry = regenWaveMaterialCache.get(color);
+  if (entry) return entry;
+  const material = new MeshBasicMaterial({
+    color,
+    vertexColors: true,
+    transparent: true,
+    blending: AdditiveBlending,
+    side: DoubleSide,
+    depthWrite: false,
+  });
+  regenWaveMaterialCache.set(color, material);
+  return material;
+};
+
 const _mergeM = new Matrix4();
 const _mergeQ = new Quaternion();
 const _mergeS = new Vector3(1, 1, 1);
@@ -418,13 +516,15 @@ const buildEffectLayout = (
  */
 export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
   ({ enemySize, upgradeStacks }) => {
-    const { getTimeScale } = useSimulationClock();
+    const reducedMotion = useReducedMotion();
+    const { getSimulationTime, getTimeScale } = useSimulationClock();
     const enemyUpgrades = useGameStore(enemyUpgradesSelector);
     const timeRef = useRef(0);
     const dirGroupRef = useRef<Group>(null);
     const glowRef = useRef<Mesh>(null);
     const ghostRef = useRef<Mesh>(null);
     const ringRef = useRef<Mesh>(null);
+    const regenWaveRef = useRef<Mesh>(null);
     const regenPointsRef = useRef<Points>(null);
 
     const layout = useMemo(
@@ -537,10 +637,28 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
       };
     }, [regenPointGeometry]);
 
+    // Each enemy owns its wave band's top-vertex buffer too (mutated per
+    // frame), so it must not be shared between enemies.
+    const regenWaveGeometry = useMemo(
+      () => (layout.hasRegen ? createRegenWaveGeometry() : null),
+      [layout.hasRegen]
+    );
+    useEffect(() => {
+      return () => {
+        regenWaveGeometry?.dispose();
+      };
+    }, [regenWaveGeometry]);
+
     useFrame((state, delta) => {
       const scaledDelta = delta * getTimeScale();
       timeRef.current += scaledDelta;
       const time = timeRef.current;
+      // The wave crest travels on the simulation clock (like the range wall):
+      // it freezes with the world on pause, and reduced motion pins it to the
+      // still t = 0 crest.
+      const waveTime = reducedMotion
+        ? 0
+        : getSimulationTime(state.clock.elapsedTime);
 
       const pulse = 1 + Math.sin(time * 2.4) * 0.04;
 
@@ -568,6 +686,27 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
           (layout.regenTier - 1) * REGEN_RING_SCALE_STEP;
         if (ringRef.current) {
           ringRef.current.scale.setScalar(enemySize * ringScale * pulse);
+        }
+        // The wave band follows the ring's per-tier scale; its top vertices
+        // (the crest) travel around the ring on the simulation clock.
+        if (regenWaveRef.current) {
+          regenWaveRef.current.scale.setScalar(enemySize * ringScale * pulse);
+          const wavePositions = regenWaveGeometry?.getAttribute(
+            "position"
+          ) as BufferAttribute | undefined;
+          if (wavePositions) {
+            for (let i = 0; i < REGEN_WAVE_SEGMENTS; i += 1) {
+              wavePositions.setY(
+                i * 4 + 2,
+                regenWaveCrest((i + 1) * REGEN_WAVE_DELTA, waveTime)
+              );
+              wavePositions.setY(
+                i * 4 + 3,
+                regenWaveCrest(i * REGEN_WAVE_DELTA, waveTime)
+              );
+            }
+            wavePositions.needsUpdate = true;
+          }
         }
         const points = regenPointsRef.current;
         if (points) {
@@ -668,6 +807,21 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
               }
               geometry={REGEN_RING_GEOMETRY}
               material={getRegenRingMaterial(layout.regenColor)}
+            />
+            {/* The animated wave band standing on the ring line (the same
+                traveling-swell effect as the selected tower's range wall),
+                fading to transparent at the crest. The frame loop drives the
+                crest and the per-tier scale. */}
+            <mesh
+              ref={regenWaveRef}
+              position={[0, 0.03 * enemySize, 0]}
+              scale={
+                enemySize *
+                (REGEN_RING_SCALE_BASE +
+                  (layout.regenTier - 1) * REGEN_RING_SCALE_STEP)
+              }
+              geometry={regenWaveGeometry}
+              material={getRegenWaveMaterial(layout.regenColor)}
             />
             {/* One `Points` object (one draw call) for the whole stream: the
                 per-tier count is driven by `drawRange` and the point

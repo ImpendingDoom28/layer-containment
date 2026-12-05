@@ -207,6 +207,25 @@ describe("UpgradeEffect", () => {
       expect(pointsObject(tier1)?.geometry).not.toBe(
         pointsObject(tier3)?.geometry
       );
+
+      // The animated wave band (the range-circle's traveling swell) is the
+      // single plain-BufferGeometry mesh in a regen-only scene (the stream is
+      // a `Points`, the ground ring a `RingGeometry`), standing on the ring
+      // line with an indexed quad band and a 4-item per-vertex alpha colour
+      // carrying the crest fade.
+      const waveA = getMeshes(tier1).find(
+        (mesh) => mesh.geometry.type === "BufferGeometry"
+      );
+      const waveB = getMeshes(tier3).find(
+        (mesh) => mesh.geometry.type === "BufferGeometry"
+      );
+      expect(waveA).toBeTruthy();
+      expect(waveB).toBeTruthy();
+      expect((waveA.geometry.getAttribute("color") as { itemSize: number }).itemSize).toBe(4);
+      expect(waveA.geometry.index).toBeTruthy();
+      // Each enemy owns its wave buffer (the crest is mutated per frame), so
+      // the two bands must not share a geometry.
+      expect(waveA.geometry).not.toBe(waveB.geometry);
     } finally {
       tier1.unmount();
       tier3.unmount();

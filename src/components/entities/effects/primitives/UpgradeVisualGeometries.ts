@@ -41,15 +41,15 @@ extrudedShield.translate(0, 0, -0.07);
 export const SHIELD_PLATE_GEOMETRY: BufferGeometry = extrudedShield;
 export const GLOW_SHELL_GEOMETRY: BufferGeometry = new SphereGeometry(1, 10, 8);
 
-// A thin annulus (not a bold band) so the ground ring stays a subtle
-// emitter rather than a cluttered green slab at tier 3. It is hidden where
-// it sits under the body and only a faint outer sliver shows; particles rise
-// from its circumference, so the ring's exact width matters less than its
-// presence. The outer radius (1.5) sits just past the body radius (1).
+// A thin, flat-on-the-ground ring that hugs the body's base — the same flat
+// disc-strip style as the selected tower's range circle, only scaled down to
+// sit just inside/outside the body radius (1). The outer radius is the unit
+// radius the mesh is scaled by, so the band stays a crisp stripe at every
+// tier; particles rise from its circumference.
 export const REGEN_RING_GEOMETRY: BufferGeometry = new RingGeometry(
-  1.32,
-  1.5,
-  24
+  0.92,
+  1.0,
+  96
 );
 REGEN_RING_GEOMETRY.rotateX(-Math.PI / 2);
 

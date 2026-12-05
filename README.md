@@ -272,10 +272,10 @@ The dev server uses a fixed port (`5173`) and `strictPort: true`, so the URL is 
 - **Waves**: 7 waves with increasing difficulty, each containing multiple enemy types
   - Every wave is started manually: the "Start next wave" button appears before the first wave and after each wave is fully cleared, giving you time to build and adjust before the next wave
 - **Tower Types**: Each tower has unique stats:
-  - **Basic Tower**: $50, 20 damage, 3.5 range, 1s fire rate
+  - **Basic Tower**: $50, 20 damage, 2.5 range, 1s fire rate
   - **Slow Tower**: $80, 10 damage, 3 range, 0.8s fire rate, slows enemies by 60% for 2s
   - **BRL (Ballistic Rocket Launcher)**: $125, 50 damage, 5 range (2.5–5, minimum effective range), 4s fire rate, 1.5 radius area damage
-  - **Laser Tower**: $200, 15 damage, 4 range, 2s fire rate, pierces up to 5 enemies
+  - **Laser Tower**: $150, 30 damage, 4.5 range, 2s fire rate, pierces up to 5 enemies
 - **Tower Selling**: Towers placed in the current build phase (no wave active when placed, and no wave started since) sell for their full purchase price; once a wave starts they — like towers placed during an active wave and level pre-placed towers — sell for the configured fraction of their cost (`towerSellPriceMultiplier`, 75%)
 - **Targeting**: Towers pick a target each shot. Each attacking tower has a targeting strategy — **Nearest** (closest enemy in range), **Furthest** (farthest in range), **Lowest HP** (weakest enemy in range), **Highest HP** (toughest enemy in range), or **Focused** (keeps firing its last target as long as that enemy stays in range and in line of sight, falling back to the nearest candidate otherwise). The default per tower comes from the game config; you can change any placed tower's strategy at any time from its info panel (select the tower, then use the Targeting carousel selector, which cycles the options with left/right arrows)
 - **Projectile Types**: Single-target, area-of-effect, and piercing beam projectiles

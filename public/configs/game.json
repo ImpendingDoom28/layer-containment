@@ -273,7 +273,7 @@
       "name": "Basic Tower",
       "projectileSpeed": 15,
       "projectileType": "single",
-      "range": 3.5,
+      "range": 2.5,
       "targeting": "nearest",
       "topScale": 1,
       "topShape": "cone"
@@ -313,7 +313,7 @@
       "bodyWidthScale": 1,
       "color": "#00ffff",
       "cost": 150,
-      "damage": 20,
+      "damage": 30,
       "description": "Piercing beam that hits multiple enemies",
       "fireRate": 2,
       "id": "laser",

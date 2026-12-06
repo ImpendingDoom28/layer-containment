@@ -2,6 +2,15 @@
 
 A two-week audit of the pull requests merged in the window and their CI runs.
 
+> **Status (PR #165).** The prevention checklist below is implemented in this
+> PR for items **1, 2, 3 and 5** — the shared `tests/e2e/ciOptions.ts` module
+> (SwiftShader args + budgets) imported by *both* Playwright configs, the
+> `GamePage.tsx` update-reload guard (gated on the active menu view, not just
+> `gameStatus`), the `pwa.spec.ts` timeout hardening, the PWA job
+> `timeout-minutes` 15→20, and the `tests/ciOptions.test.ts` config-drift guard.
+> Items **4** (make the PWA job a *required* check) and **8** (log hygiene) are
+> repo settings / nice-to-haves, not code in this PR.
+
 **Population.** 14 merged PRs: #148–#154, #156, #157, #159, #161–#164 (there is no
 #155 or #160) — 62 commits, 462 check runs in total. PR #158 (boss model) was
 **closed without merging** and is excluded from all counts (its CI was green anyway).
@@ -181,34 +190,34 @@ because the failure is an ordering race, not a slow assertion.
 
 ### Fix
 
+All four are implemented in this PR (status in **bold**).
+
 1. **Mirror the CI renderer + time budgets in `pwa/playwright.config.ts`** (fixes
-   cause 1): when `process.env.CI` (or `PLAYWRIGHT_SWIFTSHADER=1`), launch Chromium
-   with the same `SWIFTSHADER_ARGS` and set `timeout: 300_000` / `expect:
-   { timeout: 60_000 }` exactly as `playwright.config.ts` does. To keep the two
-   configs from drifting again, extract a small shared module (e.g.
-   `tests/e2e/ci-options.ts`) exporting `useSwiftShader`, `SWIFTSHADER_ARGS`, and
-   the CI time budgets, and import it in both configs.
+   cause 1): **done.** A shared `tests/e2e/ciOptions.ts` module now exports
+   `useSwiftShader`, `SWIFTSHADER_ARGS`, and the CI time budgets
+   (`CI_TEST_TIMEOUT_MS` / `CI_EXPECT_TIMEOUT_MS`), and **both**
+   `playwright.config.ts` and `pwa/playwright.config.ts` import it — so the two
+   configs apply the same SwiftShader args and `300_000` / `60_000` budgets on CI
+   and structurally cannot drift apart.
 2. **Guard the app-side race** (fixes cause 2 — the one the config changes cannot
-   touch): don't auto-reload while the player is inside a menu sub-view.
-   `useMenuState()` (`src/components/hud/useMenuState.ts`, already used by
-   `HUDMainMenu`) exposes `activeView` (`menu` | `settings` | `almanac` |
-   `levelPicker`); gating the reload on `activeView === "menu"` in addition to
-   `gameStatus === "menu"` means an update that lands in the picker simply waits —
-   the run starts, the existing "New version ready" restart banner
-   (`HUDUpdateNotice`, shown for `gameStatus !== "menu"`) appears mid-run, and the
-   reload still happens on the return to the true main menu. The test's intended
-   flow (banner mid-run → reload on return to menu) is preserved, and the
-   "never mid-run" comment becomes true for the picker too.
-3. **De-flake the assertion** (hardening): in `pwa.spec.ts:318` replace the bare
-   `toBeVisible()` (5 s) with an explicit generous timeout (e.g. `timeout:
-   60_000`), or wait for the "Preparing graphics" overlay to disappear before
-   asserting the Deploy heading. Optionally reorder the test so the run starts
-   *before* `deployV2` is called (deploy after the Tower Shop is visible), which
-   guarantees the ~16 s window lands mid-run by construction.
-4. **Job timeout headroom**: one flaky attempt costs up to 300 s × (1 + 1 retry);
-   the whole suite took 8.1 min in the failing runs. The PWA job's
-   `timeout-minutes: 15` is fine today but has no headroom as the suite grows —
-   raise it to 20–25.
+   touch): **done.** `useGameStore` now holds `showSettings` / `showAlmanac` /
+   `showLevelPicker` (previously two local `useState`s in `useMenuState`), and
+   `GamePage.tsx`'s auto-reload effect requires the plain main-menu view —
+   `gameStatus === "menu" && !showSettings && !showAlmanac && !showLevelPicker &&
+   !session.isRunStarting` — before reloading. An update that lands in the
+   picker / settings / almanac (or while a run is starting) simply waits: the run
+   starts, the existing "New version ready" restart banner (`HUDUpdateNotice`,
+   shown for `gameStatus !== "menu"`) appears mid-run, and the reload still
+   happens on the return to the true main menu. The test's intended flow (banner
+   mid-run → reload on return to menu) is preserved, and the "never mid-run"
+   comment becomes true for the picker too.
+3. **De-flake the assertion** (hardening): **done.** `pwa.spec.ts:318` now gives
+   the `Deploy` heading an explicit `timeout: CI_EXPECT_TIMEOUT_MS` (60 s) instead
+   of the 5 s default it flaked on. (The reorder-`deployV2` alternative was not
+   needed once the guard in item 2 removes the race, so the test keeps its
+   original timing.)
+4. **Job timeout headroom**: **done.** The PWA job's `timeout-minutes` is raised
+   from 15 to 20 in `ci.yml`.
 
 Note the scope: item 1 reduces how often a slow boot reaches the race window; items
 2/3 are what actually eliminate the failure class. Item 1 alone does not remove it.
@@ -273,28 +282,35 @@ dev-server transforms, caches the Playwright browsers, verifies the artifact lay
 
 ## 5. Prevention checklist
 
-Priority order; items 1–3 remove the only failure class still occurring.
+Priority order; items 1–3 remove the only failure class still occurring. Items
+**1, 2, 3 and 5 are implemented in this PR.**
 
 1. **`pwa/playwright.config.ts`: apply the SwiftShader launch args + 300 s test /
    60 s expect budgets on CI**, shared with `playwright.config.ts` via a common
    module so they cannot drift apart. *(removes the slow-boot component of the 8
-   PWA failures — not the whole class)*
+   PWA failures — not the whole class)* — **done** (`tests/e2e/ciOptions.ts`,
+   imported by both configs).
 2. **`GamePage.tsx` update-reload guard:** require the main-menu *view* to be
    active (e.g. `useMenuState().activeView === "menu"`, not just
    `gameStatus === "menu"`) before auto-reloading, so an update that lands while
    the player is in the level picker / settings / almanac waits instead of closing
    the picker. *(removes the update-before-run race that no config change can fix)*
+   — **done** (the three sub-view flags were lifted into `useGameStore` so
+   `GamePage` can read them; the guard also excludes `session.isRunStarting`).
 3. **`pwa.spec.ts:299`:** give the "Deploy" visibility check an explicit timeout
    (≥ 60 s) or gate on the "Preparing graphics" overlay clearing; optionally deploy
    v2 after the run has started so the update window is guaranteed to land mid-run.
-   Raise the PWA job's `timeout-minutes` from 15 to ~20–25 for headroom.
+   Raise the PWA job's `timeout-minutes` from 15 to ~20–25 for headroom. — **done**
+   (explicit 60 s timeout; job raised to 20).
 4. **Gate merges on the PWA job:** make `PWA E2E (Playwright)` a required status
    check on `master` (or at minimum auto re-run failed jobs on PRs), so a flaky or
    genuinely broken PWA run cannot merge silently — #159–#163 merged with PWA red
-   because nothing required it.
+   because nothing required it. *(repo setting, not a code change — still open)*
 5. **Guard against config regression**: add a small vitest that loads both
    Playwright configs with `CI=1` and asserts the SwiftShader args and budgets are
    present — a future config edit that drops them would fail unit tests, not 5 PRs.
+   — **done** (`tests/ciOptions.test.ts`, picked up by the vitest `include` in
+   `vite.config.ts`).
 6. **Keep the #153 invariants** (already in place): parallel jobs with generous
    `timeout-minutes`, preview-served `dist/` artifact, browser cache, `Verify dist`
    fail-fast step, `forbidOnly` in CI. Any new long serial job should carry a

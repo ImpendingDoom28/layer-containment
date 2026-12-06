@@ -8,6 +8,7 @@ import {
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { statsActions } from "../ecs/actions/statsActions";
+import { towerActions } from "../ecs/actions/towerActions";
 import { runApplyEffectSystem } from "../ecs/systems/applyEffectSystem";
 import { runDamageSystem } from "../ecs/systems/damageSystem";
 import { runEnemyDeathSystem } from "../ecs/systems/enemyDeathSystem";
@@ -38,6 +39,7 @@ import type {
   SimulationFrame,
 } from "./types";
 import { createWaveSystem } from "./waveSystem";
+import type { Object3D } from "three";
 
 const noop = () => undefined;
 
@@ -70,6 +72,9 @@ export const createGameSession = ({
     gameEvents.emit(GameEvent.GAME_WON, { gameWonType: "win" });
   };
   const waves = createWaveSystem({ world, getNextEnemyId, winGame });
+  // Relay-adjusted tower stats are recomputed by the tower actions on every
+  // change to the tower set (place / sell / remove / clear / level load), so
+  // no per-world subscription is needed here.
   const towerCombat = createTowerCombatSystem(world, (projectile) =>
     runtime.fireProjectile(projectile)
   );
@@ -262,8 +267,14 @@ export const createGameSession = ({
     },
     dispose,
     connectRuntime,
-    registerTurretNode: towerCombat.registerTurretNode,
-    hasTowerTarget: towerCombat.hasTowerTarget,
-    markTowerDeploying: towerCombat.markTowerDeploying,
+    // The render layer's bridges now go through the tower actions, which
+    // write the live turret node into the `TurretNodeRef` trait and toggle
+    // the `IsDeploying` tag — sim and view share the world as the only
+    // communication channel.
+    registerTurretNode: (towerId: number, node: Object3D | null) =>
+      towerActions(world).registerTurretNode(towerId, node),
+    hasTowerTarget: (towerId: number) => towerActions(world).hasTowerTarget(towerId),
+    markTowerDeploying: (towerId: number, deploying: boolean) =>
+      towerActions(world).markTowerDeploying(towerId, deploying),
   };
 };

@@ -1,13 +1,34 @@
-import type { World } from "koota";
-import type { Object3D } from "three";
+import type { Entity, World } from "koota";
 import { Vector3 } from "three";
 
 import { computeChainAdditionalHits } from "../chainLightning";
 import { getLivingEnemyList } from "../ecs/selectors/enemySnapshots";
-import { getEffectiveTowerCombatStats } from "../relayBuffs";
+import { EnemyState, IsEnemy } from "../ecs/traits/enemy";
+import {
+  AoE,
+  ChainLightning,
+  FireRate,
+  IsDeploying,
+  IsTower,
+  LastTarget,
+  MuzzleCursor,
+  Piercing,
+  RelayBuffSource,
+  RepickTime,
+  SlowAffecting,
+  Targeting,
+  TurretNodeRef,
+  TurretYaw,
+  TowerEffectiveStats,
+  TowerFireState,
+  TowerGrid,
+  TowerTargeting as TowerTargetingTrait,
+  toTowerSnapshot,
+} from "../ecs/traits/tower";
+import { Position } from "../ecs/traits/position";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
-import type { Enemy, Projectile, Tower } from "../types/game";
+import type { Enemy, Projectile } from "../types/game";
 import { GameEvent } from "../types/enums/events";
 import { gameEvents } from "../../utils/eventEmitter";
 import {
@@ -22,7 +43,15 @@ import {
   getPlanetRadius,
 } from "../../utils/planetSurfaceMapping";
 import { isTargetStale, pickTowerTarget } from "../../utils/towerTargeting";
+import { towerActions } from "../ecs/actions/towerActions";
 import type { SimulationFrame } from "./types";
+
+// Small helper: the `Targeting` relation must point at the enemy *entity*,
+// so resolve the enemy domain id to its entity before linking.
+const findEnemyEntityById = (world: World, enemyId: number): Entity | undefined =>
+  world
+    .query(IsEnemy, EnemyState)
+    .find((e) => e.get(EnemyState)?.id === enemyId);
 
 const BASE_FOOTPRINT_HALF = 0.4;
 
@@ -46,13 +75,6 @@ export const TOWER_TURN_LAMBDA = 8;
 // — well inside the aim tolerance and the enemy size, so a cached pick is
 // never visibly wrong.
 export const TOWER_TARGET_REPICK_INTERVAL = 0.15;
-
-// Scratch membership set of the living enemy objects for the current frame
-// (the pooled registry hands out one stable object per live entity, so a
-// reference check tells whether a cached target still exists — an enemy
-// removed at the base keeps its health, so health alone cannot prove it is
-// gone). Re-filled each frame; reused across frames, no per-frame allocation.
-const _livingEnemies = new Set<Enemy>();
 
 // Wrap a yaw difference to the shortest arc in (-PI, PI], so comparing
 // e.g. -170 deg against +170 deg reads as a 20 deg turn, not 340.
@@ -85,118 +107,56 @@ export type TowerCombatSystem = {
    *  driving its turret node, so the view layer's idle scan leaves the
    *  node's yaw alone. */
   hasTowerTarget: (towerId: number) => boolean;
-  /** The render layer registers each turret's model node so the muzzle origin can
-   *  be read from its world matrix; `null` unregisters (unmount / fallback). */
-  registerTurretNode: (towerId: number, node: Object3D | null) => void;
-  /** The render layer marks a tower while its placement drop is still in flight
-   *  (a deployed tower does not fire mid-drop); the entry clears when the drop
-   *  settles. */
-  markTowerDeploying: (towerId: number, deploying: boolean) => void;
 };
 
 export const createTowerCombatSystem = (
   world: World,
   fireProjectile: FireProjectile
 ): TowerCombatSystem => {
-  const fireTimes = new Map<number, number>();
-  const lastTargets = new Map<number, number>();
-  const turretYaws = new Map<number, number>();
-  const turretNodes = new Map<number, Object3D>();
-  // Which launcher tube a multi-muzzle tower (the BRL) fired from last: the
-  // round-robin index so each shot leaves a different hole.
-  const muzzleOffsetsCursor = new Map<number, number>();
-  // Throttled target selection: the enemy each tower last picked, plus the
-  // simulation time of that pick. The per-frame pass reuses the cached enemy
-  // between re-picks and only runs the full scan on the re-pick interval or
-  // when the cached target dies, leaves range, or loses line of sight.
-  const cachedTargets = new Map<number, Enemy | null>();
-  const repickTimes = new Map<number, number>();
-  // Towers whose placement drop is still in flight: a freshly deployed tower
-  // does not fire (or track) until the drop has settled. The render layer
-  // marks them on mount and clears them when the drop completes.
-  const deployingTowers = new Set<number>();
+  // The 8 per-tower Maps (fireTimes, lastTargets, turretYaws, cachedTargets,
+  // repickTimes, deployingTowers, muzzleOffsetsCursor, turretNodes) are gone:
+  // every one of them is now a trait (TowerFireState, LastTarget, TurretYaw,
+  // the Targeting relation, RepickTime, IsDeploying, MuzzleCursor,
+  // TurretNodeRef). Destruction of the entity is the cleanup — koota also
+  // sweeps the exclusive Targeting pairs in both directions on destroy, so no
+  // per-tick stale-map sweeps are needed.
   const _muzzleLocal = new Vector3();
   const _muzzleWorld = new Vector3();
-  let cachedTowers: Tower[] | null = null;
-  let towerIds = new Set<number>();
+  let cachedTowerTypes: ReturnType<typeof useGameStore.getState>["towerTypes"] = null;
   let cachedBuildings:
     ReturnType<typeof useLevelStore.getState>["buildings"] | null = null;
   let cachedPaths:
     ReturnType<typeof useLevelStore.getState>["pathWaypoints"] | null = null;
   let lineOfSightObstacles: LineOfSightObstacle[] = [];
 
-  const reset = () => {
-    fireTimes.clear();
-    lastTargets.clear();
-    turretYaws.clear();
-    turretNodes.clear();
-    muzzleOffsetsCursor.clear();
-    cachedTargets.clear();
-    repickTimes.clear();
-    deployingTowers.clear();
-    cachedTowers = null;
+  const reset = (): void => {
+    // The per-tower state (fire cooldown, focused target, yaw, repick time)
+    // lives in the entities themselves; a run reset clears it in place — the
+    // towers stay alive (the level store re-spawns the level's pre-placed
+    // towers through `towerActions.spawnTower`, which destroys any existing
+    // entity with the same id first).
+    towerActions(world).resetTowerCombatState();
+    cachedTowerTypes = null;
     cachedBuildings = null;
     cachedPaths = null;
   };
 
   const getTurretYaw = (towerId: number): number =>
-    turretYaws.get(towerId) ?? 0;
+    towerActions(world).getTurretYaw(towerId);
 
   const hasTowerTarget = (towerId: number): boolean =>
-    cachedTargets.get(towerId) != null;
-
-  const registerTurretNode = (towerId: number, node: Object3D | null) => {
-    if (node) {
-      turretNodes.set(towerId, node);
-    } else {
-      turretNodes.delete(towerId);
-    }
-  };
-
-  const markTowerDeploying = (towerId: number, deploying: boolean) => {
-    if (deploying) {
-      deployingTowers.add(towerId);
-    } else {
-      deployingTowers.delete(towerId);
-    }
-  };
+    towerActions(world).hasTowerTarget(towerId);
 
   const tick = (frame: SimulationFrame) => {
     if (!frame.canResolveGameplay) return;
 
-    const { gameStatus, towerTypes, tileSize, towerHeight } =
-      useGameStore.getState();
+    const { gameStatus, towerTypes, towerHeight } = useGameStore.getState();
     if (gameStatus !== "playing" && gameStatus !== "menu") return;
-
-    const { towers, buildings, pathWaypoints, gridSize } =
-      useLevelStore.getState();
-    if (cachedTowers !== towers) {
-      cachedTowers = towers;
-      towerIds = new Set(towers.map((tower) => tower.id));
+    if (cachedTowerTypes !== towerTypes) {
+      cachedTowerTypes = towerTypes;
     }
 
-    for (const id of fireTimes.keys()) {
-      if (!towerIds.has(id)) fireTimes.delete(id);
-    }
-    for (const id of lastTargets.keys()) {
-      if (!towerIds.has(id)) lastTargets.delete(id);
-    }
-    for (const id of turretYaws.keys()) {
-      if (!towerIds.has(id)) turretYaws.delete(id);
-    }
-    for (const id of muzzleOffsetsCursor.keys()) {
-      if (!towerIds.has(id)) muzzleOffsetsCursor.delete(id);
-    }
-    for (const id of cachedTargets.keys()) {
-      if (!towerIds.has(id)) cachedTargets.delete(id);
-    }
-    for (const id of repickTimes.keys()) {
-      if (!towerIds.has(id)) repickTimes.delete(id);
-    }
-    for (const id of deployingTowers) {
-      if (!towerIds.has(id)) deployingTowers.delete(id);
-    }
-
+    const { buildings, pathWaypoints, gridSize } = useLevelStore.getState();
     if (cachedBuildings !== buildings || cachedPaths !== pathWaypoints) {
       cachedBuildings = buildings;
       cachedPaths = pathWaypoints;
@@ -220,293 +180,287 @@ export const createTowerCombatSystem = (
 
     const enemies = getLivingEnemyList(world);
     const currentTime = frame.simulationTimeSeconds;
-    // Rebuild the living-enemy object set so the cached-target reuse below
-    // can tell whether a target still exists (an enemy removed at the base
-    // keeps its health, so health alone cannot prove it is gone).
-    _livingEnemies.clear();
-    for (const enemy of enemies) {
-      _livingEnemies.add(enemy);
-    }
 
-    towers.forEach((tower) => {
-      if (tower.type === "relay") return;
+    // Towers are entities now: one query over `IsTower` instead of the store's
+    // `towers` array. The relay's behavior is its `RelayBuffSource` trait
+    // (it never fires), checked as a trait instead of a `type === "relay"`
+    // branch.
+    world
+      .query(
+        IsTower,
+        TowerGrid,
+        Position,
+        FireRate,
+        TowerFireState,
+        RepickTime,
+        LastTarget,
+        TurretYaw,
+        MuzzleCursor,
+        TowerTargetingTrait,
+        TowerEffectiveStats
+      )
+      .updateEach(
+        (
+          [grid, position, fireRate, fireState, repickTime, lastTarget, turretYaw, muzzleCursor, targeting, effectiveStats],
+          entity
+        ) => {
+          const cfg = cachedTowerTypes?.[grid.type];
+          if (!cfg) return;
 
-      // A tower mid-deploy (its placement drop still in flight) does not fire
-      // or track — the mass has not finished settling, so it stays inert until
-      // the drop completes.
-      if (deployingTowers.has(tower.id)) return;
+          // A relay is a buff source (its behavior is the `RelayBuffSource`
+          // trait), not an attacker.
+          if (entity.has(RelayBuffSource)) return;
 
-      const towerConfig = towerTypes?.[tower.type];
-      if (!towerConfig) return;
+          // A tower mid-deploy (its placement drop still in flight) does not
+          // fire or track — the mass has not finished settling.
+          if (entity.has(IsDeploying)) return;
 
-      const effectiveStats = getEffectiveTowerCombatStats(
-        tower,
-        towers,
-        towerTypes ?? {}
-      );
+          const tower = toTowerSnapshot(entity, cachedTowerTypes);
 
-      // A tower can only shoot at enemies it has line of sight on: an
-      // enemy behind a static building or the base is skipped so the tower
-      // falls back to the next-best candidate it can actually hit. Towers
-      // do not block each other's shots.
-      const isVisible = (enemy: Enemy) =>
-        !segmentCrossesObstacles(
-          tower.x,
-          tower.z,
-          enemy.x,
-          enemy.z,
-          lineOfSightObstacles
-        );
+          const isVisible = (enemy: Enemy) =>
+            !segmentCrossesObstacles(
+              position.x,
+              position.z,
+              enemy.x,
+              enemy.z,
+              lineOfSightObstacles
+            );
 
-      // Target selection is throttled: the full range + line-of-sight scan
-      // over every enemy runs at most once per TOWER_TARGET_REPICK_INTERVAL
-      // (on the pause-adjusted simulation clock, so a slow-motion stretch
-      // does not burn the budget faster), or immediately when the cached
-      // target is no longer usable — dead, removed at the base (the entity
-      // is destroyed without zeroing its health, so the object must be
-      // checked against this frame's living list), out of range, or behind
-      // an obstacle. In between, the aim pass below reuses the cached
-      // enemy, so the turret keeps swinging every frame while the scan cost
-      // drops from per-frame to per-interval.
-      const lastRepick = repickTimes.get(tower.id);
-      const shouldRepick =
-        lastRepick === undefined ||
-        currentTime - lastRepick >= TOWER_TARGET_REPICK_INTERVAL;
-      let pickedTarget: Enemy | null = cachedTargets.get(tower.id) ?? null;
-      if (
-        shouldRepick ||
-        (pickedTarget &&
-          (!_livingEnemies.has(pickedTarget) ||
+          // Target selection is throttled: the full range + line-of-sight scan
+          // over every enemy runs at most once per TOWER_TARGET_REPICK_INTERVAL
+          // (on the pause-adjusted simulation clock), or immediately when the
+          // cached target is no longer usable. The `Targeting` relation (an
+          // exclusive koota relation) holds the picked enemy entity instead of
+          // the old `cachedTargets` map.
+          const lastRepick = repickTime.value;
+          const shouldRepick =
+            lastRepick === -1 ||
+            currentTime - lastRepick >= TOWER_TARGET_REPICK_INTERVAL;
+
+          // The cached target is resolved by id against this frame's living
+          // list: an enemy that died or was removed at the base is simply
+          // absent, so a missing cached id is a stale-target signal (the old
+          // `_livingEnemies` reference check is the same idea — a removed
+          // enemy keeps its health, so health alone cannot prove it is gone).
+          // The relation holds the target's *entity*; the enemy's domain id
+          // (what the living list is keyed by) lives on its `EnemyState`.
+          const cachedId =
+            entity.targetFor(Targeting)?.get(EnemyState)?.id ?? -1;
+          const cachedEnemy: Enemy | null =
+            cachedId >= 0 ? (enemies.find((e) => e.id === cachedId) ?? null) : null;
+
+          let pickedTarget: Enemy | null = cachedEnemy;
+          const cachedIsStale =
+            pickedTarget === null ||
             isTargetStale(
               pickedTarget,
-              tower.x,
-              tower.z,
+              position.x,
+              position.z,
               effectiveStats.range,
-              tower.minRange,
+              cfg.minRange,
               isVisible
-            )))
-      ) {
-        pickedTarget = pickTowerTarget(
-          enemies,
-          tower.targeting,
-          {
-            x: tower.x,
-            z: tower.z,
-            range: effectiveStats.range,
-            minRange: tower.minRange,
-            lastTargetId: lastTargets.get(tower.id),
-          },
-          isVisible
-        );
-        cachedTargets.set(tower.id, pickedTarget);
-        repickTimes.set(tower.id, currentTime);
-      }
+            );
+          if (shouldRepick || cachedIsStale) {
+            pickedTarget = pickTowerTarget(
+              enemies,
+              targeting.value,
+              {
+                x: position.x,
+                z: position.z,
+                range: effectiveStats.range,
+                minRange: cfg.minRange,
+                lastTargetId: lastTarget.id,
+              },
+              isVisible
+            );
+            if (pickedTarget) {
+              const targetEntity = findEnemyEntityById(world, pickedTarget.id);
+              if (targetEntity) {
+                const current = entity.targetFor(Targeting);
+                if (current && current !== targetEntity) {
+                  entity.remove(Targeting(current));
+                }
+                if (!current || current !== targetEntity) {
+                  entity.add(Targeting(targetEntity));
+                }
+              }
+            } else {
+              const current = entity.targetFor(Targeting);
+              if (current) {
+                entity.remove(Targeting(current));
+              }
+            }
+            repickTime.value = currentTime;
+          }
 
-      // Turret aim: every firing tower swings at the enemy it would shoot
-      // (picked on the same rules as the shot, before the cooldown, so the
-      // barrel keeps tracking a target it is on cooldown from). With no
-      // target in range the turret holds its last aim instead of swinging
-      // back to rest. The logical yaw in the map is the source of truth for
-      // the fire gate below; when the render layer has registered the turret
-      // node, the same yaw is mirrored onto it so the mesh matches the gate.
+          // Turret aim: the logical yaw lives in the `TurretYaw` trait (not a
+          // map); the view layer writes the live turret node into the
+          // `TurretNodeRef` AoS trait, and the sim mirrors the yaw onto it.
+          const node = entity.get(TurretNodeRef);
+          const currentYaw = node ? node.rotation.y : turretYaw.yaw;
+          let desiredYaw = currentYaw;
+          let steppedYaw = currentYaw;
+          if (pickedTarget) {
+            desiredYaw = yawToward(position.x, position.z, pickedTarget.x, pickedTarget.z);
+            steppedYaw = stepYaw(currentYaw, desiredYaw, frame.deltaSeconds);
+            turretYaw.yaw = steppedYaw;
+            if (node) {
+              node.rotation.y = steppedYaw;
+            }
+          }
 
-      // While the tower is idle the view layer's idle scan has drifted the
-      // turret node's yaw away from the stored logical yaw, so the first aim
-      // step of a fresh target acquisition starts from the node's *visible*
-      // yaw (with a registered node that equals the stored yaw while aiming,
-      // so this is a no-op mid-target). Without a registered node the stored
-      // logical yaw is the only source of truth.
-      const registeredNode = turretNodes.get(tower.id);
-      const currentYaw = registeredNode
-        ? registeredNode.rotation.y
-        : (turretYaws.get(tower.id) ?? 0);
-      let desiredYaw = currentYaw;
-      let steppedYaw = currentYaw;
-      if (pickedTarget) {
-        desiredYaw = yawToward(
-          tower.x,
-          tower.z,
-          pickedTarget.x,
-          pickedTarget.z
-        );
-        steppedYaw = stepYaw(currentYaw, desiredYaw, frame.deltaSeconds);
-        turretYaws.set(tower.id, steppedYaw);
-        if (registeredNode) {
-          registeredNode.rotation.y = steppedYaw;
-        }
-      }
+          if (
+            pickedTarget &&
+            Math.abs(normalizeAngleDelta(desiredYaw - steppedYaw)) > TOWER_AIM_TOLERANCE
+          ) {
+            return;
+          }
 
-      // A shot only leaves the barrel once it actually points at the enemy:
-      // while the turret is still swinging (outside the tolerance arc) the
-      // tower waits, so a projectile never arcs sideways off a tower that
-      // has not finished turning.
-      if (
-        pickedTarget &&
-        Math.abs(normalizeAngleDelta(desiredYaw - steppedYaw)) >
-          TOWER_AIM_TOLERANCE
-      ) {
-        return;
-      }
+          if (currentTime - fireState.lastFireTime < fireRate.value) return;
 
-      const lastFireTime = fireTimes.get(tower.id) ?? 0;
-      if (currentTime - lastFireTime < tower.fireRate) return;
+          if (!pickedTarget) return;
 
-      if (!pickedTarget) return;
+          let firedTarget = pickedTarget;
+          let pierceEnemyIds: number[] | undefined;
+          let chainAdditionalHits:
+            Array<{ enemyId: number; damage: number }> | undefined;
 
-      let firedTarget = pickedTarget;
-      let pierceEnemyIds: number[] | undefined;
-      let chainAdditionalHits:
-        Array<{ enemyId: number; damage: number }> | undefined;
-
-      if (tower.type === "chain") {
-        chainAdditionalHits = computeChainAdditionalHits(
-          tower,
-          enemies,
-          pickedTarget,
-          effectiveStats.damage,
-          effectiveStats.range,
-          tower.maxChainHops ?? 3,
-          tower.chainDamageMultiplierPerHop ?? 0.85,
-          lineOfSightObstacles
-        );
-      }
-
-      if (tower.type === "laser" && tower.maxPierce) {
-        const dx = pickedTarget.x - tower.x;
-        const dz = pickedTarget.z - tower.z;
-        const distToTarget = Math.hypot(dx, dz);
-
-        if (distToTarget > 0) {
-          const dirX = dx / distToTarget;
-          const dirZ = dz / distToTarget;
-          const beamLength = Math.min(
-            distToTarget * 1.5,
-            getRayObstacleClipDistance(
-              tower.x,
-              tower.z,
-              dirX,
-              dirZ,
+          // Chain lightning is a behavior trait, not a type branch: an entity
+          // with `ChainLightning` computes the hop chain; the combat code has
+          // zero `tower.type === "chain"` branching.
+          const chain = entity.get(ChainLightning);
+          if (chain) {
+            chainAdditionalHits = computeChainAdditionalHits(
+              tower,
+              enemies,
+              pickedTarget,
+              effectiveStats.damage,
+              effectiveStats.range,
+              chain.maxChainHops,
+              chain.chainDamageMultiplierPerHop,
               lineOfSightObstacles
-            )
-          );
-          const extendedX = tower.x + dirX * beamLength;
-          const extendedZ = tower.z + dirZ * beamLength;
-          const enemiesInLine = findEnemiesInLine(
-            enemies,
-            tower.x,
-            tower.z,
-            extendedX,
-            extendedZ,
-            tower.maxPierce
+            );
+          }
+
+          const piercing = entity.get(Piercing);
+          if (piercing && piercing.maxPierce > 0) {
+            const dx = pickedTarget.x - position.x;
+            const dz = pickedTarget.z - position.z;
+            const distToTarget = Math.hypot(dx, dz);
+
+            if (distToTarget > 0) {
+              const dirX = dx / distToTarget;
+              const dirZ = dz / distToTarget;
+              const beamLength = Math.min(
+                distToTarget * 1.5,
+                getRayObstacleClipDistance(
+                  position.x,
+                  position.z,
+                  dirX,
+                  dirZ,
+                  lineOfSightObstacles
+                )
+              );
+              const extendedX = position.x + dirX * beamLength;
+              const extendedZ = position.z + dirZ * beamLength;
+              const enemiesInLine = findEnemiesInLine(
+                enemies,
+                position.x,
+                position.z,
+                extendedX,
+                extendedZ,
+                piercing.maxPierce
+              );
+
+              if (enemiesInLine.length === 0) return;
+              firedTarget = enemiesInLine[enemiesInLine.length - 1];
+              pierceEnemyIds = enemiesInLine.map((enemy) => enemy.id);
+            }
+          }
+
+          const aoe = entity.get(AoE);
+          const slow = entity.get(SlowAffecting);
+
+          const planetRadius = getPlanetRadius(gridSize, useGameStore.getState().tileSize);
+          const targetPathPos = getPositionAlongMultiplePaths(
+            pathWaypoints,
+            firedTarget.pathIndex,
+            firedTarget.pathProgress
           );
 
-          if (enemiesInLine.length === 0) return;
-          firedTarget = enemiesInLine[enemiesInLine.length - 1];
-          pierceEnemyIds = enemiesInLine.map((enemy) => enemy.id);
+          const muzzleOffsets = cfg.muzzle?.muzzleOffsets;
+          const muzzleSpec =
+            muzzleOffsets?.length
+              ? muzzleOffsets[muzzleCursor.index % muzzleOffsets.length]
+              : cfg.muzzle?.muzzle;
+          if (muzzleOffsets?.length) {
+            muzzleCursor.index =
+              ((muzzleCursor.index + 1) % muzzleOffsets.length);
+          }
+          const startWorld = _muzzleWorld;
+          const muzzleNode = entity.get(TurretNodeRef);
+          if (muzzleSpec && muzzleNode) {
+            _muzzleLocal.set(muzzleSpec.x, muzzleSpec.y, muzzleSpec.z);
+            muzzleNode.localToWorld(_muzzleLocal);
+            startWorld.copy(_muzzleLocal);
+          } else {
+            const emitterAlongNormal =
+              grid.type === "laser" ? towerHeight * 0.5 : towerHeight * 0.7;
+            flatCombatPointToWorldPosition(
+              position.x,
+              position.z,
+              emitterAlongNormal,
+              planetRadius,
+              startWorld
+            );
+          }
+          const targetWorld = flatCombatPointToWorldPosition(
+            firedTarget.x,
+            firedTarget.z,
+            targetPathPos.y + firedTarget.size,
+            planetRadius
+          );
+
+          const fired = fireProjectile({
+            towerId: grid.id,
+            towerType: grid.type,
+            startX: startWorld.x,
+            startY: startWorld.y,
+            startZ: startWorld.z,
+            damage: effectiveStats.damage,
+            speed: cfg.projectileSpeed,
+            range: effectiveStats.range,
+            color: cfg.color,
+            slowAmount: slow?.amount ?? cfg.slowAmount,
+            slowDuration: slow?.duration ?? cfg.slowDuration,
+            aoeRadius: aoe?.radius ?? cfg.aoeRadius,
+            maxPierce: piercing?.maxPierce ?? cfg.maxPierce,
+            projectileType: cfg.projectileType,
+            targetX: targetWorld.x,
+            targetY: targetWorld.y,
+            targetZ: targetWorld.z,
+            targetId: firedTarget.id,
+            pierceEnemyIds,
+            chainAdditionalHits,
+          });
+          if (fired.id <= 0) return;
+
+          lastTarget.id = firedTarget.id;
+          fireState.lastFireTime = currentTime;
+          gameEvents.emit(GameEvent.TOWER_FIRE, {
+            towerId: grid.id,
+            towerType: grid.type,
+            worldPosition: {
+              x: startWorld.x,
+              y: startWorld.y,
+              z: startWorld.z,
+            },
+            muzzleLocal: muzzleSpec
+              ? { x: muzzleSpec.x, y: muzzleSpec.y, z: muzzleSpec.z }
+              : null,
+          });
         }
-      }
-
-      const planetRadius = getPlanetRadius(gridSize, tileSize);
-      const targetPathPos = getPositionAlongMultiplePaths(
-        pathWaypoints,
-        firedTarget.pathIndex,
-        firedTarget.pathProgress
       );
-
-      // The shot (and the laser beam, and the fire sound) leave the barrel
-      // tip, not the tower centre, so the muzzle is transformed from the
-      // turret node's rest position by the node's live world matrix — which
-      // already carries the model fit scale, base recentering, planet
-      // curvature, and the turret's current aim. Without a registered node
-      // (model still loading / primitive fallback) fall back to the old
-      // centre emitter. The result is a scratch vector, read into the
-      // projectile and the fire event before the next tower reuses it.
-      // Towers with several muzzle holes (the BRL's four launcher tubes)
-      // fire from a different hole every shot: the cursor cycles through the
-      // offsets so the flash — and the rocket — leave the tubes in turn.
-      const muzzleOffsets = tower.muzzle?.muzzleOffsets;
-      const muzzleSpec =
-        muzzleOffsets?.length
-          ? muzzleOffsets[
-              (muzzleOffsetsCursor.get(tower.id) ?? 0) % muzzleOffsets.length
-            ]
-          : tower.muzzle?.muzzle;
-      if (muzzleOffsets?.length) {
-        muzzleOffsetsCursor.set(
-          tower.id,
-          ((muzzleOffsetsCursor.get(tower.id) ?? 0) + 1) % muzzleOffsets.length
-        );
-      }
-      const startWorld = _muzzleWorld;
-      const muzzleNode = turretNodes.get(tower.id);
-      if (muzzleSpec && muzzleNode) {
-        // `localToWorld` refreshes the node's world matrix from its current
-        // rotation (set by the aim pass this frame) plus its parents', so the
-        // muzzle reads this frame's aim, not last frame's.
-        _muzzleLocal.set(muzzleSpec.x, muzzleSpec.y, muzzleSpec.z);
-        muzzleNode.localToWorld(_muzzleLocal);
-        startWorld.copy(_muzzleLocal);
-      } else {
-        const emitterAlongNormal =
-          tower.type === "laser" ? towerHeight * 0.5 : towerHeight * 0.7;
-        flatCombatPointToWorldPosition(
-          tower.x,
-          tower.z,
-          emitterAlongNormal,
-          planetRadius,
-          startWorld
-        );
-      }
-      const targetWorld = flatCombatPointToWorldPosition(
-        firedTarget.x,
-        firedTarget.z,
-        targetPathPos.y + firedTarget.size,
-        planetRadius
-      );
-
-      const fired = fireProjectile({
-        towerId: tower.id,
-        towerType: tower.type,
-        startX: startWorld.x,
-        startY: startWorld.y,
-        startZ: startWorld.z,
-        damage: effectiveStats.damage,
-        speed: tower.projectileSpeed,
-        range: effectiveStats.range,
-        color: tower.color,
-        slowAmount: tower.slowAmount,
-        slowDuration: tower.slowDuration,
-        aoeRadius: tower.aoeRadius,
-        maxPierce: tower.maxPierce,
-        projectileType: tower.projectileType,
-        targetX: targetWorld.x,
-        targetY: targetWorld.y,
-        targetZ: targetWorld.z,
-        targetId: firedTarget.id,
-        pierceEnemyIds,
-        chainAdditionalHits,
-      });
-      if (fired.id <= 0) return;
-
-      lastTargets.set(tower.id, firedTarget.id);
-      fireTimes.set(tower.id, currentTime);
-      gameEvents.emit(GameEvent.TOWER_FIRE, {
-        towerId: tower.id,
-        towerType: tower.type,
-        worldPosition: {
-          x: startWorld.x,
-          y: startWorld.y,
-          z: startWorld.z,
-        },
-        // The muzzle point that fired this shot, in the turret node's local
-        // frame (for multi-tube towers like the BRL this is the specific tube
-        // the shot left, so the muzzle flash lands on it — the FX parents the
-        // flash to the turret node and reads this offset).
-        muzzleLocal: muzzleSpec
-          ? { x: muzzleSpec.x, y: muzzleSpec.y, z: muzzleSpec.z }
-          : null,
-      });
-    });
   };
 
   return {
@@ -514,7 +468,7 @@ export const createTowerCombatSystem = (
     reset,
     getTurretYaw,
     hasTowerTarget,
-    registerTurretNode,
-    markTowerDeploying,
   };
 };
+
+

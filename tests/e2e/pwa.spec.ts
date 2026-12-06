@@ -6,6 +6,7 @@ import {
 
 import { PLAYABLE_LEVEL_IDS } from "../../src/constants/playableLevels";
 import { CONTROLS_INTRO_SEEN_KEY } from "./fixtures/navigation";
+import { CI_EXPECT_TIMEOUT_MS } from "./ciOptions";
 import { expect, test } from "./test";
 
 // PWA: manifest + icon links in the shell, and service worker registration
@@ -315,7 +316,11 @@ test.describe("PWA versioned cache and updates", () => {
     await page.goto("/");
     // Start a run; the update completes while the game is in play.
     await page.getByRole("button", { name: "Play" }).click();
-    await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
+    // The picker mounts after the level configs load; under software GL that
+    // exceeds the 5 s expect default (the failure this test flaked on).
+    await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible({
+      timeout: CI_EXPECT_TIMEOUT_MS,
+    });
     await page.getByTestId("level-picker-level_1").click();
     await expect(page.getByRole("heading", { name: "Tower Shop" })).toBeVisible({
       timeout: 25_000,

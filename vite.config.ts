@@ -39,7 +39,15 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    // `tests/` holds the Playwright e2e specs (`.spec.ts`, run by Playwright);
+    // the one vitest test there is the Playwright-config drift guard
+    // (`tests/ciOptions.test.ts`), kept out of `tests/e2e/` so Playwright's
+    // default testMatch (which also collects `.test.ts`) never picks it up.
+    include: [
+      "src/**/*.test.ts",
+      "src/**/*.test.tsx",
+      "tests/**/*.test.ts",
+    ],
     // `three` is a dual package: under vitest the CJS R3F/test-renderer
     // modules load `three.cjs` while tests and components load
     // `three.module.js` — two module instances, i.e. two `Vector3` classes.

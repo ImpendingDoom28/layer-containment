@@ -1,6 +1,14 @@
 import path from "path";
 import { defineConfig, devices } from "@playwright/test";
 
+import {
+  CI_EXPECT_TIMEOUT_MS,
+  CI_TEST_TIMEOUT_MS,
+  SWIFTSHADER_ARGS,
+  isCi,
+  useSwiftShader,
+} from "../tests/e2e/ciOptions";
+
 /**
  * Playwright config for the PWA e2e suite.
  *
@@ -17,16 +25,32 @@ const repoRoot = path.resolve(import.meta.dirname, "..");
 export default defineConfig({
   testDir: path.join(repoRoot, "tests", "e2e"),
   testMatch: /pwa\.spec\.ts$/,
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 1 : "50%",
-  reporter: process.env.CI ? "html" : "list",
+  forbidOnly: isCi,
+  retries: isCi ? 1 : 0,
+  workers: isCi ? 1 : "50%",
+  reporter: isCi ? "html" : "list",
+  // The app renders WebGL: on CI's GPU-less runners the default hardware
+  // context never resolves, so the app stalls at "Preparing graphics…" and
+  // every canvas-gated test fails — software rendering (SwiftShader) is
+  // required. The PWA suite loads a canvas per test, so it gets the same
+  // raised budgets as the default suite.
+  ...(useSwiftShader
+    ? {
+        timeout: CI_TEST_TIMEOUT_MS,
+        expect: {
+          timeout: CI_EXPECT_TIMEOUT_MS,
+        },
+      }
+    : {}),
   use: {
     baseURL,
     trace: "on-first-retry",
     viewport: {
       width: 1280,
       height: 720,
+    },
+    launchOptions: {
+      args: useSwiftShader ? SWIFTSHADER_ARGS : [],
     },
   },
   projects: [
@@ -45,7 +69,7 @@ export default defineConfig({
     // Locally the build is idempotent and fast (~1s); on CI the `build`
     // job's `dist/` artifact is already in place, so previewing alone
     // avoids a second full build.
-    command: process.env.CI
+    command: isCi
       ? "npm run preview -- --port 5198 --strictPort"
       : "npm run build && npm run preview -- --port 5198 --strictPort",
     cwd: repoRoot,

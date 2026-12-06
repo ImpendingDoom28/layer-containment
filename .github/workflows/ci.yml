@@ -147,7 +147,11 @@ jobs:
   pwa:
     name: PWA E2E (Playwright)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Software GL (SwiftShader) makes each WebGL canvas load ~20 s; the suite
+    # boots several pages across its tests, and the longest test has a 300 s
+    # timeout (plus one CI retry), so 15 min was too tight — a single slow
+    # boot could trip the job timeout mid-suite.
+    timeout-minutes: 20
     needs: build
     steps:
       - name: Checkout

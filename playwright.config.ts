@@ -1,5 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import {
+  CI_EXPECT_TIMEOUT_MS,
+  CI_TEST_TIMEOUT_MS,
+  SWIFTSHADER_ARGS,
+  isCi,
+  useSwiftShader,
+} from "./tests/e2e/ciOptions";
+
 const baseURL =
   process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:5173";
 
@@ -14,24 +22,6 @@ const serverCommand = process.env.CI
   : new URL(baseURL).port
     ? `npm run dev -- --port ${new URL(baseURL).port}`
     : "npm run dev";
-
-const isCi = !!process.env.CI;
-
-// Software GL (SwiftShader) for headless hosts without a GPU. On such hosts
-// the default hardware WebGL context never resolves, so the app stalls at
-// "Preparing graphics..." and every canvas-gated test fails — CI's
-// ubuntu-latest runners are one of these, so CI always renders in software.
-// Local hosts opt in with PLAYWRIGHT_SWIFTSHADER=1; real-GPU machines leave
-// it unset and keep the fast hardware path. SwiftShader serializes the suite
-// (concurrent shader compiles stall each other) and raises the time budgets,
-// since each WebGL canvas load takes ~20 s in software.
-const useSwiftShader = isCi || process.env.PLAYWRIGHT_SWIFTSHADER === "1";
-
-const SWIFTSHADER_ARGS = [
-  "--use-gl=angle",
-  "--use-angle=swiftshader",
-  "--enable-unsafe-swiftshader",
-];
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -54,9 +44,9 @@ export default defineConfig({
   // the 30 s test / 5 s expect defaults are far too tight.
   ...(useSwiftShader
     ? {
-        timeout: 300_000,
+        timeout: CI_TEST_TIMEOUT_MS,
         expect: {
-          timeout: 60_000,
+          timeout: CI_EXPECT_TIMEOUT_MS,
         },
       }
     : {}),

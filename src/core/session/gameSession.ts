@@ -29,6 +29,7 @@ import { useUpgradeStore } from "../stores/useUpgradeStore";
 import { useWaveStore } from "../stores/useWaveStore";
 import { GameEvent } from "../types/enums/events";
 import { runSimulationPipeline } from "./simulationPipeline";
+import { createSimClock } from "./simClock";
 import { createTowerCombatSystem } from "./towerCombatSystem";
 import type {
   GameSessionController,
@@ -53,6 +54,10 @@ export const createGameSession = ({
   let currentLevelId: AnyPlayableLevelId | null = null;
   let loadGeneration = 0;
   let isRunStarting = false;
+  // The session's own simulation clock: the sim owns its time (pure TS),
+  // driven by the R3F frame loop / the background-tick worker, read by the
+  // sim and by DOM consumers (the HUD boss bar). Never scheduled by React.
+  const clock = createSimClock();
   let runtime: GameSessionRuntime = {
     fireProjectile: (projectile) => ({ ...projectile, id: -1 }),
     updateProjectiles: noop,
@@ -174,6 +179,7 @@ export const createGameSession = ({
     loadGeneration += 1;
     isRunStarting = false;
     currentLevelId = null;
+    clock.dispose();
   };
 
   const foldStats = () => {
@@ -244,6 +250,7 @@ export const createGameSession = ({
   };
 
   return {
+    clock,
     startRun,
     restartRun,
     endRun,

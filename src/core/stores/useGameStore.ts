@@ -39,11 +39,15 @@ type GameStoreState = {
   previousStatus: GameStatus | null;
   debug: boolean;
   showSettings: boolean;
+  showAlmanac: boolean;
+  showLevelPicker: boolean;
   isPageVisible: boolean;
 };
 
 type GameStoreActions = {
   setShowSettings: (show: boolean) => void;
+  setShowAlmanac: (show: boolean) => void;
+  setShowLevelPicker: (show: boolean) => void;
   initializeGameState: (config: GameConfigData) => void;
   setGameStatus: (status: GameStore["gameStatus"]) => void;
   setPreviousStatus: (status: GameStore["previousStatus"]) => void;
@@ -69,6 +73,8 @@ const DEFAULT_STATE: GameStoreState = {
   gameStatus: "menu",
   debug: false,
   showSettings: false,
+  showAlmanac: false,
+  showLevelPicker: false,
   tileSize: 0,
   towerBaseRadius: 0,
   towerHeight: 0,
@@ -119,6 +125,14 @@ export const useGameStore = create<GameStore>((set) => ({
     set({ showSettings: show });
   },
 
+  setShowAlmanac: (show: boolean) => {
+    set({ showAlmanac: show });
+  },
+
+  setShowLevelPicker: (show: boolean) => {
+    set({ showLevelPicker: show });
+  },
+
   setGameStatus: (status) => {
     set({ gameStatus: status });
   },
@@ -152,6 +166,8 @@ export const useGameStore = create<GameStore>((set) => ({
       selectedTower: null,
       previousStatus: null,
       showSettings: false,
+      showAlmanac: false,
+      showLevelPicker: false,
       gameStatus: "playing",
     });
   },
@@ -165,6 +181,13 @@ export const debugSelector = (state: GameStore) => state.debug;
 export const showSettingsSelector = (state: GameStore) => state.showSettings;
 export const setShowSettingsSelector = (state: GameStore) =>
   state.setShowSettings;
+export const showAlmanacSelector = (state: GameStore) => state.showAlmanac;
+export const setShowAlmanacSelector = (state: GameStore) =>
+  state.setShowAlmanac;
+export const showLevelPickerSelector = (state: GameStore) =>
+  state.showLevelPicker;
+export const setShowLevelPickerSelector = (state: GameStore) =>
+  state.setShowLevelPicker;
 export const tileSizeSelector = (state: GameStore) => state.tileSize;
 export const enemyTypesSelector = (state: GameStore) => state.enemyTypes;
 export const pathWidthSelector = (state: GameStore) => state.pathWidth;

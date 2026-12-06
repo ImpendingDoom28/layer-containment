@@ -54,6 +54,9 @@ import {
 import { getRunStats } from "../../core/ecs/selectors/runStats";
 import { SimulationClockProvider } from "../../core/contexts/SimulationClockContext";
 import {
+  showAlmanacSelector,
+  showLevelPickerSelector,
+  showSettingsSelector,
   towerTypesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
@@ -128,15 +131,12 @@ export const GamePage: FC<GamePageProps> = ({
   } = useLevelSystem();
   const { showUpgradePanel, onEnemyUpgradePick } = useUpgradesSystem();
 
-  // A fully-cached new version (the background update finished) reloads the
-  // page into it as soon as the player is back in the main menu — never
-  // mid-run, so a run in progress is never lost to an update.
-  const updateStatus = useUpdateStore(updateStatusSelector);
-  useEffect(() => {
-    if (updateStatus === "ready" && gameStatus === "menu") {
-      window.location.reload();
-    }
-  }, [updateStatus, gameStatus]);
+  // The menu sub-views (settings, almanac, level picker) are open while no
+  // run has started yet; the auto-reload below must not fire while one of
+  // them is up, or it would close the view the player is interacting with.
+  const showSettings = useGameStore(showSettingsSelector);
+  const showAlmanac = useGameStore(showAlmanacSelector);
+  const showLevelPicker = useGameStore(showLevelPickerSelector);
 
   const baseHealth = useBaseHealth();
   const world = useWorld();
@@ -145,6 +145,31 @@ export const GamePage: FC<GamePageProps> = ({
     () => createGameSession({ world, ...entityIds }),
     [world, entityIds]
   );
+
+  // A fully-cached new version (the background update finished) reloads the
+  // page into it as soon as the player is genuinely back in the plain main
+  // menu — never mid-run, never while a menu sub-view (settings, almanac,
+  // level picker) is open, and never while a run is starting — so an update
+  // can never lose an in-progress run or close a view the player is in.
+  const updateStatus = useUpdateStore(updateStatusSelector);
+  useEffect(() => {
+    const inPlainMenu =
+      gameStatus === "menu" &&
+      !showSettings &&
+      !showAlmanac &&
+      !showLevelPicker &&
+      !session.isRunStarting;
+    if (updateStatus === "ready" && inPlainMenu) {
+      window.location.reload();
+    }
+  }, [
+    updateStatus,
+    gameStatus,
+    showSettings,
+    showAlmanac,
+    showLevelPicker,
+    session,
+  ]);
 
   // A start in flight when the page unmounts would otherwise resolve late and
   // mutate the shared world/stores from another route; invalidating it here

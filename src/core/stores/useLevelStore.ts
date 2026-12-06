@@ -28,6 +28,8 @@ import {
   type TilePlacementState,
 } from "../../utils/tilePlacement";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { towerActions } from "../ecs/actions/towerActions";
+import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { splitRequest } from "../ecs/traits/split";
 import { world } from "../ecs/world";
 import type { TileData } from "../types/utils";
@@ -196,8 +198,14 @@ export const useLevelStore = create<LevelStore>((set) => ({
       tileSize
     );
     const actions = enemyActions(world);
+    const tower = towerActions(world);
 
     actions.clearAllEnemies();
+    // A fresh level load replaces the run's towers: the previous run's
+    // entities are destroyed (koota sweeps the Targeting relation pairs in
+    // both directions), then the level's pre-placed towers are spawned as
+    // `IsTower` entities.
+    tower.clearAllTowers();
 
     // The waypoints must be in the store before any enemy spawns: spawnEnemy
     // derives each enemy's initial facing (the direction along the path) from
@@ -215,12 +223,30 @@ export const useLevelStore = create<LevelStore>((set) => ({
       actions.spawnEnemy(enemy);
     }
 
-    // Only used if we have defined towers in the level config
-    const levelTowers = towers.map((tower) => ({
-      lastFireTime: 0,
-      ...towerTypes[tower.type],
-      ...tower,
-    }));
+    // The level's pre-placed towers are spawned as `IsTower` entities: the
+    // world x/z come from the level config, the grid cell is the placement
+    // occupancy. Pre-placed towers were not placed in the current build
+    // phase, so they sell at the standard fraction (no `PlacedBetweenWaves`).
+    for (const cfgTower of towers) {
+      if (!towerTypes[cfgTower.type]) continue;
+      // The level config carries the tower's world coordinates (baked at
+      // authoring time); the grid cell is the placement-occupancy key.
+      tower.spawnTower(
+        cfgTower.id,
+        cfgTower.type,
+        cfgTower.gridX,
+        cfgTower.gridZ,
+        cfgTower.x,
+        cfgTower.z,
+        false
+      );
+    }
+
+    // Mirror the world's tower entities into the store array: the view layer's
+    // placement occupancy and the wave system read this snapshot (the ECS
+    // entities are the source of truth; the store array is a read-only mirror
+    // of the world, kept in sync on load).
+    set({ towers: getTowersFromWorld(world) });
 
     const levelBuildings = buildings.map((building) =>
       withRecalculatedBuildingCoordinates(building, gridSize, tileSize)
@@ -281,7 +307,7 @@ export const useLevelStore = create<LevelStore>((set) => ({
       canyons: levelData.canyons ?? [],
       buildings: levelBuildings,
       tileBlockage,
-      towers: levelTowers,
+      towers: getTowersFromWorld(world),
       totalWaves: waveConfigs.length,
       boss: boss ?? null,
       enemyWeights: enemyWeights as Record<EnemyType, number>,

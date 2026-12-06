@@ -28,7 +28,7 @@ import { KeyboardHandlingSystem } from "../systems/KeyboardHandlingSystem";
 import { PostFX } from "../scenes/shared/PostFX";
 import { ShaderReadyGate } from "../systems/ShaderReadyGate";
 import { BackgroundGameLoopSystem } from "../systems/BackgroundGameLoopSystem";
-import { SimTimeTracker } from "../systems/SimTimeTracker";
+import { setSimClock } from "../../core/contexts/simTimeBridge";
 import {
   PLAYABLE_LEVEL_IDS,
   type PlayableLevelId,
@@ -150,6 +150,14 @@ export const GamePage: FC<GamePageProps> = ({
   // mutate the shared world/stores from another route; invalidating it here
   // drops the stale load instead.
   useEffect(() => session.dispose, [session]);
+
+  // Expose the session's simulation clock to DOM consumers outside the
+  // Canvas (the HUD boss bar's phase countdown polls it via `useSimTimeRaf`).
+  // Registered while a session exists, cleared on unmount.
+  useEffect(() => {
+    setSimClock(session.clock);
+    return () => setSimClock(null);
+  }, [session]);
 
   // Quest counters accumulate from the global game event stream; connect once
   // (idempotent) so the quest card tracks the run as it plays.
@@ -282,7 +290,7 @@ export const GamePage: FC<GamePageProps> = ({
 
         <PostFX />
 
-        <BackgroundGameLoopSystem />
+        <BackgroundGameLoopSystem session={session} />
 
         {shaderGateKey !== null && (
           <ShaderReadyGate
@@ -293,7 +301,6 @@ export const GamePage: FC<GamePageProps> = ({
         )}
 
         <SimulationClockProvider>
-          <SimTimeTracker />
           <WaterClockProvider>
             <GameSessionSystem session={session}>
               <Suspense fallback={<HUDLoading message={loadingMessage} />}>

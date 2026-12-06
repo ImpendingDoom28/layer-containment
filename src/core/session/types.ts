@@ -4,6 +4,7 @@ import type { Object3D } from "three";
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import type { LevelConfigData } from "../configs/levelConfig";
 import type { Projectile } from "../types/game";
+import type { SimClock } from "./simClock";
 
 export type SimulationFrame = {
   deltaSeconds: number;
@@ -28,6 +29,13 @@ export type SimulationFrame = {
 };
 
 export type GameSession = {
+  /**
+   * The session's own simulation clock (pure TS): the sim owns its time and
+   * is never scheduled by React's frame loop. `GameSessionSystem` drives it
+   * from the R3F frame loop and the background-tick worker drives it directly
+   * when the tab is hidden; DOM consumers (the HUD boss bar) read `clock.now`.
+   */
+  clock: SimClock;
   /**
    * Starts a run on the given level. Resolves `true` only when the run was
    * actually applied (level loaded, base spawned); `false` when the load was

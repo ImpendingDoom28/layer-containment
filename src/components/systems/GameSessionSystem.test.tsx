@@ -8,6 +8,7 @@ import { WorldProvider } from "koota/react";
 import { EntityIdProvider } from "../../core/contexts/EntityIdContext";
 import { SimulationClockProvider } from "../../core/contexts/SimulationClockContext";
 import { testWorld } from "../../core/ecs/world";
+import { createSimClock } from "../../core/session/simClock";
 import type { GameSessionController } from "../../core/session/types";
 import { useGameStore } from "../../core/stores/useGameStore";
 import { useSettingsStore } from "../../core/stores/useSettingsStore";
@@ -49,6 +50,7 @@ const createSession = () => {
     startWave: vi.fn(),
     getRemainingEnemiesInWave: vi.fn(() => 0),
     isRunStarting: false,
+    clock: createSimClock(),
     dispose: vi.fn(),
     connectRuntime: vi.fn(() => disconnectRuntime),
     registerTurretNode: vi.fn(),

@@ -74,7 +74,9 @@ const spawnTowerEntity = (
     TurretYaw,
     MuzzleCursor,
     FireRate({ value: cfg?.fireRate ?? 1 }),
-    TowerTargetingTrait({ value: "nearest" }),
+    // The configured strategy (e.g. the laser's "furthest"), falling back to
+    // "nearest" when the config is missing.
+    TowerTargetingTrait({ value: cfg?.targeting ?? "nearest" }),
     // The RelayBuffSystem's recompute (on the spawn's query-add event) fills
     // it in; the combat query requires the trait to be present.
     TowerEffectiveStats()

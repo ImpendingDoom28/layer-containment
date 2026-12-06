@@ -113,8 +113,10 @@ export const useLevelSystem = () => {
       // standard fraction), raises `TOWER_SOLD` and destroys the entity.
       if (!towerActions(world).sellTower(towerId)) return;
       useLevelStore.setState({ towers: getTowersFromWorld(world) });
+      // The sold tower's info panel must close: clear the selection.
+      setSelectedTower(null);
     },
-    [world]
+    [world, setSelectedTower]
   );
 
   const addEnemy = useCallback(

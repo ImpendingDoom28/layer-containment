@@ -242,7 +242,10 @@ export const createTowerCombatSystem = (
           // absent, so a missing cached id is a stale-target signal (the old
           // `_livingEnemies` reference check is the same idea — a removed
           // enemy keeps its health, so health alone cannot prove it is gone).
-          const cachedId = entity.targetFor(Targeting)?.id() ?? -1;
+          // The relation holds the target's *entity*; the enemy's domain id
+          // (what the living list is keyed by) lives on its `EnemyState`.
+          const cachedId =
+            entity.targetFor(Targeting)?.get(EnemyState)?.id ?? -1;
           const cachedEnemy: Enemy | null =
             cachedId >= 0 ? (enemies.find((e) => e.id === cachedId) ?? null) : null;
 

@@ -182,6 +182,9 @@ export const toTowerSnapshot = (
   const cfg = grid ? towerTypes?.[grid.type] : undefined;
   return {
     ...cfg,
+    // The live strategy (the info panel's selector writes the trait, not the
+    // config), so a mirror refresh keeps the player's pick.
+    targeting: entity.get(TowerTargeting)?.value ?? cfg?.targeting,
     id: grid?.id ?? 0,
     type: grid?.type ?? "basic",
     gridX: grid?.gridX ?? 0,

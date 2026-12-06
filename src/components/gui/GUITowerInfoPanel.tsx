@@ -5,7 +5,10 @@ import {
   type ReactNode,
 } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
+import { useActions, useWorld } from "koota/react";
 
+import { towerActions } from "../../core/ecs/actions/towerActions";
+import { getTowersFromWorld } from "../../core/ecs/selectors/towerSnapshots";
 import { getEffectiveTowerCombatStats } from "../../core/relayBuffs";
 import type {
   Tower as TowerInstance,
@@ -24,7 +27,6 @@ import {
 import {
   gridSizeSelector,
   towersSelector,
-  updateTowerSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
 import {
@@ -65,13 +67,14 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({
   const towerSellPriceMultiplier = useGameStore(
     towerSellPriceMultiplierSelector
   );
+  const world = useWorld();
   const towerTypes = useGameStore(towerTypesSelector);
   const towers = useLevelStore(towersSelector);
-  const updateTower = useLevelStore(updateTowerSelector);
+  const { updateTowerTargeting } = useActions(towerActions);
 
   // `selectedTower` is a snapshot captured when the tower was clicked; the
-  // targeting selector mutates only the `towers` array via `updateTower`, so
-  // re-resolve the live tower by id to keep the panel in sync.
+  // targeting selector refreshes the `towers` mirror, so re-resolve the live
+  // tower by id to keep the panel in sync.
   const tower =
     towers.find((item) => item.id === selectedTower.id) ?? selectedTower;
   const towerHeight = useGameStore(towerHeightSelector);
@@ -125,7 +128,16 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({
                     label: t(`almanac.tower.targeting.${strategy}`),
                   }))}
                   value={tower.targeting}
-                  onSelect={(targeting) => updateTower(tower.id, { targeting })}
+                  onSelect={(targeting) => {
+                    // The `TowerTargeting` trait is the only write target for
+                    // the combat system; the mirror refresh makes the panel
+                    // (which re-resolves `tower` from the `towers` array) show
+                    // the pick immediately.
+                    updateTowerTargeting(tower.id, targeting);
+                    useLevelStore.setState({
+                      towers: getTowersFromWorld(world),
+                    });
+                  }}
                   label={t("almanac.tower.targeting.label")}
                   className="w-full"
                 />
@@ -135,7 +147,14 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({
           ]
         : []),
     ];
-  }, [tower, towerTypes, towers, t, updateTower, showTargeting]);
+  }, [
+    tower,
+    towerTypes,
+    towers,
+    t,
+    updateTowerTargeting,
+    showTargeting,
+  ]);
 
   const footing = useMemo(() => {
     const { surfacePoint, normal } = flatFieldToSphereSurface(

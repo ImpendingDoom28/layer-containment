@@ -117,7 +117,6 @@ type LevelStoreActions = {
   setWaveConfigs: (waveConfigs: WaveConfig[]) => void;
   setBuildings: (buildings: Building[]) => void;
   setTowers: (towers: Tower[] | ((prev: Tower[]) => Tower[])) => void;
-  updateTower: (towerId: number, updates: Partial<Tower>) => void;
   removeProjectile: (projectileId: number) => void;
   resetLevelState: () => void;
   setHoveredTile: (tile: TileData | null) => void;
@@ -375,14 +374,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
     }));
   },
 
-  updateTower: (towerId, updates) => {
-    set((state) => ({
-      towers: state.towers.map((tower) =>
-        tower.id === towerId ? { ...tower, ...updates } : tower
-      ),
-    }));
-  },
-
   setCurrentWave: (wave) => {
     set((state) => ({
       currentWave: typeof wave === "function" ? wave(state.currentWave) : wave,
@@ -481,7 +472,6 @@ export const retryLevelLoadSelector = (state: LevelStore) => state.retryLevelLoa
 export const spendMoneySelector = (state: LevelStore) => state.spendMoney;
 export const addMoneySelector = (state: LevelStore) => state.addMoney;
 export const setTowersSelector = (state: LevelStore) => state.setTowers;
-export const updateTowerSelector = (state: LevelStore) => state.updateTower;
 export const resetLevelStateSelector = (state: LevelStore) =>
   state.resetLevelState;
 export const hoveredTileSelector = (state: LevelStore) => state.hoveredTile;

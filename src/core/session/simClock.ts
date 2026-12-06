@@ -2,28 +2,7 @@ import { SIM_SPEED } from "../flags/simSpeed";
 import { createPauseClockEngine } from "../clock";
 import { clampFrameDelta, MAX_FRAME_DELTA } from "../../utils/gameDelta";
 import { useSettingsStore } from "../stores/useSettingsStore";
-
-/** One simulation step produced by `SimClock.tick` (already sub-ticked). */
-export type SimStep = {
-  /** The (dilated, SIM_SPEED×) per-step delta — drives motion integration. */
-  deltaSeconds: number;
-  /**
-   * The simulation time (seconds) after this step — drives timers (slow
-   * expiry, tower fire, wave spawns). In production this is the pause-aware
-   * effective time on the scene's raw clock; under the e2e fast-forward it is
-   * the session's own accelerated accumulator (decoupled from the view).
-   */
-  simulationTimeSeconds: number;
-  /**
-   * The scene's view (wall) clock time (seconds) — for gates stamped on the
-   * view clock (the comet reveal's `revealedAt`). Present only under the
-   * fast-forward; in production the two clocks coincide, so callers fall
-   * back to `simulationTimeSeconds`.
-   */
-  viewTimeSeconds?: number;
-  /** False while the world is stopped (pause, game over, tab hidden). */
-  canResolveGameplay: boolean;
-};
+import type { SimulationFrame } from "./types";
 
 /**
  * The session's own simulation clock (pure TypeScript, no React, no three.js):
@@ -56,7 +35,11 @@ export type SimStep = {
  * or server would drive.
  */
 export type SimClock = {
-  /** Current simulation time (seconds), frozen while the world is stopped. */
+  /**
+   * The current simulation time (seconds) — the same time the steps carry as
+   * `simulationTimeSeconds` (the production effective time, or the
+   * fast-forward accumulator), frozen while the world is stopped.
+   */
   now: () => number;
   /** Current dilation (1 running, easing to 0 while stopped, `SLOW_MO_RATE` during a beat). */
   timeScale: () => number;
@@ -65,12 +48,13 @@ export type SimClock = {
   /**
    * Advance the clock by `delta` wall-seconds at raw clock time `rawNow` and
    * run `onStep` for each simulation step (the frame, or its
-   * `MAX_FRAME_DELTA`-capped sub-steps under the fast-forward).
+   * `MAX_FRAME_DELTA`-capped sub-steps under the fast-forward). A step is a
+   * `SimulationFrame`, handed straight to `session.tick`.
    */
   tick: (
     delta: number,
     rawNow: number,
-    onStep: (step: SimStep) => void
+    onStep: (step: SimulationFrame) => void
   ) => void;
   /** Drop the store subscriptions. */
   dispose: () => void;
@@ -94,11 +78,12 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
 
   const engine = createPauseClockEngine();
   // The session's accelerated simulation time: the fast-forward accumulator,
-  // decoupled from the scene's view (wall) clock. Unused at SIM_SPEED 1.
+  // decoupled from the scene's view (wall) clock. Under the fast-forward this
+  // is the current simulation time (`now()` reports it); unused at SIM_SPEED 1.
   let simTime = 0;
   // The scene's raw clock time (three.js elapsedTime) at the last tick: the
   // domain every pause/slow-mo segment is anchored in and the one `now()`
-  // reports the production simulation time from.
+  // reads the production simulation time from.
   let lastRawNow = 0;
 
   // The engine's store subscriptions and the reduced-motion listener are
@@ -142,7 +127,7 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
   const tick = (
     delta: number,
     rawNow: number,
-    onStep: (step: SimStep) => void
+    onStep: (step: SimulationFrame) => void
   ): void => {
     start();
     lastRawNow = rawNow;
@@ -195,7 +180,13 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
   };
 
   return {
-    now: () => engine.getEffectiveTime(lastRawNow),
+    // The current simulation time: in production the pause-aware effective
+    // time on the scene's raw clock (where the last frame ran); under the
+    // fast-forward the session's own accelerated accumulator (the steps'
+    // `simulationTimeSeconds`), so a DOM reader (the boss bar's countdown)
+    // matches the time the simulation actually advanced on.
+    now: () =>
+      SIM_SPEED > 1 ? simTime : engine.getEffectiveTime(lastRawNow),
     timeScale: () => engine.timeScale(),
     isStopped: () => engine.isStopped(),
     tick,

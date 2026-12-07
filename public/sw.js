@@ -43,7 +43,7 @@ const STATIC_ASSETS = [
   "assets/models/medic.glb?v=2",
   "assets/models/splitter.glb?v=2",
   "assets/models/tankee.glb?v=2",
-  "assets/models/phantom.glb?v=3",
+  "assets/models/phantom.glb?v=4",
   // Terrain rubble props.
   "assets/models/rubble_1.glb",
   "assets/models/rubble_2.glb",

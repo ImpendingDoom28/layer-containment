@@ -41,7 +41,7 @@ export const ENEMY_MODELS = {
     node: "Enemy_Tank_ROOT",
   },
   phantom: {
-    url: "assets/models/phantom.glb?v=3",
+    url: "assets/models/phantom.glb?v=4",
     node: "Enemy_Phantom_ROOT",
   },
 } as const satisfies Record<EnemyType, EnemyModelSpec>;

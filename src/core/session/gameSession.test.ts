@@ -27,6 +27,7 @@ import { createIdCounter } from "../hooks/utils/useNextId";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
 import { useUpgradeStore } from "../stores/useUpgradeStore";
+import { GameEvent } from "../types/enums/events";
 import type {
   EnemyConfig,
   EnemyType,
@@ -35,6 +36,7 @@ import type {
   Tower,
   TowerConfig,
 } from "../types/game";
+import { gameEvents } from "../../utils/eventEmitter";
 import { createGameSession } from "./gameSession";
 import type { GameSessionRuntime, SimulationFrame } from "./types";
 
@@ -376,6 +378,10 @@ describe("createGameSession pipeline integration", () => {
 
   it("resolves the final wave's win in the same tick it is raised", async () => {
     const { session } = makeSession();
+    const gameWon: unknown[] = [];
+    const offWin = gameEvents.on(GameEvent.GAME_WON, (data) =>
+      gameWon.push(data)
+    );
     await session.startRun("level_1");
     session.startWave();
     session.tick(frame); // the single enemy spawns
@@ -387,10 +393,11 @@ describe("createGameSession pipeline integration", () => {
     );
     session.tick({ ...frame, simulationTimeSeconds: 1.4 }); // clear observed
     session.tick({ ...frame, simulationTimeSeconds: 2 });
+    offWin();
 
     // The wave system raised `requestWin` and the pipeline resolved it in the
     // very same pass: the status flipped, the run's terminal stats were
-    // marked ended, and the event fired — a no-op `runWinSystem` would leave
+    // marked ended, and `GAME_WON` fired — a no-op `runWinSystem` would leave
     // the status "playing" and the request still on the run entity.
     expect(useGameStore.getState().gameStatus).toBe("won");
     expect(
@@ -400,6 +407,7 @@ describe("createGameSession pipeline integration", () => {
       testWorld.queryFirst(IsStats, RunEnded)
     ).toBeUndefined(); // run end flushed the terminal tag
     expect(useLevelStore.getState().enemiesKilled).toBe(1);
+    expect(gameWon).toEqual([{ gameWonType: "win" }]);
   });
 
   it("applies base damage before raising defeat for the next pass", async () => {

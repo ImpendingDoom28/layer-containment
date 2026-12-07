@@ -50,17 +50,19 @@ classes below).
      launch args or the relaxed time budgets that `playwright.config.ts` applies on
      the GPU-less CI runners, so the WebGL scene the PWA tests boot is slow and
      timing-sensitive.
-   * **An app-side race the code can produce** (verified in `GamePage.tsx:131–139`):
+   * **An app-side ordering the code can produce** (verified in `GamePage.tsx:131–139`):
      the update auto-reload fires when `updateStatus === "ready" &&
      gameStatus === "menu"`, but `gameStatus === "menu"` also covers the
      **Deploy / level-picker screen** (Play opens the picker without starting a
-     run). The test's update is timed to become "ready" ~16 s after deploy; on a
-     slow runner the picker is still open when the update lands, `GamePage`
-     reloads, the picker closes, and the `Deploy` assertion (pwa.spec.ts:318)
-     fails with `element(s) not found`. This ordering is inferred from the code,
-     not from a captured trace (see class A, cause 2) — but **config changes
-     alone cannot fix an ordering race**, so an app-side guard is needed either
-     way (or the test reordered).
+     run) *and* the plain main menu before `Play` is clicked at all. The test's
+     update is timed to become "ready" ~16 s after deploy; on a slow runner the
+     picker is still open — or the update lands on the plain menu before the
+     click even resolves — `GamePage` reloads, and the test's assertions then
+     fail (the `Deploy` heading never appears, or the mid-run banner never comes).
+     This ordering is inferred from the code, not from a captured trace (see
+     class A, cause 2) — but **config changes alone cannot fix an ordering
+     race**, so an app-side guard (narrowing the race to the plain-menu case)
+     *and* a test that tolerates the early-reload ordering are needed together.
 2. The older failures (3 runs, #152 ×2, #156) were the pre-#153 serial
    `Build, unit, e2e` job hitting its 30-minute timeout and canvas-boot e2e flakes.
    **#153 (`perf(ci): speed up the CI and e2e checks`) already fixed this class**:
@@ -125,13 +127,16 @@ Example — run [47526725012](https://github.com/ImpendingDoom28/layer-containme
   `element(s) not found` after only **5000 ms** (Playwright's default expect
   timeout, because the PWA config sets none).
 
-The pattern is a **job-level flake, not a code regression**: on all 8 failing
-commits the main `E2E (Playwright)` job passed on the *same* commit. In three of
-the five PRs (#159, #161, #164) other commits of the same PR passed the PWA
-suite; #162 had a single commit and #163's PWA suite failed on all three of its
-commits, so those two PRs carry no later-passing evidence — for them the
-flake-vs-regression judgment rests on the cause analysis below, not on a green
-rerun.
+The pattern is **consistent with a job-level flake** — on all 8 failing commits
+the main `E2E (Playwright)` job passed on the *same* commit, and in three of the
+five PRs (#159, #161, #164) other commits of the same PR passed the PWA suite.
+A green main-E2E job is not proof that the PWA test had no regression (the two
+jobs run the same canvas-gated app but different test files and configs), and
+#162 (single commit) and #163 (PWA failed on all three of its commits) have **no
+later-passing PWA commit at all** — for those two PRs the flake-vs-regression
+judgment rests solely on the cause analysis below. No CI run captured the
+update-ready event and the reload, so the flake remains **suspected, not
+proven**; the fix does not depend on it being the sole cause (see item 2 below).
 
 ### Why it's flaky — two independent causes
 
@@ -159,8 +164,8 @@ what a software-GL boot needs (~20 s per canvas). Whether a given run is fast en
 is a function of runner load — hence the flake pattern: 8 PWA failures vs 16 green
 PWA runs of the same tests in the window (24 PWA job runs total, 0 cancellations).
 
-**Cause 2 — an app-side race the code can produce: update before the run
-starts.** The test
+**Cause 2 — an app-side race the code can produce: the update can become
+"ready" before the run starts.** The test
 (`pwa.spec.ts:299–318`) works like this: boot the menu, deploy v2 with
 `deployV2(context, { slowFreshIndexMs: 5_000 })` — the service worker fetches the
 index twice (computeVersion + precacheVersion), so the update becomes "ready"
@@ -195,16 +200,28 @@ and closes the picker**. The test's `Deploy` assertion then finds nothing.
 
 On a fast runner the menu boot + `goto` + `Play` click finishes inside the 16 s
 window and the run starts before the update lands (the test passes as written); on
-a slow software-GL runner the window elapses while the picker is still open, and
-the reload wins. **No CI trace has captured the update-ready event and the reload
-itself** — the captured retry only shows the 5 s `Deploy`-heading timeout, which
+a slow software-GL runner the window elapses while the picker is still open — or
+even before `Play` is clicked, while the plain main menu is still up — and the
+reload wins. The plain-menu case matters: the guard in item 2 only suppresses the
+reload once the player is *in* a menu sub-view (the picker / settings / almanac)
+or the run is starting; an update that becomes "ready" **before** `Play` is ever
+clicked fires on the plain main menu, reloads into v2 there, and the update is
+consumed — the reload interrupts the test's still-pending `Play` click, so no
+run ever starts on v1 and there is no pending update to banner when the test
+reaches its mid-run assertion. The guard therefore *narrows* the race (picker /
+run-start no longer lose a run to an update) but does not *eliminate* it; the
+test now has to tolerate the early-reload ordering (see item 3).
+**No CI trace has captured the update-ready event and the reload itself** — the
+captured retry only shows the 5 s `Deploy`-heading timeout, which
 is consistent with *both* the slow boot (a software-GL canvas takes ~20 s, far
 past the 5 s expect budget) and a reload that closed the picker (the heading
 would then never appear at all). The race is therefore the *suspected* second
 cause, established by code reading rather than by a recorded failure sequence;
-the config-drift explanation stands on its own for the retry excerpt. The guard
-in item 2 removes this class either way, so the fix does not depend on the race
-being the sole cause.
+the config-drift explanation stands on its own for the retry excerpt. The fix
+does not depend on the race being the sole cause, but it does depend on the guard
+in item 2 *narrowing* it to the plain-menu case the test now tolerates (item 3) —
+the guard alone does not remove the failure class, because an update that lands
+before `Play` is clicked is still a legitimate auto-reload the guard must permit.
 
 ### Fix
 
@@ -215,9 +232,13 @@ All four are implemented in this PR (status in **bold**).
    `useSwiftShader`, `SWIFTSHADER_ARGS`, and the CI time budgets
    (`CI_TEST_TIMEOUT_MS` / `CI_EXPECT_TIMEOUT_MS`), and **both**
    `playwright.config.ts` and `pwa/playwright.config.ts` import it — so the two
-   configs apply the same SwiftShader args and `300_000` / `60_000` budgets on CI
-   and structurally cannot drift apart.
-2. **Guard the app-side race** (fixes cause 2 — the one the config changes cannot
+   configs apply the same SwiftShader args and `300_000` / `60_000` budgets on
+   CI today. The shared module makes a future regression cheaper to miss in one
+   place, but it does not *prevent* the two configs from drifting: a later edit
+   can still change one config's spread or drop the import. What the drift
+   guard in item 5 does is **detect** that drift — a red unit job on the PR that
+   introduces it — not prevent it structurally.
+2. **Guard the app-side race** (narrows cause 2 — the one the config changes cannot
    touch): **done.** `useGameStore` now holds `showSettings` / `showAlmanac` /
    `showLevelPicker` (previously two local `useState`s in `useMenuState`), and
    `GamePage.tsx`'s auto-reload effect requires the plain main-menu view —
@@ -226,19 +247,29 @@ All four are implemented in this PR (status in **bold**).
    picker / settings / almanac (or while a run is starting) simply waits: the run
    starts, the existing "New version ready" restart banner (`HUDUpdateNotice`,
    shown for `gameStatus !== "menu"`) appears mid-run, and the reload still
-   happens on the return to the true main menu. The test's intended flow (banner
-   mid-run → reload on return to menu) is preserved, and the "never mid-run"
-   comment becomes true for the picker too.
-3. **De-flake the assertion** (hardening): **done.** `pwa.spec.ts:318` now gives
-   the `Deploy` heading an explicit `timeout: CI_EXPECT_TIMEOUT_MS` (60 s) instead
-   of the 5 s default it flaked on. (The reorder-`deployV2` alternative was not
-   needed once the guard in item 2 removes the race, so the test keeps its
-   original timing.)
+   happens on the return to the true main menu. This **narrows** the race to the
+   plain-main-menu case — an update that becomes ready *before* `Play` is clicked
+   is a legitimate reload the guard must permit, so it does not *eliminate*
+   cause 2; item 3 makes the test tolerant of that ordering. The "never mid-run"
+   comment becomes true for the picker too, and no run can ever be lost to an
+   update.
+3. **De-flake and de-race the test** (hardening): **done.** `pwa.spec.ts:318` now
+   gives the `Deploy` heading an explicit `timeout: CI_EXPECT_TIMEOUT_MS` (60 s)
+   instead of the 5 s default it flaked on, and the test now branches on the `Play`
+   click's outcome: if the early-reload path fires (the update becomes ready
+   before the click resolves, on a slow runner), the shell is already on v2 and
+   the test verifies the v2 boot + plain menu instead of the mid-run banner — so
+   the test passes on both orderings rather than depending on the update landing
+   after the run starts. (The reorder-`deployV2` alternative was not needed: the
+   app only checks for updates at page boot, so there is no in-session check the
+   test could trigger after the run starts — the branch is the only lever.)
 4. **Job timeout headroom**: **done.** The PWA job's `timeout-minutes` is raised
    from 15 to 20 in `ci.yml`.
 
 Note the scope: item 1 reduces how often a slow boot reaches the race window; items
-2/3 are what actually eliminate the failure class. Item 1 alone does not remove it.
+2+3 together remove the failure class (item 2 narrows the race to the plain-menu
+case, item 3 makes the test tolerant of it). Item 1 alone does not remove it, and
+item 2 alone does not either — the plain-menu reload is correct app behavior.
 
 ---
 
@@ -305,14 +336,17 @@ Priority order; items 1–3 remove the only failure class still occurring. Items
 
 1. **`pwa/playwright.config.ts`: apply the SwiftShader launch args + 300 s test /
    60 s expect budgets on CI**, shared with `playwright.config.ts` via a common
-   module so they cannot drift apart. *(removes the slow-boot component of the 8
-   PWA failures — not the whole class)* — **done** (`tests/e2e/ciOptions.ts`,
-   imported by both configs).
+   module (the item-5 unit test *detects* a future drift — it does not prevent
+   it structurally). *(removes the slow-boot component of the 8 PWA failures —
+   not the whole class)* — **done** (`tests/e2e/ciOptions.ts`, imported by both
+   configs).
 2. **`GamePage.tsx` update-reload guard:** require the plain main-menu *view* to
    be active — not just `gameStatus === "menu"`, which also covers the level
    picker / settings / almanac sub-views — before auto-reloading, so an update
    that lands while the player is in one of them waits instead of closing it.
-   *(removes the update-before-run race that no config change can fix)*
+   *(narrows the update-before-run race that no config change can fix — it does
+   not remove the plain-main-menu case, where an early reload is correct
+   behavior; the item-3 test change is what makes the suite tolerant of it)*
    — **done.** The guard reads the three sub-view flags from `useGameStore`
    (`showSettings` / `showAlmanac` / `showLevelPicker`), *not* from
    `useMenuState()`: that hook used to keep `showLevelPicker` (and
@@ -321,16 +355,18 @@ Priority order; items 1–3 remove the only failure class still occurring. Items
    only works because the picker state now lives in the shared store that both
    components read from. The guard also excludes `session.isRunStarting`.
 3. **`pwa.spec.ts:299`:** give the "Deploy" visibility check an explicit timeout
-   (≥ 60 s) or gate on the "Preparing graphics" overlay clearing; optionally deploy
-   v2 after the run has started so the update window is guaranteed to land mid-run.
-   Raise the PWA job's `timeout-minutes` from 15 to ~20–25 for headroom. — **done**
-   (explicit 60 s timeout; job raised to 20). Note: the reorder alternative was
-   not adopted, but if it ever is, `deployV2` only installs the route — it does
-   not start an update check — so the test must additionally trigger an
-   in-session check (post `{ type: "check-for-update" }` to the active service
-   worker, the same message `runUpdateCheck()` uses) before expecting the
-   ready banner; the boot-time `page.goto("/")` check alone runs *before* the
-   deploy.
+   (≥ 60 s) or gate on the "Preparing graphics" overlay clearing, and make the
+   test tolerant of the early-reload ordering. Raise the PWA job's
+   `timeout-minutes` from 15 to ~20–25 for headroom. — **done** (explicit 60 s
+   timeout; job raised to 20). The test now delays the update with
+   `slowFreshIndexMs` (kept inside the SW's 30 s budget) and branches on the
+   `Play` click's outcome: if the early reload fires first (the update becomes
+   ready before the click resolves, on a slow runner), the shell is already v2
+   and the test verifies the v2 boot + plain menu instead of the mid-run banner.
+   (A "deploy after the run starts" reorder is not possible without an app
+   change: the app runs its update check only once, at page boot, and removes
+   its reply listener after that check settles — the test cannot trigger a
+   check after the run starts.)
 4. **Gate merges on the PWA job:** make `PWA E2E (Playwright)` a *required* status
    check on `master`, so a flaky or genuinely broken PWA run cannot merge
    silently — #159–#163 merged with PWA red because nothing required it.

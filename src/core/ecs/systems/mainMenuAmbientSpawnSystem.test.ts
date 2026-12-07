@@ -120,8 +120,10 @@ describe("runMainMenuAmbientSpawnSystem", () => {
   });
 
   it("records the last spawn's time on the spawner entity", () => {
-    tick(1.5);
+    // Well past the maximum 2s interval: a spawn is guaranteed, so the
+    // spawner's state records exactly the tick's time.
+    tick(3);
     const spawner = testWorld.queryFirst(IsAmbientSpawner)!;
-    expect(spawner.get(AmbientSpawnState)!.lastSpawnAt).toBe(1.5);
+    expect(spawner.get(AmbientSpawnState)!.lastSpawnAt).toBe(3);
   });
 });

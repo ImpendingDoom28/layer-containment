@@ -38,6 +38,16 @@ const stackKey = (stack: readonly string[]) => stack.join("|");
 export const buildNextWaveQueue = (world: World, targetWave: number): void => {
   const { waveConfigs, totalWaves, pathWaypoints } = useLevelStore.getState();
   if (targetWave <= 0 || targetWave > totalWaves) return;
+  // Prebuilding is build-phase-only: while an `IsWave` is in flight the
+  // pending queue is that wave's own. Without this, an *empty* wave (whose
+  // `startedAt` is never set) reads as cleared from its first tick and its
+  // build phase would prebuild the next wave's queue under the active
+  // `IsWave` — the drain would then emit those spawns early (zero-delay items
+  // on the very first tick), `startWave` would rebuild the consumed queue,
+  // and the next wave's enemies would spawn twice. A started wave keeps
+  // `inProgress` true until its `IsWave` is destroyed, so the guard never
+  // changes the normal (post-completion) prebuild timing.
+  if (world.queryFirst(IsWave)) return;
 
   const stack = useUpgradeStore.getState().levelEnemyUpgradeStack;
   const key = stackKey(stack);

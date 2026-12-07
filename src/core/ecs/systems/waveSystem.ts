@@ -176,15 +176,14 @@ export const runWaveSystem = (
   }
 
   // Drain at most one pending spawn per tick: the lowest `order` at or after
-  // the wave's cursor whose delay is due (the queue drains in order, one per
-  // tick — the boss at order 0 goes first on the wave's first tick).
+  // the wave's cursor, once its delay is due (the queue drains in order, one
+  // per tick — the boss at order 0 goes first on the wave's first tick).
   const timeSinceWaveStart = frame.simulationTimeSeconds - progress.startedAt;
   let bestOrder = -1;
   let bestEntity: Entity | null = null;
   for (const entity of world.query(IsPendingSpawn, SpawnQueue, PendingSpawn)) {
     const queue = entity.get(SpawnQueue)!;
     if (queue.order < progress.nextOrder) continue;
-    if (timeSinceWaveStart < queue.delaySeconds) continue;
     // Query order is not sorted by `order`, so keep the lowest one found —
     // the queue drains in order (one per tick), never skipping ahead.
     if (bestEntity === null || queue.order < bestOrder) {
@@ -192,7 +191,16 @@ export const runWaveSystem = (
       bestEntity = entity;
     }
   }
-  if (bestEntity !== null) {
+  // The due-check comes *after* the order selection: the delay sequence is
+  // non-monotonic only when a group has a negative `spawnInterval` (which
+  // passes the level schema), and in that case a later order could be due
+  // before an earlier one — checking per-candidate would let the later one
+  // drain first, pushing the cursor past the earlier spawn, which could then
+  // never drain and the wave could not clear.
+  if (
+    bestEntity !== null &&
+    timeSinceWaveStart >= bestEntity.get(SpawnQueue)!.delaySeconds
+  ) {
     const data = bestEntity.get(PendingSpawn)!;
     spawnLevelEnemy(
       world,

@@ -13,6 +13,7 @@ import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
 import { isBase } from "../ecs/traits/base";
 import { damageRequest } from "../ecs/traits/damage";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
+import { IsRun, requestWin } from "../ecs/traits/gameRun";
 import { HealthInfo } from "../ecs/traits/health";
 import { IsTower } from "../ecs/traits/tower";
 import {
@@ -371,6 +372,34 @@ describe("createGameSession pipeline integration", () => {
     });
     expect(testWorld.queryFirst(moneyEarnedRequest)).toBeUndefined();
     expect(testWorld.queryFirst(IsStats, RunEnded)).toBeUndefined();
+  });
+
+  it("resolves the final wave's win in the same tick it is raised", async () => {
+    const { session } = makeSession();
+    await session.startRun("level_1");
+    session.startWave();
+    session.tick(frame); // the single enemy spawns
+
+    // The wave clears when its only enemy is gone.
+    enemyActions(testWorld).removeEnemy(
+      getEnemySnapshots(testWorld)[0].id,
+      false
+    );
+    session.tick({ ...frame, simulationTimeSeconds: 1.4 }); // clear observed
+    session.tick({ ...frame, simulationTimeSeconds: 2 });
+
+    // The wave system raised `requestWin` and the pipeline resolved it in the
+    // very same pass: the status flipped, the run's terminal stats were
+    // marked ended, and the event fired — a no-op `runWinSystem` would leave
+    // the status "playing" and the request still on the run entity.
+    expect(useGameStore.getState().gameStatus).toBe("won");
+    expect(
+      testWorld.queryFirst(IsRun)?.has(requestWin)
+    ).toBe(false); // consumed by the win system
+    expect(
+      testWorld.queryFirst(IsStats, RunEnded)
+    ).toBeUndefined(); // run end flushed the terminal tag
+    expect(useLevelStore.getState().enemiesKilled).toBe(1);
   });
 
   it("applies base damage before raising defeat for the next pass", async () => {

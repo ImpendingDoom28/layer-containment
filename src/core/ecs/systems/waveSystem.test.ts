@@ -343,6 +343,76 @@ describe("runWaveSystem", () => {
     expect(useLevelStore.getState().currentWave).toBe(2);
   });
 
+  it("does not prebuild the next wave's queue while an empty wave is in flight", () => {
+    // An empty wave 1: no spawns ever drain, so its `startedAt` is never
+    // set and the wave reads as "cleared" from its first tick. The build
+    // phase must not turn on (and prebuild wave 2's queue under the active
+    // `IsWave`) in that case — the queue would be drained early, consumed,
+    // and rebuilt by `startWave`, spawning wave 2's enemies twice.
+    useLevelStore.setState({
+      totalWaves: 2,
+      waveConfigs: [
+        {
+          totalEnemies: 0,
+          enemies: [],
+        },
+        {
+          totalEnemies: 1,
+          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+        },
+      ],
+    });
+
+    startWave(); // wave 1 (empty)
+    tick(1);
+    expect(testWorld.query(IsPendingSpawn)).toHaveLength(0); // no prebuild
+    tick(1.4); // the clear is observed (clearedAt = 1.4)
+    expect(testWorld.query(IsPendingSpawn)).toHaveLength(0); // still none
+
+    // Once the 0.45s completion budget elapses the empty wave is done: the
+    // build phase prebuilds wave 2 exactly once, and starting wave 2
+    // reuses that queue — one enemy, not two.
+    tick(2);
+    tick(2.05);
+    expect(testWorld.query(IsPendingSpawn)).toHaveLength(1);
+    startWave();
+    expect(useLevelStore.getState().currentWave).toBe(2);
+    tick(2.2);
+    expect(getEnemySnapshots(testWorld)).toHaveLength(1);
+  });
+
+  it("drains the queue in order even when delays are non-monotonic", () => {
+    // A negative `spawnInterval` passes the level schema and yields a
+    // non-monotonic delay sequence: the later order's delay is due before
+    // the earlier one's. The drain must still take the lower order first —
+    // letting the earlier-due order drain first would push the cursor past
+    // the not-yet-due one, which could then never drain and the wave could
+    // not clear. The queue's delays are seeded directly (the wave queue
+    // builder randomizes the group order, so a config cannot reproduce this
+    // sequence deterministically).
+    startWave(); // wave 1: three pending spawns, orders 0..2
+    const spawnAtOrder = (order: number) => {
+      for (const entity of testWorld.query(IsPendingSpawn, SpawnQueue)) {
+        if (entity.get(SpawnQueue)!.order === order) return entity;
+      }
+      return null;
+    };
+    spawnAtOrder(0)!.set(SpawnQueue, { order: 0, delaySeconds: 0 });
+    spawnAtOrder(1)!.set(SpawnQueue, { order: 1, delaySeconds: 0.5 });
+    // Non-monotonic: due half a second *before* order 1.
+    spawnAtOrder(2)!.set(SpawnQueue, { order: 2, delaySeconds: -0.5 });
+
+    tick(1); // order 0 (delay 0) drains
+    expect(getEnemySnapshots(testWorld)).toHaveLength(1);
+    tick(1.1); // order 1 (delay 0.5) is not due yet; order 2 (delay -0.5)
+    // is due but must not drain ahead of it
+    expect(getEnemySnapshots(testWorld)).toHaveLength(1);
+    tick(1.6); // order 1's delay is due — the lower order drains first
+    expect(getEnemySnapshots(testWorld)).toHaveLength(2);
+    tick(1.7); // order 2 drains next — the cursor never skipped it
+    expect(getEnemySnapshots(testWorld)).toHaveLength(3);
+  });
+
   it("keeps the next wave ready after the build phase prebuilds its queue", () => {
     // A single-enemy first wave so it can fully spawn and clear quickly.
     useLevelStore.setState({

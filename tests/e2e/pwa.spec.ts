@@ -305,6 +305,27 @@ test.describe("PWA versioned cache and updates", () => {
     await page.addInitScript((key) => {
       localStorage.setItem(key, "1");
     }, CONTROLS_INTRO_SEEN_KEY);
+    // Records the shell version of the document that actually receives the
+    // Play click. Reading the version *after* the click would race the
+    // app's early reload (a reload can fire around the click, so a post-click
+    // read cannot distinguish "the click landed on v1" from "the click landed
+    // on v2 after the early reload"). Capturing it on the click event itself
+    // (installed on every document via addInitScript) attributes the click to
+    // the right shell, so the test branches on where the run actually started.
+    await page.addInitScript(() => {
+      document.addEventListener(
+        "click",
+        () => {
+          localStorage.setItem(
+            "__pwaClickVersion",
+            document.querySelector("[data-pwa-version]")?.getAttribute(
+              "data-pwa-version"
+            ) ?? "v1"
+          );
+        },
+        { once: true, capture: true }
+      );
+    });
     await bootMenu(page);
 
     // Deploy v2 with the SW's fresh index fetches delayed (the update fetches
@@ -319,64 +340,52 @@ test.describe("PWA versioned cache and updates", () => {
 
     await page.goto("/");
 
-    // Known limitation: the app checks for updates only once, at page boot,
-    // and removes its reply listener after that check settles, so the test
-    // cannot make the update become "ready" independent of runner speed.
-    // Which branch runs is therefore a function of how fast the menu renders:
-    //   fast runner → the mid-run restart path (banner → reload on return);
-    //   slow runner → the early-reload branch (verifies the v2 install / boot
-    //                 but not the mid-run banner).
-    // Both branches are real app behaviors the test must accept; making the
-    // mid-run path run on every runner would need an app-side mid-run re-check
-    // (out of scope here). The branch discriminator is the Play click's
-    // outcome. The v1 Play button is only visible on the plain main menu
+    // Start a run. The v1 Play button is only visible on the plain main menu
     // while the update is NOT yet "ready" (if it were, the guard would already
-    // have reloaded the page):
-    //   RESOLVED → the update was not ready at click time; the picker opened
-    //     and the guard suppresses the reload, so the run starts on v1 and the
-    //     mid-run restart path below is the intended flow.
-    //   REJECTED → the update became "ready" while the click was auto-waiting
-    //     (a slow software-GL menu); the (correct) early auto-reload fired,
-    //     interrupting the click and swapping the shell to v2 before the run
-    //     started.
-    // A reload that would wrongly close the picker can only happen *after* the
-    // click resolves (the picker is open by then), which the mid-run path
-    // below catches via its Deploy-heading + banner assertions — so the early
-    // (permitted) reload and a post-picker reload are not conflated.
-    const runStarted = await page
+    // have reloaded the page). Three orderings are possible, distinguished by
+    // the shell version of the document that received the Play click
+    // (__pwaClickVersion, captured on the click event):
+    //   "v1" (click landed on v1) → the update was not ready at click time; the
+    //     picker opened and the guard suppresses the reload, so the run starts
+    //     on v1 and the mid-run restart path below is the intended flow.
+    //   "v2" (click landed on v2) → the (correct) early auto-reload fired and
+    //     the click then resolved on the v2 shell's own Play button.
+    //   no click (rejected) → the early reload fired while the click was still
+    //     auto-waiting (a slow software-GL menu), interrupting it before it
+    //     landed.
+    // Both "v2" and "no click" are the permitted early-reload ordering, so the
+    // test tolerates them: it verifies the v2 install / boot (the mid-run path
+    // is not exercised on that run — inherent to the app checking for updates
+    // only at page boot, so no test-side timing can force it on every runner
+    // without an app-side mid-run re-check). A wrong reload that would close
+    // the v1 picker can only happen *after* the click landed on v1, which the
+    // mid-run path below catches via its Deploy-heading + banner assertions.
+    const clickLanded = await page
       .getByRole("button", { name: "Play" })
       .click({ timeout: 90_000 })
       .then(() => true)
       .catch(() => false);
+    const clickVersion = (await page.evaluate(() => {
+      return localStorage.getItem("__pwaClickVersion");
+    })) as "v1" | "v2" | null;
 
-    if (!runStarted) {
+    if (!clickLanded || clickVersion === "v2") {
       // The early reload fired before the run started: the update completed
-      // and was installed on the plain main menu, so v2 is now the current
-      // version and no update remains pending — no banner, no further reload.
-      // The mid-run path is not exercised on this runner (inherent to the
-      // app checking for updates only at page boot), but the v2 install /
-      // boot is still verified — waitForBootedVersion polls until the v2
-      // shell commits, so a stale pre-reload v1 read cannot leak through —
-      // and a fresh boot stays on v2 (its boot ping is up-to-date because the
-      // current version now equals the deployed one).
+      // and was installed on the plain main menu (or the click resolved on the
+      // v2 shell's menu), so v2 is now the current version and no update
+      // remains pending — no banner, no further reload. The mid-run path is
+      // not exercised this run, but the v2 install / boot is still verified —
+      // waitForBootedVersion polls until the v2 shell commits, so a stale
+      // pre-reload v1 read cannot leak through — and a fresh boot stays on v2
+      // (its boot ping is up-to-date because the current version now equals
+      // the deployed one).
       await waitForBootedVersion(page, "v2", 90_000);
       await page.goto("/");
       expect(await bootedVersion(page)).toBe("v2");
       return;
     }
 
-    // Fast-fail guard: a *resolved* click means the run started on v1. If the
-    // shell is already v2 here, the reload fired after the click (a wrong
-    // mid-run reload that would close the picker) — fail now with a clear
-    // message instead of relying on the Deploy-heading assertion to surface it.
-    // (The early-reload branch above already handles the pre-click case, so a
-    // v2 read here is always the post-click ordering.)
-    if ((await bootedVersion(page)) === "v2") {
-      throw new Error(
-        "v2 shell booted after the Play click resolved — a mid-run reload closed the picker"
-      );
-    }
-
+    // clickVersion === "v1" and the click landed: the run started on v1.
     // The picker mounts after the level configs load; under software GL that
     // exceeds the 5 s expect default (the failure this test flaked on).
     await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible({

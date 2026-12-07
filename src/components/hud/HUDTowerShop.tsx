@@ -31,7 +31,8 @@ type HUDTowerShopProps = {
 
 // The 3D preview box: a small rounded square the model is fitted into, shared
 // by the desktop grid and the mobile bottom bar (smaller there).
-const PREVIEW_BOX_CLASSES = "relative shrink-0 overflow-hidden rounded-lg bg-black/40";
+const PREVIEW_BOX_CLASSES =
+  "relative shrink-0 overflow-hidden rounded-lg bg-black/40";
 
 export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   const { t } = useTranslation();
@@ -54,10 +55,7 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   // bottom, stays readable against any model.
   const renderPreview = (tower: (typeof towerTypesValues)[number]) => (
     <div
-      className={cn(
-        PREVIEW_BOX_CLASSES,
-        isMobile ? "h-14 w-14" : "h-20 w-20"
-      )}
+      className={cn(PREVIEW_BOX_CLASSES, isMobile ? "h-14 w-14" : "h-20 w-20")}
     >
       <TowerModelPreview model={tower.model} />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black to-transparent" />
@@ -156,7 +154,7 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   }
 
   return (
-    <HUDWrapper className="bottom-2 left-2 top-auto">
+    <HUDWrapper className="bottom-2 left-2 top-auto inset-auto">
       <div
         data-testid="tower-shop"
         className="ui-menu-tilt ui-menu-tilt-left ui-menu-tilt-shadow-left"
@@ -166,9 +164,7 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
             <UICardTitle>
               <UITypography variant="h4">{t("towerShop.title")}</UITypography>
             </UICardTitle>
-            {selectedCancel && (
-              <UICardAction>{selectedCancel}</UICardAction>
-            )}
+            {selectedCancel && <UICardAction>{selectedCancel}</UICardAction>}
           </UICardHeader>
           <UICardContent className="gap-2 px-0">
             <div className="grid grid-cols-3 gap-2">

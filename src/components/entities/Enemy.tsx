@@ -449,8 +449,12 @@ export const Enemy: FC<EnemyProps> = memo(
           // pop (see `spawnInLiftRef` above); the movement block below applies
           // it to the group position.
           spawnInLiftRef.current = (1 - scale) * (0.5 - size / 2);
-          for (const { clone } of spawnInMaterialRefs.current!) {
-            setSpawnInOpacity(clone, eased);
+          // Multiply by the material's authored opacity so a translucent part
+          // (the Phantom's 0.10 phase shell) fades to its own rest opacity
+          // instead of ending near-opaque and snapping back on settle; opaque
+          // materials (opacity 1) are unaffected.
+          for (const { clone, original } of spawnInMaterialRefs.current!) {
+            setSpawnInOpacity(clone, eased * original.opacity);
           }
           if (progress >= 1) {
             // Settle: full scale, and restore the shared baked materials so the
@@ -511,16 +515,59 @@ export const Enemy: FC<EnemyProps> = memo(
           // Eased opacity toward the phased target (frame-rate-independent,
           // scaled by the time scale so the fade slows into stillness with the
           // world); the per-enemy cycle offset comes from the sim-time stamp.
-          const targetOpacity = phased ? 0.45 : 1;
-          for (const { clone } of phaseMaterialRefs.current) {
+          // Materials that author their own phase alphas (the Phantom's
+          // translucent phase shell, via the GLTF material extras
+          // `lc_idle_alpha` / `lc_phase_alpha`, which GLTFLoader copies to
+          // `userData`) fade between those instead of the body's 1.0 → 0.45,
+          // so the shell never passes through an opaque state.
+          for (const { clone, original } of phaseMaterialRefs.current) {
+            const extras = original.userData;
+            const targetOpacity = phased
+              ? typeof extras["lc_phase_alpha"] === "number"
+                ? extras["lc_phase_alpha"]
+                : 0.45
+              : typeof extras["lc_idle_alpha"] === "number"
+                ? extras["lc_idle_alpha"]
+                : 1;
             const current = clone.opacity;
             const next =
               current +
               (targetOpacity - current) *
                 Math.min(1, delta * getTimeScale() * 5);
             setSpawnInOpacity(clone, next);
+            // The status lights author their own emissive per state (amber
+            // vulnerable / cyan phased, GLTF material extras
+            // `lc_vulnerable_emissive` / `lc_phase_emissive`): point the
+            // clone's emissive at the current state so the light reads as a
+            // phase indicator (the shared original stays untouched).
+            const emissiveMaterial = clone as MeshStandardMaterial;
+            const phaseColor = extras["lc_phase_emissive"];
+            const idleColor = extras["lc_vulnerable_emissive"];
+            if (
+              emissiveMaterial.emissive &&
+              Array.isArray(phaseColor) &&
+              Array.isArray(idleColor)
+            ) {
+              const [r, g, b] = phased ? phaseColor : idleColor;
+              emissiveMaterial.emissive.setRGB(
+                r as number,
+                g as number,
+                b as number,
+              );
+            }
           }
-          if (!phased && phaseMaterialRefs.current.every((e) => e.clone.opacity > 0.995)) {
+          if (
+            !phased &&
+            phaseMaterialRefs.current.every(
+              (e) =>
+                Math.abs(
+                  e.clone.opacity -
+                    (typeof e.original.userData["lc_idle_alpha"] === "number"
+                      ? e.original.userData["lc_idle_alpha"]
+                      : 1),
+                ) < 0.005,
+            )
+          ) {
             // Settle: restore the shared baked materials so the body stops
             // carrying per-instance copies (and transparency) while solid.
             for (const entry of phaseMaterialRefs.current) {

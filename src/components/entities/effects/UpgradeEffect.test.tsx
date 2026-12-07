@@ -173,7 +173,7 @@ describe("UpgradeEffect", () => {
     }
   });
 
-  it("renders an animated ghost veil behind the body (Missing Out)", async () => {
+  it("renders an animated ghost veil over the body (Missing Out)", async () => {
     useGameStore.setState({ enemyUpgrades: upgradeConfigs });
     const tier1 = await ReactThreeTestRenderer.create(
       <SimulationClockProvider>

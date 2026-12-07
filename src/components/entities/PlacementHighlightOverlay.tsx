@@ -25,9 +25,9 @@ import {
   gridSizeSelector,
   hoveredTileSelector,
   tileBlockageSelector,
-  towersSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
+import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
 import { getTilePlacementState } from "../../utils/tilePlacement";
 import { getEffectiveTowerCombatStats } from "../../core/relayBuffs";
 import type { Tower } from "../../core/types/game";
@@ -71,7 +71,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
   const pathYOffset = useGameStore(pathYOffsetSelector);
 
   const gridSize = useLevelStore(gridSizeSelector);
-  const towers = useLevelStore(towersSelector);
+  const towers = useTowerSnapshots();
   const hoveredTile = useLevelStore(hoveredTileSelector);
 
   const tileBlockage = useLevelStore(tileBlockageSelector);

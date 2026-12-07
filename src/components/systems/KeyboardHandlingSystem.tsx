@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { useActions } from "koota/react";
+
 import { useGameSystem } from "../../core/hooks/useGameSystem";
 import { matchesKeybinding, resolveKeybinding } from "../../core/keybindings";
 import { KEYBINDING_BY_KEY } from "../../core/keybindingsConstants";
@@ -11,6 +13,8 @@ import {
   keybindingsSelector,
   useSettingsStore,
 } from "../../core/stores/useSettingsStore";
+import { useSelectedTower } from "../../core/hooks/useSelectedTower";
+import { towerActions } from "../../core/ecs/actions/towerActions";
 
 type KeyboardHandlingSystemProps = {
   onGameMenuEscape: () => void;
@@ -26,14 +30,10 @@ export const KeyboardHandlingSystem = ({
 
   const keybindings = useSettingsStore(keybindingsSelector);
 
-  const {
-    gameStatus,
-    selectedTower,
-    pauseGame,
-    openGameMenu,
-    setSelectedTower,
-    toggleDebug,
-  } = useGameSystem();
+  const { gameStatus, pauseGame, openGameMenu, toggleDebug } = useGameSystem();
+
+  const selectedTower = useSelectedTower();
+  const { selectTower } = useActions(towerActions);
 
   // Game controls
   useEffect(() => {
@@ -53,7 +53,7 @@ export const KeyboardHandlingSystem = ({
         } else if (selectedTowerType) {
           setSelectedTowerType(null);
         } else if (selectedTower) {
-          setSelectedTower(null);
+          selectTower(null);
         } else if (gameStatus === "playing" || gameStatus === "paused") {
           openGameMenu();
         }
@@ -89,7 +89,7 @@ export const KeyboardHandlingSystem = ({
     pauseGame,
     openGameMenu,
     setSelectedTowerType,
-    setSelectedTower,
+    selectTower,
     toggleDebug,
     keybindings,
   ]);

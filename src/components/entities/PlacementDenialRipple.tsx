@@ -21,9 +21,9 @@ import {
   buildingsSelector,
   gridSizeSelector,
   pathWaypointsSelector,
-  towersSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
+import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
 import { useNextId } from "../../core/hooks/utils/useNextId";
 import { DeniedPlacementRippleFX } from "./effects/DeniedPlacementRippleFX";
 
@@ -135,7 +135,7 @@ type DeniedPlacementRipple = {
  */
 export const PlacementDenialRipple = memo(() => {
   const gridSize = useLevelStore(gridSizeSelector);
-  const towers = useLevelStore(towersSelector);
+  const towers = useTowerSnapshots();
   const buildings = useLevelStore(buildingsSelector);
   const pathWaypoints = useLevelStore(pathWaypointsSelector);
   const tileSize = useGameStore(tileSizeSelector);

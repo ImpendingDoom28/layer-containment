@@ -8,6 +8,7 @@ import { useUpgradeStore } from "../../../../core/stores/useUpgradeStore";
 import { world } from "../../../../core/ecs/world";
 import { isBase } from "../../../../core/ecs/traits/base";
 import { HealthInfo } from "../../../../core/ecs/traits/health";
+import { IsTower } from "../../../../core/ecs/traits/tower";
 import type { FrameStats } from "../types/frameStats";
 import { METRICS_WINDOW_SECONDS } from "../constants/metrics";
 
@@ -53,6 +54,9 @@ export const StressOverlay = ({
       const enemiesAlive = getLivingEnemyCount();
       const base = world.queryFirst(isBase);
       const baseHealth = base ? base.get(HealthInfo) : undefined;
+      // A query length (no snapshot build) — the overlay re-reads it every
+      // frame and only needs the count.
+      const towersAlive = world.query(IsTower).length;
 
       const lines = [
         `STATUS       ${gameStatus}`,
@@ -60,7 +64,7 @@ export const StressOverlay = ({
         `WAVE         ${level.currentWave}/${level.totalWaves}`,
         `ENEMIES      ${enemiesAlive} alive`,
         `KILLED       ${level.enemiesKilled}`,
-        `TOWERS       ${level.towers.length}`,
+        `TOWERS       ${towersAlive}`,
         `PROJECTILES  ${level.projectiles.length}`,
         `BASE HP      ${
           baseHealth

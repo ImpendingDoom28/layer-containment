@@ -32,11 +32,7 @@ import {
   toTowerSnapshot,
 } from "../traits/tower";
 import { Position } from "../traits/position";
-import type {
-  Tower,
-  TowerTargeting,
-  TowerType,
-} from "../../types/game";
+import type { TowerTargeting, TowerType } from "../../types/game";
 import { GameEvent } from "../../types/enums/events";
 import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
@@ -358,13 +354,6 @@ export const towerActions = createActions((world) => ({
     const entity = towerEntitiesById.get(towerId);
     if (!entity) return false;
     return entity.targetFor(Targeting) !== undefined;
-  },
-
-  /** The GUI-selected tower, resolved from the `IsSelectedTower` tag. */
-  getSelectedTower: (): Tower | null => {
-    const selected = world.queryFirst(IsTower, IsSelectedTower);
-    if (!selected) return null;
-    return toTowerSnapshot(selected, useGameStore.getState().towerTypes);
   },
 
   /**

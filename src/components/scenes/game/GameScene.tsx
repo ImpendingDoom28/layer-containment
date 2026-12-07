@@ -12,11 +12,7 @@ import { PlacementHighlightOverlay } from "../../entities/PlacementHighlightOver
 import { RelayBuffPreviewOverlay } from "../../entities/RelayBuffPreviewOverlay";
 import { Path } from "../../entities/Path";
 import { GameCamera } from "./GameCamera";
-import type {
-  Tower as TowerInstance,
-  GameStatus,
-  TowerType,
-} from "../../../core/types/game";
+import type { GameStatus, TowerType } from "../../../core/types/game";
 import { EntitiesSystem } from "../../systems/EntitiesSystem";
 import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
@@ -47,7 +43,6 @@ import { Skybox } from "../shared/Skybox";
 
 type GameSceneProps = {
   placeTower: (gridX: number, gridZ: number, towerType: TowerType) => void;
-  selectedTower: TowerInstance | null;
   shouldStopCamera: boolean;
   gameStatus: GameStatus;
   onSellTower: (towerId: number) => void;
@@ -55,7 +50,6 @@ type GameSceneProps = {
 
 export const GameScene: React.FC<GameSceneProps> = ({
   placeTower,
-  selectedTower,
   shouldStopCamera,
   gameStatus,
   onSellTower,
@@ -160,15 +154,15 @@ export const GameScene: React.FC<GameSceneProps> = ({
 
       <PlacementDenialRipple />
 
-      <RelayBuffPreviewOverlay selectedTower={selectedTower} />
+      <RelayBuffPreviewOverlay />
 
-      <EntitiesSystem onSellTower={onSellTower} selectedTower={selectedTower} />
+      <EntitiesSystem onSellTower={onSellTower} />
 
       <CombatJuice />
 
       {/* Focus dim: while a placed tower is selected, everything outside its
           range is gently darkened so the eye is pulled to the selection.
-          Purely view-side; self-gates on `selectedTower`. */}
+          Purely view-side; self-gates on the world's selection. */}
       <FocusDim />
 
       {/* The level-load comet strike: a comet strikes each spawn portal's

@@ -1,4 +1,5 @@
 import { FC, memo, useCallback } from "react";
+import { useActions } from "koota/react";
 
 import { TowerSystem } from "./TowerSystem";
 import { Building } from "../entities/Building";
@@ -6,33 +7,38 @@ import {
   buildingsSelector,
   hoveredTileSelector,
   tileBlockageSelector,
-  towersSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
-import type { Tower as TowerInstance, Tower } from "../../core/types/game";
 import { getTilePlacementState } from "../../utils/tilePlacement";
 import { EffectSystem } from "./EffectSystem";
 import {
   selectedTowerTypeToPlaceSelector,
-  setSelectedTowerSelector,
   setSelectedTowerTypeToPlaceSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
 import { useGameSessionRuntime } from "./GameSessionSystem";
 import { EnemySystem } from "./EnemySystem";
+import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
+import { useSelectedTower } from "../../core/hooks/useSelectedTower";
+import { towerActions } from "../../core/ecs/actions/towerActions";
+import type { Tower as TowerInstance } from "../../core/types/game";
 
 type EntitiesSystemProps = {
   onSellTower: ((towerId: number) => void) | null;
-  selectedTower: TowerInstance | null;
   /**
    * Whether placed towers play the placement drop on mount (default: yes).
    * Off for scenes whose towers are already deployed (the main menu).
    */
   playPlacementFX?: boolean;
+  /**
+   * Whether towers can be selected by click (default: yes). Off in the main
+   * menu, whose ambient towers are not interactive.
+   */
+  towerSelectable?: boolean;
 };
 
 export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
-  ({ onSellTower, selectedTower, playPlacementFX }) => {
+  ({ onSellTower, playPlacementFX, towerSelectable = true }) => {
     const { InstancedProjectiles } = useGameSessionRuntime();
     const selectedTowerTypeToPlace = useGameStore(
       selectedTowerTypeToPlaceSelector
@@ -40,10 +46,12 @@ export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
     const setSelectedTowerTypeToPlace = useGameStore(
       setSelectedTowerTypeToPlaceSelector
     );
-    const setSelectedTower = useGameStore(setSelectedTowerSelector);
+
+    const { selectTower } = useActions(towerActions);
+    const selectedTower = useSelectedTower();
 
     const buildings = useLevelStore(buildingsSelector);
-    const towers = useLevelStore(towersSelector);
+    const towers = useTowerSnapshots();
     const hoveredTile = useLevelStore(hoveredTileSelector);
     const tileBlockage = useLevelStore(tileBlockageSelector);
 
@@ -58,16 +66,19 @@ export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
         })
       : null;
 
+    // Clicking the already-selected tower deselects it; selecting a different
+    // one also closes the shop's pending placement (the original view-layer
+    // part of the click handler).
     const onTowerClick = useCallback(
-      (tower: Tower) => {
+      (tower: TowerInstance) => {
         if (selectedTower?.id === tower.id) {
-          setSelectedTower(null);
+          selectTower(null);
         } else {
-          setSelectedTower(tower);
+          selectTower(tower.id);
           setSelectedTowerTypeToPlace(null);
         }
       },
-      [selectedTower, setSelectedTower, setSelectedTowerTypeToPlace]
+      [selectedTower, selectTower, setSelectedTowerTypeToPlace]
     );
 
     return (
@@ -83,8 +94,7 @@ export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
         <TowerSystem
           onSellTower={onSellTower}
           hoveredTile={hoveredTile}
-          onTowerClick={onTowerClick}
-          selectedTower={selectedTower}
+          onTowerClick={towerSelectable ? onTowerClick : null}
           selectedTowerType={selectedTowerTypeToPlace}
           hoveredTilePlacementState={hoveredTilePlacementState}
           playPlacementFX={playPlacementFX}

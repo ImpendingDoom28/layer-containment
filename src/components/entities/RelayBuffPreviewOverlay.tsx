@@ -19,9 +19,10 @@ import {
   gridSizeSelector,
   hoveredTileSelector,
   tileBlockageSelector,
-  towersSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
+import { useSelectedTower } from "../../core/hooks/useSelectedTower";
+import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
 import type { Tower } from "../../core/types/game";
 import { tileToWorldCoordinate } from "../../utils/levelEditor";
 import {
@@ -159,125 +160,120 @@ const buildRelayNeighborOverlayItems = ({
   return items;
 };
 
-type RelayBuffPreviewOverlayProps = {
-  selectedTower: Tower | null;
-};
+export const RelayBuffPreviewOverlay: FC = memo(() => {
+  const selectedTower = useSelectedTower();
+  const selectedTowerType = useGameStore(selectedTowerTypeToPlaceSelector);
+  const tileSize = useGameStore(tileSizeSelector);
 
-export const RelayBuffPreviewOverlay: FC<RelayBuffPreviewOverlayProps> = memo(
-  ({ selectedTower }) => {
-    const selectedTowerType = useGameStore(selectedTowerTypeToPlaceSelector);
-    const tileSize = useGameStore(tileSizeSelector);
+  const gridSize = useLevelStore(gridSizeSelector);
+  const towers = useTowerSnapshots();
+  const hoveredTile = useLevelStore(hoveredTileSelector);
 
-    const gridSize = useLevelStore(gridSizeSelector);
-    const towers = useLevelStore(towersSelector);
-    const hoveredTile = useLevelStore(hoveredTileSelector);
+  const tileBlockage = useLevelStore(tileBlockageSelector);
 
-    const tileBlockage = useLevelStore(tileBlockageSelector);
-
-    const hoveredTilePlacementState =
-      hoveredTile !== null
-        ? getTilePlacementState({
-            gridX: hoveredTile.gridX,
-            gridZ: hoveredTile.gridZ,
-            blockage: tileBlockage,
-            towers,
-          })
-        : null;
-
-    const buffColor = useMemo(() => {
-      const c = new Color(getCssColorValue("scene-hp-high"));
-      c.lerp(new Color(getCssColorValue("primary")), 0.35);
-      return `#${c.getHexString()}`;
-    }, []);
-
-    const footprintColor = useMemo(() => {
-      const c = new Color(getCssColorValue("scene-hp-high"));
-      c.lerp(new Color(getCssColorValue("scene-gray-600")), 0.55);
-      return `#${c.getHexString()}`;
-    }, []);
-
-    // The land's visible top is flush with the sphere surface, so the
-    // preview planes hover a hair above it.
-    const overlayY = PLACEMENT_OVERLAY_Y_EPSILON;
-    const planeSize = tileSize * PLANE_INSET;
-    const planetRadius = useMemo(
-      () => getPlanetRadius(gridSize, tileSize),
-      [gridSize, tileSize]
-    );
-
-    const buffCells = useMemo(() => {
-      const relayHoverPreview =
-        hoveredTile !== null &&
-        hoveredTilePlacementState !== null &&
-        !hoveredTilePlacementState.isBlocked &&
-        (selectedTowerType === "relay" || selectedTower?.type === "relay");
-
-      if (relayHoverPreview && hoveredTile !== null) {
-        return buildRelayNeighborOverlayItems({
-          sourceGridX: hoveredTile.gridX,
-          sourceGridZ: hoveredTile.gridZ,
-          gridSize,
-          tileSize,
-          overlayY,
-          planetRadius,
+  const hoveredTilePlacementState =
+    hoveredTile !== null
+      ? getTilePlacementState({
+          gridX: hoveredTile.gridX,
+          gridZ: hoveredTile.gridZ,
+          blockage: tileBlockage,
           towers,
-          tileBlockage,
-          buffColor,
-          footprintColor,
-        });
-      }
+        })
+      : null;
 
-      if (selectedTower?.type === "relay") {
-        return buildRelayNeighborOverlayItems({
-          sourceGridX: selectedTower.gridX,
-          sourceGridZ: selectedTower.gridZ,
-          gridSize,
-          tileSize,
-          overlayY,
-          planetRadius,
-          towers,
-          tileBlockage,
-          buffColor,
-          footprintColor,
-        });
-      }
+  const buffColor = useMemo(() => {
+    const c = new Color(getCssColorValue("scene-hp-high"));
+    c.lerp(new Color(getCssColorValue("primary")), 0.35);
+    return `#${c.getHexString()}`;
+  }, []);
 
-      return [];
-    }, [
-      selectedTower,
-      selectedTowerType,
-      hoveredTile,
-      hoveredTilePlacementState,
-      gridSize,
-      tileSize,
-      towers,
-      tileBlockage,
-      overlayY,
-      planetRadius,
-      buffColor,
-      footprintColor,
-    ]);
+  const footprintColor = useMemo(() => {
+    const c = new Color(getCssColorValue("scene-hp-high"));
+    c.lerp(new Color(getCssColorValue("scene-gray-600")), 0.55);
+    return `#${c.getHexString()}`;
+  }, []);
 
-    if (buffCells.length === 0) {
-      return null;
+  // The land's visible top is flush with the sphere surface, so the
+  // preview planes hover a hair above it.
+  const overlayY = PLACEMENT_OVERLAY_Y_EPSILON;
+  const planeSize = tileSize * PLANE_INSET;
+  const planetRadius = useMemo(
+    () => getPlanetRadius(gridSize, tileSize),
+    [gridSize, tileSize]
+  );
+
+  const buffCells = useMemo(() => {
+    const relayHoverPreview =
+      hoveredTile !== null &&
+      hoveredTilePlacementState !== null &&
+      !hoveredTilePlacementState.isBlocked &&
+      (selectedTowerType === "relay" || selectedTower?.type === "relay");
+
+    if (relayHoverPreview && hoveredTile !== null) {
+      return buildRelayNeighborOverlayItems({
+        sourceGridX: hoveredTile.gridX,
+        sourceGridZ: hoveredTile.gridZ,
+        gridSize,
+        tileSize,
+        overlayY,
+        planetRadius,
+        towers,
+        tileBlockage,
+        buffColor,
+        footprintColor,
+      });
     }
 
-    return (
-      <group>
-        {buffCells.map(({ key, position, quaternion, color, opacity }) => (
-          <OverlayPlane
-            key={key}
-            position={position}
-            quaternion={quaternion}
-            planeSize={planeSize}
-            color={color}
-            opacity={opacity}
-          />
-        ))}
-      </group>
-    );
+    if (selectedTower?.type === "relay") {
+      return buildRelayNeighborOverlayItems({
+        sourceGridX: selectedTower.gridX,
+        sourceGridZ: selectedTower.gridZ,
+        gridSize,
+        tileSize,
+        overlayY,
+        planetRadius,
+        towers,
+        tileBlockage,
+        buffColor,
+        footprintColor,
+      });
+    }
+
+    return [];
+  }, [
+    selectedTower,
+    selectedTowerType,
+    hoveredTile,
+    hoveredTilePlacementState,
+    gridSize,
+    tileSize,
+    towers,
+    tileBlockage,
+    overlayY,
+    planetRadius,
+    buffColor,
+    footprintColor,
+  ]);
+
+  if (buffCells.length === 0) {
+    return null;
   }
-);
+
+  return (
+    <group>
+      {buffCells.map(({ key, position, quaternion, color, opacity }) => (
+        <OverlayPlane
+          key={key}
+          position={position}
+          quaternion={quaternion}
+          planeSize={planeSize}
+          color={color}
+          opacity={opacity}
+        />
+      ))}
+    </group>
+  );
+});
 
 RelayBuffPreviewOverlay.displayName = "RelayBuffPreviewOverlay";
 

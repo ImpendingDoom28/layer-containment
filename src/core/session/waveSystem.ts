@@ -9,7 +9,6 @@ import {
 } from "../../utils/waveEnemyCounts";
 import { getPortalNextEnemySizes } from "../../utils/portalNextEnemySize";
 import { enemyActions } from "../ecs/actions/enemyActions";
-import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { IsTower, PlacedBetweenWaves, TowerGrid } from "../ecs/traits/tower";
 import { spawnLevelEnemy } from "../ecs/spawnLevelEnemy";
 import { useGameStore } from "../stores/useGameStore";
@@ -281,10 +280,6 @@ export const createWaveSystem = ({
     for (const entity of world.query(IsTower, PlacedBetweenWaves)) {
       entity.remove(PlacedBetweenWaves);
     }
-    // Keep the store's mirror array in sync (the view layer reads it for
-    // placement occupancy).
-    useLevelStore.setState({ towers: getTowersFromWorld(world) });
-
     // The spawn queue was pre-built in the build phase (`ensureNextWaveBuilt`,
     // with the final upgrade stack) so the portals' next-enemy preview matches
     // the order the wave actually spawns in. Reuse it unless the stack changed

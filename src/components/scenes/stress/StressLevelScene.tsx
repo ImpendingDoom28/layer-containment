@@ -187,7 +187,7 @@ export const StressLevelScene = () => {
     };
   }, [towerTypes]);
 
-  const { gameStatus, isGameConfigLoaded, selectedTower } = useGameSystem();
+  const { gameStatus, isGameConfigLoaded } = useGameSystem();
   const { sellTower, isLevelConfigLoaded } = useLevelSystem();
 
   const world = useWorld();
@@ -326,7 +326,6 @@ export const StressLevelScene = () => {
                   <GameSessionSystem session={session}>
                     <GameScene
                       placeTower={onPlaceTowerNoop}
-                      selectedTower={selectedTower}
                       gameStatus={gameStatus}
                       onSellTower={sellTower}
                       // Hard-lock the camera for the whole baseline run: while

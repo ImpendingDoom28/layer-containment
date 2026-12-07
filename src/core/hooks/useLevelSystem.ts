@@ -1,8 +1,7 @@
 import { useCallback } from "react";
-import { useWorld } from "koota/react";
+import { useActions, useWorld } from "koota/react";
 
 import {
-  setSelectedTowerSelector,
   setSelectedTowerTypeToPlaceSelector,
   useGameStore,
 } from "../stores/useGameStore";
@@ -34,7 +33,6 @@ import {
 } from "../types/game";
 import { useEntityIds } from "../contexts/EntityIdContext";
 import { towerActions } from "../ecs/actions/towerActions";
-import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { spawnLevelEnemy } from "../ecs/spawnLevelEnemy";
 
 export const useLevelSystem = () => {
@@ -50,7 +48,6 @@ export const useLevelSystem = () => {
   const levelLoadError = useLevelStore(levelLoadErrorSelector);
   const retryLevelLoad = useLevelStore(retryLevelLoadSelector);
 
-  const setSelectedTower = useGameStore(setSelectedTowerSelector);
   const setSelectedTowerTypeToPlace = useGameStore(
     setSelectedTowerTypeToPlaceSelector
   );
@@ -59,6 +56,15 @@ export const useLevelSystem = () => {
     resetLevelEnemyUpgradesSelector
   );
 
+  const {
+    placeTower: placeTowerAction,
+    removeTower: removeTowerAction,
+    sellTower: sellTowerAction,
+    selectTower,
+  } = useActions(towerActions);
+
+  // `addEnemy` spawns through a plain (non-koota) helper that takes the world
+  // directly, so the world itself is still needed here.
   const world = useWorld();
 
   const { getNextTowerId, getNextEnemyId, getNextProjectileId } =
@@ -74,8 +80,8 @@ export const useLevelSystem = () => {
       //
       // A tower placed while no wave is active (the build phase) is fully
       // refundable; `nextWaveReady` is true exactly then. The action spawns
-      // the `IsTower` entity and mirrors it into the store's `towers` array.
-      const entity = towerActions(world).placeTower(
+      // the `IsTower` entity; the view layer reads it straight from the world.
+      const entity = placeTowerAction(
         getNextTowerId(),
         towerType,
         gridX,
@@ -84,14 +90,11 @@ export const useLevelSystem = () => {
       );
       if (!entity) return false;
 
-      // Keep the store mirror in sync (the world is the source of truth; the
-      // view layer and the wave system read the array).
-      useLevelStore.setState({ towers: getTowersFromWorld(world) });
       setSelectedTowerTypeToPlace(null);
       return true;
     },
     [
-      world,
+      placeTowerAction,
       getNextTowerId,
       nextWaveReady,
       setSelectedTowerTypeToPlace,
@@ -100,23 +103,22 @@ export const useLevelSystem = () => {
 
   const removeTower = useCallback(
     (towerId: number) => {
-      towerActions(world).removeTower(towerId);
-      useLevelStore.setState({ towers: getTowersFromWorld(world) });
-      setSelectedTower(null);
+      removeTowerAction(towerId);
+      // The destroyed tower's info panel must close: clear the selection.
+      selectTower(null);
     },
-    [world, setSelectedTower]
+    [removeTowerAction, selectTower]
   );
 
   const sellTower = useCallback(
     (towerId: number) => {
       // The action refunds (full price when placed between waves, else the
       // standard fraction), raises `TOWER_SOLD` and destroys the entity.
-      if (!towerActions(world).sellTower(towerId)) return;
-      useLevelStore.setState({ towers: getTowersFromWorld(world) });
+      if (!sellTowerAction(towerId)) return;
       // The sold tower's info panel must close: clear the selection.
-      setSelectedTower(null);
+      selectTower(null);
     },
-    [world, setSelectedTower]
+    [sellTowerAction, selectTower]
   );
 
   const addEnemy = useCallback(

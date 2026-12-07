@@ -170,8 +170,8 @@ export const MainMenuScene: FC = () => {
           appear at rest — no placement drop. */}
       <EntitiesSystem
         onSellTower={null}
-        selectedTower={null}
         playPlacementFX={false}
+        towerSelectable={false}
       />
 
       {/* Death burst on `ENEMY_KILLED`; menu kills are settled by the shared

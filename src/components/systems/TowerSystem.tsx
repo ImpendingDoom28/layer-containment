@@ -14,14 +14,14 @@ import {
 } from "../../core/stores/useGameStore";
 import {
   gridSizeSelector,
-  towersSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
+import { useSelectedTower } from "../../core/hooks/useSelectedTower";
+import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
 import { tileToWorldCoordinate } from "../../utils/levelEditor";
 import { useGameSessionRuntime } from "./GameSessionSystem";
 
 type TowerSystemProps = {
-  selectedTower: TowerInstance | null;
   onTowerClick: ((tower: TowerInstance) => void) | null;
   onSellTower: ((towerId: number) => void) | null;
   hoveredTile: TileData | null;
@@ -39,7 +39,6 @@ type TowerSystemProps = {
 // the live turret nodes (done by `Tower` through `onTurretNode`).
 export const TowerSystem: FC<TowerSystemProps> = memo(
   ({
-    selectedTower,
     onTowerClick,
     onSellTower,
     hoveredTile,
@@ -52,7 +51,8 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
     const towerTypes = useGameStore(towerTypesSelector);
     const tileSize = useGameStore(tileSizeSelector);
     const gridSize = useLevelStore(gridSizeSelector);
-    const towers = useLevelStore(towersSelector);
+    const towers = useTowerSnapshots();
+    const selectedTower = useSelectedTower();
 
     // Stable so `Tower`'s `onModelReady` callback identity does not churn on
     // every re-render (it is a dependency of that callback).
@@ -145,10 +145,7 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
         )}
 
         {selectedTower && (
-          <GUITowerInfoPanel
-            tower={selectedTower}
-            onSell={() => onSellTower?.(selectedTower.id)}
-          />
+          <GUITowerInfoPanel onSell={() => onSellTower?.(selectedTower.id)} />
         )}
       </>
     );

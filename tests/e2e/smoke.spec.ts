@@ -159,9 +159,9 @@ test("rebinds a control in the Settings Controls section and remembers it", asyn
   page,
 }) => {
   // CI runs e2e on a GPU-less runner (SwiftShader), where this menu/settings
-  // flow (including a full page reload) is several times slower than a real
-  // device; 30s is not enough headroom there.
-  test.setTimeout(60_000);
+  // flow (two full page loads: boot + reload) is several times slower than a
+  // real device; the 30 s default is not enough headroom there.
+  test.setTimeout(90_000);
 
   const settingsStorageKey = "containment-layer-settings-v1";
 

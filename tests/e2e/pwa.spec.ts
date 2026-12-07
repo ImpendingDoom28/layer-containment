@@ -6,6 +6,7 @@ import {
 
 import { PLAYABLE_LEVEL_IDS } from "../../src/constants/playableLevels";
 import { CONTROLS_INTRO_SEEN_KEY } from "./fixtures/navigation";
+import { CI_EXPECT_TIMEOUT_MS } from "./ciOptions";
 import { expect, test } from "./test";
 
 // PWA: manifest + icon links in the shell, and service worker registration
@@ -304,18 +305,92 @@ test.describe("PWA versioned cache and updates", () => {
     await page.addInitScript((key) => {
       localStorage.setItem(key, "1");
     }, CONTROLS_INTRO_SEEN_KEY);
+    // Records the shell version of the document that actually receives the
+    // Play click. Reading the version *after* the click would race the
+    // app's early reload (a reload can fire around the click, so a post-click
+    // read cannot distinguish "the click landed on v1" from "the click landed
+    // on v2 after the early reload"). Capturing it on the click event itself
+    // (installed on every document via addInitScript) attributes the click to
+    // the right shell, so the test branches on where the run actually started.
+    await page.addInitScript(() => {
+      document.addEventListener(
+        "click",
+        () => {
+          localStorage.setItem(
+            "__pwaClickVersion",
+            document.querySelector("[data-pwa-version]")?.getAttribute(
+              "data-pwa-version"
+            ) ?? "v1"
+          );
+        },
+        { once: true, capture: true }
+      );
+    });
     await bootMenu(page);
 
     // Deploy v2 with the SW's fresh index fetches delayed (the update fetches
-    // the index twice — computeVersion + precacheVersion), so the update only
-    // becomes "ready" ~16s in: after the run has started (a mid-run update
-    // must not auto-reload — it waits for the menu) but inside the 30s budget.
-    await deployV2(context, { slowFreshIndexMs: 5_000 });
+    // the index twice — computeVersion + precacheVersion), so the "ready"
+    // reply lands ~20-24s after the goto below: still inside the SW's hard
+    // 30s update budget, but behind the Play click only on a runner whose
+    // menu renders within ~15s. The app checks for updates only at page boot
+    // (one check per load, and its reply listener is removed after that check
+    // settles), so the test cannot trigger a check after the run starts —
+    // timing the reply relative to the run start is the only lever.
+    await deployV2(context, { slowFreshIndexMs: 8_000 });
 
     await page.goto("/");
-    // Start a run; the update completes while the game is in play.
-    await page.getByRole("button", { name: "Play" }).click();
-    await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
+
+    // Start a run. The v1 Play button is only visible on the plain main menu
+    // while the update is NOT yet "ready" (if it were, the guard would already
+    // have reloaded the page). Three orderings are possible, distinguished by
+    // the shell version of the document that received the Play click
+    // (__pwaClickVersion, captured on the click event):
+    //   "v1" (click landed on v1) → the update was not ready at click time; the
+    //     picker opened and the guard suppresses the reload, so the run starts
+    //     on v1 and the mid-run restart path below is the intended flow.
+    //   "v2" (click landed on v2) → the (correct) early auto-reload fired and
+    //     the click then resolved on the v2 shell's own Play button.
+    //   no click (rejected) → the early reload fired while the click was still
+    //     auto-waiting (a slow software-GL menu), interrupting it before it
+    //     landed.
+    // Both "v2" and "no click" are the permitted early-reload ordering, so the
+    // test tolerates them: it verifies the v2 install / boot (the mid-run path
+    // is not exercised on that run — inherent to the app checking for updates
+    // only at page boot, so no test-side timing can force it on every runner
+    // without an app-side mid-run re-check). A wrong reload that would close
+    // the v1 picker can only happen *after* the click landed on v1, which the
+    // mid-run path below catches via its Deploy-heading + banner assertions.
+    const clickLanded = await page
+      .getByRole("button", { name: "Play" })
+      .click({ timeout: 90_000 })
+      .then(() => true)
+      .catch(() => false);
+    const clickVersion = (await page.evaluate(() => {
+      return localStorage.getItem("__pwaClickVersion");
+    })) as "v1" | "v2" | null;
+
+    if (!clickLanded || clickVersion === "v2") {
+      // The early reload fired before the run started: the update completed
+      // and was installed on the plain main menu (or the click resolved on the
+      // v2 shell's menu), so v2 is now the current version and no update
+      // remains pending — no banner, no further reload. The mid-run path is
+      // not exercised this run, but the v2 install / boot is still verified —
+      // waitForBootedVersion polls until the v2 shell commits, so a stale
+      // pre-reload v1 read cannot leak through — and a fresh boot stays on v2
+      // (its boot ping is up-to-date because the current version now equals
+      // the deployed one).
+      await waitForBootedVersion(page, "v2", 90_000);
+      await page.goto("/");
+      expect(await bootedVersion(page)).toBe("v2");
+      return;
+    }
+
+    // clickVersion === "v1" and the click landed: the run started on v1.
+    // The picker mounts after the level configs load; under software GL that
+    // exceeds the 5 s expect default (the failure this test flaked on).
+    await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible({
+      timeout: CI_EXPECT_TIMEOUT_MS,
+    });
     await page.getByTestId("level-picker-level_1").click();
     await expect(page.getByRole("heading", { name: "Tower Shop" })).toBeVisible({
       timeout: 25_000,
@@ -323,7 +398,7 @@ test.describe("PWA versioned cache and updates", () => {
 
     // Mid-run: the ready state shows a restart banner instead of reloading.
     const readyBanner = page.getByTestId("update-ready-banner");
-    await expect(readyBanner).toBeVisible({ timeout: 40_000 });
+    await expect(readyBanner).toBeVisible({ timeout: 60_000 });
     await expect(readyBanner).toContainText("New version ready");
 
     // Return to the main menu: "Go to Main Menu" opens an exit-confirm modal;

@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-# Generates `public/assets/models/phantom.glb` — the Phantom enemy's model: a
-# fractured cast-concrete shard (HULL_MONOLITH) crowned with a gunmetal mech
-# assembly (spine rail, phase coils, clamps, hover vanes), amber status
-# lights, a faint cyan hover glow, a translucent phase shell, and two orbiting
-# debris fragments. Pure Python (math + struct), no dependencies: the GLB is
-# assembled byte-by-byte and re-parsed in-place as a self-check.
+# Generates `public/assets/models/phantom.glb` — the Phantom enemy's model:
+# a troop-style mech chassis (CHASSIS) riding on a ghost-shaped armored body
+# (GHOST_BODY) with a scalloped tattered hem and a two-eyed face, an amber
+# status-light strip + eyes that the renderer flips to cyan while phased, a
+# faint cyan hover underglow, and a translucent phase shell. Pure Python
+# (math + struct), no dependencies: the GLB is assembled byte-by-byte and
+# re-parsed in-place as a self-check.
 #
-# The model's nose points along its local +Z (the eye slit sits on the front
-# of the shard), matching the convention every enemy model in `ENEMY_MODELS`
-# follows (`prepareModel` yaws it into the enemy's direction of travel and
-# recenters/rescales it, so the rest transform here is the raw authoring
-# space: glTF Y-up, ~1 unit = 1 grid cell tall).
+# The model's nose points along its local +Z (the chassis light strip and the
+# ghost face sit on the front), matching the convention every enemy model in
+# `ENEMY_MODELS` follows (`prepareModel` yaws it into the enemy's direction
+# of travel and recenters/rescales it, so the rest transform here is the raw
+# authoring space: glTF Y-up, ~1 unit = 1 grid cell tall).
 #
 # The scene's root node is named `Enemy_Phantom_ROOT` — the exact name the
 # app's `ModelLoader` extracts from the GLB (see `ENEMY_MODELS` in
@@ -23,7 +24,7 @@ import math
 import struct
 from pathlib import Path
 
-# ============ PHANTOM — sci-fi neobrutalist enemy · glTF Y-up / +Z forward · 1 unit = 1 grid cell ============
+# ============ PHANTOM — troop chassis over a ghost body · glTF Y-up / +Z forward · 1 unit = 1 grid cell ============
 PARTS = {}
 
 def sub(a,b): return [a[k]-b[k] for k in range(3)]
@@ -67,58 +68,113 @@ def cyl(node, mat, c, axis, r, length, n=12):
     for i in range(n):
         j=(i+1)%n; add_face(node,mat,[B[i],B[j],T[j],T[i]],cen)
 
-# ---- HULL_MONOLITH : fractured cast-concrete shard, forward lean, chipped top ----
-sb = [(-0.40,0.34,-0.30),(0.40,0.34,-0.30),(0.40,0.34,0.30),(-0.40,0.34,0.30)]
-st = [(-0.30,1.64,-0.12),(0.30,1.42,-0.12),(0.30,1.50,0.32),(-0.30,1.58,0.32)]
-shard_cen = hexa("HULL_MONOLITH","concrete",sb,st)
-zf = lambda y: 0.30 + 0.02*(y-0.34)/1.2
-hx = lambda y: 0.40 - 0.10*(y-0.34)/1.2
-for x in (-0.27,-0.09,0.09,0.27):                                   # form-tie holes
-    cyl("HULL_MONOLITH","concrete_dark",(x,0.55,0.293),(0,0,1),0.030,0.024,n=8)
-for y in (0.80,1.10):                                               # board-form pour seams
-    box("HULL_MONOLITH","concrete_dark",-hx(y)-0.004,hx(y)+0.004,y-0.013,y+0.013,zf(y)-0.011,zf(y)+0.013)
+def fan(node, mat, ring, apex):
+    cen = [sum(p[k] for p in ring)/len(ring) for k in range(3)]
+    for i in range(len(ring)):
+        j=(i+1)%len(ring)
+        add_face(node,mat,[ring[i],ring[j],apex],cen)
 
-# ---- MECH_ASSEMBLY : gunmetal crown plate, spine, phase coils, clamps, hover vanes ----
-box("MECH_ASSEMBLY","gunmetal",-0.22,0.22,1.50,1.60,-0.04,0.24)      # repair plate over fracture
-box("MECH_ASSEMBLY","gunmetal",-0.10,0.10,0.52,1.42,-0.44,-0.30)     # spine rail
-for y in (0.60,1.18):
-    box("MECH_ASSEMBLY","gunmetal",-0.06,0.06,y,y+0.12,-0.32,-0.10)  # struts
-for yc in (0.68,0.96,1.24):                                         # phase coils
-    cyl("MECH_ASSEMBLY","gunmetal",(0,yc,-0.44),(0,0,-1),0.105,0.14,n=12)
-for s in (1,-1):                                                    # clamps + pistons + worn pads
-    box("MECH_ASSEMBLY","gunmetal",s*0.40,s*0.52,0.86,1.06,-0.08,0.24)
-    cyl("MECH_ASSEMBLY","gunmetal",(s*0.33,0.96,0.08),(s,0,0),0.045,0.09,n=10)
-    box("MECH_ASSEMBLY","steel_worn",s*0.52,s*0.545,0.90,1.02,0.02,0.14)
-box("MECH_ASSEMBLY","gunmetal",-0.16,0.16,0.20,0.34,-0.20,0.26)      # grav keel
-for s in (1,-1):                                                    # tapered skid vanes
-    hexa("MECH_ASSEMBLY","gunmetal",
-        [(s*0.14,0.06,-0.36),(s*0.34,0.06,-0.36),(s*0.34,0.06,0.42),(s*0.14,0.06,0.42)],
-        [(s*0.17,0.20,-0.28),(s*0.31,0.20,-0.28),(s*0.31,0.20,0.30),(s*0.17,0.20,0.30)])
+# ---- GHOST_BODY : armored sheet tapering to a zigzag tattered hem, ghost face on +Z ----
+# Radial profile (radius, y) top -> hem: classic ghost silhouette, widest at the
+# shoulders and tapering to the tattered skirt. The hem ring is a hard zigzag
+# (tatters dip and tuck inward toward the tips). Built as connected rings,
+# capped at the top (under the chassis) and at the hem (fan to a low center
+# point so it never reads hollow).
+N = 20
+prof = [
+    (0.22, 0.56),   # top rim (hidden under the chassis)
+    (0.42, 0.46),   # shoulders (widest)
+    (0.38, 0.32),   # body
+    (0.34, 0.18),   # lower
+]
+r_hem_hi, r_hem_lo = 0.32, 0.27   # tatters pull inward as they dip
+y_hem_hi, y_hem_lo = 0.13, 0.02
+rings = []
+for (r, y) in prof:
+    row = []
+    for i in range(N):
+        th = 2*math.pi*i/N
+        row.append((r*math.cos(th), y, r*math.sin(th)))
+    rings.append(row)
+# Zigzag hem: even indices are the high points, odd ones the tatter tips.
+hem = []
+for i in range(N):
+    th = 2*math.pi*i/N
+    r, y = (r_hem_hi, y_hem_hi) if i % 2 == 0 else (r_hem_lo, y_hem_lo)
+    hem.append((r*math.cos(th), y, r*math.sin(th)))
+rings.append(hem)
+# Side walls between consecutive rings.
+for r in range(len(rings)-1):
+    A, B = rings[r], rings[r+1]
+    for i in range(N):
+        j = (i+1) % N
+        add_face("GHOST_BODY","armor",
+            [A[i],A[j],B[j],B[i]],
+            [sum(p[k] for p in (A[i],A[j],B[j],B[i]))/4 for k in range(3)])
+# Top cap (flat disc under the chassis).
+fan("GHOST_BODY","armor",rings[0],(0.0,prof[0][1],0.0))
+# Hem cap (fan to a low center point).
+fan("GHOST_BODY","armor",rings[-1],(0.0,-0.02,0.0))
+# Ghost face on the +Z front: two eye slits + a wide low mouth, all light_status
+# so they glow amber (vulnerable) and flip cyan (phased) with the chassis strip.
+# Each sits a couple of cm proud of the tapered body surface.
+for ex in (-0.115, 0.115):
+    box("GHOST_BODY","light_status", ex-0.05, ex+0.05, 0.345, 0.395, 0.395, 0.428)
+box("GHOST_BODY","light_status", -0.055, 0.055, 0.250, 0.278, 0.355, 0.390)
+# Machined edge trims around the shoulders for the kit's machined look.
+for i in range(0, N, 4):
+    thm = 2*math.pi*(i+0.5)/N
+    box("GHOST_BODY","steel",
+        0.43*math.cos(thm)-0.015, 0.43*math.cos(thm)+0.015, 0.442, 0.458,
+        0.43*math.sin(thm)-0.015, 0.43*math.sin(thm)+0.015)
 
-# ---- LIGHTS_STATUS : sparse emissives (amber = vulnerable; engine flips to cyan in i-frames) ----
-box("LIGHTS_STATUS","light_status",-0.035,0.035,0.98,1.34,0.303,0.326)   # eye slit
-box("LIGHTS_STATUS","light_status",-0.14,0.14,1.60,1.617,0.04,0.11)      # top strip (TD-camera readable)
-for yc in (0.68,0.96,1.24):
-    cyl("LIGHTS_STATUS","light_status",(0,yc,-0.575),(0,0,-1),0.045,0.02,n=8)
+# ---- CHASSIS : troop-style two-tier mech body (graphite lower + armor upper) ----
+box("CHASSIS","graphite",-0.21,0.21,0.54,0.80,-0.25,0.25)      # lower chassis
+box("CHASSIS","armor",-0.17,0.17,0.80,1.02,-0.21,0.27)         # upper body (protrudes forward)
+box("CHASSIS","recess",-0.10,0.10,0.86,0.90,0.252,0.272)       # front recess
+box("CHASSIS","armor",-0.13,0.13,1.02,1.07,-0.16,0.20)         # top plate
+box("CHASSIS","steel",-0.21,0.21,0.792,0.812,-0.25,0.25)       # machined seam
+for s in (1,-1):
+    box("CHASSIS","steel", s*0.19-s*0.015, s*0.19+s*0.015, 0.58,0.76, 0.20,0.245)  # side edge trims
+    box("CHASSIS","graphite", s*0.21, s*0.26, 0.58,0.72, -0.12,0.12)               # side pods
 
-# ---- LIGHT_HOVER : faint cyan underglow ----
-box("LIGHT_HOVER","light_hover",-0.10,0.10,0.045,0.062,-0.22,0.28)
+# ---- LIGHTS_STATUS : front strip (TD-camera readable) over the upper body ----
+box("LIGHTS_STATUS","light_status",-0.11,0.11,0.93,0.965,0.272,0.292)
 
-# ---- PHASE_SHELL : ghost aura, local to shard centroid (pulse scale/alpha during invulnerability) ----
-loc = lambda p: tuple((shard_cen[k]+(p[k]-shard_cen[k])*1.13)-shard_cen[k] for k in range(3))
-hexa("PHASE_SHELL","phase_shell",[loc(p) for p in sb],[loc(p) for p in st])
+# ---- LIGHT_HOVER : faint cyan underglow under the hem ----
+box("LIGHT_HOVER","light_hover",-0.16,0.16,-0.03,0.02,-0.20,0.24)
 
-# ---- DEBRIS_A / DEBRIS_B : torn concrete fragments (engine orbits them) ----
-for nm in ("DEBRIS_A","DEBRIS_B"):
-    hexa(nm,"concrete",
-        [(-0.07,-0.06,-0.05),(0.07,-0.06,-0.05),(0.07,-0.06,0.05),(-0.07,-0.06,0.05)],
-        [(-0.05,0.07,-0.03),(0.05,0.05,-0.04),(0.04,0.09,0.03),(-0.05,0.06,0.04)])
+# ---- PHASE_SHELL : translucent aura hugging the whole body (pulses while phased) ----
+S = 1.16
+shell_rings = []
+for (r, y) in prof:
+    row = []
+    for i in range(N):
+        th = 2*math.pi*i/N
+        row.append((r*S*math.cos(th), y, r*S*math.sin(th)))
+    shell_rings.append(row)
+shell_hem = []
+for i in range(N):
+    th = 2*math.pi*i/N
+    r = (r_hem_hi if i % 2 == 0 else r_hem_lo) * S
+    y = (y_hem_hi if i % 2 == 0 else y_hem_lo)
+    shell_hem.append((r*math.cos(th), y, r*math.sin(th)))
+shell_rings.append(shell_hem)
+for r in range(len(shell_rings)-1):
+    A, B = shell_rings[r], shell_rings[r+1]
+    for i in range(N):
+        j = (i+1) % N
+        add_face("PHASE_SHELL","phase_shell",
+            [A[i],A[j],B[j],B[i]],
+            [sum(p[k] for p in (A[i],A[j],B[j],B[i]))/4 for k in range(3)])
+fan("PHASE_SHELL","phase_shell",shell_rings[0],(0.0,prof[0][1]*1.16,0.0))
+fan("PHASE_SHELL","phase_shell",shell_rings[-1],(0.0,-0.05,0.0))
 
 MATS = [
- {"name":"concrete","pbrMetallicRoughness":{"baseColorFactor":[0.300,0.295,0.280,1],"metallicFactor":0.0,"roughnessFactor":0.92}},
- {"name":"concrete_dark","pbrMetallicRoughness":{"baseColorFactor":[0.090,0.088,0.085,1],"metallicFactor":0.0,"roughnessFactor":0.95}},
- {"name":"gunmetal","pbrMetallicRoughness":{"baseColorFactor":[0.055,0.060,0.065,1],"metallicFactor":1.0,"roughnessFactor":0.38}},
- {"name":"steel_worn","pbrMetallicRoughness":{"baseColorFactor":[0.350,0.360,0.380,1],"metallicFactor":1.0,"roughnessFactor":0.22}},
+ {"name":"armor","pbrMetallicRoughness":{"baseColorFactor":[0.090,0.090,0.090,1],"metallicFactor":0.12,"roughnessFactor":0.70}},
+ {"name":"graphite","pbrMetallicRoughness":{"baseColorFactor":[0.208,0.227,0.240,1],"metallicFactor":0.72,"roughnessFactor":0.38}},
+ {"name":"steel","pbrMetallicRoughness":{"baseColorFactor":[0.518,0.557,0.565,1],"metallicFactor":0.78,"roughnessFactor":0.30}},
+ {"name":"recess","pbrMetallicRoughness":{"baseColorFactor":[0.086,0.098,0.114,1],"metallicFactor":0.20,"roughnessFactor":0.80}},
  {"name":"light_status","pbrMetallicRoughness":{"baseColorFactor":[0.02,0.015,0.005,1],"metallicFactor":0.0,"roughnessFactor":0.6},
   "emissiveFactor":[1.0,0.55,0.08],"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":2.4}},
   "extras":{"lc_vulnerable_emissive":[1.0,0.55,0.08],"lc_phase_emissive":[0.12,0.85,1.0]}},
@@ -131,7 +187,8 @@ MATS = [
 MI = {m["name"]:i for i,m in enumerate(MATS)}
 
 bin_data = bytearray(); bufferViews=[]; accessors=[]; meshes=[]; nodes=[]
-def accessor(vals):
+pos_accessors = set()  # accessor indices holding POSITION (for the span print)
+def accessor(vals, is_pos=False):
     off = len(bin_data)
     raw = struct.pack("<%df"%(len(vals)*3), *[c for v in vals for c in v])
     bin_data.extend(raw)
@@ -139,27 +196,24 @@ def accessor(vals):
     accessors.append({"bufferView":len(bufferViews)-1,"componentType":5126,"count":len(vals),"type":"VEC3",
         "min":[min(v[k] for v in vals) for k in range(3)],
         "max":[max(v[k] for v in vals) for k in range(3)]})
-    return len(accessors)-1
+    idx = len(accessors)-1
+    if is_pos: pos_accessors.add(idx)
+    return idx
 
-def quat(axis,ang):
-    a=norm(axis); s=math.sin(ang/2); return [a[0]*s,a[1]*s,a[2]*s,math.cos(ang/2)]
-
-meta = {"PHASE_SHELL":{"translation":list(shard_cen)},
-        "DEBRIS_A":{"translation":[0.58,1.18,-0.10],"rotation":quat([0.3,1,0.2],0.7)},
-        "DEBRIS_B":{"translation":[-0.54,0.72,0.26],"rotation":quat([1,0.2,0.4],-0.9)}}
 tri_total = 0
-for nm in ["HULL_MONOLITH","MECH_ASSEMBLY","LIGHTS_STATUS","LIGHT_HOVER","PHASE_SHELL","DEBRIS_A","DEBRIS_B"]:
+for nm in ["GHOST_BODY","CHASSIS","LIGHTS_STATUS","LIGHT_HOVER","PHASE_SHELL"]:
     prims=[]
     for mat in sorted(PARTS[nm], key=lambda m: MI[m]):
-        P,N=[],[]
+        P,Nn=[],[]
         for verts,n in PARTS[nm][mat]:
             for i in range(1,len(verts)-1):
                 for v in (verts[0],verts[i],verts[i+1]):
-                    P.append(v); N.append(n)
+                    P.append(v); Nn.append(n)
         tri_total += len(P)//3
-        prims.append({"attributes":{"POSITION":accessor(P),"NORMAL":accessor(N)},"material":MI[mat],"mode":4})
+        pa = accessor(P, is_pos=True)
+        prims.append({"attributes":{"POSITION":pa,"NORMAL":accessor(Nn)},"material":MI[mat],"mode":4})
     meshes.append({"name":nm+"_mesh","primitives":prims})
-    nd={"name":nm,"mesh":len(meshes)-1}; nd.update(meta.get(nm,{})); nodes.append(nd)
+    nodes.append({"name":nm,"mesh":len(meshes)-1})
 # The scene root the app's `ModelLoader` extracts by name.
 nodes.append({"name":"Enemy_Phantom_ROOT","children":list(range(len(nodes))),
     "extras":{"up":"+Y","forward":"+Z","gridCell":1.0,
@@ -204,7 +258,6 @@ for m in g["meshes"]:
 # name and make sure it carries the whole subtree.
 by_name = {n["name"]:i for i,n in enumerate(g["nodes"])}
 root_i = by_name["Enemy_Phantom_ROOT"]
-root = g["nodes"][root_i]
 def collect(i, acc):
     for c in g["nodes"][i].get("children",[]):
         acc.add(c); collect(c, acc)
@@ -212,9 +265,11 @@ subtree = set()
 collect(root_i, subtree)
 assert len(subtree) == len(g["nodes"]) - 1, "root must hold every part node"
 
-# Whole-model bounds (what `prepareModel` will fit to the body diameter).
+# Whole-model bounds (what `prepareModel` will fit to the body diameter) —
+# POSITION accessors only (normals are unit vectors and would inflate the span).
 mn = [math.inf]*3; mx = [-math.inf]*3
-for a in g["accessors"]:
+for i in pos_accessors:
+    a = g["accessors"][i]
     for k in range(3):
         mn[k] = min(mn[k], a["min"][k]); mx[k] = max(mx[k], a["max"][k])
 span = [mx[k]-mn[k] for k in range(3)]

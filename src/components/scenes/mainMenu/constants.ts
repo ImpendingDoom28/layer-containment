@@ -4,9 +4,6 @@ export const MAIN_MENU_CAMERA_CONFIG = {
   radius: 10,
 };
 
-export const MAIN_MENU_ENEMY_SPAWN_CONFIG = {
-  maxEnemies: 50,
-  spawnIntervalMax: 2,
-  spawnIntervalMin: 0.5,
-  speedDivisor: 20,
-};
+// The main menu's ambient enemy-spawn knobs (`MAIN_MENU_ENEMY_SPAWN_CONFIG`)
+// live in `src/constants/mainMenuSpawn.ts` — they belong to the spawn system
+// (core), not the scene.

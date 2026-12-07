@@ -1,37 +1,33 @@
-import { FC, useRef, useCallback } from "react";
+import { FC, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
-import { useActions } from "koota/react";
+import { useWorld } from "koota/react";
 
-import type { EnemyType } from "../../../core/types/game";
 import { LevelSystem } from "../../systems/LevelSystem";
 import {
   canyonsSelector,
-  enemyWeightsSelector,
   gridOffsetSelector,
   gridSizeSelector,
   pathWaypointsSelector,
   useLevelStore,
   watersSelector,
 } from "../../../core/stores/useLevelStore";
-import { useLevelSystem } from "../../../core/hooks/useLevelSystem";
 import { EntitiesSystem } from "../../systems/EntitiesSystem";
 import { useGameSystem } from "../../../core/hooks/useGameSystem";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import {
-  enemyTypesSelector,
   pathWidthSelector,
   tileSizeSelector,
   useGameStore,
 } from "../../../core/stores/useGameStore";
-import { enemyActions } from "../../../core/ecs/actions/enemyActions";
-import { isRevealSettled } from "../../../core/utils/revealSettle";
+import { useEntityIds } from "../../../core/contexts/EntityIdContext";
+import { runMainMenuAmbientSpawnSystem } from "../../../core/ecs/systems/mainMenuAmbientSpawnSystem";
+import { AmbientSpawnState, IsAmbientSpawner } from "../../../core/ecs/traits/ambient";
 import { Path } from "../../entities/Path";
 import { Grid } from "../../entities/Grid";
 import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
 import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { MainMenuCamera } from "./MainMenuCamera";
-import { MAIN_MENU_ENEMY_SPAWN_CONFIG } from "./constants";
 import { Ground } from "../shared/Ground";
 import { Skybox } from "../shared/Skybox";
 import { Light } from "../shared/Light";
@@ -41,40 +37,13 @@ import { useTileOccupancyMasks } from "../../../core/hooks/utils/useTileOccupanc
 // `Grid` from re-rendering every time an ambient kill updates the stores.
 const noopPlaceTower = () => undefined;
 
-const selectWeightedEnemyType = (
-  enemyWeights: Record<EnemyType, number> | null
-): EnemyType => {
-  if (!enemyWeights) return "basic";
-
-  const totalWeight = Object.values(enemyWeights).reduce(
-    (sum, weight) => sum + weight,
-    0
-  );
-  const random = Math.random() * totalWeight;
-
-  let cumulativeWeight = 0;
-  for (const [type, weight] of Object.entries(enemyWeights) as [
-    EnemyType,
-    number,
-  ][]) {
-    cumulativeWeight += weight;
-    if (random < cumulativeWeight) {
-      return type;
-    }
-  }
-
-  return "basic";
-};
-
 export const MainMenuScene: FC = () => {
   // Loads the game config and wires the game store; the scene no longer
   // consumes its effect callbacks (those are now ECS entities), but the
-  // config-loading side effect is still required for `addEnemy` and the
-  // level to initialize.
+  // config-loading side effect is still required for the ambient spawns
+  // (enemy types) and the level to initialize.
   useGameSystem();
-  const { addEnemy } = useLevelSystem();
 
-  const enemyTypes = useGameStore(enemyTypesSelector);
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
 
@@ -83,8 +52,10 @@ export const MainMenuScene: FC = () => {
   const gridOffset = useLevelStore(gridOffsetSelector);
   const waters = useLevelStore(watersSelector);
   const canyons = useLevelStore(canyonsSelector);
-  const enemyWeights = useLevelStore(enemyWeightsSelector);
-  const { getLivingEnemyCount } = useActions(enemyActions);
+
+  const world = useWorld();
+  const { getNextEnemyId } = useEntityIds();
+  const { getSimulationTime } = useSimulationClock();
 
   const occupancy = useTileOccupancyMasks({
     gridSize,
@@ -95,50 +66,30 @@ export const MainMenuScene: FC = () => {
     waters,
     canyons,
   });
-  const { getSimulationTime } = useSimulationClock();
 
-  const lastSpawnTime = useRef(0);
-  const clockRef = useRef(0);
+  // The ambient spawner is a world entity (its pacing state lives on it); the
+  // menu scene owns its lifetime — spawn on mount, destroy on unmount so the
+  // pacing resets when the level is reloaded.
+  useEffect(() => {
+    world.spawn(IsAmbientSpawner, AmbientSpawnState());
+    return () => {
+      for (const entity of world.query(IsAmbientSpawner)) {
+        entity.destroy();
+      }
+    };
+  }, [world]);
 
-  const spawnEnemy = useCallback(
-    (enemyWeights: Record<EnemyType, number> | null) => {
-      const enemyType = selectWeightedEnemyType(enemyWeights);
-      const enemyConfig = enemyTypes?.[enemyType];
-      if (!enemyConfig) return;
-
-      addEnemy(enemyType);
-    },
-    [addEnemy, enemyTypes]
-  );
-
-  // TODO: This should be handled by the wave system, or enemy system
   useFrame((state) => {
-    // The pause-aware simulation clock: it freezes with the world (the menu
-    // is always `playing`, but a hidden tab pauses it) so the spawn interval
-    // and the comet-settle gate — both measured in simulation seconds — stay
-    // in sync with the portals' own reveal, which runs on the same clock.
-    clockRef.current = getSimulationTime(state.clock.elapsedTime);
-
-    // Hold the ambient spawns until the level-load comet has struck and the
-    // spawn portals have finished rising out of the scorch (the same gate the
-    // wave system uses for wave 1); without it the first enemies spawn at the
-    // first waypoint, in mid-air, before the portals are even on the ground.
-    if (!isRevealSettled(clockRef.current)) return;
-
-    const timeSinceLastSpawn = clockRef.current - lastSpawnTime.current;
-    const spawnInterval =
-      MAIN_MENU_ENEMY_SPAWN_CONFIG.spawnIntervalMin +
-      Math.random() *
-        (MAIN_MENU_ENEMY_SPAWN_CONFIG.spawnIntervalMax -
-          MAIN_MENU_ENEMY_SPAWN_CONFIG.spawnIntervalMin);
-
-    if (
-      timeSinceLastSpawn >= spawnInterval &&
-      getLivingEnemyCount() < MAIN_MENU_ENEMY_SPAWN_CONFIG.maxEnemies
-    ) {
-      spawnEnemy(enemyWeights);
-      lastSpawnTime.current = clockRef.current;
-    }
+    // The pause-aware simulation clock: it freezes with the world (a hidden
+    // tab pauses it) so the spawn interval and the comet-settle gate — both
+    // measured in simulation seconds — stay in sync with the portals' own
+    // reveal, which runs on the same clock. The system reads the spawner
+    // entity's state and rolls a fresh interval per spawn.
+    runMainMenuAmbientSpawnSystem(
+      world,
+      getSimulationTime(state.clock.elapsedTime),
+      getNextEnemyId
+    );
   });
 
   return (

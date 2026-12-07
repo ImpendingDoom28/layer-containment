@@ -210,7 +210,8 @@ consumed — the reload interrupts the test's still-pending `Play` click, so no
 run ever starts on v1 and there is no pending update to banner when the test
 reaches its mid-run assertion. The guard therefore *narrows* the race (picker /
 run-start no longer lose a run to an update) but does not *eliminate* it; the
-test now has to tolerate the early-reload ordering (see item 3).
+test tolerates the early-reload ordering by branching on the Play click's
+outcome (see item 3).
 **No CI trace has captured the update-ready event and the reload itself** — the
 captured retry only shows the 5 s `Deploy`-heading timeout, which
 is consistent with *both* the slow boot (a software-GL canvas takes ~20 s, far
@@ -256,13 +257,18 @@ All four are implemented in this PR (status in **bold**).
 3. **De-flake and de-race the test** (hardening): **done.** `pwa.spec.ts:318` now
    gives the `Deploy` heading an explicit `timeout: CI_EXPECT_TIMEOUT_MS` (60 s)
    instead of the 5 s default it flaked on, and the test now branches on the `Play`
-   click's outcome: if the early-reload path fires (the update becomes ready
-   before the click resolves, on a slow runner), the shell is already on v2 and
-   the test verifies the v2 boot + plain menu instead of the mid-run banner — so
-   the test passes on both orderings rather than depending on the update landing
-   after the run starts. (The reorder-`deployV2` alternative was not needed: the
-   app only checks for updates at page boot, so there is no in-session check the
-   test could trigger after the run starts — the branch is the only lever.)
+   click's *outcome* (not on a shell-version read, which could race the reload):
+   a **resolved** click means the run started on v1 (update not yet ready), so the
+   mid-run restart path runs; a **rejected** click means the early reload
+   interrupted it, so the test waits for the v2 shell to commit and verifies the
+   v2 boot plus a stable fresh boot. A wrong reload that would close the v1
+   picker can only land after the click resolves, so it is caught by the mid-run
+   path's own assertions rather than conflated with the permitted early reload.
+   On a runner that always takes the early-reload branch, the mid-run banner is
+   not exercised — inherent to the app checking for updates only at page boot, so
+   no test-side timing can force the mid-run path on every runner (see item 7).
+   (The reorder-`deployV2` alternative was not adopted: there is no in-session
+   update check to trigger after the run starts.)
 4. **Job timeout headroom**: **done.** The PWA job's `timeout-minutes` is raised
    from 15 to 20 in `ci.yml`.
 

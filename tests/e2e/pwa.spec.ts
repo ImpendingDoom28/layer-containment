@@ -319,10 +319,19 @@ test.describe("PWA versioned cache and updates", () => {
 
     await page.goto("/");
 
-    // Start a run. The v1 Play button is only visible on the plain main menu
+    // Known limitation: the app checks for updates only once, at page boot,
+    // and removes its reply listener after that check settles, so the test
+    // cannot make the update become "ready" independent of runner speed.
+    // Which branch runs is therefore a function of how fast the menu renders:
+    //   fast runner → the mid-run restart path (banner → reload on return);
+    //   slow runner → the early-reload branch (verifies the v2 install / boot
+    //                 but not the mid-run banner).
+    // Both branches are real app behaviors the test must accept; making the
+    // mid-run path run on every runner would need an app-side mid-run re-check
+    // (out of scope here). The branch discriminator is the Play click's
+    // outcome. The v1 Play button is only visible on the plain main menu
     // while the update is NOT yet "ready" (if it were, the guard would already
-    // have reloaded the page). So the click's outcome is the branch
-    // discriminator:
+    // have reloaded the page):
     //   RESOLVED → the update was not ready at click time; the picker opened
     //     and the guard suppresses the reload, so the run starts on v1 and the
     //     mid-run restart path below is the intended flow.

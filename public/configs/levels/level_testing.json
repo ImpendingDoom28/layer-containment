@@ -112,6 +112,30 @@
       "split": { "minChildren": 2, "maxChildren": 4 }
     },
     {
+      "id": 21,
+      "type": "phantom",
+      "name": "Phantom",
+      "health": 70,
+      "speed": 1.6,
+      "reward": 16,
+      "color": "#a855f7",
+      "size": 0.35,
+      "healthLoss": 2,
+      "maxHealth": 70,
+      "pathProgress": 0.5,
+      "pathIndex": 0,
+      "gridX": 3,
+      "gridZ": 3,
+      "x": -6.5,
+      "z": -6.5,
+      "upgrades": [],
+      "phase": {
+        "solidSeconds": 3,
+        "phaseSeconds": 2,
+        "phaseSpeedMultiplier": 1.5
+      }
+    },
+    {
       "id": 6,
       "type": "basic",
       "name": "Troop",

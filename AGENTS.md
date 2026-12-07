@@ -16,6 +16,7 @@
   - Run unit tests with RTTR: `npm run test:unit`.
   - Run TypeScript checks: `npm run typecheck` (the Vite dev server does not type-check — always verify types after changing code). When touching `electron/`, also run `npm run typecheck:desktop`. Fix all reported errors before considering the task done.
 - New features (not bugfixes): document them briefly in `README.md`.
+- Any new 3D model or asset (enemy/tower/base/rubble GLB, or any other visual asset) must be added to the 3D asset showcase level (`public/configs/levels/level_testing.json`, the `/testing-level` route) so it can be inspected visually, and the showcase roster test in `src/core/configs/levelFiles.test.ts` must be extended to cover it.
 
 ## Code style (TypeScript)
 - Always write TypeScript; prefer arrow functions (incl. React components) and named exports.

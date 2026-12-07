@@ -268,7 +268,14 @@ describe("3D asset showcase level", () => {
   it("covers every enemy and tower type once each", () => {
     const enemyTypes = new Set(level.enemies.map((e) => e.type));
     const towerTypes = new Set(level.towers.map((t) => t.type));
-    for (const type of ["basic", "fast", "tank", "medic", "splitter"]) {
+    for (const type of [
+      "basic",
+      "fast",
+      "tank",
+      "medic",
+      "splitter",
+      "phantom",
+    ]) {
       expect(enemyTypes.has(type as never), `enemy type ${type} missing`).toBe(
         true
       );

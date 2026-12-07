@@ -12,16 +12,18 @@ import {
 
 import { getEffectiveTowerCombatStats } from "../../../core/relayBuffs";
 import {
-  selectedTowerSelector,
   tileSizeSelector,
   towerTypesSelector,
   useGameStore,
 } from "../../../core/stores/useGameStore";
 import {
   gridSizeSelector,
-  towersSelector,
   useLevelStore,
 } from "../../../core/stores/useLevelStore";
+import { useSelectedTower } from "../../../core/hooks/useSelectedTower";
+import { useTowerSnapshots } from "../../../core/hooks/useTowerSnapshots";
+import { useWorld } from "koota/react";
+import { IsSelectedTower, IsTower } from "../../../core/ecs/traits/tower";
 import {
   flatFieldToSphereSurface,
   getPlanetRadius,
@@ -176,19 +178,21 @@ FocusDimPrewarm.displayName = "FocusDimPrewarm";
  * the camera ray — so it tracks the range ring exactly and stays correct at
  * any camera tilt.
  *
- * Purely view-side: it reads `selectedTower` from the game store, animates a
- * fade in `useFrame` (freezing-free — it is not tied to the simulation clock),
- * and does not touch the simulation. It is skipped under `prefers-reduced-motion`
- * (the dim snaps on/off instead of fading).
+ * Purely view-side: it reads the selection from the world (the
+ * `IsSelectedTower` tag), animates a fade in `useFrame` (freezing-free — it is
+ * not tied to the simulation clock), and does not touch the simulation. It is
+ * skipped under `prefers-reduced-motion` (the dim snaps on/off instead of
+ * fading).
  */
 export const FocusDim: FC = () => {
-  const selectedTower = useGameStore(selectedTowerSelector);
+  const selectedTower = useSelectedTower();
   const towerTypes = useGameStore(towerTypesSelector);
   const tileSize = useGameStore(tileSizeSelector);
   const gridSize = useLevelStore(gridSizeSelector);
-  const towers = useLevelStore(towersSelector);
+  const towers = useTowerSnapshots();
   const reducedMotion = useReducedMotion();
 
+  const world = useWorld();
   const meshRef = useRef<Mesh>(null);
   const fadeRef = useRef(0);
 
@@ -220,6 +224,9 @@ export const FocusDim: FC = () => {
     uniforms["uSoftness"].value = Math.max(0.3, effectiveRange * 0.15);
   }, [selectedTower, towers, towerTypes, gridSize, tileSize, material]);
 
+  // The fade reads the selection directly from the world (not a React state
+  // snapshot), because the render clock keeps ticking between React re-renders:
+  // the world is the single source of truth for "is a tower selected".
   useFrame((state, delta) => {
     const mesh = meshRef.current;
     if (!mesh) return;
@@ -227,7 +234,8 @@ export const FocusDim: FC = () => {
 
     // Drive the fade toward "selected ? 1 : 0" on the render clock (the dim is
     // view feedback, not simulation, so it animates even while paused).
-    const hasSelection = useGameStore.getState().selectedTower != null;
+    const hasSelection =
+      world.queryFirst(IsTower, IsSelectedTower) !== undefined;
     const target = hasSelection ? 1 : 0;
     let fade = fadeRef.current;
     if (reducedMotion) {

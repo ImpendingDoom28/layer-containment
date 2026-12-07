@@ -7,7 +7,6 @@ import type {
   EnemyType,
   PathWaypoint,
   Projectile,
-  Tower,
   WaterBody,
   WaveConfig,
 } from "../types/game";
@@ -28,6 +27,8 @@ import {
   type TilePlacementState,
 } from "../../utils/tilePlacement";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { towerActions } from "../ecs/actions/towerActions";
+import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { splitRequest } from "../ecs/traits/split";
 import { world } from "../ecs/world";
 import type { TileData } from "../types/utils";
@@ -64,7 +65,6 @@ type LevelStoreState = {
   enemiesKilled: number;
   currentWave: number;
   gridOffset: number;
-  towers: Tower[];
   projectiles: Projectile[];
   isLevelConfigLoaded: boolean;
   /** Set when loading the level config failed; the UI shows an error with a retry. */
@@ -114,8 +114,6 @@ type LevelStoreActions = {
   setTotalWaves: (totalWaves: number) => void;
   setWaveConfigs: (waveConfigs: WaveConfig[]) => void;
   setBuildings: (buildings: Building[]) => void;
-  setTowers: (towers: Tower[] | ((prev: Tower[]) => Tower[])) => void;
-  updateTower: (towerId: number, updates: Partial<Tower>) => void;
   removeProjectile: (projectileId: number) => void;
   resetLevelState: () => void;
   setHoveredTile: (tile: TileData | null) => void;
@@ -142,7 +140,6 @@ const DEFAULT_STATE: LevelStoreState = {
   waveConfigs: [],
   boss: null,
   buildings: [],
-  towers: [],
   projectiles: [],
   isLevelConfigLoaded: false,
   levelLoadError: null,
@@ -196,8 +193,14 @@ export const useLevelStore = create<LevelStore>((set) => ({
       tileSize
     );
     const actions = enemyActions(world);
+    const tower = towerActions(world);
 
     actions.clearAllEnemies();
+    // A fresh level load replaces the run's towers: the previous run's
+    // entities are destroyed (koota sweeps the Targeting relation pairs in
+    // both directions), then the level's pre-placed towers are spawned as
+    // `IsTower` entities.
+    tower.clearAllTowers();
 
     // The waypoints must be in the store before any enemy spawns: spawnEnemy
     // derives each enemy's initial facing (the direction along the path) from
@@ -215,12 +218,24 @@ export const useLevelStore = create<LevelStore>((set) => ({
       actions.spawnEnemy(enemy);
     }
 
-    // Only used if we have defined towers in the level config
-    const levelTowers = towers.map((tower) => ({
-      lastFireTime: 0,
-      ...towerTypes[tower.type],
-      ...tower,
-    }));
+    // The level's pre-placed towers are spawned as `IsTower` entities: the
+    // world x/z come from the level config, the grid cell is the placement
+    // occupancy. Pre-placed towers were not placed in the current build
+    // phase, so they sell at the standard fraction (no `PlacedBetweenWaves`).
+    for (const cfgTower of towers) {
+      if (!towerTypes[cfgTower.type]) continue;
+      // The level config carries the tower's world coordinates (baked at
+      // authoring time); the grid cell is the placement-occupancy key.
+      tower.spawnTower(
+        cfgTower.id,
+        cfgTower.type,
+        cfgTower.gridX,
+        cfgTower.gridZ,
+        cfgTower.x,
+        cfgTower.z,
+        false
+      );
+    }
 
     const levelBuildings = buildings.map((building) =>
       withRecalculatedBuildingCoordinates(building, gridSize, tileSize)
@@ -281,7 +296,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
       canyons: levelData.canyons ?? [],
       buildings: levelBuildings,
       tileBlockage,
-      towers: levelTowers,
       totalWaves: waveConfigs.length,
       boss: boss ?? null,
       enemyWeights: enemyWeights as Record<EnemyType, number>,
@@ -343,20 +357,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
     set({ buildings });
   },
 
-  setTowers: (towers) => {
-    set((state) => ({
-      towers: typeof towers === "function" ? towers(state.towers) : towers,
-    }));
-  },
-
-  updateTower: (towerId, updates) => {
-    set((state) => ({
-      towers: state.towers.map((tower) =>
-        tower.id === towerId ? { ...tower, ...updates } : tower
-      ),
-    }));
-  },
-
   setCurrentWave: (wave) => {
     set((state) => ({
       currentWave: typeof wave === "function" ? wave(state.currentWave) : wave,
@@ -389,8 +389,15 @@ export const useLevelStore = create<LevelStore>((set) => ({
   // inferring the type from that circular body would degrade the whole
   // store to `any`.
   getTilePlacementState: (gridX: number, gridZ: number): TilePlacementState => {
-    const { tileBlockage, towers } = useLevelStore.getState();
-    return getTilePlacementState({ gridX, gridZ, blockage: tileBlockage, towers });
+    const { tileBlockage } = useLevelStore.getState();
+    // Tower occupancy is read live from the world (the source of truth) —
+    // there is no store mirror to keep in sync.
+    return getTilePlacementState({
+      gridX,
+      gridZ,
+      blockage: tileBlockage,
+      towers: getTowersFromWorld(world),
+    });
   },
 
   removeProjectile: (projectileId: number) => {
@@ -406,6 +413,10 @@ export const useLevelStore = create<LevelStore>((set) => ({
     for (const entity of world.query(splitRequest)) {
       if (entity.isAlive()) entity.destroy();
     }
+    // The reset also clears the run's towers: the view reads the world, so
+    // leaving the entities behind would show the previous run's towers until
+    // the next load replaces them.
+    towerActions(world).clearAllTowers();
     useQuestStore.getState().resetQuests();
     set((state) => ({
       ...DEFAULT_STATE,
@@ -437,7 +448,6 @@ export const setTotalWavesSelector = (state: LevelStore) => state.setTotalWaves;
 export const setWaveConfigsSelector = (state: LevelStore) =>
   state.setWaveConfigs;
 export const setBuildingsSelector = (state: LevelStore) => state.setBuildings;
-export const towersSelector = (state: LevelStore) => state.towers;
 export const projectilesSelector = (state: LevelStore) => state.projectiles;
 export const setCurrentWaveSelector = (state: LevelStore) =>
   state.setCurrentWave;
@@ -454,8 +464,6 @@ export const setLevelLoadErrorSelector = (state: LevelStore) =>
 export const retryLevelLoadSelector = (state: LevelStore) => state.retryLevelLoad;
 export const spendMoneySelector = (state: LevelStore) => state.spendMoney;
 export const addMoneySelector = (state: LevelStore) => state.addMoney;
-export const setTowersSelector = (state: LevelStore) => state.setTowers;
-export const updateTowerSelector = (state: LevelStore) => state.updateTower;
 export const resetLevelStateSelector = (state: LevelStore) =>
   state.resetLevelState;
 export const hoveredTileSelector = (state: LevelStore) => state.hoveredTile;

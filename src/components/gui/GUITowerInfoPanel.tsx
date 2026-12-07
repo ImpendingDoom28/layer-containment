@@ -5,12 +5,14 @@ import {
   type ReactNode,
 } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
+import { Quaternion, Vector3 } from "three";
+import { useActions } from "koota/react";
 
+import { towerActions } from "../../core/ecs/actions/towerActions";
 import { getEffectiveTowerCombatStats } from "../../core/relayBuffs";
-import type {
-  Tower as TowerInstance,
-  TowerTargeting,
-} from "../../core/types/game";
+import { useSelectedTower } from "../../core/hooks/useSelectedTower";
+import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
+import type { TowerTargeting } from "../../core/types/game";
 import { useTranslationInCanvas } from "../../core/i18n/useTranslationInCanvas";
 import { getTowerSellPrice } from "../../core/utils/towerSellPrice";
 import {
@@ -21,12 +23,7 @@ import {
   towerTypesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import {
-  gridSizeSelector,
-  towersSelector,
-  updateTowerSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { gridSizeSelector, useLevelStore } from "../../core/stores/useLevelStore";
 import {
   flatFieldToSphereSurface,
   getPlanetRadius,
@@ -46,7 +43,6 @@ import { UITypography } from "../ui/UITypography";
 import { GUIWrapper } from "./GUIWrapper";
 
 type GUITowerInfoPanelProps = {
-  tower: TowerInstance;
   onSell: () => void;
 };
 
@@ -57,35 +53,35 @@ type TowerInfoRow = {
   plain?: boolean;
 };
 
-export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({
-  tower: selectedTower,
-  onSell,
-}) => {
+export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({ onSell }) => {
   const t = useTranslationInCanvas();
   const towerSellPriceMultiplier = useGameStore(
     towerSellPriceMultiplierSelector
   );
   const towerTypes = useGameStore(towerTypesSelector);
-  const towers = useLevelStore(towersSelector);
-  const updateTower = useLevelStore(updateTowerSelector);
-
-  // `selectedTower` is a snapshot captured when the tower was clicked; the
-  // targeting selector mutates only the `towers` array via `updateTower`, so
-  // re-resolve the live tower by id to keep the panel in sync.
-  const tower =
-    towers.find((item) => item.id === selectedTower.id) ?? selectedTower;
+  const towers = useTowerSnapshots();
+  const { updateTowerTargeting } = useActions(towerActions);
   const towerHeight = useGameStore(towerHeightSelector);
   const towerBaseRadius = useGameStore(towerBaseRadiusSelector);
   const tileSize = useGameStore(tileSizeSelector);
   const gridSize = useLevelStore(gridSizeSelector);
 
-  const sellPrice = getTowerSellPrice(tower, towerSellPriceMultiplier);
+  // The selection is the `IsSelectedTower` tag in the world; the snapshot
+  // re-derives when the tag or the `TowerTargeting` trait changes, so the
+  // panel is always live (no stored `Tower` copy to keep in sync).
+  const selectedTower = useSelectedTower();
+  const tower = selectedTower;
+
+  const sellPrice = tower
+    ? getTowerSellPrice(tower, towerSellPriceMultiplier)
+    : 0;
 
   // Non-attacking towers (the relay) never pick a target, so the selector is
   // omitted to match the almanac.
-  const showTargeting = tower.damage > 0;
+  const showTargeting = (tower?.damage ?? 0) > 0;
 
   const stats = useMemo<TowerInfoRow[]>(() => {
+    if (!tower) return [];
     if (tower.type === "relay") {
       const tpl = towerTypes?.relay;
       const damagePct = (tpl?.relayNeighborDamageBonusFraction ?? 0) * 100;
@@ -125,7 +121,10 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({
                     label: t(`almanac.tower.targeting.${strategy}`),
                   }))}
                   value={tower.targeting}
-                  onSelect={(targeting) => updateTower(tower.id, { targeting })}
+                  // The `TowerTargeting` trait is the only write target for
+                  // the combat system; `useSelectedTower` re-derives the
+                  // snapshot on the trait change, so the panel updates itself.
+                  onSelect={(targeting) => updateTowerTargeting(tower.id, targeting)}
                   label={t("almanac.tower.targeting.label")}
                   className="w-full"
                 />
@@ -135,9 +134,22 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({
           ]
         : []),
     ];
-  }, [tower, towerTypes, towers, t, updateTower, showTargeting]);
+  }, [
+    tower,
+    towerTypes,
+    towers,
+    t,
+    updateTowerTargeting,
+    showTargeting,
+  ]);
 
   const footing = useMemo(() => {
+    if (!tower) {
+      return {
+        position: new Vector3(),
+        quaternion: new Quaternion(),
+      };
+    }
     const { surfacePoint, normal } = flatFieldToSphereSurface(
       tower.x,
       tower.z,
@@ -147,12 +159,13 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({
       position: surfacePoint,
       quaternion: getSurfaceQuaternion(normal),
     };
-  }, [tower.x, tower.z, gridSize, tileSize]);
+  }, [tower, gridSize, tileSize]);
 
   // Mirrors the Tower entity's geometry: base (0.3H) + body (0.7H) + top.
   // The body is a fixed towerHeight; topScale only scales the top, so keep
   // the body contribution unscaled to match Tower.tsx.
   const towerTopY = useMemo(() => {
+    if (!tower) return 0;
     const topScale = tower.topScale ?? 1;
     switch (tower.topShape ?? "cone") {
       case "cone":
@@ -166,7 +179,10 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({
       default:
         return towerHeight + towerHeight * 0.1 * topScale;
     }
-  }, [tower.topShape, tower.topScale, towerHeight, towerBaseRadius]);
+  }, [tower, towerHeight, towerBaseRadius]);
+
+  // After all hooks: with no selected tower there is nothing to show.
+  if (!tower) return null;
 
   const onStopPropagation = (
     event:

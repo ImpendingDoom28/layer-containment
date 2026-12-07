@@ -109,7 +109,6 @@ export const GamePage: FC<GamePageProps> = ({
   const {
     shouldDisableControls,
     gameStatus,
-    selectedTower,
     openGameMenu,
     closeGameMenu,
     shouldLockCamera,
@@ -308,7 +307,6 @@ export const GamePage: FC<GamePageProps> = ({
                 {isGameConfigLoaded && !isMenu && (
                   <GameScene
                     placeTower={placeTower}
-                    selectedTower={selectedTower}
                     gameStatus={gameStatus}
                     onSellTower={sellTower}
                     // The camera stays controllable while paused so the held frame

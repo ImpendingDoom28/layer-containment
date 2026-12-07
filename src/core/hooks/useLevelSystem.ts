@@ -2,27 +2,17 @@ import { useCallback } from "react";
 import { useActions, useWorld } from "koota/react";
 
 import {
-  setSelectedTowerSelector,
   setSelectedTowerTypeToPlaceSelector,
-  tileSizeSelector,
-  towerHeightSelector,
-  towerSellPriceMultiplierSelector,
-  towerTypesSelector,
   useGameStore,
 } from "../stores/useGameStore";
 import {
-  addMoneySelector,
   currentWaveSelector,
   enemiesKilledSelector,
-  gridSizeSelector,
   isLevelConfigLoadedSelector,
   levelLoadErrorSelector,
   moneySelector,
   resetLevelStateSelector,
   retryLevelLoadSelector,
-  setTowersSelector,
-  spendMoneySelector,
-  towersSelector,
   useLevelStore,
 } from "../stores/useLevelStore";
 import {
@@ -39,17 +29,10 @@ import {
   Enemy,
   EnemyType,
   EnemyUpgradeId,
-  Tower,
   TowerType,
 } from "../types/game";
-import { tileToWorldCoordinate } from "../../utils/levelEditor";
 import { useEntityIds } from "../contexts/EntityIdContext";
-import { gameEvents } from "../../utils/eventEmitter";
-import { GameEvent } from "../types/enums/events";
-import { getTowerPlacementDenyReason } from "../utils/towerPlacementDenyReason";
-import { getTowerSellPrice } from "../utils/towerSellPrice";
-import { towerShopRowElementId } from "../utils/towerShopRowElementId";
-import { statsActions } from "../ecs/actions/statsActions";
+import { towerActions } from "../ecs/actions/towerActions";
 import { spawnLevelEnemy } from "../ecs/spawnLevelEnemy";
 
 export const useLevelSystem = () => {
@@ -57,155 +40,85 @@ export const useLevelSystem = () => {
   const setRevealSettled = useWaveStore(setRevealSettledSelector);
   const nextWaveReady = useWaveStore(nextWaveReadySelector);
 
-  const gridSize = useLevelStore(gridSizeSelector);
-  const setTowers = useLevelStore(setTowersSelector);
   const resetLevelState = useLevelStore(resetLevelStateSelector);
-  const towers = useLevelStore(towersSelector);
   const currentWave = useLevelStore(currentWaveSelector);
   const money = useLevelStore(moneySelector);
   const enemiesKilled = useLevelStore(enemiesKilledSelector);
-  const spendMoney = useLevelStore(spendMoneySelector);
-  const addMoney = useLevelStore(addMoneySelector);
   const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
   const levelLoadError = useLevelStore(levelLoadErrorSelector);
   const retryLevelLoad = useLevelStore(retryLevelLoadSelector);
 
-  const towerTypes = useGameStore(towerTypesSelector);
-  const tileSize = useGameStore(tileSizeSelector);
-  const setSelectedTower = useGameStore(setSelectedTowerSelector);
   const setSelectedTowerTypeToPlace = useGameStore(
     setSelectedTowerTypeToPlaceSelector
   );
-  const towerSellPriceMultiplier = useGameStore(
-    towerSellPriceMultiplierSelector
-  );
-  const towerHeight = useGameStore(towerHeightSelector);
 
   const resetLevelEnemyUpgrades = useUpgradeStore(
     resetLevelEnemyUpgradesSelector
   );
 
+  const {
+    placeTower: placeTowerAction,
+    removeTower: removeTowerAction,
+    sellTower: sellTowerAction,
+    selectTower,
+  } = useActions(towerActions);
+
+  // `addEnemy` spawns through a plain (non-koota) helper that takes the world
+  // directly, so the world itself is still needed here.
   const world = useWorld();
-  const { recordTowerPurchase } = useActions(statsActions);
 
   const { getNextTowerId, getNextEnemyId, getNextProjectileId } =
     useEntityIds();
 
   const placeTower = useCallback(
     (gridX: number, gridZ: number, towerType: TowerType): boolean => {
-      const towerConfig = towerTypes?.[towerType];
-      if (!towerConfig) return false;
-
-      // The stable store action reads the precomputed static blockage (built
-      // once per level load) plus the live tower list, so it never has to be
-      // recreated with the store — see `useLevelStore.getTilePlacementState`.
-      const placementState = useLevelStore.getState().getTilePlacementState(
-        gridX,
-        gridZ
-      );
-      const denyReason = getTowerPlacementDenyReason(
-        useLevelStore.getState().money >= towerConfig.cost,
-        placementState
-      );
-      if (denyReason) {
-        gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
-          reason: denyReason,
-          towerType,
-          elementId: towerShopRowElementId(towerType),
-          // The scene plays the blocked-tile ripple only when the rejected
-          // action points at an on-field tile.
-          worldPosition:
-            denyReason === "blocked_tile"
-              ? {
-                  x: tileToWorldCoordinate(gridX, gridSize, tileSize),
-                  z: tileToWorldCoordinate(gridZ, gridSize, tileSize),
-                }
-              : undefined,
-        });
-        return false;
-      }
-
-      const worldX = tileToWorldCoordinate(gridX, gridSize, tileSize);
-      const worldZ = tileToWorldCoordinate(gridZ, gridSize, tileSize);
-
-      const newTower: Tower = {
-        ...towerConfig,
-        id: getNextTowerId(),
-        type: towerType,
-        gridX,
-        gridZ,
-        x: worldX,
-        z: worldZ,
-        lastFireTime: 0,
-        // A tower placed while no wave is active (the build phase) is fully
-        // refundable; `nextWaveReady` is true exactly then.
-        placedBetweenWaves: nextWaveReady,
-      };
-
-      setTowers((prev) => [...prev, newTower]);
-
-      spendMoney(towerConfig.cost);
-      recordTowerPurchase(towerType, towerConfig.cost);
-      setSelectedTowerTypeToPlace(null);
-      const emitterY =
-        towerType === "laser" ? towerHeight * 0.5 : towerHeight * 0.7;
-      gameEvents.emit(GameEvent.TOWER_PLACED, {
-        towerId: newTower.id,
+      // The tower actions own the whole placement flow: they validate money +
+      // blockage, spend the cost, raise the purchase receipt (the stats
+      // actions' `moneySpentRequest`), and emit the `TOWER_PLACED` event —
+      // all in one place. The world x/z are derived from the tile inside the
+      // action (it reads `tileSize` from the game store itself).
+      //
+      // A tower placed while no wave is active (the build phase) is fully
+      // refundable; `nextWaveReady` is true exactly then. The action spawns
+      // the `IsTower` entity; the view layer reads it straight from the world.
+      const entity = placeTowerAction(
+        getNextTowerId(),
         towerType,
         gridX,
         gridZ,
-        worldPosition: {
-          x: worldX,
-          y: emitterY,
-          z: worldZ,
-        },
-      });
+        nextWaveReady
+      );
+      if (!entity) return false;
+
+      setSelectedTowerTypeToPlace(null);
       return true;
     },
     [
-      towerTypes,
-      gridSize,
-      tileSize,
+      placeTowerAction,
       getNextTowerId,
-      setTowers,
-      spendMoney,
-      recordTowerPurchase,
-      setSelectedTowerTypeToPlace,
-      towerHeight,
       nextWaveReady,
+      setSelectedTowerTypeToPlace,
     ]
   );
 
   const removeTower = useCallback(
     (towerId: number) => {
-      setTowers((prev) => prev.filter((t) => t.id !== towerId));
-      setSelectedTower(null);
+      removeTowerAction(towerId);
+      // The destroyed tower's info panel must close: clear the selection.
+      selectTower(null);
     },
-    [setTowers, setSelectedTower]
+    [removeTowerAction, selectTower]
   );
 
   const sellTower = useCallback(
     (towerId: number) => {
-      const tower = towers.find((t) => t.id === towerId);
-      if (!tower) return;
-
-      const sellPrice = getTowerSellPrice(tower, towerSellPriceMultiplier);
-      addMoney(sellPrice);
-      removeTower(towerId);
-      const emitterY =
-        tower.type === "laser" ? towerHeight * 0.5 : towerHeight * 0.7;
-      gameEvents.emit(GameEvent.TOWER_SOLD, {
-        towerId,
-        towerType: tower.type,
-        sellPrice,
-        worldPosition: {
-          x: tower.x,
-          y: emitterY,
-          z: tower.z,
-        },
-      });
+      // The action refunds (full price when placed between waves, else the
+      // standard fraction), raises `TOWER_SOLD` and destroys the entity.
+      if (!sellTowerAction(towerId)) return;
+      // The sold tower's info panel must close: clear the selection.
+      selectTower(null);
     },
-    [addMoney, removeTower, towers, towerSellPriceMultiplier, towerHeight]
+    [sellTowerAction, selectTower]
   );
 
   const addEnemy = useCallback(

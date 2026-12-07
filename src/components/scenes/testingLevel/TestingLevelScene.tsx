@@ -21,7 +21,6 @@ import {
   canyonsSelector,
   gridOffsetSelector,
   pathWaypointsSelector,
-  towersSelector,
   useLevelStore,
   watersSelector,
 } from "../../../core/stores/useLevelStore";
@@ -31,6 +30,7 @@ import {
   useGameStore,
 } from "../../../core/stores/useGameStore";
 import { useTileOccupancyMasks } from "../../../core/hooks/utils/useTileOccupancyMasks";
+import { useTowerSnapshots } from "../../../core/hooks/useTowerSnapshots";
 import { IsEnemy } from "../../../core/ecs/traits/enemy";
 import { SimulationClockProvider } from "../../../core/contexts/SimulationClockContext";
 
@@ -66,7 +66,7 @@ export const TestingLevelScene: FC = () => {
   const buildings = useLevelStore(buildingsSelector);
   const waters = useLevelStore(watersSelector);
   const canyons = useLevelStore(canyonsSelector);
-  const towers = useLevelStore(towersSelector);
+  const towers = useTowerSnapshots();
   const pathWaypoints = useLevelStore(pathWaypointsSelector);
   const gridSize = useLevelStore(gridSizeSelector);
   const gridOffset = useLevelStore(gridOffsetSelector);

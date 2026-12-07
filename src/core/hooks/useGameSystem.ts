@@ -10,12 +10,10 @@ import {
   isGameConfigLoadedSelector,
   isPageVisibleSelector,
   previousStatusSelector,
-  selectedTowerSelector,
   setDebugSelector,
   setGameStatusSelector,
   setIsPageVisibleSelector,
   setPreviousStatusSelector,
-  setSelectedTowerSelector,
   setShowSettingsSelector,
   useGameStore,
 } from "../stores/useGameStore";
@@ -32,13 +30,11 @@ import { GameEvent } from "../types/enums/events";
 export const useGameSystem = () => {
   const gameStatus = useGameStore(gameStatusSelector);
   const previousStatus = useGameStore(previousStatusSelector);
-  const selectedTower = useGameStore(selectedTowerSelector);
   const debug = useGameStore(debugSelector);
   const isGameConfigLoaded = useGameStore(isGameConfigLoadedSelector);
   const isPageVisible = useGameStore(isPageVisibleSelector);
   const setGameStatus = useGameStore(setGameStatusSelector);
   const setPreviousStatus = useGameStore(setPreviousStatusSelector);
-  const setSelectedTower = useGameStore(setSelectedTowerSelector);
   const setDebug = useGameStore(setDebugSelector);
   const initializeGameState = useGameStore(initializeGameStateSelector);
   const setIsPageVisible = useGameStore(setIsPageVisibleSelector);
@@ -118,7 +114,6 @@ export const useGameSystem = () => {
   return {
     // State
     gameStatus,
-    selectedTower,
     shouldDisableControls,
     shouldStopMovement,
     shouldLockCamera,
@@ -130,7 +125,6 @@ export const useGameSystem = () => {
     pauseGame,
     openGameMenu,
     closeGameMenu,
-    setSelectedTower,
     toggleDebug,
   };
 };

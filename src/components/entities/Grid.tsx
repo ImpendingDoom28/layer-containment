@@ -1,4 +1,5 @@
 import { FC, memo, useCallback } from "react";
+import { useActions } from "koota/react";
 
 import type { TileOccupancyMasks } from "../../utils/tileOccupancy";
 import type { CanyonWorldBBox } from "../../utils/canyonBridges";
@@ -8,9 +9,7 @@ import { CanyonTile } from "./CanyonTile";
 import { BoardPickSurface } from "../scenes/shared/BoardPickSurface";
 import {
   gameStatusSelector,
-  selectedTowerSelector,
   selectedTowerTypeToPlaceSelector,
-  setSelectedTowerSelector,
   tileSizeSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
@@ -19,6 +18,8 @@ import {
   useLevelStore,
 } from "../../core/stores/useLevelStore";
 import { TowerType } from "../../core/types/game";
+import { useSelectedTower } from "../../core/hooks/useSelectedTower";
+import { towerActions } from "../../core/ecs/actions/towerActions";
 
 type GridProps = {
   placeTower: (gridX: number, gridZ: number, towerType: TowerType) => void;
@@ -39,10 +40,10 @@ export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) 
     selectedTowerTypeToPlaceSelector
   );
   const gameStatus = useGameStore(gameStatusSelector);
-  const selectedTower = useGameStore(selectedTowerSelector);
-  const setSelectedTower = useGameStore(setSelectedTowerSelector);
+  const selectedTower = useSelectedTower();
   const tileSize = useGameStore(tileSizeSelector);
   const setHoveredTile = useLevelStore(setHoveredTileSelector);
+  const { selectTower } = useActions(towerActions);
 
   const onTileClick = useCallback(
     (gridX: number, gridZ: number) => {
@@ -52,7 +53,7 @@ export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) 
       ) {
         placeTower(gridX, gridZ, selectedTowerTypeToPlace);
       } else if (selectedTower) {
-        setSelectedTower(null);
+        selectTower(null);
       }
     },
     [
@@ -60,7 +61,7 @@ export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) 
       gameStatus,
       selectedTower,
       placeTower,
-      setSelectedTower,
+      selectTower,
     ]
   );
 

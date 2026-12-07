@@ -1,11 +1,14 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Mesh } from "three";
 
+import { WorldProvider } from "koota/react";
+
 import { FocusDim, FocusDimPrewarm } from "./FocusDim";
+import { towerActions } from "../../../core/ecs/actions/towerActions";
+import { testWorld } from "../../../core/ecs/world";
 import { useGameStore } from "../../../core/stores/useGameStore";
 import { useLevelStore } from "../../../core/stores/useLevelStore";
-import type { Tower } from "../../../core/types/game";
 
 // IS_REACT_ACT_ENVIRONMENT is not typed on globalThis
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -20,36 +23,9 @@ const getFocusMesh = (
 const getUniforms = (mesh: Mesh): Uniforms =>
   (mesh.material as unknown as { uniforms: Uniforms }).uniforms;
 
-const makeTower = (x: number, z: number, range: number): Tower =>
-  ({
-    id: 1,
-    type: "basic",
-    range,
-    damage: 10,
-    gridX: 0,
-    gridZ: 0,
-    x,
-    z,
-    lastFireTime: 0,
-  }) as Tower;
-
-const seedStores = (tower: Tower) => {
-  useGameStore.setState({
-    tileSize: 1,
-    selectedTower: tower,
-    // Only `relay` is indexed by the effective-stats helper; the record is
-    // cast so the partial stub satisfies the store's full `TowerType` map.
-    towerTypes: {
-      basic: { range: tower.range, damage: tower.damage },
-      relay: { range: 0 },
-    } as never,
-  });
-  useLevelStore.setState({ gridSize: 4, towers: [tower] });
-};
-
 // `getPlanetRadius(4, 1) === 80`, so a tower at flat (0, 0) sits on the north
 // pole: the surface disc is centred at world (0, 0.2, 0) with normal (0, 1, 0).
-const expectTowerDisc = (uniforms: Uniforms, tower: Tower) => {
+const expectTowerDisc = (uniforms: Uniforms, range: number) => {
   const center = uniforms["uCenter"].value as {
     x: number;
     y: number;
@@ -66,26 +42,57 @@ const expectTowerDisc = (uniforms: Uniforms, tower: Tower) => {
   expect(normal.x).toBeCloseTo(0);
   expect(normal.y).toBeCloseTo(1);
   expect(normal.z).toBeCloseTo(0);
-  expect(uniforms["uRadius"].value).toBeCloseTo(tower.range);
+  expect(uniforms["uRadius"].value).toBeCloseTo(range);
+};
+
+// Spawns a basic tower at the origin on `testWorld` and returns its id. The
+// `basic` config (range / damage) is read from the game store's `towerTypes`
+// by `toTowerSnapshot`, so the store is seeded first.
+const spawnSelectedTower = (range: number, damage: number): number => {
+  useGameStore.setState({
+    tileSize: 1,
+    // Only `relay` is indexed by the effective-stats helper; the record is
+    // cast so the partial stub satisfies the store's full `TowerType` map.
+    towerTypes: {
+      basic: { range, damage },
+      relay: { range: 0 },
+    } as never,
+  });
+  useLevelStore.setState({ gridSize: 4 });
+  const id = 1;
+  towerActions(testWorld).spawnTower(id, "basic", 0, 0, 0, 0, false);
+  return id;
 };
 
 describe("FocusDim", () => {
-  const tower = makeTower(0, 0, 3);
+  beforeEach(() => {
+    towerActions(testWorld).clearAllTowers();
+    useLevelStore.setState({ gridSize: 4 });
+    useGameStore.setState({
+      tileSize: 1,
+      towerTypes: {
+        basic: { range: 3, damage: 10 },
+        relay: { range: 0 },
+      } as never,
+    });
+  });
 
   afterEach(() => {
-    useGameStore.setState({
-      tileSize: 0,
-      selectedTower: null,
-      towerTypes: null,
-    });
-    useLevelStore.setState({ gridSize: 0, towers: [] });
+    towerActions(testWorld).clearAllTowers();
+    useGameStore.setState({ tileSize: 0, towerTypes: null });
+    useLevelStore.setState({ gridSize: 0 });
   });
 
   it("mounts a fullscreen overlay (a single 3-vertex clip-space triangle)", async () => {
-    useGameStore.setState({ selectedTower: null });
-    useLevelStore.setState({ gridSize: 4, towers: [tower] });
+    // A tower exists in the world but is not selected: the dim stays hidden
+    // while the fade is at 0.
+    spawnSelectedTower(3, 10);
 
-    const renderer = await ReactThreeTestRenderer.create(<FocusDim />);
+    const renderer = await ReactThreeTestRenderer.create(
+      <WorldProvider world={testWorld}>
+        <FocusDim />
+      </WorldProvider>
+    );
 
     try {
       const mesh = getFocusMesh(renderer);
@@ -104,9 +111,16 @@ describe("FocusDim", () => {
   });
 
   it("sets the range disc from the selected tower and fades the dim in", async () => {
-    seedStores(tower);
+    spawnSelectedTower(3, 10);
+    await ReactThreeTestRenderer.act(async () => {
+      towerActions(testWorld).selectTower(1);
+    });
 
-    const renderer = await ReactThreeTestRenderer.create(<FocusDim />);
+    const renderer = await ReactThreeTestRenderer.create(
+      <WorldProvider world={testWorld}>
+        <FocusDim />
+      </WorldProvider>
+    );
 
     try {
       const mesh = getFocusMesh(renderer);
@@ -114,7 +128,7 @@ describe("FocusDim", () => {
 
       // The disc is the tower's real range circle on the surface tangent plane
       // (the same disc the range ring draws), not a screen circle.
-      expectTowerDisc(uniforms, tower);
+      expectTowerDisc(uniforms, 3);
 
       // The dim starts off and eases in on the render clock.
       await ReactThreeTestRenderer.act(async () => {
@@ -133,12 +147,17 @@ describe("FocusDim", () => {
   });
 
   it("mounts a hidden prewarm sharing the dim's shader material", async () => {
-    useGameStore.setState({ selectedTower: null });
-    useLevelStore.setState({ gridSize: 4, towers: [tower] });
+    spawnSelectedTower(3, 10);
 
-    const dimRenderer = await ReactThreeTestRenderer.create(<FocusDim />);
+    const dimRenderer = await ReactThreeTestRenderer.create(
+      <WorldProvider world={testWorld}>
+        <FocusDim />
+      </WorldProvider>
+    );
     const prewarmRenderer = await ReactThreeTestRenderer.create(
-      <FocusDimPrewarm />
+      <WorldProvider world={testWorld}>
+        <FocusDimPrewarm />
+      </WorldProvider>
     );
 
     try {
@@ -161,9 +180,16 @@ describe("FocusDim", () => {
   });
 
   it("fades the dim out and hides the mesh when the selection is cleared", async () => {
-    seedStores(tower);
+    spawnSelectedTower(3, 10);
+    await ReactThreeTestRenderer.act(async () => {
+      towerActions(testWorld).selectTower(1);
+    });
 
-    const renderer = await ReactThreeTestRenderer.create(<FocusDim />);
+    const renderer = await ReactThreeTestRenderer.create(
+      <WorldProvider world={testWorld}>
+        <FocusDim />
+      </WorldProvider>
+    );
 
     try {
       const mesh = getFocusMesh(renderer);
@@ -174,7 +200,12 @@ describe("FocusDim", () => {
       });
       expect(uniforms["uFade"].value as number).toBeCloseTo(1, 3);
 
-      useGameStore.setState({ selectedTower: null });
+      // Clearing the selection re-renders FocusDim (the `useQueryFirst`
+      // subscription fires); wrapping in `act` flushes that re-render so the
+      // next frame sees the cleared selection.
+      await ReactThreeTestRenderer.act(async () => {
+        towerActions(testWorld).selectTower(null);
+      });
 
       await ReactThreeTestRenderer.act(async () => {
         await renderer.advanceFrames(120, 0.1);

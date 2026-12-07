@@ -8,7 +8,6 @@ import type {
   EnemyConfig,
   EnemyUpgradeId,
   EnemyUpgradeConfig,
-  Tower,
 } from "../types/game";
 import { GameConfigData } from "../configs/gameConfig";
 import { getIsDocumentVisible } from "../../utils/isDocumentVisible";
@@ -18,10 +17,6 @@ type GameStoreState = {
    * The type of tower that is currently selected to place from the tower shop
    */
   selectedTowerTypeToPlace: TowerType | null;
-  /**
-   * The tower that is currently selected in the game (to view it's details)
-   */
-  selectedTower: Tower | null;
 
   tileSize: number;
   pathWidth: number;
@@ -48,7 +43,6 @@ type GameStoreActions = {
   setGameStatus: (status: GameStore["gameStatus"]) => void;
   setPreviousStatus: (status: GameStore["previousStatus"]) => void;
   setSelectedTowerTypeToPlace: (type: TowerType | null) => void;
-  setSelectedTower: (tower: Tower | null) => void;
   setDebug: (debug: boolean) => void;
   resetGameState: () => void;
   startNewRun: () => void;
@@ -62,7 +56,6 @@ const DEFAULT_STATE: GameStoreState = {
   towerTypes: null,
   enemyUpgrades: null,
   selectedTowerTypeToPlace: null,
-  selectedTower: null,
 
   isGameConfigLoaded: false,
   previousStatus: null,
@@ -131,10 +124,6 @@ export const useGameStore = create<GameStore>((set) => ({
     set({ selectedTowerTypeToPlace: type });
   },
 
-  setSelectedTower: (tower) => {
-    set({ selectedTower: tower });
-  },
-
   setDebug: (debug) => {
     set({ debug });
   },
@@ -149,7 +138,6 @@ export const useGameStore = create<GameStore>((set) => ({
   startNewRun: () => {
     set({
       selectedTowerTypeToPlace: null,
-      selectedTower: null,
       previousStatus: null,
       showSettings: false,
       gameStatus: "playing",
@@ -180,9 +168,6 @@ export const selectedTowerTypeToPlaceSelector = (state: GameStore) =>
   state.selectedTowerTypeToPlace;
 export const setSelectedTowerTypeToPlaceSelector = (state: GameStore) =>
   state.setSelectedTowerTypeToPlace;
-export const selectedTowerSelector = (state: GameStore) => state.selectedTower;
-export const setSelectedTowerSelector = (state: GameStore) =>
-  state.setSelectedTower;
 export const gameStatusSelector = (state: GameStore) => state.gameStatus;
 export const previousStatusSelector = (state: GameStore) =>
   state.previousStatus;

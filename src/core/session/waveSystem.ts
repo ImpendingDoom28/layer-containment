@@ -9,6 +9,7 @@ import {
 } from "../../utils/waveEnemyCounts";
 import { getPortalNextEnemySizes } from "../../utils/portalNextEnemySize";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { IsTower, PlacedBetweenWaves, TowerGrid } from "../ecs/traits/tower";
 import { spawnLevelEnemy } from "../ecs/spawnLevelEnemy";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
@@ -272,17 +273,13 @@ export const createWaveSystem = ({
     const nextWave = currentWave + 1;
     useWaveStore.getState().setNextWaveReady(false);
     useLevelStore.getState().setCurrentWave(nextWave);
-    // The build phase the towers were placed in is over: clear the full-price
-    // refund flag so they (and anything placed mid-wave) sell at the standard
-    // fraction from here on.
-    useLevelStore.getState().setTowers((towers) =>
-      towers.map((tower) =>
-        tower.placedBetweenWaves
-          ? { ...tower, placedBetweenWaves: false }
-          : tower
-      )
-    );
-
+    // The build phase the towers were placed in is over: clear the
+    // `PlacedBetweenWaves` tag from every tower entity (the full-price
+    // refund flag), so they (and anything placed mid-wave) sell at the
+    // standard fraction from here on.
+    for (const entity of world.query(IsTower, PlacedBetweenWaves)) {
+      entity.remove(PlacedBetweenWaves);
+    }
     // The spawn queue was pre-built in the build phase (`ensureNextWaveBuilt`,
     // with the final upgrade stack) so the portals' next-enemy preview matches
     // the order the wave actually spawns in. Reuse it unless the stack changed
@@ -398,9 +395,10 @@ export const createWaveSystem = ({
               // tower: offer it in the choice only when the player has placed
               // at least one, so a player is never rewarded for countering a
               // tower they never built.
-              const hasSlowTower = useLevelStore
-                .getState()
-                .towers.some((tower) => tower.type === "slow");
+              let hasSlowTower = false;
+              world.query(IsTower, TowerGrid).readEach(([grid]) => {
+                if (grid.type === "slow") hasSlowTower = true;
+              });
               const allUpgradeIds = (
                 Object.keys(enemyUpgrades) as EnemyUpgradeId[]
               ).filter((uid) => uid !== "slowResistance" || hasSlowTower);

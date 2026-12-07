@@ -3,13 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WorldProvider } from "koota/react";
 
-import { testWorld } from "../ecs/world";
+import { testWorld, world } from "../ecs/world";
 import { statsActions } from "../ecs/actions/statsActions";
+import { towerActions } from "../ecs/actions/towerActions";
+import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { moneySpentRequest } from "../ecs/traits/stats";
 import { EntityIdProvider } from "../contexts/EntityIdContext";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
-import type { Tower, TowerConfig, TowerType } from "../types/game";
+import type { TowerConfig, TowerType } from "../types/game";
 import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 import { tileToWorldCoordinate } from "../../utils/levelEditor";
@@ -35,27 +37,21 @@ const makeTowerConfig = (id: TowerType, cost: number): TowerConfig => ({
   muzzle: { turretNode: "Azimuth", muzzle: { x: 0, y: 0.3731, z: 1.071 } },
 });
 
-const makeTower = (id: number, gridX: number, gridZ: number): Tower => ({
-  id,
-  type: "basic",
-  name: "basic",
-  cost: 10,
-  damage: 1,
-  range: 2,
-  fireRate: 1,
-  targeting: "nearest",
-  projectileType: "single",
-  projectileSpeed: 5,
-  color: "#fff",
-  description: "",
-  model: { url: "assets/models/tower_basic.glb", node: "Tower_Basic_ROOT" },
-  muzzle: { turretNode: "Azimuth", muzzle: { x: 0, y: 0.3731, z: 1.071 } },
-  lastFireTime: 0,
-  gridX,
-  gridZ,
-  x: gridX,
-  z: gridZ,
-});
+// Spawns a tower entity on the singleton game `world` — the store's
+// `getTilePlacementState` reads tower occupancy from that world, so a fixture
+// tower that must block placement lives there (the hook under test acts on
+// `testWorld`).
+const spawnTowerOnGameWorld = (id: number, gridX: number, gridZ: number) => {
+  towerActions(world).spawnTower(
+    id,
+    "basic",
+    gridX,
+    gridZ,
+    gridX,
+    gridZ,
+    false
+  );
+};
 
 let system: LevelSystem;
 
@@ -68,12 +64,15 @@ const deniedSpy = vi.fn();
 
 beforeEach(() => {
   deniedSpy.mockClear();
+  // Both worlds are module singletons: `world`'s fixture towers and
+  // `testWorld`'s placed towers leak across tests, so clear them every time.
+  towerActions(world).clearAllTowers();
+  towerActions(testWorld).clearAllTowers();
   useLevelStore.getState().resetLevelState();
   useLevelStore.setState({
     money: 100,
     gridSize: 8,
     pathWaypoints: [],
-    towers: [],
   });
   useGameStore.setState({
     towerTypes: {
@@ -100,9 +99,7 @@ const renderSystem = async () => {
 
 describe("useLevelSystem.placeTower denial feedback", () => {
   it("emits blocked_tile when placing on an occupied tile", async () => {
-    useLevelStore.setState({
-      towers: [makeTower(1, 3, 3)],
-    });
+    spawnTowerOnGameWorld(1, 3, 3);
 
     const renderer = await renderSystem();
     try {
@@ -122,9 +119,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
   });
 
   it("carries the blocked tile's world position for the ripple", async () => {
-    useLevelStore.setState({
-      towers: [makeTower(1, 3, 3)],
-    });
+    spawnTowerOnGameWorld(1, 3, 3);
 
     const renderer = await renderSystem();
     try {
@@ -185,7 +180,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
 
       expect(ok).toBe(true);
       expect(deniedSpy).not.toHaveBeenCalled();
-      expect(useLevelStore.getState().towers).toHaveLength(1);
+      expect(getTowersFromWorld(testWorld)).toHaveLength(1);
       // Cost was spent (100 - 10 = 90).
       expect(useLevelStore.getState().money).toBe(90);
     } finally {
@@ -226,10 +221,8 @@ describe("useLevelSystem.placeTower denial feedback", () => {
   });
 
   it("prefers insufficient_funds over blocked_tile", async () => {
-    useLevelStore.setState({
-      money: 0,
-      towers: [makeTower(1, 2, 2)],
-    });
+    useLevelStore.setState({ money: 0 });
+    spawnTowerOnGameWorld(1, 2, 2);
 
     const renderer = await renderSystem();
     try {

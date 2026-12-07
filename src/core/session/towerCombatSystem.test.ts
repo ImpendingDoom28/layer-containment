@@ -1,4 +1,5 @@
 import { Object3D } from "three";
+import { type World } from "koota";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { gameEvents } from "../../utils/eventEmitter";
@@ -7,7 +8,17 @@ import {
   getPlanetRadius,
 } from "../../utils/planetSurfaceMapping";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { towerActions } from "../ecs/actions/towerActions";
+import {
+  FireRate,
+  IsTower,
+  TowerGrid,
+  TowerTargeting as TowerTargetingTrait,
+} from "../ecs/traits/tower";
 import { testWorld } from "../ecs/world";
+
+const findTowerEntityById = (world: World, towerId: number) =>
+  world.query(IsTower).find((e) => e.get(TowerGrid)?.id === towerId);
 import { GameEvent } from "../types/enums/events";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
@@ -90,7 +101,6 @@ beforeEach(() => {
   useLevelStore.setState({
     gridSize: 8,
     pathWaypoints: [],
-    towers: [tower],
     isLevelConfigLoaded: true,
   });
   useGameStore.setState({
@@ -101,6 +111,16 @@ beforeEach(() => {
     pathWidth: 1,
     towerHeight: 1,
   });
+  // The tower is an ECS entity now: spawn it through the tower actions
+  // (the spawn recomputes the relay-adjusted effective stats).
+  towerActions(testWorld).spawnTower(
+    tower.id,
+    tower.type,
+    tower.gridX,
+    tower.gridZ,
+    tower.x,
+    tower.z
+  );
   combat = createTowerCombatSystem(testWorld, fireProjectile);
 });
 
@@ -131,7 +151,10 @@ describe("createTowerCombatSystem fire timing", () => {
   });
 
   it("resets fire and focused-target state between runs", () => {
-    useLevelStore.getState().setTowers([{ ...tower, targeting: "focused" }]);
+    // Overrides a live entity's targeting strategy (the ECS equivalent of the
+    // old `setTowers` overrides).
+    const entity = findTowerEntityById(testWorld, tower.id);
+    entity?.set(TowerTargetingTrait, { value: "focused" });
     enemyActions(testWorld).spawnEnemy(makeEnemy(1));
     tick(1);
     combat.reset();
@@ -219,7 +242,9 @@ describe("createTowerCombatSystem targeting", () => {
     ["lowest", 1],
     ["highest", 2],
   ] as const)("supports the %s strategy", (targeting, targetId) => {
-    useLevelStore.getState().setTowers([{ ...tower, targeting }]);
+    findTowerEntityById(testWorld, tower.id)?.set(TowerTargetingTrait, {
+      value: targeting,
+    });
     enemyActions(testWorld).spawnEnemy(enemyA());
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);
@@ -228,7 +253,9 @@ describe("createTowerCombatSystem targeting", () => {
   });
 
   it("keeps a focused target and falls back when it dies", () => {
-    useLevelStore.getState().setTowers([{ ...tower, targeting: "focused" }]);
+    findTowerEntityById(testWorld, tower.id)?.set(TowerTargetingTrait, {
+      value: "focused",
+    });
     enemyActions(testWorld).spawnEnemy(enemyA());
     enemyActions(testWorld).spawnEnemy(enemyB());
 
@@ -253,6 +280,8 @@ describe("createTowerCombatSystem turret aim", () => {
   // Registers a bare turret node (at the given world position, identity
   // rotation) the same way the model would once it loads, so the sim's aim
   // pass can mirror the yaw onto it and read the muzzle from its matrix.
+  // The bridge is the `TurretNodeRef` trait, written through the tower
+  // actions (the old `combat.registerTurretNode` method is gone).
   const registerTurretNode = (position: [number, number, number] = [
     0,
     0,
@@ -260,7 +289,7 @@ describe("createTowerCombatSystem turret aim", () => {
   ]): Object3D => {
     const node = new Object3D();
     node.position.set(position[0], position[1], position[2]);
-    combat.registerTurretNode(tower.id, node);
+    towerActions(testWorld).registerTurretNode(tower.id, node);
     return node;
   };
 
@@ -341,7 +370,7 @@ describe("createTowerCombatSystem turret aim", () => {
     // A fast fire rate (0.01) keeps the cooldown from binding, so the only
     // thing delaying the first shot is the aim tolerance — the barrel must
     // actually swing onto the 90-deg-away enemy before a projectile leaves.
-    useLevelStore.getState().setTowers([{ ...tower, fireRate: 0.01 }]);
+    findTowerEntityById(testWorld, tower.id)?.set(FireRate, { value: 0.01 });
     enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0): 90 deg from rest
 
     // Ten small frames: the swing is still well outside the 15 deg tolerance,
@@ -422,14 +451,14 @@ describe("createTowerCombatSystem deploy gate", () => {
     enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
     // A freshly placed tower is marked deploying (its drop is in flight).
-    combat.markTowerDeploying(tower.id, true);
+    towerActions(testWorld).markTowerDeploying(tower.id, true);
     tick(1);
     expect(fireProjectile).not.toHaveBeenCalled();
     // And it is inert: the sim is not tracking a target for it.
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
 
     // The drop settles: the gate clears and the tower can fire again.
-    combat.markTowerDeploying(tower.id, false);
+    towerActions(testWorld).markTowerDeploying(tower.id, false);
     tick(2);
     expect(fireProjectile).toHaveBeenCalledTimes(1);
   });

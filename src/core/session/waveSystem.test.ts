@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { towerActions } from "../ecs/actions/towerActions";
 import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
+import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { EnemyState, IsBoss, type EnemyStateData } from "../ecs/traits/enemy";
 import { testWorld } from "../ecs/world";
 import { useGameStore } from "../stores/useGameStore";
@@ -13,7 +15,8 @@ import type {
   EnemyType,
   EnemyUpgradeConfig,
   EnemyUpgradeId,
-  Tower,
+  TowerConfig,
+  TowerType,
 } from "../types/game";
 import { getTowerSellPrice } from "../utils/towerSellPrice";
 import { createWaveSystem } from "./waveSystem";
@@ -57,9 +60,8 @@ const slowResistanceUpgrade: EnemyUpgradeConfig = {
   ],
 };
 
-const makeSlowTower = (id: number): Tower => ({
-  id,
-  type: "slow",
+const slowConfig: TowerConfig = {
+  id: "slow",
   name: "Slow Tower",
   cost: 75,
   damage: 10,
@@ -74,12 +76,7 @@ const makeSlowTower = (id: number): Tower => ({
   muzzle: { muzzle: { x: 0, y: 0.55, z: 0.63 } },
   slowAmount: 0.7,
   slowDuration: 3,
-  lastFireTime: 0,
-  gridX: 0,
-  gridZ: 0,
-  x: 0,
-  z: 0,
-});
+};
 
 const basicConfig: EnemyConfig = {
   id: "basic",
@@ -131,6 +128,11 @@ const tick = (
 
 describe("createWaveSystem", () => {
   beforeEach(() => {
+    // `testWorld` is a module singleton: tower entities spawned by earlier
+    // tests (or by the combat test file's shared world) leak across tests, so
+    // clear them every time — the world, not just the store, is the source of
+    // truth for the slow-tower upgrade gate.
+    towerActions(testWorld).clearAllTowers();
     useLevelStore.getState().resetLevelState();
     useUpgradeStore.getState().resetLevelEnemyUpgrades();
     useWaveStore.getState().setNextWaveReady(true);
@@ -142,6 +144,9 @@ describe("createWaveSystem", () => {
         basic: basicConfig,
         tank: tankConfig,
       } as Record<EnemyType, EnemyConfig>,
+      towerTypes: {
+        slow: slowConfig,
+      } as Record<TowerType, TowerConfig>,
       enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
     });
     useLevelStore.setState({
@@ -225,24 +230,19 @@ describe("createWaveSystem", () => {
     });
 
     // A tower placed during the build phase (before wave 1): it refunds its
-    // full cost while the build phase is live.
-    useLevelStore
-      .getState()
-      .setTowers([{ ...makeSlowTower(1), placedBetweenWaves: true }]);
-    expect(getTowerSellPrice(useLevelStore.getState().towers[0], 0.75)).toBe(
-      75
-    );
+    // full cost while the build phase is live. The snapshots are re-read from
+    // the world (the source of truth) for the sell-price assertions.
+    towerActions(testWorld).spawnTower(1, "slow", 0, 0, 0, 0, true);
+    const towers = getTowersFromWorld(testWorld);
+    expect(getTowerSellPrice(towers[0], 0.75)).toBe(75);
 
     waves.startWave();
 
     // The moment the wave starts, the build phase is over: the tower now
     // sells for the standard fraction (floor(75 * 0.75) = 56).
-    expect(
-      useLevelStore.getState().towers[0]?.placedBetweenWaves
-    ).toBe(false);
-    expect(getTowerSellPrice(useLevelStore.getState().towers[0], 0.75)).toBe(
-      56
-    );
+    const towerAfterWaveStart = getTowersFromWorld(testWorld)[0];
+    expect(towerAfterWaveStart?.placedBetweenWaves).toBe(false);
+    expect(getTowerSellPrice(towerAfterWaveStart, 0.75)).toBe(56);
   });
 
   it("wins only after the final wave has started and cleared", () => {
@@ -447,7 +447,9 @@ describe("createWaveSystem", () => {
           slowResistance: slowResistanceUpgrade,
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
-      useLevelStore.setState({ towers: [makeSlowTower(100)] });
+      // A slow tower as an ECS entity: the wave system's gate reads the
+      // world, not the store mirror.
+      towerActions(testWorld).spawnTower(100, "slow", 0, 0, 0, 0);
 
       let nextId = 1;
       const waves = createWaveSystem({
@@ -485,7 +487,7 @@ describe("createWaveSystem", () => {
           slowResistance: slowResistanceUpgrade,
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
-      useLevelStore.setState({ towers: [] });
+      // No tower entity in the world (the `beforeEach` cleared them).
 
       let nextId = 1;
       const waves = createWaveSystem({
@@ -522,7 +524,6 @@ describe("createWaveSystem", () => {
           swift: swiftUpgrade,
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
-      useLevelStore.setState({ towers: [] });
 
       let nextId = 1;
       const waves = createWaveSystem({

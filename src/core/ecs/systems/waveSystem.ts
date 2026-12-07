@@ -53,12 +53,15 @@ export const runWaveSystem = (
   // In progress = a wave has emitted at least one spawn but its completion
   // delay hasn't elapsed yet.
   const inProgress = !!progress && progress.startedAt !== -1;
-  // The field is clear once the queue is drained and no enemies remain
-  // (alive, pending death, or pending split) — the same three-way check the
-  // closure did (queue length + living count + pending requests), now all in
-  // the world.
+  // The field is clear once the *active* wave's queue is drained and no
+  // enemies remain (alive, pending death, or pending split). Pending spawns
+  // only count while a wave is in flight: with no IsWave around they are the
+  // next wave's prebuilt queue, which must not hold the clear — the old
+  // closure kept the prebuild in a separate variable for exactly this
+  // reason, and counting it here hid the "start next wave" button forever.
+  const activeQueueLength = waveEntity ? world.query(IsPendingSpawn).length : 0;
   const fieldClear =
-    world.query(IsPendingSpawn).length === 0 &&
+    activeQueueLength === 0 &&
     enemyActions(world).getRemainingEnemyCount() === 0;
   const waveCleared = fieldClear && !inProgress;
 

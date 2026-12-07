@@ -178,14 +178,18 @@ export const waveActions = createActions((world) => ({
 
   /**
    * Enemies still to spawn in the current wave plus those still on the field
-   * (the HUD's "N left" readout). 0 at wave 0 and past the last wave.
+   * (the HUD's "N left" readout). 0 at wave 0 and past the last wave. Only
+   * the active wave's queue counts (an IsWave in flight); with no wave the
+   * pending spawns are the next wave's prebuild and must not show as "left".
    */
   getRemainingEnemiesInWave: (): number => {
     const { currentWave, totalWaves } = useLevelStore.getState();
     if (currentWave === 0 || currentWave > totalWaves) return 0;
+    const activeQueueLength = world.queryFirst(IsWave)
+      ? world.query(IsPendingSpawn).length
+      : 0;
     return (
-      world.query(IsPendingSpawn).length +
-      enemyActions(world).getRemainingEnemyCount()
+      activeQueueLength + enemyActions(world).getRemainingEnemyCount()
     );
   },
 

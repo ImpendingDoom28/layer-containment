@@ -343,6 +343,40 @@ describe("runWaveSystem", () => {
     expect(useLevelStore.getState().currentWave).toBe(2);
   });
 
+  it("keeps the next wave ready after the build phase prebuilds its queue", () => {
+    // A single-enemy first wave so it can fully spawn and clear quickly.
+    useLevelStore.setState({
+      totalWaves: 2,
+      waveConfigs: [
+        {
+          totalEnemies: 1,
+          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+        },
+        {
+          totalEnemies: 1,
+          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+        },
+      ],
+    });
+
+    startWave(); // wave 1
+    tick(1); // the single enemy spawns
+    enemyActions(testWorld).removeEnemy(1, false); // wave 1 clears at t=1
+    tick(1.5); // the clear is observed (clearedAt = 1.5)
+    tick(2); // the 0.45s completion budget elapses; the wave entity is gone
+    tick(2.05); // the build phase prebuilds wave 2's queue
+    expect(useWaveStore.getState().nextWaveReady).toBe(true);
+
+    // The frame after the prebuild exists: it must not hold the clear —
+    // counting it kept `nextWaveReady` false and hid the "start next wave"
+    // button forever (the prebuild is the *next* wave's, not the field's).
+    tick(2.1);
+    expect(useWaveStore.getState().nextWaveReady).toBe(true);
+    expect(getRemainingEnemiesInWave()).toBe(0);
+    startWave();
+    expect(useLevelStore.getState().currentWave).toBe(2);
+  });
+
   it("does not offer or start wave 1 while the comet is still in flight", () => {
     const run = useLevelStore.getState().levelEnterRun;
     // The comet is in flight (the reveal is `armed`): the portals have not

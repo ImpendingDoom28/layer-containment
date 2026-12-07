@@ -35,5 +35,8 @@
 ## React Three Fiber
 - When working on three.js/R3F features, follow `.agents/rules/react-three-fiber.md` (share geometries/materials, avoid unnecessary mounts).
 
+## Effects & assets
+- When designing or changing a visual effect or 3D asset, follow `.agents/rules/effects-and-assets.md`: judge it in the rendered app before shipping — zoomed-in Playwright stills (SwiftShader) for shape/placement, an `ffmpeg` GIF for motion, Blender for new models. The `/testing-level` showcase is frozen-clock (static simulation effects), so motion must be judged in a live game.
+
 ## koota
 - When using entity actions (e.g. `enemyActions`), use them through koota's `useActions` hook so the code looks cleaner.

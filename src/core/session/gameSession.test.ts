@@ -5,7 +5,10 @@ import type { LevelConfigData } from "../configs/levelConfig";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { effectActions } from "../ecs/actions/effectActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { portalActions } from "../ecs/actions/portalActions";
+import { runActions } from "../ecs/actions/runActions";
 import { statsActions } from "../ecs/actions/statsActions";
+import { waveActions } from "../ecs/actions/waveActions";
 import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
 import { isBase } from "../ecs/traits/base";
 import { damageRequest } from "../ecs/traits/damage";
@@ -134,6 +137,13 @@ const clearWorld = () => {
   enemyActions(testWorld).clearAllEnemies();
   worldBaseActions(testWorld).removeBase();
   statsActions(testWorld).endRunStats();
+  // The wave system's per-run entities (the IsRun, the IsWave, the pending
+  // spawns, the portals) leak across tests on the shared `testWorld` too:
+  // clear the portals first (their `SpawnsFrom` spawns cascade), then sweep
+  // the rest — mirroring the session's `clearRunState`.
+  runActions(testWorld).endRun();
+  portalActions(testWorld).clearPortals();
+  waveActions(testWorld).resetWaveState();
   for (const entity of testWorld.query(IsEffect)) entity.destroy();
   for (const entity of testWorld.query(spawnEffectRequest)) entity.destroy();
 };

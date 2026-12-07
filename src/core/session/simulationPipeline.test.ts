@@ -27,6 +27,7 @@ const createSystems = (calls: string[]): SimulationPipelineSystems => ({
   requestBaseDefeat: () => calls.push("request-defeat"),
   resolveBaseDefeat: () => calls.push("resolve-defeat"),
   updateWaves: () => calls.push("waves"),
+  resolveWin: () => calls.push("resolve-win"),
   foldStats: () => calls.push("stats"),
 });
 
@@ -47,6 +48,7 @@ describe("runSimulationPipeline", () => {
       "towers",
       "projectiles",
       "waves",
+      "resolve-win",
       "resolve-defeat",
       "damage",
       "request-defeat",
@@ -69,6 +71,7 @@ describe("runSimulationPipeline", () => {
       "movement",
       "projectiles",
       "waves",
+      "resolve-win",
       "resolve-defeat",
       "damage",
       "request-defeat",

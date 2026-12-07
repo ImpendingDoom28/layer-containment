@@ -1,8 +1,11 @@
 import type {
+  BossConfig,
   EnemyUpgradeConfig,
   EnemyUpgradeId,
+  WaveConfig,
   WaveEnemyGroup,
 } from "../core/types/game";
+import { bossHealthForWave, isBossWave } from "./bossHp";
 import {
   countUpgradePicks,
   getTieredUpgradeEffect,
@@ -87,6 +90,35 @@ export type WaveSpawnQueueItem = {
 };
 
 /**
+ * Base-stat overrides for a level boss spawn: the boss's base stats (already
+ * scaled for this appearance) plus the generic `PathSwap` rules granted to it
+ * (already filtered for this appearance; absent = none). The boss re-assigns
+ * onto each rule's `targetPathIndex` as its `pathProgress` crosses its
+ * `atProgress` — the Sector 2 "Ferryman" boss uses this to cross the front.
+ */
+export type BossSpawnStats = {
+  name: string;
+  health: number;
+  speed: number;
+  size: number;
+  healthLoss: number;
+  reward: number;
+  pathSwap?: { atProgress: number; targetPathIndex: number }[];
+};
+
+export type WaveQueuePlanItem = {
+  type: WaveEnemyGroup["type"];
+  /** Delay from the wave's first spawn, in seconds. */
+  delaySeconds: number;
+  /** Portal (path index) the enemy emerges from (0 for single-portal levels). */
+  pathIndex: number;
+  /** The wave's enemy-upgrade stack (a copy; the queue items carry it as-is). */
+  upgrades: EnemyUpgradeId[];
+  /** Present when this queue item is the level boss. */
+  boss?: BossSpawnStats;
+};
+
+/**
  * Expands enemy groups into the full spawn queue: exactly `sum(groups.count)`
  * enemies, each picking its group with weight = remaining count, and each
  * adding the picked group's `spawnInterval` (ms) to the previous enemy's
@@ -149,6 +181,87 @@ export const buildWaveSpawnQueue = (
     cumulativeDelay += chosen.spawnInterval * 1000;
     chosen.count -= 1;
     remainingCount -= 1;
+  }
+  return queue;
+};
+
+/**
+ * Builds the full spawn-queue plan for a wave: the enemy groups scaled by the
+ * upgrade stack and spawn cap, expanded into individual items with resolved
+ * delays (seconds) and portals, plus the level boss unshifted to the front on
+ * boss waves. Returns `null` for an out-of-range wave or a missing wave
+ * config. The boss joins the queue at delay 0 (before the regular units) and,
+ * like any other enemy, inherits the wave's upgrade stack; each later
+ * appearance is stronger (`bossHealthForWave` scales its base HP).
+ */
+export const buildWaveQueue = (
+  wave: number,
+  stack: readonly EnemyUpgradeId[],
+  waveConfigs: WaveConfig[],
+  totalWaves: number,
+  pathCount: number,
+  boss: BossConfig | null,
+  enemyUpgrades: Record<EnemyUpgradeId, EnemyUpgradeConfig> | null | undefined,
+  random: () => number = Math.random
+): WaveQueuePlanItem[] | null => {
+  if (wave <= 0 || wave > totalWaves) return null;
+  const waveConfig = waveConfigs[wave - 1];
+  if (!waveConfig) return null;
+
+  // A mutable copy (the upgrade store hands out the stack as `readonly` and
+  // the queue items carry it as-is).
+  const waveUpgrades = [...stack];
+  const availableEnemyTypes = applyEnemyUpgradeCounts(
+    waveConfig.enemies,
+    waveUpgrades,
+    enemyUpgrades,
+    waveConfig.totalEnemies
+  ).groups;
+
+  const queue: WaveQueuePlanItem[] = buildWaveSpawnQueue(
+    availableEnemyTypes,
+    pathCount,
+    random
+  ).map((item) => ({
+    type: item.type,
+    delaySeconds: item.delay / 1000,
+    pathIndex: item.pathIndex ?? 0,
+    upgrades: waveUpgrades,
+  }));
+
+  if (boss && isBossWave(boss, wave)) {
+    const { baseStats, name, pathSwap } = boss;
+    // A rule is active only from its `minAppearance`-th boss appearance
+    // (1-based), so later appearances gain extra crosses without affecting
+    // the earlier, simpler ones.
+    const appearance = wave / boss.everyNthWave;
+    const activePathSwap = pathSwap
+      ? pathSwap
+          .filter((rule) => (rule.minAppearance ?? 1) <= appearance)
+          .map((rule) => ({
+            atProgress: rule.atProgress,
+            targetPathIndex: rule.targetPathIndex,
+          }))
+      : undefined;
+    queue.unshift({
+      type: "tank",
+      // The boss always emerges from path 0 (the Ferryman's first cross then
+      // goes 0 → targetPathIndex).
+      delaySeconds: 0,
+      pathIndex: 0,
+      upgrades: waveUpgrades,
+      boss: {
+        name,
+        health: bossHealthForWave(boss, wave),
+        speed: baseStats.speed,
+        size: baseStats.size,
+        healthLoss: baseStats.healthLoss,
+        reward: baseStats.reward,
+        ...(activePathSwap && activePathSwap.length > 0
+          ? { pathSwap: activePathSwap }
+          : {}),
+      },
+    });
   }
   return queue;
 };

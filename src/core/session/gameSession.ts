@@ -1,4 +1,3 @@
-import { gameEvents } from "../../utils/eventEmitter";
 import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import {
@@ -7,19 +6,23 @@ import {
 } from "../configs/levelConfig";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { portalActions } from "../ecs/actions/portalActions";
+import { runActions } from "../ecs/actions/runActions";
 import { statsActions } from "../ecs/actions/statsActions";
 import { towerActions } from "../ecs/actions/towerActions";
+import { waveActions } from "../ecs/actions/waveActions";
 import { runApplyEffectSystem } from "../ecs/systems/applyEffectSystem";
 import { runDamageSystem } from "../ecs/systems/damageSystem";
 import { runEnemyDeathSystem } from "../ecs/systems/enemyDeathSystem";
 import { runEnemyMovementSystem } from "../ecs/systems/enemyMovementSystem";
 import { runEnemySplitSystem } from "../ecs/systems/enemySplitSystem";
-import { runBaseDefeatSystem } from "../ecs/systems/gameProcessSystem";
+import { runBaseDefeatSystem, runWinSystem } from "../ecs/systems/gameProcessSystem";
 import { runMedicHealPulseSystem } from "../ecs/systems/medicHealPulseSystem";
 import { runPathSwapSystem } from "../ecs/systems/pathSwapSystem";
 import { runPhaseSystem } from "../ecs/systems/phaseSystem";
 import { runSlowSystem } from "../ecs/systems/slowSystem";
 import { runStatsSystem } from "../ecs/systems/statsSystem";
+import { runWaveSystem } from "../ecs/systems/waveSystem";
 import { isBase, requestBaseDefeat } from "../ecs/traits/base";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { isDead } from "../ecs/traits/health";
@@ -28,7 +31,6 @@ import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
 import { useUpgradeStore } from "../stores/useUpgradeStore";
 import { useWaveStore } from "../stores/useWaveStore";
-import { GameEvent } from "../types/enums/events";
 import { runSimulationPipeline } from "./simulationPipeline";
 import { createSimClock } from "./simClock";
 import { createTowerCombatSystem } from "./towerCombatSystem";
@@ -38,7 +40,6 @@ import type {
   GameSessionRuntime,
   SimulationFrame,
 } from "./types";
-import { createWaveSystem } from "./waveSystem";
 import type { Object3D } from "three";
 
 const noop = () => undefined;
@@ -66,12 +67,6 @@ export const createGameSession = ({
     clearProjectiles: noop,
   };
 
-  const winGame = () => {
-    useGameStore.getState().setGameStatus("won");
-    statsActions(world).markRunEnded();
-    gameEvents.emit(GameEvent.GAME_WON, { gameWonType: "win" });
-  };
-  const waves = createWaveSystem({ world, getNextEnemyId, winGame });
   // Relay-adjusted tower stats are recomputed by the tower actions on every
   // change to the tower set (place / sell / remove / clear / level load), so
   // no per-world subscription is needed here.
@@ -82,7 +77,14 @@ export const createGameSession = ({
   const clearRunState = () => {
     runtime.clearProjectiles();
     towerCombat.reset();
-    waves.reset();
+    // Wave-owned run state is plain world data now: the per-run entities
+    // (IsRun, the IsWave, the pending spawns, the portals) are torn down
+    // here. Clearing the portals cascades to their spawns (`SpawnsFrom`
+    // autoDestroy); the sweeps below cover the wave / build-phase entities
+    // and any orphan spawns.
+    runActions(world).endRun();
+    portalActions(world).clearPortals();
+    waveActions(world).resetWaveState();
     useLevelStore.getState().resetLevelState();
     getNextTowerId(true);
     getNextEnemyId(true);
@@ -151,6 +153,9 @@ export const createGameSession = ({
     isRunStarting = false;
     currentLevelId = levelId;
     statsActions(world).startRunStats();
+    // The per-run game entity (the win requests land on it) and the portal
+    // entities (one per path — the pending spawns' `SpawnsFrom` targets).
+    runActions(world).startRun();
     useLevelStore.getState().initializeLevelState(levelData, tileSize);
     // Each counter is reset by `clearRunState` (and the in-scene level store's
     // `resetLevelState`) before the level loads, so the freshly loaded level's
@@ -162,6 +167,12 @@ export const createGameSession = ({
     ensureEnemyIdAtLeast(getMaxEntityId(levelData.enemies) + 1);
     ensureProjectileIdAtLeast(getMaxEntityId(levelData.projectiles) + 1);
     worldBaseActions(world).spawnBase(levelData.startingHealth);
+    // One portal entity per path, now that the level's `pathWaypoints` are
+    // known (the pending spawns' `SpawnsFrom` targets).
+    const { pathWaypoints } = useLevelStore.getState();
+    for (let i = 0; i < pathWaypoints.length; i++) {
+      portalActions(world).spawnPortal(i);
+    }
     return true;
   };
 
@@ -227,7 +238,11 @@ export const createGameSession = ({
     fireTowers: towerCombat.tick,
     updateProjectiles: (frame: SimulationFrame) =>
       runtime.updateProjectiles(frame),
-    updateWaves: waves.tick,
+    updateWaves: (frame: SimulationFrame) =>
+      runWaveSystem(world, frame, getNextEnemyId),
+    // Resolves the win the wave system requested this pass (same tick the
+    // completion budget elapses — see `resolveWin` in the pipeline).
+    resolveWin: () => runWinSystem(world),
     resolveBaseDefeat: () => runBaseDefeatSystem(world),
     applyDamage: () => runDamageSystem(world),
     requestBaseDefeat: () => {
@@ -260,8 +275,9 @@ export const createGameSession = ({
     restartRun,
     endRun,
     tick,
-    startWave: waves.startWave,
-    getRemainingEnemiesInWave: waves.getRemainingEnemiesInWave,
+    startWave: () => waveActions(world).startWave(),
+    getRemainingEnemiesInWave: () =>
+      waveActions(world).getRemainingEnemiesInWave(),
     get isRunStarting() {
       return isRunStarting;
     },

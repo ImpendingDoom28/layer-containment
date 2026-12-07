@@ -15,6 +15,14 @@ export type SimulationPipelineSystems = {
   requestBaseDefeat: () => void;
   resolveBaseDefeat: () => void;
   updateWaves: (frame: SimulationFrame) => void;
+  /**
+   * Resolves the wave system's `requestWin` on the IsRun entity. Runs in the
+   * same pass, right after `updateWaves`: the request is raised by the wave
+   * system and the win must land on the very tick the completion budget
+   * elapses (unlike base defeat, which is raised late in the pass and
+   * resolved on the next).
+   */
+  resolveWin: () => void;
   foldStats: () => void;
 };
 
@@ -40,6 +48,7 @@ export const runSimulationPipeline = (
   }
   systems.updateProjectiles(frame);
   systems.updateWaves(frame);
+  systems.resolveWin();
   systems.resolveBaseDefeat();
   systems.applyDamage();
   systems.requestBaseDefeat();

@@ -1,15 +1,27 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { enemyActions } from "../ecs/actions/enemyActions";
-import { towerActions } from "../ecs/actions/towerActions";
-import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
-import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
-import { EnemyState, IsBoss, type EnemyStateData } from "../ecs/traits/enemy";
-import { testWorld } from "../ecs/world";
-import { useGameStore } from "../stores/useGameStore";
-import { useLevelStore } from "../stores/useLevelStore";
-import { useUpgradeStore } from "../stores/useUpgradeStore";
-import { useWaveStore } from "../stores/useWaveStore";
+import { enemyActions } from "../actions/enemyActions";
+import { portalActions } from "../actions/portalActions";
+import { runActions } from "../actions/runActions";
+import { towerActions } from "../actions/towerActions";
+import { waveActions } from "../actions/waveActions";
+import { getEnemySnapshots } from "../selectors/enemySnapshots";
+import { getTowersFromWorld } from "../selectors/towerSnapshots";
+import { EnemyState, IsBoss, type EnemyStateData } from "../traits/enemy";
+import { IsRun, requestWin } from "../traits/gameRun";
+import {
+  IsPendingSpawn,
+  IsPortal,
+  IsWave,
+  PendingSpawn,
+  SpawnQueue,
+  SpawnsFrom,
+} from "../traits/wave";
+import { testWorld } from "../world";
+import { useGameStore } from "../../stores/useGameStore";
+import { useLevelStore } from "../../stores/useLevelStore";
+import { useUpgradeStore } from "../../stores/useUpgradeStore";
+import { useWaveStore } from "../../stores/useWaveStore";
 import type {
   EnemyConfig,
   EnemyType,
@@ -17,9 +29,10 @@ import type {
   EnemyUpgradeId,
   TowerConfig,
   TowerType,
-} from "../types/game";
-import { getTowerSellPrice } from "../utils/towerSellPrice";
-import { createWaveSystem } from "./waveSystem";
+} from "../../types/game";
+import { getTowerSellPrice } from "../../utils/towerSellPrice";
+import type { SimulationFrame } from "../../session/types";
+import { runWaveSystem } from "./waveSystem";
 
 const armoredUpgrade: EnemyUpgradeConfig = {
   id: "armored",
@@ -115,24 +128,35 @@ const colossusBoss = {
   hpGrowthPerAppearance: 1.5,
 };
 
-const tick = (
-  waves: ReturnType<typeof createWaveSystem>,
-  simulationTimeSeconds: number,
-  canResolveGameplay = true
-) =>
-  waves.tick({
-    deltaSeconds: 0.05,
-    simulationTimeSeconds,
-    canResolveGameplay,
-  });
+let nextId = 0;
 
-describe("createWaveSystem", () => {
+const tick = (simulationTimeSeconds: number, canResolveGameplay = true) =>
+  runWaveSystem(
+    testWorld,
+    {
+      deltaSeconds: 0.05,
+      simulationTimeSeconds,
+      canResolveGameplay,
+    } as SimulationFrame,
+    () => ++nextId
+  );
+
+const startWave = () => waveActions(testWorld).startWave();
+
+const getRemainingEnemiesInWave = () =>
+  waveActions(testWorld).getRemainingEnemiesInWave();
+
+describe("runWaveSystem", () => {
   beforeEach(() => {
-    // `testWorld` is a module singleton: tower entities spawned by earlier
-    // tests (or by the combat test file's shared world) leak across tests, so
-    // clear them every time — the world, not just the store, is the source of
-    // truth for the slow-tower upgrade gate.
+    // `testWorld` is a module singleton: entities spawned by earlier tests
+    // (or by the combat test file's shared world) leak across tests, so
+    // clear them every time — the world, not just the store, is the source
+    // of truth for the slow-tower upgrade gate and the wave/run/portal state.
     towerActions(testWorld).clearAllTowers();
+    runActions(testWorld).endRun();
+    portalActions(testWorld).clearPortals();
+    for (const entity of testWorld.query(IsWave)) entity.destroy();
+    for (const entity of testWorld.query(IsPendingSpawn)) entity.destroy();
     useLevelStore.getState().resetLevelState();
     useUpgradeStore.getState().resetLevelEnemyUpgrades();
     useWaveStore.getState().setNextWaveReady(true);
@@ -170,65 +194,50 @@ describe("createWaveSystem", () => {
         ],
       ],
     });
+    // The per-run entities the win path needs (the session spawns them in
+    // production; the tests drive the world directly).
+    runActions(testWorld).startRun();
+    portalActions(testWorld).spawnPortal(0);
+    nextId = 0;
   });
 
   it("uses simulation seconds without separate pause-duration accounting", () => {
-    let nextId = 1;
-    const waves = createWaveSystem({
-      world: testWorld,
-      getNextEnemyId: () => nextId++,
-      winGame: vi.fn(),
-    });
-
-    waves.startWave();
-    expect(waves.getRemainingEnemiesInWave()).toBe(3);
-    tick(waves, 10);
-    tick(waves, 10.5);
+    startWave();
+    expect(getRemainingEnemiesInWave()).toBe(3);
+    tick(10);
+    tick(10.5);
     expect(getEnemySnapshots(testWorld)).toHaveLength(2);
 
-    tick(waves, 20, false);
+    tick(20, false);
     expect(getEnemySnapshots(testWorld)).toHaveLength(2);
 
-    tick(waves, 10.75);
+    tick(10.75);
     expect(getEnemySnapshots(testWorld)).toHaveLength(2);
-    tick(waves, 11);
+    tick(11);
     expect(getEnemySnapshots(testWorld)).toHaveLength(3);
-    expect(waves.getRemainingEnemiesInWave()).toBe(3);
+    expect(getRemainingEnemiesInWave()).toBe(3);
   });
 
   it("does not start another wave until spawned and living enemies are cleared", () => {
-    let nextId = 1;
-    const waves = createWaveSystem({
-      world: testWorld,
-      getNextEnemyId: () => nextId++,
-      winGame: vi.fn(),
-    });
-
-    waves.startWave();
-    tick(waves, 1);
-    waves.startWave();
+    startWave();
+    tick(1);
+    startWave();
     expect(useLevelStore.getState().currentWave).toBe(1);
 
-    tick(waves, 1.5);
-    tick(waves, 2);
+    tick(1.5);
+    tick(2);
     for (const enemy of getEnemySnapshots(testWorld)) {
       enemyActions(testWorld).removeEnemy(enemy.id, false);
     }
-    tick(waves, 2.5);
-    waves.startWave();
+    tick(2.5);
+    startWave();
     expect(useLevelStore.getState().currentWave).toBe(1);
-    tick(waves, 3.1);
-    waves.startWave();
+    tick(3.1);
+    startWave();
     expect(useLevelStore.getState().currentWave).toBe(2);
   });
 
   it("ends the build-phase full refund for towers placed before the wave starts", () => {
-    const waves = createWaveSystem({
-      world: testWorld,
-      getNextEnemyId: () => 1,
-      winGame: vi.fn(),
-    });
-
     // A tower placed during the build phase (before wave 1): it refunds its
     // full cost while the build phase is live. The snapshots are re-read from
     // the world (the source of truth) for the sell-price assertions.
@@ -236,7 +245,7 @@ describe("createWaveSystem", () => {
     const towers = getTowersFromWorld(testWorld);
     expect(getTowerSellPrice(towers[0], 0.75)).toBe(75);
 
-    waves.startWave();
+    startWave();
 
     // The moment the wave starts, the build phase is over: the tower now
     // sells for the standard fraction (floor(75 * 0.75) = 56).
@@ -245,14 +254,7 @@ describe("createWaveSystem", () => {
     expect(getTowerSellPrice(towerAfterWaveStart, 0.75)).toBe(56);
   });
 
-  it("wins only after the final wave has started and cleared", () => {
-    let nextId = 1;
-    const winGame = vi.fn();
-    const waves = createWaveSystem({
-      world: testWorld,
-      getNextEnemyId: () => nextId++,
-      winGame,
-    });
+  it("requests the win (ECS) only after the final wave has started and cleared", () => {
     useLevelStore.setState({
       totalWaves: 1,
       waveConfigs: [
@@ -263,25 +265,22 @@ describe("createWaveSystem", () => {
       ],
     });
 
-    waves.startWave();
-    tick(waves, 1);
+    startWave();
+    tick(1);
     enemyActions(testWorld).removeEnemy(1, false);
     // The clear is first observed at 1.4; the 0.45s completion budget keeps
     // the win pending until 1.85.
-    tick(waves, 1.4);
-    expect(winGame).not.toHaveBeenCalled();
-    tick(waves, 2);
-    expect(winGame).toHaveBeenCalledTimes(1);
+    tick(1.4);
+    expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(false);
+    tick(2);
+    // The win is an ECS request raised on the run entity; `runWinSystem`
+    // (the pipeline, same pass) resolves it. The IsWave entity is gone once
+    // the request is raised, so the win can never fire twice.
+    expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(true);
+    expect(testWorld.queryFirst(IsWave)).toBeUndefined();
   });
 
-  it("still wins when the final wave clears within 0.3s of its first spawn", () => {
-    let nextId = 1;
-    const winGame = vi.fn();
-    const waves = createWaveSystem({
-      world: testWorld,
-      getNextEnemyId: () => nextId++,
-      winGame,
-    });
+  it("still requests the win when the final wave clears within 0.3s of its first spawn", () => {
     useLevelStore.setState({
       totalWaves: 1,
       waveConfigs: [
@@ -292,27 +291,20 @@ describe("createWaveSystem", () => {
       ],
     });
 
-    waves.startWave();
-    tick(waves, 1);
+    startWave();
+    tick(1);
     enemyActions(testWorld).removeEnemy(1, false);
     // Cleared only 0.2s after the first spawn: the completion budget is
     // measured from the clear, so the win is deferred until 0.45s past it.
-    tick(waves, 1.2);
-    expect(winGame).not.toHaveBeenCalled();
-    tick(waves, 1.4);
-    expect(winGame).not.toHaveBeenCalled();
-    tick(waves, 1.7);
-    expect(winGame).toHaveBeenCalledTimes(1);
+    tick(1.2);
+    expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(false);
+    tick(1.4);
+    expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(false);
+    tick(1.7);
+    expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(true);
   });
 
   it("does not offer or start the next wave during the completion delay", () => {
-    let nextId = 1;
-    const winGame = vi.fn();
-    const waves = createWaveSystem({
-      world: testWorld,
-      getNextEnemyId: () => nextId++,
-      winGame,
-    });
     // A single-enemy first wave so it can fully spawn and clear quickly.
     useLevelStore.setState({
       totalWaves: 2,
@@ -328,57 +320,45 @@ describe("createWaveSystem", () => {
       ],
     });
 
-    waves.startWave(); // wave 1
-    tick(waves, 1); // the single enemy spawns
+    startWave(); // wave 1
+    tick(1); // the single enemy spawns
     enemyActions(testWorld).removeEnemy(1, false); // wave 1 clears at t=1
 
     // 0.2s after the clear, the 0.45s completion budget is still pending.
     // The next wave must not be offered, and starting it must be a no-op —
-    // doing so would reset `waveStarted` and skip the completion step.
-    tick(waves, 1.2);
+    // doing so would reset the wave and skip the completion step.
+    tick(1.2);
     expect(useWaveStore.getState().nextWaveReady).toBe(false);
-    tick(waves, 1.4);
+    tick(1.4);
     expect(useWaveStore.getState().nextWaveReady).toBe(false);
-    waves.startWave();
+    startWave();
     expect(useLevelStore.getState().currentWave).toBe(1);
 
     // Once the budget elapses (0.45s past the clear) the wave is finished;
     // readiness updates on the following frame and the next wave can start.
-    tick(waves, 1.7);
-    tick(waves, 1.75);
+    tick(1.7);
+    tick(1.75);
     expect(useWaveStore.getState().nextWaveReady).toBe(true);
-    waves.startWave();
+    startWave();
     expect(useLevelStore.getState().currentWave).toBe(2);
   });
 
   it("does not offer or start wave 1 while the comet is still in flight", () => {
-    let nextId = 1;
-    const waves = createWaveSystem({
-      world: testWorld,
-      getNextEnemyId: () => nextId++,
-      winGame: vi.fn(),
-    });
     const run = useLevelStore.getState().levelEnterRun;
     // The comet is in flight (the reveal is `armed`): the portals have not
     // been struck yet, so wave 1 must not be offered or started.
     useLevelStore.getState().setCometReveal({ run, phase: "armed" });
 
-    tick(waves, 1);
+    tick(1);
     expect(useWaveStore.getState().revealSettled).toBe(false);
     // `nextWaveReady` is independent of the reveal: it stays true so the
     // "waiting for the next wave" pause-blocking is unaffected.
     expect(useWaveStore.getState().nextWaveReady).toBe(true);
-    waves.startWave();
+    startWave();
     expect(useLevelStore.getState().currentWave).toBe(0);
   });
 
   it("holds wave 1 until the comet reveal has settled on the ground", () => {
-    let nextId = 1;
-    const waves = createWaveSystem({
-      world: testWorld,
-      getNextEnemyId: () => nextId++,
-      winGame: vi.fn(),
-    });
     const run = useLevelStore.getState().levelEnterRun;
     // The comet struck at sim time 1.0. The reveal settles 1.3s after the
     // impact (the portal's 1.0s rise + a 0.3s buffer), i.e. at sim time 2.3.
@@ -390,26 +370,20 @@ describe("createWaveSystem", () => {
 
     // Before the settle time elapses, wave 1 cannot start, though
     // `nextWaveReady` stays true (pause-blocking is independent of the reveal).
-    tick(waves, 2.2);
+    tick(2.2);
     expect(useWaveStore.getState().revealSettled).toBe(false);
     expect(useWaveStore.getState().nextWaveReady).toBe(true);
-    waves.startWave();
+    startWave();
     expect(useLevelStore.getState().currentWave).toBe(0);
 
     // Once the reveal has settled, wave 1 can start.
-    tick(waves, 2.4);
+    tick(2.4);
     expect(useWaveStore.getState().revealSettled).toBe(true);
-    waves.startWave();
+    startWave();
     expect(useLevelStore.getState().currentWave).toBe(1);
   });
 
   it("treats a stale reveal from a previous level as settled", () => {
-    let nextId = 1;
-    const waves = createWaveSystem({
-      world: testWorld,
-      getNextEnemyId: () => nextId++,
-      winGame: vi.fn(),
-    });
     // A reveal left over from an earlier level (a different run id) must not
     // hold the current level's wave 1: it belongs to a level that is no
     // longer loaded.
@@ -419,10 +393,10 @@ describe("createWaveSystem", () => {
       phase: "armed",
     });
 
-    tick(waves, 1);
+    tick(1);
     expect(useWaveStore.getState().revealSettled).toBe(true);
     expect(useWaveStore.getState().nextWaveReady).toBe(true);
-    waves.startWave();
+    startWave();
     expect(useLevelStore.getState().currentWave).toBe(1);
   });
 
@@ -430,14 +404,12 @@ describe("createWaveSystem", () => {
     // Clears the first (single-enemy) wave and lets the 0.45s completion
     // budget (0.3s delay + the last-enemy slow-mo beat) run, which opens the
     // upgrade gate.
-    const clearWave1AndOpenGate = (
-      waves: ReturnType<typeof createWaveSystem>
-    ) => {
-      waves.startWave();
-      tick(waves, 1); // the single enemy spawns
+    const clearWave1AndOpenGate = () => {
+      startWave();
+      tick(1); // the single enemy spawns
       enemyActions(testWorld).removeEnemy(1, false);
-      tick(waves, 1.5); // the clear is observed here (waveClearedAt = 1.5)
-      tick(waves, 2); // 0.45s completion budget elapses → gate opens
+      tick(1.5); // the clear is observed here (clearedAt = 1.5)
+      tick(2); // 0.45s completion budget elapses → gate opens
     };
 
     it("offers the Unstoppable upgrade only when a slow tower is placed", () => {
@@ -451,12 +423,6 @@ describe("createWaveSystem", () => {
       // world, not the store mirror.
       towerActions(testWorld).spawnTower(100, "slow", 0, 0, 0, 0);
 
-      let nextId = 1;
-      const waves = createWaveSystem({
-        world: testWorld,
-        getNextEnemyId: () => nextId++,
-        winGame: vi.fn(),
-      });
       useLevelStore.setState({
         totalWaves: 2,
         waveConfigs: [
@@ -471,7 +437,7 @@ describe("createWaveSystem", () => {
         ],
       });
 
-      clearWave1AndOpenGate(waves);
+      clearWave1AndOpenGate();
 
       const { pendingEnemyUpgradeGate, upgradeChoiceOptions } =
         useUpgradeStore.getState();
@@ -489,12 +455,6 @@ describe("createWaveSystem", () => {
       });
       // No tower entity in the world (the `beforeEach` cleared them).
 
-      let nextId = 1;
-      const waves = createWaveSystem({
-        world: testWorld,
-        getNextEnemyId: () => nextId++,
-        winGame: vi.fn(),
-      });
       useLevelStore.setState({
         totalWaves: 2,
         waveConfigs: [
@@ -509,7 +469,7 @@ describe("createWaveSystem", () => {
         ],
       });
 
-      clearWave1AndOpenGate(waves);
+      clearWave1AndOpenGate();
 
       const { pendingEnemyUpgradeGate, upgradeChoiceOptions } =
         useUpgradeStore.getState();
@@ -525,12 +485,6 @@ describe("createWaveSystem", () => {
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
 
-      let nextId = 1;
-      const waves = createWaveSystem({
-        world: testWorld,
-        getNextEnemyId: () => nextId++,
-        winGame: vi.fn(),
-      });
       useLevelStore.setState({
         totalWaves: 2,
         waveConfigs: [
@@ -546,17 +500,75 @@ describe("createWaveSystem", () => {
       });
 
       expect(useWaveStore.getState().waveClearedPulse).toBe(0);
-      clearWave1AndOpenGate(waves);
+      clearWave1AndOpenGate();
       // The completion branch re-runs every frame until the budget elapses,
       // so the pulse must fire once per clear, not per frame.
       expect(useWaveStore.getState().waveClearedPulse).toBe(1);
 
       // The second wave gets its own beat when it clears.
-      waves.startWave();
-      tick(waves, 2); // enemy 2 spawns
+      startWave();
+      tick(2); // enemy 2 spawns
       enemyActions(testWorld).removeEnemy(2, false);
-      tick(waves, 2.5); // the clear is observed → pulse 2
+      tick(2.5); // the clear is observed → pulse 2
       expect(useWaveStore.getState().waveClearedPulse).toBe(2);
+    });
+  });
+
+  describe("ECS state", () => {
+    it("stores the wave queue as per-spawn entities with a SpawnsFrom relation", () => {
+      startWave();
+      expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
+      const orders: number[] = [];
+      testWorld
+        .query(IsPendingSpawn, SpawnQueue)
+        .readEach(([queue]) => orders.push(queue.order));
+      expect(orders.sort((a, b) => a - b)).toEqual([0, 1, 2]);
+      // "What will portal X emit next" is a query.
+      const portal = testWorld.queryFirst(IsPortal)!;
+      expect(
+        testWorld.query(IsPendingSpawn, SpawnsFrom(portal)).length
+      ).toBe(3);
+    });
+
+    it("prebuilds the next wave during the build phase and reuses it on start", () => {
+      tick(0); // the initial build phase prebuilds wave 1's queue
+      expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
+      const prebuilt = testWorld.query(IsPendingSpawn).map(Number).sort((a, b) => a - b);
+      startWave(); // reuses the prebuild (same stack → no rebuild)
+      const after = testWorld.query(IsPendingSpawn).map(Number).sort((a, b) => a - b);
+      expect(after).toHaveLength(3);
+      // The same three entities survive (reused, not rebuilt).
+      expect(after).toEqual(prebuilt);
+    });
+
+    it("rebuilds when the upgrade stack changes during the build phase", () => {
+      useGameStore.setState({
+        enemyUpgrades: { armored: armoredUpgrade } as never,
+      });
+      tick(0); // prebuild wave 1 with the empty stack
+      expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
+      // The player picks an upgrade in a reopened gate: the stack key
+      // changes, so the queue is rebuilt with the final stack.
+      useUpgradeStore.getState().confirmEnemyUpgradePick("armored");
+      tick(0.1); // build phase re-runs the (re)build
+      expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
+      // The rebuilt queue carries the new stack key on every spawn.
+      let key = "";
+      testWorld
+        .query(IsPendingSpawn, PendingSpawn)
+        .readEach(([data]) => {
+          key = data.stackKey;
+        });
+      expect(key).toBe("armored");
+    });
+
+    it("cascades pending-spawn teardown to the portals (autoDestroy)", () => {
+      startWave();
+      expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
+      // Run teardown destroys the portals; their queued spawns follow
+      // (`SpawnsFrom` autoDestroy: "orphan").
+      portalActions(testWorld).clearPortals();
+      expect(testWorld.query(IsPendingSpawn)).toHaveLength(0);
     });
   });
 
@@ -565,25 +577,21 @@ describe("createWaveSystem", () => {
     // clears the field, lets the completion delay (0.3s from wave start) run,
     // and starts the next wave. Each call ends with the target wave's first
     // spawn done (the boss, at t=0).
-    const reachWave = (
-      waves: ReturnType<typeof createWaveSystem>,
-      targetWave: number,
-      baseTime: number
-    ) => {
+    const reachWave = (targetWave: number, baseTime: number) => {
       let time = baseTime;
       while (useLevelStore.getState().currentWave < targetWave) {
         for (const e of getEnemySnapshots(testWorld)) {
           enemyActions(testWorld).removeEnemy(e.id, false);
         }
         time += 1; // > 0.3s past the current wave's start, so it completes
-        tick(waves, time);
-        waves.startWave();
+        tick(time);
+        startWave();
         time += 0.05;
       }
-      // Two ticks spawn the boss (index 0, delay 0) and the regular enemy
-      // (index 1, delay 0.5) — the spawn loop emits one enemy per tick.
-      tick(waves, time);
-      tick(waves, time + 0.55);
+      // Two ticks spawn the boss (order 0, delay 0) and the regular enemy
+      // (order 1, delay 0.5) — the spawn loop emits one enemy per tick.
+      tick(time);
+      tick(time + 0.55);
       expect(useLevelStore.getState().currentWave).toBe(targetWave);
     };
 
@@ -596,12 +604,6 @@ describe("createWaveSystem", () => {
     };
 
     it("spawns the boss alongside the regular wave every 4th wave", () => {
-      let nextId = 1;
-      const waves = createWaveSystem({
-        world: testWorld,
-        getNextEnemyId: () => nextId++,
-        winGame: vi.fn(),
-      });
       useLevelStore.setState({
         totalWaves: 8,
         waveConfigs: Array.from({ length: 8 }, () => ({
@@ -611,11 +613,11 @@ describe("createWaveSystem", () => {
         boss: colossusBoss,
       });
 
-      reachWave(waves, 3, 1);
+      reachWave(3, 1);
       expect(getBossState()).toBe(null);
 
       // Wave 4: the boss joins the unchanged regular wave at t=0.
-      reachWave(waves, 4, 5);
+      reachWave(4, 5);
       const boss = getBossState();
       expect(boss).not.toBe(null);
       expect(boss!.name).toBe("Colossus");
@@ -628,12 +630,6 @@ describe("createWaveSystem", () => {
     });
 
     it("scales the boss health per later appearance", () => {
-      let nextId = 1;
-      const waves = createWaveSystem({
-        world: testWorld,
-        getNextEnemyId: () => nextId++,
-        winGame: vi.fn(),
-      });
       useLevelStore.setState({
         totalWaves: 8,
         waveConfigs: Array.from({ length: 8 }, () => ({
@@ -643,19 +639,13 @@ describe("createWaveSystem", () => {
         boss: colossusBoss,
       });
 
-      reachWave(waves, 4, 1);
+      reachWave(4, 1);
       expect(getBossState()?.health).toBe(1000); // 1.5^0
-      reachWave(waves, 8, 5);
+      reachWave(8, 5);
       expect(getBossState()?.health).toBe(1500); // 1.5^1
     });
 
     it("applies the player's upgrade stack to the boss like a regular enemy", () => {
-      let nextId = 1;
-      const waves = createWaveSystem({
-        world: testWorld,
-        getNextEnemyId: () => nextId++,
-        winGame: vi.fn(),
-      });
       useLevelStore.setState({
         totalWaves: 8,
         waveConfigs: Array.from({ length: 8 }, () => ({
@@ -670,7 +660,7 @@ describe("createWaveSystem", () => {
       });
       useUpgradeStore.getState().confirmEnemyUpgradePick("armored");
 
-      reachWave(waves, 4, 1);
+      reachWave(4, 1);
       const boss = getBossState();
       expect(boss!.health).toBe(1500);
       expect(boss!.maxHealth).toBe(1500);

@@ -173,6 +173,42 @@ describe("UpgradeEffect", () => {
     }
   });
 
+  it("renders an animated ghost veil behind the body (Missing Out)", async () => {
+    useGameStore.setState({ enemyUpgrades: upgradeConfigs });
+    const tier1 = await ReactThreeTestRenderer.create(
+      <SimulationClockProvider>
+        <UpgradeEffect
+          enemySize={0.4}
+          upgradeStacks={[{ id: "missingOut", tier: 1 }]}
+        />
+      </SimulationClockProvider>
+    );
+    const tier3 = await ReactThreeTestRenderer.create(
+      <SimulationClockProvider>
+        <UpgradeEffect
+          enemySize={0.4}
+          upgradeStacks={[{ id: "missingOut", tier: 3 }]}
+        />
+      </SimulationClockProvider>
+    );
+
+    try {
+      // The ghost veil is a single billboarded plane per enemy (a
+      // PlaneGeometry), shared across every tier — tiers differ by the
+      // per-frame mesh scale and the shader's tier uniform, not the scene
+      // graph. It is the only effect in a missing-out stack: no shell, no
+      // shield, no ring.
+      expect(countGeometry(tier1, "PlaneGeometry")).toBe(1);
+      expect(countGeometry(tier3, "PlaneGeometry")).toBe(1);
+      expect(countGeometry(tier1, "SphereGeometry")).toBe(0);
+      expect(countGeometry(tier1, "ExtrudeGeometry")).toBe(0);
+      expect(countGeometry(tier1, "RingGeometry")).toBe(0);
+    } finally {
+      tier1.unmount();
+      tier3.unmount();
+    }
+  });
+
   it("renders a ground ring plus rising particles, scaled by tier (Regenerating)", async () => {
     useGameStore.setState({ enemyUpgrades: upgradeConfigs });
     const tier1 = await ReactThreeTestRenderer.create(

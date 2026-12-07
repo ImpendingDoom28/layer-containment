@@ -11,7 +11,9 @@ import {
   Matrix4,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  PlaneGeometry,
   Quaternion,
+  RepeatWrapping,
   ShaderMaterial,
   Vector3,
   Box3,
@@ -23,6 +25,9 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
+import {
+  getBillboardLocalQuaternion,
+} from "../../../utils/planetSurfaceMapping";
 import {
   enemyUpgradesSelector,
   useGameStore,
@@ -105,35 +110,190 @@ const STRAP_FADE_TEXTURE = createStrapFadeTexture();
 // One material per (color, opacity, intensity): every enemy sharing an
 // upgrade picks the same compiled program; per-enemy animation lives on the
 // meshes (scale/position/quaternion), never on the shared material. The
-// missing-out phantom is the exception: its opacity pulses each frame, so the
-// pulse is a per-frame write on its material. That write differs by tier, so
-// the phantom uses one material per tier (getGhostMaterial) rather than the
-// shared (color, opacity) cache.
+// missing-out veil is the exception: it is a custom-shaded quad whose wisp
+// bands, drift, sway and opacity all run per frame, so it animates through its
+// own shader uniforms.
 const materialCache = new Map<string, MeshStandardMaterial>();
-// The missing-out phantom animates opacity per frame, and each tier writes a
-// different value (tier widens + brightens the shell). Because the base
-// (color, opacity, intensity) is identical across tiers, a shared cache would
-// hand every tier the same material and the last frame write would win for all
-// of them — so each tier gets its own material instance instead.
-const GHOST_MATERIAL_BASE_OPACITY = 0.14;
-const GHOST_MATERIAL_EMISSIVE_INTENSITY = 1;
-const getGhostMaterial = (
-  color: string,
-  tier: number
-): MeshStandardMaterial => {
-  const key = `ghost|${color}|${tier}`;
-  let material = materialCache.get(key);
-  if (!material) {
-    material = new MeshStandardMaterial({
-      color,
-      emissive: color,
-      emissiveIntensity: GHOST_MATERIAL_EMISSIVE_INTENSITY,
-      transparent: true,
-      opacity: GHOST_MATERIAL_BASE_OPACITY,
-      depthWrite: false,
-    });
-    materialCache.set(key, material);
+
+// The missing-out "ghost veil": a soft ethereal sheet hanging behind the body
+// (billboarded, always facing the camera), like the spectral form the enemy is
+// half-materialized from. One shared quad, one shader program; per-color
+// materials carry the wisp texture (a canvas-baked noise field) and the tint.
+// The animation is time-based (uTime) so every enemy drifts, sways and shimmers
+// on its own phase, while tier rides in a static per-enemy uniform (uTier)
+// that widens and brightens the veil.
+// Rest footprint of the veil in body-radius (`enemySize`) units: a
+// taller-than-wide sheet (the classic ghost form), a touch wider than the body
+// (2 radii across) so the spectral form peeks around the silhouette, and tall
+// enough to rise a little above the head with its bottom at the feet (y = 0).
+// The group is positioned at half the sheet's height so the bottom rests at
+// the feet; per-frame scale adds the tier width and the breathing swell.
+const GHOST_VEIL_WIDTH = 2.4;
+const GHOST_VEIL_HEIGHT = 2.8;
+const GHOST_VEIL_OPACITY_BASE = 0.4;
+const GHOST_VEIL_OPACITY_STEP = 0.1;
+const GHOST_VEIL_TIER_STEP = 0.1;
+const GHOST_VEIL_BREATH = 0.04;
+// The quad is a PlaneGeometry scaled to the rest footprint (per-frame scale
+// adds the tier width and the breathing swell); the mesh is pushed back along
+// local -z (the billboarded group faces the camera, so -z is away from it —
+// behind the enemy). Double-sided, so the mirroring of the plane's normal
+// never matters.
+const GHOST_VEIL_GEOMETRY: PlaneGeometry = new PlaneGeometry(1, 1);
+GHOST_VEIL_GEOMETRY.scale(GHOST_VEIL_WIDTH, GHOST_VEIL_HEIGHT, 1);
+
+// A soft cloudy-noise field (two value-noise octaves) with an elliptical
+// vignette and a downward fade, so the wisps read as a wavy spectral sheet
+// that is densest at the core and dissolves toward the edges and the ground.
+// The noise is sampled on a torus (wrapped), so the texture tiles seamlessly
+// when the shader scrolls it. Built once in the browser; in node (RTTR)
+// `document` is absent and the map is omitted — the shader still runs there on
+// a clear texture.
+let ghostVeilTexture: CanvasTexture | null = null;
+const getGhostVeilTexture = (): CanvasTexture | null => {
+  if (ghostVeilTexture) return ghostVeilTexture;
+  if (typeof document === "undefined") return null;
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const smoothstep = (t: number): number => t * t * (3 - 2 * t);
+  // One torus-wrapped value-noise lattice per octave; the corner wrap keeps
+  // the field periodic, so the scrolled texture never shows a seam.
+  const octaves = [4, 8].map((cells) => {
+    const lattice: number[] = [];
+    for (let i = 0; i < cells * cells; i += 1) lattice.push(Math.random());
+    const at = (x: number, y: number): number =>
+      lattice[
+        ((((x + 1) % cells) + cells) % cells) * cells +
+          ((((y + 1) % cells) + cells) % cells)
+      ];
+    return (x: number, y: number): number => {
+      const xi = Math.floor(x);
+      const yi = Math.floor(y);
+      const tx = smoothstep(x - xi);
+      const ty = smoothstep(y - yi);
+      const a = at(xi, yi);
+      const b = at(xi + 1, yi);
+      const c = at(xi, yi + 1);
+      const d = at(xi + 1, yi + 1);
+      return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
+    };
+  });
+  // The sheet is wider than tall, so the vignette is an ellipse matching that
+  // aspect: the fade reaches the edges at the same rate along every direction.
+  const aspect = GHOST_VEIL_WIDTH / GHOST_VEIL_HEIGHT;
+  const imageData = context.createImageData(size, size);
+  for (let py = 0; py < size; py += 1) {
+    for (let px = 0; px < size; px += 1) {
+      const u = px / (size - 1);
+      // PlaneGeometry UV: v=1 is the top of the sheet, v=0 the bottom. The
+      // canvas is flipped on upload (CanvasTexture flipY), so the canvas's
+      // top row (py=0) samples at v=1 — the mapping is v = (size-1-py)/(size-1).
+      const v = (size - 1 - py) / (size - 1);
+      const noise =
+        octaves[0](u * 4, v * 4) * 0.65 + octaves[1](u * 8, v * 8) * 0.35;
+      // Elliptical vignette: densest at the core, thin toward the edges.
+      const dx = (u - 0.5) * aspect;
+      const dy = v - 0.5;
+      const vignette = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) * 1.4);
+      // Downward fade: the ethereal form is anchored to the body and dissolves
+      // toward the ground (v=0 is the bottom of the sheet).
+      const vertical = 0.35 + 0.65 * v;
+      const brightness = Math.max(
+        0,
+        Math.min(1, (noise * 1.5 - 0.15) * vignette * vertical * 1.4)
+      );
+      // White in rgb, the shape in alpha: the shader tints with uColor and
+      // reads the silhouette (vignette + fade) from the alpha channel.
+      const index = (py * size + px) * 4;
+      imageData.data[index] = 255;
+      imageData.data[index + 1] = 255;
+      imageData.data[index + 2] = 255;
+      imageData.data[index + 3] = 255 * brightness;
+    }
   }
+  context.putImageData(imageData, 0, 0);
+  const texture = new CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  ghostVeilTexture = texture;
+  return texture;
+};
+
+// The veil's fragment program: two scrolling wisp fields (a slow broad swell
+// plus a faster fine drift, scrolling in opposite directions) are blended over
+// a static base and swayed by a slow lateral wave, so the sheet never reads as
+// a static decal. The opacity breathes (uOpacity) and the wisps shimmer; the
+// edge fade is carried by the texture's own alpha, so the silhouette is
+// anti-aliased by the vignette rather than a hard cut.
+const GHOST_VEIL_VERTEX_SHADER = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const GHOST_VEIL_FRAGMENT_SHADER = /* glsl */ `
+  precision highp float;
+  uniform sampler2D uMap;
+  uniform vec3 uColor;
+  uniform float uTime;
+  uniform float uTier;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  void main() {
+    // The texture is white with the wisp field in its alpha, so the shape is
+    // read from .a (the rgb is a constant tint the uColor multiplies).
+    float shimmer = 0.85 + 0.15 * sin(uTime * 2.1 + vUv.x * 5.0);
+    // Two wisp fields scrolling in opposite directions shimmer as they slide
+    // past each other (the noise tiles seamlessly), so the sheet never reads
+    // as a static decal.
+    vec2 uvA = vUv + vec2(0.05, -0.04) * uTime;
+    vec2 uvB = vUv + vec2(-0.03, 0.025) * uTime;
+    float wisp = texture2D(uMap, uvA).a * 0.6 + texture2D(uMap, uvB).a * 0.4;
+    float intensity = wisp * shimmer * (0.5 + 0.5 * uTier);
+    // A slow lateral wave makes the sheet ripple as it drifts.
+    vec2 swayed = vec2(
+      vUv.x + sin(vUv.y * 4.0 + uTime * 0.9) * 0.02,
+      vUv.y
+    );
+    float shape = texture2D(uMap, swayed).a;
+    float alpha = shape * intensity * uOpacity;
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4(uColor * (0.7 + 0.6 * intensity), alpha);
+  }
+`;
+// One material per (tint, tier): every missing-out enemy of the same color
+// and tier shares the program, the wisp texture, and the animation uniforms.
+// The animation runs on a single shared clock (uTime), but uTier and uOpacity
+// are written per frame and differ by tier — a per-color cache would hand
+// every tier the same material and the last frame's write would win for all
+// of them, so each tier gets its own instance (a handful at most). The node
+// (RTTR) never compiles the shader.
+const ghostVeilMaterialCache = new Map<string, ShaderMaterial>();
+const getGhostVeilMaterial = (color: string, tier: number): ShaderMaterial => {
+  const key = `ghostVeil|${color}|${tier}`;
+  const entry = ghostVeilMaterialCache.get(key);
+  if (entry) return entry;
+  const material = new ShaderMaterial({
+    vertexShader: GHOST_VEIL_VERTEX_SHADER,
+    fragmentShader: GHOST_VEIL_FRAGMENT_SHADER,
+    uniforms: {
+      uMap: { value: getGhostVeilTexture() },
+      uColor: { value: new Color(color) },
+      uTime: { value: 0 },
+      uTier: { value: tier },
+      uOpacity: { value: GHOST_VEIL_OPACITY_BASE },
+    },
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    side: DoubleSide,
+    blending: AdditiveBlending,
+  });
+  ghostVeilMaterialCache.set(key, material);
   return material;
 };
 const getEmissiveMaterial = (
@@ -522,7 +682,13 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
     const timeRef = useRef(0);
     const dirGroupRef = useRef<Group>(null);
     const glowRef = useRef<Mesh>(null);
-    const ghostRef = useRef<Mesh>(null);
+    // The ghost veil is a billboarded group (the group faces the camera, the
+    // quad inside it hangs behind the body on local -z). The per-frame
+    // billboard math runs on scratch quaternions, so no per-frame allocation.
+    const veilRef = useRef<Group>(null);
+    const veilMeshRef = useRef<Mesh>(null);
+    const veilCameraQuat = useRef(new Quaternion());
+    const veilGroupQuat = useRef(new Quaternion());
     const ringRef = useRef<Mesh>(null);
     const regenWaveRef = useRef<Mesh>(null);
     const regenPointsRef = useRef<Points>(null);
@@ -666,16 +832,40 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
         glowRef.current.scale.setScalar(enemySize * layout.glowScale * pulse);
       }
 
-      if (layout.hasMissingOut && ghostRef.current) {
-        // The phantom "phases": opacity breathes on its own slower cycle and
-        // the shell swells with the same breath; tier widens the shell.
-        const ghostBreath = (1 + Math.sin(time * 3.2)) / 2;
-        ghostRef.current.scale.setScalar(
-          enemySize *
-            (1.18 + (layout.missingOutTier - 1) * 0.05 + ghostBreath * 0.04)
+      if (layout.hasMissingOut && veilRef.current && veilMeshRef.current) {
+        // The veil "phases": it breathes on a slower cycle (the sheet swells
+        // and its opacity brightens with the same breath), and the wisp field
+        // drifts, sways and shimmers on the simulation clock — so it freezes
+        // with the world on pause, and reduced motion pins it to the still
+        // t = 0 veil. Tier widens the sheet and brightens the wisps.
+        const veilTime = reducedMotion
+          ? 0
+          : getSimulationTime(state.clock.elapsedTime);
+        // Billboard the group: face the camera (the group's local quaternion
+        // undoes the enemy's world rotation and turns toward the camera), so
+        // the flat sheet always reads as a ghost form behind the body from any
+        // angle (the same hand-rolled billboard the health bar uses).
+        state.camera.getWorldQuaternion(veilCameraQuat.current);
+        veilRef.current.getWorldQuaternion(veilGroupQuat.current);
+        getBillboardLocalQuaternion(
+          veilGroupQuat.current,
+          veilCameraQuat.current,
+          veilRef.current.quaternion
         );
-        (ghostRef.current.material as MeshStandardMaterial).opacity =
-          0.08 + 0.12 * ghostBreath + (layout.missingOutTier - 1) * 0.03;
+        const veilBreath = (1 + Math.sin(veilTime * 3.2)) / 2;
+        veilMeshRef.current.scale.setScalar(
+          enemySize *
+            (1.0 +
+              (layout.missingOutTier - 1) * GHOST_VEIL_TIER_STEP +
+              veilBreath * GHOST_VEIL_BREATH)
+        );
+        const material = veilMeshRef.current.material as ShaderMaterial;
+        material.uniforms["uTime"].value = veilTime;
+        material.uniforms["uTier"].value = layout.missingOutTier;
+        material.uniforms["uOpacity"].value =
+          GHOST_VEIL_OPACITY_BASE +
+          (layout.missingOutTier - 1) * GHOST_VEIL_OPACITY_STEP +
+          0.25 * veilBreath;
       }
 
       if (layout.hasRegen) {
@@ -780,16 +970,28 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
         )}
 
         {layout.hasMissingOut && (
-          <mesh
-            ref={ghostRef}
-            position={[0, enemySize * 0.5, 0]}
-            scale={enemySize * 1.18}
-            geometry={GLOW_SHELL_GEOMETRY}
-            material={getGhostMaterial(
-              layout.missingOutColor,
-              layout.missingOutTier
-            )}
-          />
+          // The group is billboarded each frame (it faces the camera), so the
+          // quad inside it — pushed back along local -z, away from the camera
+          // and behind the body — hangs as an ethereal wisp sheet behind the
+          // enemy from any angle. The group sits at half the sheet's height so
+          // the sheet's bottom rests at the feet (y = 0); the frame loop drives
+          // the quad's scale (the tier width and the breath) and the shader
+          // uniforms (the drift, sway, shimmer and the breathing opacity).
+          <group
+            ref={veilRef}
+            position={[0, enemySize * (GHOST_VEIL_HEIGHT / 2), 0]}
+          >
+            <mesh
+              ref={veilMeshRef}
+              position={[0, 0, -enemySize * 0.35]}
+              scale={enemySize}
+              geometry={GHOST_VEIL_GEOMETRY}
+              material={getGhostVeilMaterial(
+                layout.missingOutColor,
+                layout.missingOutTier
+              )}
+            />
+          </group>
         )}
 
         {layout.hasRegen && (

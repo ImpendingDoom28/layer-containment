@@ -131,23 +131,24 @@ const materialCache = new Map<string, MeshStandardMaterial>();
 // mist scrolls upward and sways inside the fixed silhouette, so every enemy
 // reads as a stable ghost form with vapor flowing through it. Tier rides in
 // a static per-enemy uniform (uTier) that widens and brightens the veil.
-// Rest footprint of the veil in body-radius (`enemySize`) units. The body's
-// visible height is its diameter (2 radii, feet at y = 0 to head at y = 2);
-// the sheet is a little wider and taller than the body and centered near the
-// body's midpoint, so it lies over the silhouette like a ghost — the crown
-// rises just above the head and the hem dissolves toward the feet — while
-// the body shows through it (it is in front of the body with depthTest on
-// and no depth write). Per-frame scale adds the tier width and the
-// breathing swell.
+// Rest footprint of the veil in body-radius (`enemySize`) units. The body is
+// a group at [0, size/2, 0] holding a model recentered on its bounding-box
+// center (the fallback is a unit sphere scaled to radius `size`), so the body's
+// vertical center sits at y = 0.5 * size (it spans [-0.5, 1.5] * size). The
+// sheet is a little wider and taller than the body and is centered on that
+// same point, so it lies over the whole silhouette like a ghost — the crown
+// rises just above the head and the hem dissolves toward the feet — while the
+// body shows through it (it is in front of the body with depthTest on and no
+// depth write). Per-frame scale adds the tier width and the breathing swell.
 const GHOST_VEIL_WIDTH = 2.1;
 const GHOST_VEIL_HEIGHT = 2.2;
 const GHOST_VEIL_OPACITY_BASE = 0.5;
 const GHOST_VEIL_OPACITY_STEP = 0.05;
 const GHOST_VEIL_TIER_STEP = 0.05;
-const GHOST_VEIL_BREATH = 0.04;
-// The group sits near the body's midpoint so the crown of the veil rises
-// just above the head while the hem dissolves toward the ground.
-const GHOST_VEIL_CENTER_Y = 1.15;
+const GHOST_VEIL_BREATH = 0.03;
+// The group sits on the body's vertical center (y = 0.5 * size) so the veil
+// lies over the whole body instead of floating above it.
+const GHOST_VEIL_CENTER_Y = 0.5;
 // The quad is a PlaneGeometry scaled to the rest footprint (per-frame scale
 // adds the tier width and the breathing swell); the mesh is pushed out along
 // local +z (the billboarded group faces the camera, so +z is toward it — in
@@ -292,8 +293,8 @@ const GHOST_VEIL_FRAGMENT_SHADER = /* glsl */ `
     vec2 uv = vUv + vec2(0.0, 0.03) * uTime;
     uv.x += sin(vUv.y * 4.0 + uTime * 0.4) * 0.015;
     vec4 mist = texture2D(uMist, uv);
-    // A very slight shimmer keeps the ghost alive without flicker.
-    float shimmer = 0.9 + 0.1 * sin(uTime * 1.1 + vUv.x * 3.0);
+    // A very slight, slow shimmer keeps the ghost alive without flicker.
+    float shimmer = 0.95 + 0.05 * sin(uTime * 1.1 + vUv.x * 3.0);
     // Shape x mist x opacity, kept linear in the fields — no hot spots.
     float alpha = shape * mist.a * uOpacity * shimmer;
     if (alpha < 0.003) discard;
@@ -891,7 +892,9 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
           veilCameraQuat.current,
           veilRef.current.quaternion
         );
-        const veilBreath = (1 + Math.sin(veilTime * 2.4)) / 2;
+        // The breath is a slow, gentle swell (a ~4 s cycle, small amplitude):
+        // it must read as the ghost easing, not as a flickering pulse.
+        const veilBreath = (1 + Math.sin(veilTime * 1.5)) / 2;
         veilMeshRef.current.scale.setScalar(
           enemySize *
             (1.0 +
@@ -901,10 +904,13 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
         const material = veilMeshRef.current.material as ShaderMaterial;
         material.uniforms["uTime"].value = veilTime;
         material.uniforms["uTier"].value = layout.missingOutTier;
+        // The opacity rides the same slow breath but with a shallow swing
+        // (±0.06 around the base), so the veil brightens and settles without
+        // strobing.
         material.uniforms["uOpacity"].value =
           GHOST_VEIL_OPACITY_BASE +
           (layout.missingOutTier - 1) * GHOST_VEIL_OPACITY_STEP +
-          0.25 * veilBreath;
+          0.12 * veilBreath;
       }
 
       if (layout.hasRegen) {

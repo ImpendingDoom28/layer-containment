@@ -153,9 +153,14 @@ const GHOST_VEIL_CENTER_Y = 0.5;
 // adds the tier width and the breathing swell); the mesh is pushed out along
 // local +z (the billboarded group faces the camera, so +z is toward it — in
 // front of the enemy), so the body shows through the veil instead of hiding
-// its center. Double-sided, so the mirroring of the plane's normal never
-// matters.
-const GHOST_VEIL_FRONT_Z = 0.3;
+// its center. The offset must clear the body's camera-facing extent with
+// depthTest on: the fallback body is an opaque sphere of radius `enemySize`,
+// and the loaded models recentered on the body's center reach at most
+// `enemySize` from it toward the camera, so 1.05 * enemySize keeps the sheet
+// in front of any body (only 0.3 would sit inside the fallback sphere and be
+// depth-clipped to a faint rim). Double-sided, so the mirroring of the
+// plane's normal never matters.
+const GHOST_VEIL_FRONT_Z = 1.05;
 const GHOST_VEIL_GEOMETRY: PlaneGeometry = new PlaneGeometry(1, 1);
 GHOST_VEIL_GEOMETRY.scale(GHOST_VEIL_WIDTH, GHOST_VEIL_HEIGHT, 1);
 
@@ -289,8 +294,9 @@ const GHOST_VEIL_FRAGMENT_SHADER = /* glsl */ `
     // black).
     float shape = texture2D(uShape, vUv).r;
     // The mist drifts upward (the texture tiles seamlessly, so the scroll
-    // never shows a seam) and sways with a slow lateral wave.
-    vec2 uv = vUv + vec2(0.0, 0.03) * uTime;
+    // never shows a seam) and sways with a slow lateral wave. Sampling from
+    // decreasing v over time moves the features up the sheet.
+    vec2 uv = vUv - vec2(0.0, 0.03) * uTime;
     uv.x += sin(vUv.y * 4.0 + uTime * 0.4) * 0.015;
     vec4 mist = texture2D(uMist, uv);
     // A very slight, slow shimmer keeps the ghost alive without flicker.
@@ -884,14 +890,20 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
         // Billboard the group: face the camera (the group's local quaternion
         // undoes the enemy's world rotation and turns toward the camera), so
         // the flat sheet always reads as a ghost form over the body from any
-        // angle (the same hand-rolled billboard the health bar uses).
-        state.camera.getWorldQuaternion(veilCameraQuat.current);
-        veilRef.current.getWorldQuaternion(veilGroupQuat.current);
-        getBillboardLocalQuaternion(
-          veilGroupQuat.current,
-          veilCameraQuat.current,
-          veilRef.current.quaternion
-        );
+        // angle (the same hand-rolled billboard the health bar uses). Derive
+        // it from the *parent's* world quaternion, not the veil's own: folding
+        // the veil's previous rotation back in would make it oscillate between
+        // camera-facing and parent-aligned every frame.
+        const veilParent = veilRef.current.parent;
+        if (veilParent) {
+          state.camera.getWorldQuaternion(veilCameraQuat.current);
+          veilParent.getWorldQuaternion(veilGroupQuat.current);
+          getBillboardLocalQuaternion(
+            veilGroupQuat.current,
+            veilCameraQuat.current,
+            veilRef.current.quaternion
+          );
+        }
         // The breath is a slow, gentle swell (a ~4 s cycle, small amplitude):
         // it must read as the ghost easing, not as a flickering pulse.
         const veilBreath = (1 + Math.sin(veilTime * 1.5)) / 2;

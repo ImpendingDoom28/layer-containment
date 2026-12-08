@@ -5,11 +5,15 @@ import type { LevelConfigData } from "../configs/levelConfig";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { effectActions } from "../ecs/actions/effectActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { portalActions } from "../ecs/actions/portalActions";
+import { runActions } from "../ecs/actions/runActions";
 import { statsActions } from "../ecs/actions/statsActions";
+import { waveActions } from "../ecs/actions/waveActions";
 import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
 import { isBase } from "../ecs/traits/base";
 import { damageRequest } from "../ecs/traits/damage";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
+import { IsRun, requestWin } from "../ecs/traits/gameRun";
 import { HealthInfo } from "../ecs/traits/health";
 import { IsTower } from "../ecs/traits/tower";
 import {
@@ -23,6 +27,7 @@ import { createIdCounter } from "../hooks/utils/useNextId";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
 import { useUpgradeStore } from "../stores/useUpgradeStore";
+import { GameEvent } from "../types/enums/events";
 import type {
   EnemyConfig,
   EnemyType,
@@ -31,6 +36,7 @@ import type {
   Tower,
   TowerConfig,
 } from "../types/game";
+import { gameEvents } from "../../utils/eventEmitter";
 import { createGameSession } from "./gameSession";
 import type { GameSessionRuntime, SimulationFrame } from "./types";
 
@@ -134,6 +140,13 @@ const clearWorld = () => {
   enemyActions(testWorld).clearAllEnemies();
   worldBaseActions(testWorld).removeBase();
   statsActions(testWorld).endRunStats();
+  // The wave system's per-run entities (the IsRun, the IsWave, the pending
+  // spawns, the portals) leak across tests on the shared `testWorld` too:
+  // clear the portals first (their `SpawnsFrom` spawns cascade), then sweep
+  // the rest — mirroring the session's `clearRunState`.
+  runActions(testWorld).endRun();
+  portalActions(testWorld).clearPortals();
+  waveActions(testWorld).resetWaveState();
   for (const entity of testWorld.query(IsEffect)) entity.destroy();
   for (const entity of testWorld.query(spawnEffectRequest)) entity.destroy();
 };
@@ -361,6 +374,40 @@ describe("createGameSession pipeline integration", () => {
     });
     expect(testWorld.queryFirst(moneyEarnedRequest)).toBeUndefined();
     expect(testWorld.queryFirst(IsStats, RunEnded)).toBeUndefined();
+  });
+
+  it("resolves the final wave's win in the same tick it is raised", async () => {
+    const { session } = makeSession();
+    const gameWon: unknown[] = [];
+    const offWin = gameEvents.on(GameEvent.GAME_WON, (data) =>
+      gameWon.push(data)
+    );
+    await session.startRun("level_1");
+    session.startWave();
+    session.tick(frame); // the single enemy spawns
+
+    // The wave clears when its only enemy is gone.
+    enemyActions(testWorld).removeEnemy(
+      getEnemySnapshots(testWorld)[0].id,
+      false
+    );
+    session.tick({ ...frame, simulationTimeSeconds: 1.4 }); // clear observed
+    session.tick({ ...frame, simulationTimeSeconds: 2 });
+    offWin();
+
+    // The wave system raised `requestWin` and the pipeline resolved it in the
+    // very same pass: the status flipped, the run's terminal stats were
+    // marked ended, and `GAME_WON` fired — a no-op `runWinSystem` would leave
+    // the status "playing" and the request still on the run entity.
+    expect(useGameStore.getState().gameStatus).toBe("won");
+    expect(
+      testWorld.queryFirst(IsRun)?.has(requestWin)
+    ).toBe(false); // consumed by the win system
+    expect(
+      testWorld.queryFirst(IsStats, RunEnded)
+    ).toBeUndefined(); // run end flushed the terminal tag
+    expect(useLevelStore.getState().enemiesKilled).toBe(1);
+    expect(gameWon).toEqual([{ gameWonType: "win" }]);
   });
 
   it("applies base damage before raising defeat for the next pass", async () => {

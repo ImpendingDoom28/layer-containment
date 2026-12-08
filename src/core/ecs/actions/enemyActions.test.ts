@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
 
 import { enemyActions } from "./enemyActions";
+import { levelActions } from "./levelActions";
 import { statsActions, sweepStatsReceipts } from "./statsActions";
 import { worldBaseActions } from "./baseActions";
 import { getEnemySnapshots } from "../selectors/enemySnapshots";
@@ -18,7 +19,6 @@ import {
 import { testWorld } from "../world";
 import { splitRequest } from "../traits/split";
 import { useGameStore } from "../../stores/useGameStore";
-import { useLevelStore } from "../../stores/useLevelStore";
 import type { Enemy, EnemyConfig, EnemyType } from "../../types/game";
 import { runEnemyDeathSystem } from "../systems/enemyDeathSystem";
 import { runEnemySplitSystem } from "../systems/enemySplitSystem";
@@ -87,7 +87,9 @@ describe("enemyActions", () => {
     sweepStatsReceipts(testWorld);
     vi.restoreAllMocks();
     useGameStore.setState({ gameStatus: "menu" });
-    useLevelStore.setState({ pathWaypoints: [] });
+    // The facing tests publish a level entity on the shared `testWorld`; drop
+    // it so later tests start without one.
+    levelActions(testWorld).removeLevelEntity();
   });
 
   it("spawnEnemy adds entity readable via snapshots", () => {
@@ -98,13 +100,21 @@ describe("enemyActions", () => {
   });
 
   it("sets the initial facing along the path at spawn", () => {
-    useLevelStore.setState({
+    levelActions(testWorld).spawnLevelEntity({
+      gridSize: 10,
+      radius: 50,
+      gridOffset: 0,
       pathWaypoints: [
         [
           { x: 0, y: 0, z: 0 },
           { x: 10, y: 0, z: 0 },
         ],
       ],
+      totalWaves: 0,
+      waveConfigs: [],
+      boss: null,
+      buildings: [],
+      enemyWeights: null,
     });
     const entity = enemyActions(testWorld).spawnEnemy(baseEnemy(1, 100));
 
@@ -114,7 +124,7 @@ describe("enemyActions", () => {
   });
 
   it("falls back to +x facing when the path is missing", () => {
-    useLevelStore.setState({ pathWaypoints: [] });
+    // No level entity (a fresh world): the facing falls back to +X.
     const entity = enemyActions(testWorld).spawnEnemy(baseEnemy(1, 100));
 
     const facing = entity.get(FacingDirection)!;
@@ -123,7 +133,10 @@ describe("enemyActions", () => {
   });
 
   it("gives split children the path direction at their spawn point", () => {
-    useLevelStore.setState({
+    levelActions(testWorld).spawnLevelEntity({
+      gridSize: 10,
+      radius: 50,
+      gridOffset: 0,
       pathWaypoints: [
         [],
         [
@@ -131,6 +144,11 @@ describe("enemyActions", () => {
           { x: 10, y: 0, z: 0 },
         ],
       ],
+      totalWaves: 0,
+      waveConfigs: [],
+      boss: null,
+      buildings: [],
+      enemyWeights: null,
     });
     const actions = enemyActions(testWorld);
     let nextChildId = 100;

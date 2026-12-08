@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { enemyActions } from "../actions/enemyActions";
+import { levelActions } from "../actions/levelActions";
 import { testWorld } from "../world";
 import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
@@ -43,7 +44,7 @@ describe("runMainMenuAmbientSpawnSystem", () => {
     // behind (enemies and the spawner) every time.
     enemyActions(testWorld).clearAllEnemies();
     for (const entity of testWorld.query(IsAmbientSpawner)) entity.destroy();
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(testWorld);
     useLevelStore.getState().setCometReveal(null);
     useGameStore.setState({
       gameStatus: "menu",
@@ -52,15 +53,24 @@ describe("runMainMenuAmbientSpawnSystem", () => {
       } as Record<EnemyType, EnemyConfig>,
       enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
     });
-    useLevelStore.setState({
-      // A single path so the ambient enemies have somewhere to walk, and a
-      // weighted table (all basic) so the type pick is deterministic.
+    // A single path so the ambient enemies have somewhere to walk, and a
+    // weighted table (all basic) so the type pick is deterministic. Both are
+    // the level's static data, read by the system from the `IsLevel` entity
+    // (no store in the sim).
+    levelActions(testWorld).spawnLevelEntity({
+      gridSize: 10,
+      radius: 50,
+      gridOffset: 0,
       pathWaypoints: [
         [
           { x: 0, y: 0, z: 0 },
           { x: 1, y: 0, z: 0 },
         ],
       ],
+      totalWaves: 0,
+      waveConfigs: [],
+      boss: null,
+      buildings: [],
       enemyWeights: { basic: 1 } as Record<EnemyType, number>,
     });
     // The spawner entity the scene spawns on mount; its pacing state is the

@@ -1,4 +1,5 @@
 import { FC, useEffect, useLayoutEffect, useRef } from "react";
+import { useWorld } from "koota/react";
 
 import {
   getMaxEntityId,
@@ -29,14 +30,15 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
   const setLevelLoadError = useLevelStore(setLevelLoadErrorSelector);
   const { ensureTowerIdAtLeast, ensureEnemyIdAtLeast, ensureProjectileIdAtLeast } =
     useEntityIds();
+  const world = useWorld();
   const loadGenerationRef = useRef(0);
 
   useLayoutEffect(() => {
     if (!levelName) return;
 
     loadGenerationRef.current += 1;
-    resetLevelState();
-  }, [levelName, resetLevelState]);
+    resetLevelState(world);
+  }, [levelName, resetLevelState, world]);
 
   useEffect(() => {
     // A failed load records `levelLoadError`, which the UI surfaces with a
@@ -52,7 +54,7 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
         const levelData = await loadLevelConfigFile(levelName);
         if (cancelled || generation !== loadGenerationRef.current) return;
 
-        initializeLevelState(levelData, tileSize);
+        initializeLevelState(world, levelData, tileSize);
         ensureTowerIdAtLeast(getMaxEntityId(levelData.towers) + 1);
         ensureEnemyIdAtLeast(getMaxEntityId(levelData.enemies) + 1);
         ensureProjectileIdAtLeast(getMaxEntityId(levelData.projectiles) + 1);
@@ -84,6 +86,7 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
     levelName,
     setLevelLoadError,
     tileSize,
+    world,
   ]);
 
   return null;

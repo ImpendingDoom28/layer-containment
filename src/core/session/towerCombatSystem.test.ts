@@ -8,6 +8,7 @@ import {
   getPlanetRadius,
 } from "../../utils/planetSurfaceMapping";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { levelActions } from "../ecs/actions/levelActions";
 import { towerActions } from "../ecs/actions/towerActions";
 import {
   FireRate,
@@ -21,7 +22,6 @@ const findTowerEntityById = (world: World, towerId: number) =>
   world.query(IsTower).find((e) => e.get(TowerGrid)?.id === towerId);
 import { GameEvent } from "../types/enums/events";
 import { useGameStore } from "../stores/useGameStore";
-import { useLevelStore } from "../stores/useLevelStore";
 import type {
   Building,
   Enemy,
@@ -94,15 +94,25 @@ const tick = (simulationTimeSeconds: number, canResolveGameplay = true) =>
     canResolveGameplay,
   });
 
+// The combat system reads the level's static data (the planet radius, the LOS
+// buildings) from the `IsLevel` entity — the same one the level load spawns.
+const spawnLevel = (buildings: Building[] = []) =>
+  levelActions(testWorld).spawnLevelEntity({
+    gridSize: 8,
+    radius: getPlanetRadius(8, 1),
+    gridOffset: 0,
+    pathWaypoints: [],
+    totalWaves: 0,
+    waveConfigs: [],
+    boss: null,
+    buildings,
+    enemyWeights: null,
+  });
+
 beforeEach(() => {
   fireProjectile.mockClear();
   enemyActions(testWorld).clearAllEnemies();
-  useLevelStore.getState().resetLevelState();
-  useLevelStore.setState({
-    gridSize: 8,
-    pathWaypoints: [],
-    isLevelConfigLoaded: true,
-  });
+  spawnLevel();
   useGameStore.setState({
     gameStatus: "playing",
     isPageVisible: true,
@@ -184,7 +194,7 @@ describe("createTowerCombatSystem line of sight", () => {
   const enemyB = (): Enemy => ({ ...makeEnemy(2), x: 0, z: 1 });
 
   it("skips a hidden enemy and fires at a visible target", () => {
-    useLevelStore.getState().setBuildings([makeBuilding(0.5, 0)]);
+    spawnLevel([makeBuilding(0.5, 0)]);
     enemyActions(testWorld).spawnEnemy(enemyA());
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);
@@ -194,7 +204,7 @@ describe("createTowerCombatSystem line of sight", () => {
   });
 
   it("fires at the nearest enemy when a building is off the sight line", () => {
-    useLevelStore.getState().setBuildings([makeBuilding(0, 0.5)]);
+    spawnLevel([makeBuilding(0, 0.5)]);
     enemyActions(testWorld).spawnEnemy(enemyA());
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);
@@ -203,7 +213,7 @@ describe("createTowerCombatSystem line of sight", () => {
   });
 
   it("does not fire when every in-range enemy is hidden", () => {
-    useLevelStore.getState().setBuildings([makeBuilding(0.5, 0)]);
+    spawnLevel([makeBuilding(0.5, 0)]);
     enemyActions(testWorld).spawnEnemy(enemyA());
     tick(1);
 
@@ -211,9 +221,7 @@ describe("createTowerCombatSystem line of sight", () => {
   });
 
   it("checks every building independently", () => {
-    useLevelStore
-      .getState()
-      .setBuildings([makeBuilding(0.5, 0.5), makeBuilding(0.5, 0)]);
+    spawnLevel([makeBuilding(0.5, 0.5), makeBuilding(0.5, 0)]);
     enemyActions(testWorld).spawnEnemy(enemyA());
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);

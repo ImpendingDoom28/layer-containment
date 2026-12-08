@@ -2,9 +2,9 @@ import type { World } from "koota";
 
 import { MAIN_MENU_ENEMY_SPAWN_CONFIG } from "../../../constants/mainMenuSpawn";
 import { isRevealSettled } from "../../utils/revealSettle";
-import { useLevelStore } from "../../stores/useLevelStore";
 import type { EnemyType } from "../../types/game";
 import { enemyActions } from "../actions/enemyActions";
+import { getLevel } from "../selectors/level";
 import { spawnLevelEnemy } from "../spawnLevelEnemy";
 import { AmbientSpawnState, IsAmbientSpawner } from "../traits/ambient";
 
@@ -78,9 +78,10 @@ export const runMainMenuAmbientSpawnSystem = (
     return;
   }
 
-  const enemyType = selectWeightedEnemyType(
-    useLevelStore.getState().enemyWeights
-  );
+  // The level's ambient-spawn weights are the level's static data (the
+  // `IsLevel` entity); a level with no weights falls back to a single type.
+  const level = getLevel(world);
+  const enemyType = selectWeightedEnemyType(level?.enemyWeights ?? null);
   const enemy = spawnLevelEnemy(world, getNextEnemyId, enemyType);
   if (!enemy) return;
 

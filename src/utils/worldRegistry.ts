@@ -9,7 +9,7 @@ import type { World } from "koota";
  * One registry per `World` (held in a `WeakMap` so a destroyed world's
  * registry is garbage-collected with it): refreshing a world only mutates
  * that world's registry, so two worlds sharing keys cannot clobber each
- * other (e.g. `world` / `testWorld` / `editorWorld`).
+ * other (e.g. `world` / `testWorld`).
  *
  * Callers only supply the shape: which query to refresh from, how to extract
  * the key from a row, how to create a record, and how to re-copy it. Records

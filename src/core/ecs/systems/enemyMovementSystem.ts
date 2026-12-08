@@ -15,7 +15,7 @@ import {
   isAtPathEnd,
 } from "../../../utils/pathUtils";
 import { flatFieldToSphereSurface } from "../../../utils/planetSurfaceMapping";
-import type { PathWaypoint } from "../../types/game";
+import { getLevel } from "../selectors/level";
 
 /**
  * Regeneration is applied as discrete ticks (<= 10 per second) instead of
@@ -32,8 +32,6 @@ const scratchNormal = new Vector3();
 const scratchEndPos = new Vector3();
 
 export type EnemyMovementSystemOptions = {
-  pathWaypoints: PathWaypoint[][];
-  radius: number;
   /**
    * Called once when an enemy reaches the end of its path. May be null
    * (main menu scene): the enemy then stays at the end of the path.
@@ -70,7 +68,14 @@ export const runEnemyMovementSystem = (
 ): void => {
   if (delta <= 0) return;
 
-  const { pathWaypoints, radius, onEnemyReachEnd, canFinish = true } = options;
+  // The level's paths and planet radius come from the `IsLevel` entity (the
+  // simulation no longer reads the level store): with no level spawned there
+  // is nothing to move along.
+  const level = getLevel(world);
+  if (!level) return;
+  const pathWaypoints = level.pathWaypoints;
+  const radius = level.radius;
+  const { onEnemyReachEnd, canFinish = true } = options;
   const reachedEndIds: number[] = [];
 
   world

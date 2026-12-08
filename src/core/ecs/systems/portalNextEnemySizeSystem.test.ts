@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Entity } from "koota";
 
 import { useGameStore } from "../../stores/useGameStore";
-import { useLevelStore } from "../../stores/useLevelStore";
 import { useWaveStore } from "../../stores/useWaveStore";
+import { levelActions } from "../actions/levelActions";
 import type {
   EnemyConfig,
   EnemyType,
@@ -79,8 +79,18 @@ describe("runPortalNextEnemySizeSystem", () => {
     for (const entity of testWorld.query(IsPendingSpawn)) entity.destroy();
     for (const entity of testWorld.query(IsPortal)) entity.destroy();
     useWaveStore.getState().setPortalNextEnemySize({});
-    useLevelStore.setState({
+    // The system reads the level's paths from the `IsLevel` entity (no store
+    // in the sim).
+    levelActions(testWorld).spawnLevelEntity({
+      gridSize: 10,
+      radius: 50,
+      gridOffset: 0,
       pathWaypoints: [[{ x: 0, y: 0, z: 0 }]],
+      totalWaves: 0,
+      waveConfigs: [],
+      boss: null,
+      buildings: [],
+      enemyWeights: null,
     });
     useGameStore.setState({
       enemyTypes: {

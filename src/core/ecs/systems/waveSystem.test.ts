@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { enemyActions } from "../actions/enemyActions";
+import { levelActions } from "../actions/levelActions";
 import { portalActions } from "../actions/portalActions";
 import { runActions } from "../actions/runActions";
 import { towerActions } from "../actions/towerActions";
@@ -23,12 +24,15 @@ import { useLevelStore } from "../../stores/useLevelStore";
 import { useUpgradeStore } from "../../stores/useUpgradeStore";
 import { useWaveStore } from "../../stores/useWaveStore";
 import type {
+  BossConfig,
   EnemyConfig,
   EnemyType,
   EnemyUpgradeConfig,
   EnemyUpgradeId,
+  PathWaypoint,
   TowerConfig,
   TowerType,
+  WaveConfig,
 } from "../../types/game";
 import { getTowerSellPrice } from "../../utils/towerSellPrice";
 import type { SimulationFrame } from "../../session/types";
@@ -128,6 +132,43 @@ const colossusBoss = {
   hpGrowthPerAppearance: 1.5,
 };
 
+const defaultWaveConfigs: WaveConfig[] = [
+  {
+    totalEnemies: 3,
+    enemies: [{ type: "basic", count: 3, spawnInterval: 0.5 }],
+  },
+  {
+    totalEnemies: 1,
+    enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+  },
+];
+
+const pathWaypoints: PathWaypoint[][] = [
+  [
+    { x: 0, y: 0, z: 0 },
+    { x: 1, y: 0, z: 0 },
+  ],
+];
+
+// The wave plan (configs, count, boss) and the paths are the level's static
+// data: the sim reads them from the `IsLevel` entity, so a test with a
+// different plan re-spawns the entity instead of writing the store.
+const spawnLevelPlan = (
+  waveConfigs: WaveConfig[],
+  boss: BossConfig | null = null
+): void =>
+  levelActions(testWorld).spawnLevelEntity({
+    gridSize: 10,
+    radius: 50,
+    gridOffset: 0,
+    pathWaypoints,
+    totalWaves: waveConfigs.length,
+    waveConfigs,
+    boss,
+    buildings: [],
+    enemyWeights: null,
+  });
+
 let nextId = 0;
 
 const tick = (simulationTimeSeconds: number, canResolveGameplay = true) =>
@@ -157,7 +198,7 @@ describe("runWaveSystem", () => {
     portalActions(testWorld).clearPortals();
     for (const entity of testWorld.query(IsWave)) entity.destroy();
     for (const entity of testWorld.query(IsPendingSpawn)) entity.destroy();
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(testWorld);
     useUpgradeStore.getState().resetLevelEnemyUpgrades();
     useWaveStore.getState().setNextWaveReady(true);
     useWaveStore.getState().setRevealSettled(true);
@@ -173,27 +214,10 @@ describe("runWaveSystem", () => {
       } as Record<TowerType, TowerConfig>,
       enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
     });
-    useLevelStore.setState({
-      currentWave: 0,
-      totalWaves: 2,
-      waveConfigs: [
-        {
-          totalEnemies: 3,
-          enemies: [{ type: "basic", count: 3, spawnInterval: 0.5 }],
-        },
-        {
-          totalEnemies: 1,
-          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-        },
-      ],
-      boss: null,
-      pathWaypoints: [
-        [
-          { x: 0, y: 0, z: 0 },
-          { x: 1, y: 0, z: 0 },
-        ],
-      ],
-    });
+    // `currentWave` is the run's progress (the level store, until the
+    // GameRun entity in #5); the wave plan lives on the level entity.
+    useLevelStore.setState({ currentWave: 0 });
+    spawnLevelPlan(defaultWaveConfigs);
     // The per-run entities the win path needs (the session spawns them in
     // production; the tests drive the world directly).
     runActions(testWorld).startRun();
@@ -255,15 +279,12 @@ describe("runWaveSystem", () => {
   });
 
   it("requests the win (ECS) only after the final wave has started and cleared", () => {
-    useLevelStore.setState({
-      totalWaves: 1,
-      waveConfigs: [
-        {
-          totalEnemies: 1,
-          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-        },
-      ],
-    });
+    spawnLevelPlan([
+      {
+        totalEnemies: 1,
+        enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+      },
+    ]);
 
     startWave();
     tick(1);
@@ -281,15 +302,12 @@ describe("runWaveSystem", () => {
   });
 
   it("still requests the win when the final wave clears within 0.3s of its first spawn", () => {
-    useLevelStore.setState({
-      totalWaves: 1,
-      waveConfigs: [
-        {
-          totalEnemies: 1,
-          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-        },
-      ],
-    });
+    spawnLevelPlan([
+      {
+        totalEnemies: 1,
+        enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+      },
+    ]);
 
     startWave();
     tick(1);
@@ -306,19 +324,16 @@ describe("runWaveSystem", () => {
 
   it("does not offer or start the next wave during the completion delay", () => {
     // A single-enemy first wave so it can fully spawn and clear quickly.
-    useLevelStore.setState({
-      totalWaves: 2,
-      waveConfigs: [
-        {
-          totalEnemies: 1,
-          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-        },
-        {
-          totalEnemies: 1,
-          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-        },
-      ],
-    });
+    spawnLevelPlan([
+      {
+        totalEnemies: 1,
+        enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+      },
+      {
+        totalEnemies: 1,
+        enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+      },
+    ]);
 
     startWave(); // wave 1
     tick(1); // the single enemy spawns
@@ -349,19 +364,16 @@ describe("runWaveSystem", () => {
     // phase must not turn on (and prebuild wave 2's queue under the active
     // `IsWave`) in that case — the queue would be drained early, consumed,
     // and rebuilt by `startWave`, spawning wave 2's enemies twice.
-    useLevelStore.setState({
-      totalWaves: 2,
-      waveConfigs: [
-        {
-          totalEnemies: 0,
-          enemies: [],
-        },
-        {
-          totalEnemies: 1,
-          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-        },
-      ],
-    });
+    spawnLevelPlan([
+      {
+        totalEnemies: 0,
+        enemies: [],
+      },
+      {
+        totalEnemies: 1,
+        enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+      },
+    ]);
 
     startWave(); // wave 1 (empty)
     tick(1);
@@ -415,19 +427,16 @@ describe("runWaveSystem", () => {
 
   it("keeps the next wave ready after the build phase prebuilds its queue", () => {
     // A single-enemy first wave so it can fully spawn and clear quickly.
-    useLevelStore.setState({
-      totalWaves: 2,
-      waveConfigs: [
-        {
-          totalEnemies: 1,
-          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-        },
-        {
-          totalEnemies: 1,
-          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-        },
-      ],
-    });
+    spawnLevelPlan([
+      {
+        totalEnemies: 1,
+        enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+      },
+      {
+        totalEnemies: 1,
+        enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+      },
+    ]);
 
     startWave(); // wave 1
     tick(1); // the single enemy spawns
@@ -527,19 +536,16 @@ describe("runWaveSystem", () => {
       // world, not the store mirror.
       towerActions(testWorld).spawnTower(100, "slow", 0, 0, 0, 0);
 
-      useLevelStore.setState({
-        totalWaves: 2,
-        waveConfigs: [
-          {
-            totalEnemies: 1,
-            enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-          },
-          {
-            totalEnemies: 1,
-            enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-          },
-        ],
-      });
+      spawnLevelPlan([
+        {
+          totalEnemies: 1,
+          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+        },
+        {
+          totalEnemies: 1,
+          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+        },
+      ]);
 
       clearWave1AndOpenGate();
 
@@ -559,19 +565,16 @@ describe("runWaveSystem", () => {
       });
       // No tower entity in the world (the `beforeEach` cleared them).
 
-      useLevelStore.setState({
-        totalWaves: 2,
-        waveConfigs: [
-          {
-            totalEnemies: 1,
-            enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-          },
-          {
-            totalEnemies: 1,
-            enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-          },
-        ],
-      });
+      spawnLevelPlan([
+        {
+          totalEnemies: 1,
+          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+        },
+        {
+          totalEnemies: 1,
+          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+        },
+      ]);
 
       clearWave1AndOpenGate();
 
@@ -589,19 +592,16 @@ describe("runWaveSystem", () => {
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
 
-      useLevelStore.setState({
-        totalWaves: 2,
-        waveConfigs: [
-          {
-            totalEnemies: 1,
-            enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-          },
-          {
-            totalEnemies: 1,
-            enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-          },
-        ],
-      });
+      spawnLevelPlan([
+        {
+          totalEnemies: 1,
+          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+        },
+        {
+          totalEnemies: 1,
+          enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
+        },
+      ]);
 
       expect(useWaveStore.getState().waveClearedPulse).toBe(0);
       clearWave1AndOpenGate();
@@ -708,14 +708,13 @@ describe("runWaveSystem", () => {
     };
 
     it("spawns the boss alongside the regular wave every 4th wave", () => {
-      useLevelStore.setState({
-        totalWaves: 8,
-        waveConfigs: Array.from({ length: 8 }, () => ({
+      spawnLevelPlan(
+        Array.from({ length: 8 }, () => ({
           totalEnemies: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         })),
-        boss: colossusBoss,
-      });
+        colossusBoss
+      );
 
       reachWave(3, 1);
       expect(getBossState()).toBe(null);
@@ -734,14 +733,13 @@ describe("runWaveSystem", () => {
     });
 
     it("scales the boss health per later appearance", () => {
-      useLevelStore.setState({
-        totalWaves: 8,
-        waveConfigs: Array.from({ length: 8 }, () => ({
+      spawnLevelPlan(
+        Array.from({ length: 8 }, () => ({
           totalEnemies: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         })),
-        boss: colossusBoss,
-      });
+        colossusBoss
+      );
 
       reachWave(4, 1);
       expect(getBossState()?.health).toBe(1000); // 1.5^0
@@ -750,14 +748,13 @@ describe("runWaveSystem", () => {
     });
 
     it("applies the player's upgrade stack to the boss like a regular enemy", () => {
-      useLevelStore.setState({
-        totalWaves: 8,
-        waveConfigs: Array.from({ length: 8 }, () => ({
+      spawnLevelPlan(
+        Array.from({ length: 8 }, () => ({
           totalEnemies: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         })),
-        boss: colossusBoss,
-      });
+        colossusBoss
+      );
       // Armored I: +50% HP. The boss's 1000 base HP becomes 1500.
       useGameStore.setState({
         enemyUpgrades: { armored: armoredUpgrade } as never,

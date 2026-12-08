@@ -1,4 +1,3 @@
-import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import {
   loadLevelConfigFile,
@@ -27,6 +26,7 @@ import { isBase, requestBaseDefeat } from "../ecs/traits/base";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { isDead } from "../ecs/traits/health";
 import { IsStats, RunEnded } from "../ecs/traits/stats";
+import { getLevel } from "../ecs/selectors/level";
 import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
 import { useUpgradeStore } from "../stores/useUpgradeStore";
@@ -85,7 +85,7 @@ export const createGameSession = ({
     runActions(world).endRun();
     portalActions(world).clearPortals();
     waveActions(world).resetWaveState();
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     getNextTowerId(true);
     getNextEnemyId(true);
     getNextProjectileId(true);
@@ -144,7 +144,7 @@ export const createGameSession = ({
     if (tileSize <= 0) {
       isRunStarting = false;
       currentLevelId = null;
-      useLevelStore.getState().resetLevelState();
+      useLevelStore.getState().resetLevelState(world);
       useGameStore.getState().resetGameState();
       useGameStore.getState().setGameStatus("menu");
       throw new Error("Cannot start a run before the game config is loaded.");
@@ -153,10 +153,10 @@ export const createGameSession = ({
     isRunStarting = false;
     currentLevelId = levelId;
     statsActions(world).startRunStats();
-    // The per-run game entity (the win requests land on it) and the portal
-    // entities (one per path — the pending spawns' `SpawnsFrom` targets).
+    // The per-run game entity (the win requests land on it) and the `IsLevel`
+    // entity every sim system reads.
     runActions(world).startRun();
-    useLevelStore.getState().initializeLevelState(levelData, tileSize);
+    useLevelStore.getState().initializeLevelState(world, levelData, tileSize);
     // Each counter is reset by `clearRunState` (and the in-scene level store's
     // `resetLevelState`) before the level loads, so the freshly loaded level's
     // pre-placed towers, enemies, and projectiles — which take ids 1..N in
@@ -167,10 +167,11 @@ export const createGameSession = ({
     ensureEnemyIdAtLeast(getMaxEntityId(levelData.enemies) + 1);
     ensureProjectileIdAtLeast(getMaxEntityId(levelData.projectiles) + 1);
     worldBaseActions(world).spawnBase(levelData.startingHealth);
-    // One portal entity per path, now that the level's `pathWaypoints` are
-    // known (the pending spawns' `SpawnsFrom` targets).
-    const { pathWaypoints } = useLevelStore.getState();
-    for (let i = 0; i < pathWaypoints.length; i++) {
+    // One portal entity per path (the pending spawns' `SpawnsFrom` targets);
+    // the path count is the level's static data (the `IsLevel` entity).
+    const level = getLevel(world);
+    const pathCount = level ? level.pathWaypoints.length : 0;
+    for (let i = 0; i < pathCount; i++) {
       portalActions(world).spawnPortal(i);
     }
     return true;
@@ -211,29 +212,19 @@ export const createGameSession = ({
     applyEffects: () => runApplyEffectSystem(world),
     settleEnemyDeaths: (time: number) => runEnemyDeathSystem(world, time),
     splitEnemies: () => runEnemySplitSystem(world, getNextEnemyId),
-    pathSwap: (time: number) => {
-      const { pathWaypoints } = useLevelStore.getState();
-      runPathSwapSystem(world, {
-        pathWaypoints,
-        simulationTimeSeconds: time,
-      });
-    },
-    moveEnemies: (frame: SimulationFrame) => {
-      const { pathWaypoints, gridSize } = useLevelStore.getState();
-      const { tileSize } = useGameStore.getState();
+    pathSwap: (time: number) =>
+      runPathSwapSystem(world, { simulationTimeSeconds: time }),
+    moveEnemies: (frame: SimulationFrame) =>
       runEnemyMovementSystem(
         world,
         frame.deltaSeconds,
         frame.simulationTimeSeconds,
         {
-          pathWaypoints,
-          radius: getPlanetRadius(gridSize, tileSize),
           onEnemyReachEnd: (enemyId) =>
             enemyActions(world).removeEnemy(enemyId, true),
           canFinish: frame.canResolveGameplay,
         }
-      );
-    },
+      ),
     healEnemies: (time: number) => runMedicHealPulseSystem(world, time),
     fireTowers: towerCombat.tick,
     updateProjectiles: (frame: SimulationFrame) =>

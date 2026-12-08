@@ -30,7 +30,7 @@ describe("runEnemySplitSystem", () => {
   let idCounter: number;
 
   beforeEach(() => {
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(testWorld);
     useGameStore.getState().setGameStatus("playing");
     useGameStore.setState({
       enemyTypes: {

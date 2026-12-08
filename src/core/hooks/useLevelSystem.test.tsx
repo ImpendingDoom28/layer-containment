@@ -68,7 +68,7 @@ beforeEach(() => {
   // `testWorld`'s placed towers leak across tests, so clear them every time.
   towerActions(world).clearAllTowers();
   towerActions(testWorld).clearAllTowers();
-  useLevelStore.getState().resetLevelState();
+  useLevelStore.getState().resetLevelState(world);
   useLevelStore.setState({
     money: 100,
     gridSize: 8,

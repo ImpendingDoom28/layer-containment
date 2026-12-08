@@ -22,7 +22,7 @@ import {
   RunEnded,
   moneyEarnedRequest,
 } from "../ecs/traits/stats";
-import { testWorld, world } from "../ecs/world";
+import { testWorld } from "../ecs/world";
 import { createIdCounter } from "../hooks/utils/useNextId";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
@@ -153,7 +153,7 @@ const clearWorld = () => {
 
 beforeEach(() => {
   clearWorld();
-  useLevelStore.getState().resetLevelState();
+  useLevelStore.getState().resetLevelState(testWorld);
   useUpgradeStore.getState().resetLevelEnemyUpgrades();
   useGameStore.setState({
     gameStatus: "menu",
@@ -199,10 +199,9 @@ describe("createGameSession lifecycle", () => {
 
     await session.startRun("level_1");
 
-    // The level store's `initializeLevelState` spawns pre-placed towers on the
-    // singleton `world` (it hard-codes that world), so the count is read from
-    // there — the session's own `world` (testWorld) holds the run's enemies.
-    expect(world.query(IsTower)).toHaveLength(2);
+    // The level's pre-placed towers land on the session's world (testWorld)
+    // alongside the run's enemies.
+    expect(testWorld.query(IsTower)).toHaveLength(2);
     // The run reset the shared counter to 1, then the level's two pre-placed
     // towers must have pushed it past their max — the first player-placed
     // tower is id 3, not 1 (which would collide with the pre-placed tower).

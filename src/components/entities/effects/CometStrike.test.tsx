@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 
+import { world } from "../../../core/ecs/world";
 import { useGameStore } from "../../../core/stores/useGameStore";
 import { useLevelStore } from "../../../core/stores/useLevelStore";
 import type { LevelConfigData } from "../../../core/configs/levelConfig";
@@ -61,11 +62,11 @@ describe("CometStrike", () => {
   beforeEach(() => {
     fxProps.length = 0;
     seedGameConfig();
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
   });
 
   afterEach(() => {
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     useGameStore.setState({
       tileSize: 0,
       towerTypes: null,
@@ -79,7 +80,7 @@ describe("CometStrike", () => {
     // *before* this scene mounts, so the subscription misses the event. On
     // mount the reveal for the current run is `null` (never armed), so the
     // catch-up arms it.
-    useLevelStore.getState().initializeLevelState(levelData, 1);
+    useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const run = useLevelStore.getState().levelEnterRun;
     // Never armed yet: the event fired before any scene was subscribed.
     useLevelStore.getState().setCometReveal(null);
@@ -113,7 +114,7 @@ describe("CometStrike", () => {
     // level reset, leaving the reveal `armed` for the current run — the portal
     // is hidden. On remount the catch-up must re-arm the strike (not skip it),
     // or the portal stays hidden indefinitely.
-    useLevelStore.getState().initializeLevelState(levelData, 1);
+    useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const run = useLevelStore.getState().levelEnterRun;
 
     const first = await ReactThreeTestRenderer.create(<CometStrike />);
@@ -147,7 +148,7 @@ describe("CometStrike", () => {
     // again, or the portals would hide a second time. The completed state is
     // set directly on the store (not via the `LEVEL_ENTERED` emit) so the
     // assertion is isolated from any cross-test subscription.
-    useLevelStore.getState().initializeLevelState(levelData, 1);
+    useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const run = useLevelStore.getState().levelEnterRun;
     useLevelStore.getState().setCometReveal({ run, phase: "revealed" });
 
@@ -169,8 +170,8 @@ describe("CometStrike", () => {
     // A level was loaded (e.g. the menu's ambient level), then a reset clears
     // the store (gridSize → 0). Mounting must not arm a strike for the stale
     // level (its reveal, if any, has a different run id and is already inert).
-    useLevelStore.getState().initializeLevelState(levelData, 1);
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().initializeLevelState(world, levelData, 1);
+    useLevelStore.getState().resetLevelState(world);
     expect(useLevelStore.getState().gridSize).toBe(0);
 
     const before = fxCount();

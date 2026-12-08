@@ -138,7 +138,7 @@ export const useLevelSystem = () => {
   );
 
   const resetState = useCallback(() => {
-    resetLevelState();
+    resetLevelState(world);
     getNextTowerId(true);
     getNextEnemyId(true);
     getNextProjectileId(true);

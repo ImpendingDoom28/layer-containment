@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { World } from "koota";
 
 import type {
   BossConfig,
@@ -17,6 +18,7 @@ import {
   withRecalculatedWaterCoordinates,
 } from "../../utils/levelEditor";
 import { buildCanyonBridgePaths } from "../../utils/canyonBridges";
+import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import { getUpgradeStacks } from "../../utils/upgradeStacks";
 import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
@@ -27,6 +29,7 @@ import {
   type TilePlacementState,
 } from "../../utils/tilePlacement";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { levelActions } from "../ecs/actions/levelActions";
 import { towerActions } from "../ecs/actions/towerActions";
 import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { splitRequest } from "../ecs/traits/split";
@@ -115,12 +118,16 @@ type LevelStoreActions = {
   setWaveConfigs: (waveConfigs: WaveConfig[]) => void;
   setBuildings: (buildings: Building[]) => void;
   removeProjectile: (projectileId: number) => void;
-  resetLevelState: () => void;
+  resetLevelState: (world: World) => void;
   setHoveredTile: (tile: TileData | null) => void;
   setCometReveal: (reveal: CometReveal | null) => void;
   setLevelLoadError: (error: string | null) => void;
   retryLevelLoad: () => void;
-  initializeLevelState: (levelData: LevelConfigData, tileSize: number) => void;
+  initializeLevelState: (
+    world: World,
+    levelData: LevelConfigData,
+    tileSize: number
+  ) => void;
   getTilePlacementState: (gridX: number, gridZ: number) => TilePlacementState;
 };
 
@@ -158,7 +165,11 @@ export const getMaxEntityId = (
 export const useLevelStore = create<LevelStore>((set) => ({
   ...DEFAULT_STATE,
 
-  initializeLevelState: (levelData: LevelConfigData, tileSize: number) => {
+  initializeLevelState: (
+    world,
+    levelData: LevelConfigData,
+    tileSize: number
+  ) => {
     const { towerTypes, enemyTypes, enemyUpgrades, pathWidth } =
       useGameStore.getState();
 
@@ -202,10 +213,29 @@ export const useLevelStore = create<LevelStore>((set) => ({
     // `IsTower` entities.
     tower.clearAllTowers();
 
-    // The waypoints must be in the store before any enemy spawns: spawnEnemy
-    // derives each enemy's initial facing (the direction along the path) from
-    // them.
-    set({ pathWaypoints });
+    const levelBuildings = buildings.map((building) =>
+      withRecalculatedBuildingCoordinates(building, gridSize, tileSize)
+    );
+
+    // The level's static data is published as a single world entity so the
+    // simulation reads it from the world (paths, grid radius, wave plan,
+    // boss, LOS buildings) instead of this store — the pipeline becomes
+    // portable to a plain `testWorld`. It must exist before any enemy
+    // spawns: `spawnEnemy` derives each enemy's initial facing (the
+    // direction along the path) from the level entity's waypoints. The
+    // store above stays as the view layer's cache (the HUD, the placement
+    // overlay, the level picker all read it).
+    levelActions(world).spawnLevelEntity({
+      gridSize,
+      radius: getPlanetRadius(gridSize, tileSize),
+      gridOffset,
+      pathWaypoints,
+      totalWaves: waveConfigs.length,
+      waveConfigs,
+      boss: boss ?? null,
+      buildings: levelBuildings,
+      enemyWeights: enemyWeights as Record<EnemyType, number> | null,
+    });
 
     const levelEnemies = enemies.map((enemy) => ({
       ...enemyTypes[enemy.type],
@@ -236,10 +266,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
         false
       );
     }
-
-    const levelBuildings = buildings.map((building) =>
-      withRecalculatedBuildingCoordinates(building, gridSize, tileSize)
-    );
 
     const levelWaters = waters.map((water) =>
       withRecalculatedWaterCoordinates(water, levelData.gridSize, tileSize)
@@ -406,7 +432,7 @@ export const useLevelStore = create<LevelStore>((set) => ({
     }));
   },
 
-  resetLevelState: () => {
+  resetLevelState: (world) => {
     enemyActions(world).clearAllEnemies();
     // A splitter killed moments before the reset leaves a pending splitRequest
     // behind; clear it so the new level does not spawn its children.
@@ -417,6 +443,10 @@ export const useLevelStore = create<LevelStore>((set) => ({
     // leaving the entities behind would show the previous run's towers until
     // the next load replaces them.
     towerActions(world).clearAllTowers();
+    // The level entity is torn down with the level (the next load spawns a
+    // fresh one): leaving it would let the pipeline read stale paths / waves
+    // for a level that is no longer loaded.
+    levelActions(world).removeLevelEntity();
     useQuestStore.getState().resetQuests();
     set((state) => ({
       ...DEFAULT_STATE,

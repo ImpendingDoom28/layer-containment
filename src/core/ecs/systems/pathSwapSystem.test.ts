@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getPositionAlongMultiplePaths } from "../../../utils/pathUtils";
 import { runPathSwapSystem } from "./pathSwapSystem";
 import { enemyActions } from "../actions/enemyActions";
+import { levelActions } from "../actions/levelActions";
 import { EnemyMotion, EnemyState } from "../traits/enemy";
 import { PathSwap } from "../traits/pathSwap";
 import { Position } from "../traits/position";
@@ -64,14 +65,23 @@ const makeEnemy = (id: number, overrides: Partial<Enemy> = {}): Enemy => ({
 });
 
 const run = (time: number) =>
-  runPathSwapSystem(testWorld, {
-    pathWaypoints,
-    simulationTimeSeconds: time,
-  });
+  runPathSwapSystem(testWorld, { simulationTimeSeconds: time });
 
 describe("pathSwapSystem", () => {
   beforeEach(() => {
     enemyActions(testWorld).clearAllEnemies();
+    // The system reads the paths from the level entity (no store in the sim).
+    levelActions(testWorld).spawnLevelEntity({
+      gridSize: 10,
+      radius: 50,
+      gridOffset: 0,
+      pathWaypoints,
+      totalWaves: 0,
+      waveConfigs: [],
+      boss: null,
+      buildings: [],
+      enemyWeights: null,
+    });
   });
 
   const spawnWithSwap = (

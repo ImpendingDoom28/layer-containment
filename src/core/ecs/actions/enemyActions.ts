@@ -3,6 +3,7 @@ import { createActions, type Entity, type World } from "koota";
 import { useAlmanacStore } from "../../stores/useAlmanacStore";
 import { useLevelStore } from "../../stores/useLevelStore";
 import { useGameStore } from "../../stores/useGameStore";
+import { getLevel } from "../selectors/level";
 import type { Enemy, TowerType } from "../../types/game";
 import { GameEvent } from "../../types/enums/events";
 import { gameEvents } from "../../../utils/eventEmitter";
@@ -88,11 +89,13 @@ const enemyToMotion = (enemyData: Enemy): EnemyMotionData => ({
   hasReachedEnd: false,
 });
 
-const enemyToFacing = (enemyData: Enemy): { x: number; z: number } => {
+const enemyToFacing = (world: World, enemyData: Enemy): { x: number; z: number } => {
   // Face the direction of travel at the spawn point so every enemy — whatever
   // its type — spawns looking down the path. The level's waypoint array is
-  // read here; the movement system refreshes this as the enemy turns corners.
-  const path = useLevelStore.getState().pathWaypoints[enemyData.pathIndex];
+  // read from the `IsLevel` entity (the simulation no longer reads the level
+  // store); the movement system refreshes this as the enemy turns corners.
+  const level = getLevel(world);
+  const path = level?.pathWaypoints[enemyData.pathIndex] ?? [];
   return getPathDirection(path, enemyData.pathProgress);
 };
 
@@ -207,7 +210,7 @@ export const enemyActions = createActions((world) => ({
     entity.set(EnemyState, enemyToState(enemyData));
     entity.set(EnemyMotion, enemyToMotion(enemyData));
     entity.set(Position, enemyToPosition(enemyData));
-    entity.set(FacingDirection, enemyToFacing(enemyData));
+    entity.set(FacingDirection, enemyToFacing(world, enemyData));
     entity.add(EnemyLocomotion(enemyToLocomotion(enemyData)));
     // Only enemies whose config defines a `phase` carry the cycle (and the
     // invulnerability gate on it); the PhaseSystem baselines the timestamp on

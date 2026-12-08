@@ -27,7 +27,6 @@ import {
 } from "../ecs/traits/tower";
 import { Position } from "../ecs/traits/position";
 import { useGameStore } from "../stores/useGameStore";
-import { useLevelStore } from "../stores/useLevelStore";
 import type { Enemy, Projectile } from "../types/game";
 import { GameEvent } from "../types/enums/events";
 import { gameEvents } from "../../utils/eventEmitter";
@@ -38,12 +37,11 @@ import {
   type LineOfSightObstacle,
 } from "../../utils/mathUtils";
 import { getPositionAlongMultiplePaths } from "../../utils/pathUtils";
-import {
-  flatCombatPointToWorldPosition,
-  getPlanetRadius,
-} from "../../utils/planetSurfaceMapping";
+import { flatCombatPointToWorldPosition } from "../../utils/planetSurfaceMapping";
 import { isTargetStale, pickTowerTarget } from "../../utils/towerTargeting";
 import { towerActions } from "../ecs/actions/towerActions";
+import { IsLevel } from "../ecs/traits/level";
+import { getLevel } from "../ecs/selectors/level";
 import type { SimulationFrame } from "./types";
 
 // Small helper: the `Targeting` relation must point at the enemy *entity*,
@@ -123,10 +121,10 @@ export const createTowerCombatSystem = (
   const _muzzleLocal = new Vector3();
   const _muzzleWorld = new Vector3();
   let cachedTowerTypes: ReturnType<typeof useGameStore.getState>["towerTypes"] = null;
-  let cachedBuildings:
-    ReturnType<typeof useLevelStore.getState>["buildings"] | null = null;
-  let cachedPaths:
-    ReturnType<typeof useLevelStore.getState>["pathWaypoints"] | null = null;
+  // The level's static data (LOS buildings + the path end footprints) is
+  // cached per `IsLevel` entity: it changes only on level load, so the
+  // obstacles list is rebuilt only when the entity changes.
+  let cachedLevelEntity: Entity | null = null;
   let lineOfSightObstacles: LineOfSightObstacle[] = [];
 
   const reset = (): void => {
@@ -137,8 +135,7 @@ export const createTowerCombatSystem = (
     // entity with the same id first).
     towerActions(world).resetTowerCombatState();
     cachedTowerTypes = null;
-    cachedBuildings = null;
-    cachedPaths = null;
+    cachedLevelEntity = null;
   };
 
   const getTurretYaw = (towerId: number): number =>
@@ -156,17 +153,19 @@ export const createTowerCombatSystem = (
       cachedTowerTypes = towerTypes;
     }
 
-    const { buildings, pathWaypoints, gridSize } = useLevelStore.getState();
-    if (cachedBuildings !== buildings || cachedPaths !== pathWaypoints) {
-      cachedBuildings = buildings;
-      cachedPaths = pathWaypoints;
-      lineOfSightObstacles = buildings.map((building) => ({
+    const levelEntity = world.queryFirst(IsLevel);
+    if (!levelEntity) return;
+    const level = getLevel(world);
+    if (!level) return;
+    if (cachedLevelEntity !== levelEntity) {
+      cachedLevelEntity = levelEntity;
+      lineOfSightObstacles = level.buildings.map((building) => ({
         x: building.x,
         z: building.z,
         halfWidth: building.width / 2,
         halfDepth: building.depth / 2,
       }));
-      for (const path of pathWaypoints) {
+      for (const path of level.pathWaypoints) {
         const base = path[path.length - 1];
         if (!base) continue;
         lineOfSightObstacles.push({
@@ -381,9 +380,9 @@ export const createTowerCombatSystem = (
           const aoe = entity.get(AoE);
           const slow = entity.get(SlowAffecting);
 
-          const planetRadius = getPlanetRadius(gridSize, useGameStore.getState().tileSize);
+          const planetRadius = level.radius;
           const targetPathPos = getPositionAlongMultiplePaths(
-            pathWaypoints,
+            level.pathWaypoints,
             firedTarget.pathIndex,
             firedTarget.pathProgress
           );

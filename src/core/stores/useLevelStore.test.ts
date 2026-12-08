@@ -4,6 +4,7 @@ import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 import type { LevelConfigData } from "../configs/levelConfig";
 import type { MoneyChangedData } from "../types/game";
+import { world } from "../ecs/world";
 import { useGameStore } from "./useGameStore";
 import { useLevelStore } from "./useLevelStore";
 import { useQuestStore } from "./useQuestStore";
@@ -128,7 +129,7 @@ describe("useLevelStore comet reveal", () => {
     unsubscribe?.();
     unsubscribe = undefined;
     received.length = 0;
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     useGameStore.setState({
       tileSize: 0,
       towerTypes: null,
@@ -150,7 +151,7 @@ describe("useLevelStore comet reveal", () => {
     seedGameConfig();
     subscribe();
 
-    useLevelStore.getState().initializeLevelState(levelData, 1);
+    useLevelStore.getState().initializeLevelState(world, levelData, 1);
 
     expect(received.length).toBe(1);
     const { run, portalPositions } = received[0];
@@ -172,7 +173,7 @@ describe("useLevelStore comet reveal", () => {
     subscribe();
 
     const baseline = useLevelStore.getState().levelEnterRun;
-    useLevelStore.getState().initializeLevelState(levelData, 1);
+    useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const runA = useLevelStore.getState().levelEnterRun;
     expect(runA).toBe(baseline + 1);
 
@@ -180,13 +181,13 @@ describe("useLevelStore comet reveal", () => {
     // clears any in-flight reveal.
     useLevelStore.getState().setCometReveal({ run: runA, phase: "armed" });
     expect(useLevelStore.getState().cometReveal?.phase).toBe("armed");
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     expect(useLevelStore.getState().levelEnterRun).toBe(runA);
     expect(useLevelStore.getState().cometReveal).toBe(null);
 
     // The next load gets a strictly higher id, so a restart replays the
     // comet reveal even on the same level.
-    useLevelStore.getState().initializeLevelState(levelData, 1);
+    useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const runB = useLevelStore.getState().levelEnterRun;
     expect(runB).toBe(runA + 1);
     expect(runB).toBeGreaterThan(runA);
@@ -204,7 +205,7 @@ describe("useLevelStore comet reveal", () => {
     };
 
     expect(() =>
-      useLevelStore.getState().initializeLevelState(emptyPathLevel, 1)
+      useLevelStore.getState().initializeLevelState(world, emptyPathLevel, 1)
     ).not.toThrow();
     expect(received.length).toBe(1);
     expect(received[0].portalPositions).toEqual([{ x: 1, z: 2 }]);
@@ -218,18 +219,20 @@ describe("useLevelStore comet reveal", () => {
       labelParams: { count: 1 },
       counters: { wavesStarted: 1 },
     };
-    useLevelStore.getState().initializeLevelState({ ...levelData, quests: [quest] }, 1);
+    useLevelStore
+      .getState()
+      .initializeLevelState(world, { ...levelData, quests: [quest] }, 1);
     expect(useQuestStore.getState().quests).toEqual([quest]);
     expect(useQuestStore.getState().counters.wavesStarted).toBe(0);
 
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     expect(useQuestStore.getState().quests).toEqual([]);
   });
 });
 
 describe("useLevelStore tile blockage cache", () => {
   afterEach(() => {
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     useGameStore.setState({
       tileSize: 0,
       towerTypes: null,
@@ -248,7 +251,7 @@ describe("useLevelStore tile blockage cache", () => {
     seedGameConfig();
     useGameStore.setState({ pathWidth: 1 });
 
-    state().initializeLevelState(levelData, 1);
+    state().initializeLevelState(world, levelData, 1);
 
     expect(state().tileBlockage).not.toBe(null);
     // Tile (2,2) holds the level's spawn waypoint (0,1) at its corner, so it

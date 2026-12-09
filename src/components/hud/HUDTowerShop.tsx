@@ -154,7 +154,7 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   }
 
   return (
-    <HUDWrapper className="bottom-2 left-2 top-auto inset-auto">
+    <HUDWrapper className="bottom-2 left-2 right-auto top-auto">
       <div
         data-testid="tower-shop"
         className="ui-menu-tilt ui-menu-tilt-left ui-menu-tilt-shadow-left"

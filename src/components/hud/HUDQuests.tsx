@@ -4,11 +4,7 @@ import { useTranslation } from "react-i18next";
 import { UICheckbox } from "../ui/UICheckbox";
 import { UITypography } from "../ui/UITypography";
 import { getQuestsProgress } from "../../core/quests/evaluateQuests";
-import {
-  questCountersSelector,
-  questsSelector,
-  useQuestStore,
-} from "../../core/stores/useQuestStore";
+import { useQuests } from "../../core/hooks/useQuests";
 import type { EnemyType } from "../../core/types/game";
 import type {
   QuestConfig,
@@ -30,8 +26,7 @@ const QuestRow: FC<QuestRowProps> = ({ quest, progress, additional }) => {
   // stays portable across languages and the label never goes stale.
   const killsByType = quest.counters.killsByType;
   const typeEntry = Object.entries(killsByType ?? {})[0] as
-    | [EnemyType, number]
-    | undefined;
+    [EnemyType, number] | undefined;
   // `labelKey` is data-driven (from the level JSON) and `labelParams` is an
   // open record, so the generic i18next key/option typing doesn't fit it; a
   // permissive call keeps the keys type-checked where they are literals.
@@ -130,11 +125,11 @@ export const QuestList: FC<QuestListProps> = ({ quests, counters }) => {
 
   return (
     <div data-testid="quests-list" className="w-full">
-      <div
-        data-testid="quests-main"
-        className="flex flex-col gap-1.5"
-      >
-        <UITypography variant="small" className="tracking-wider text-muted-foreground">
+      <div data-testid="quests-main" className="flex flex-col gap-1.5">
+        <UITypography
+          variant="small"
+          className="tracking-wider text-muted-foreground"
+        >
           {t("quests.objectives")}
         </UITypography>
         <div className="h-px w-full bg-white/20" />
@@ -153,7 +148,10 @@ export const QuestList: FC<QuestListProps> = ({ quests, counters }) => {
           data-testid="quests-additional"
           className="mt-4 flex flex-col gap-1.5"
         >
-          <UITypography variant="small" className="tracking-wider text-muted-foreground/80">
+          <UITypography
+            variant="small"
+            className="tracking-wider text-muted-foreground/80"
+          >
             {t("quests.bonus")}
           </UITypography>
           <div className="h-px w-full bg-white/20" />
@@ -173,12 +171,12 @@ export const QuestList: FC<QuestListProps> = ({ quests, counters }) => {
 
 /**
  * The in-game objectives card, rendered right below the game stats card
- * (`HUDGameStats`) and reading the live quest store. Returns `null` for
- * levels without quests.
+ * (`HUDGameStats`). Reads the quest configs from the level entity and the
+ * run's live counters from the world (folded each frame by the quest
+ * system). Returns `null` for levels without quests.
  */
 export const HUDQuests: FC = () => {
-  const quests = useQuestStore(questsSelector);
-  const counters = useQuestStore(questCountersSelector);
+  const { quests, counters } = useQuests();
   if (quests.length === 0) {
     return null;
   }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createRoot } from "react-dom/client";
 import { act, type ReactNode } from "react";
+import { WorldProvider } from "koota/react";
 import {
   afterEach,
   beforeAll,
@@ -19,9 +20,18 @@ import type {
   TowerType,
 } from "../../core/types/game";
 import type { RunStatsSnapshot } from "../../core/ecs/selectors/runStats";
+import { IsLevel } from "../../core/ecs/traits/level";
+import {
+  IsQuests,
+  LevelQuests,
+  QuestCounters,
+} from "../../core/ecs/traits/quest";
+import { testWorld } from "../../core/ecs/world";
 import { useGameStore } from "../../core/stores/useGameStore";
-import { useQuestStore } from "../../core/stores/useQuestStore";
-import type { QuestConfig, QuestCounters } from "../../core/types/quests";
+import type {
+  QuestConfig,
+  QuestCounters as QuestCountersData,
+} from "../../core/types/quests";
 import { HUDGameOver } from "./HUDGameOver";
 
 (globalThis as unknown as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] =
@@ -99,8 +109,8 @@ const QUESTS: QuestConfig[] = [
 ];
 
 const terminalCounters = (
-  overrides: Partial<QuestCounters> = {}
-): QuestCounters => ({
+  overrides: Partial<QuestCountersData> = {}
+): QuestCountersData => ({
   leaks: 0,
   victory: false,
   runOver: false,
@@ -113,6 +123,31 @@ const terminalCounters = (
   ...overrides,
 });
 
+// The quest config (level data) and the live counters (per-run data) live on
+// the world now, so the test seeds the `testWorld` and reads the component off
+// it (mirrors `HUDQuests.test.tsx`).
+const setQuestConfig = (quests: QuestConfig[]): void => {
+  const level = testWorld.queryFirst(IsLevel);
+  if (!level) {
+    // Spawn with the trait inline (the level entity always carries it); a
+    // tag-only spawn leaves the AoS store unallocated, so it cannot be set.
+    testWorld.spawn(IsLevel, LevelQuests(quests));
+  } else {
+    level.set(LevelQuests, quests);
+  }
+};
+
+const setCounters = (counters: QuestCountersData): void => {
+  let quest = testWorld.queryFirst(IsQuests);
+  if (!quest) quest = testWorld.spawn(IsQuests, QuestCounters());
+  quest.set(QuestCounters, counters);
+};
+
+const clearWorld = (): void => {
+  for (const entity of testWorld.query(IsLevel)) entity.destroy();
+  for (const entity of testWorld.query(IsQuests)) entity.destroy();
+};
+
 describe("HUDGameOver", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -123,7 +158,8 @@ describe("HUDGameOver", () => {
   });
 
   beforeEach(() => {
-    useQuestStore.getState().resetQuests();
+    clearWorld();
+    setQuestConfig([]);
     // The stats table derives its rows from the config in the store.
     useGameStore.setState({
       towerTypes: {
@@ -147,7 +183,7 @@ describe("HUDGameOver", () => {
     act(() => {
       root.unmount();
     });
-    useQuestStore.getState().resetQuests();
+    clearWorld();
     useGameStore.setState({ towerTypes: null, enemyTypes: null });
   });
 
@@ -157,16 +193,18 @@ describe("HUDGameOver", () => {
     onNextLevel?: () => void
   ) => {
     const element: ReactNode = (
-      <HUDGameOver
-        gameStatus={status}
-        currentWave={7}
-        money={500}
-        enemiesKilled={9}
-        stats={stats}
-        onRestart={() => {}}
-        onGoToMainMenu={() => {}}
-        onNextLevel={onNextLevel}
-      />
+      <WorldProvider world={testWorld}>
+        <HUDGameOver
+          gameStatus={status}
+          currentWave={7}
+          money={500}
+          enemiesKilled={9}
+          stats={stats}
+          onRestart={() => {}}
+          onGoToMainMenu={() => {}}
+          onNextLevel={onNextLevel}
+        />
+      </WorldProvider>
     );
     act(() => {
       root.render(element);
@@ -177,15 +215,17 @@ describe("HUDGameOver", () => {
   it("renders nothing until the run ends", () => {
     root = createRoot(container);
     const element: ReactNode = (
-      <HUDGameOver
-        gameStatus="playing"
-        currentWave={3}
-        money={100}
-        enemiesKilled={2}
-        stats={emptyStats()}
-        onRestart={() => {}}
-        onGoToMainMenu={() => {}}
-      />
+      <WorldProvider world={testWorld}>
+        <HUDGameOver
+          gameStatus="playing"
+          currentWave={3}
+          money={100}
+          enemiesKilled={2}
+          stats={emptyStats()}
+          onRestart={() => {}}
+          onGoToMainMenu={() => {}}
+        />
+      </WorldProvider>
     );
     act(() => {
       root.render(element);
@@ -282,40 +322,38 @@ describe("HUDGameOver", () => {
   it("summarises the level's quests in the modal (main + bonus)", () => {
     root = createRoot(container);
     act(() => {
-      useQuestStore.setState({
-        quests: QUESTS,
-        counters: terminalCounters({ wavesStarted: 2, killsByType: { tank: 3 } }),
-      });
+      setQuestConfig(QUESTS);
+      setCounters(
+        terminalCounters({ wavesStarted: 2, killsByType: { tank: 3 } })
+      );
     });
     mountOverlay(statsWithUsage(), "gameOver");
 
     const overlay = container.querySelector("[data-game-camera-block]")!;
-    expect(
-      overlay.querySelector('[data-testid="quests-list"]')
-    ).not.toBeNull();
+    expect(overlay.querySelector('[data-testid="quests-list"]')).not.toBeNull();
     const main = overlay.querySelector('[data-testid="quests-main"]');
     const bonus = overlay.querySelector('[data-testid="quests-additional"]');
-    expect(main?.querySelectorAll('[data-testid^="quest-row-"]').length).toBe(2);
-    expect(bonus?.querySelectorAll('[data-testid^="quest-row-"]').length).toBe(1);
+    expect(main?.querySelectorAll('[data-testid^="quest-row-"]').length).toBe(
+      2
+    );
+    expect(bonus?.querySelectorAll('[data-testid^="quest-row-"]').length).toBe(
+      1
+    );
   });
 
   it("shows no quest list for a level without quests", () => {
     root = createRoot(container);
     mountOverlay(statsWithUsage(), "won");
     const overlay = container.querySelector("[data-game-camera-block]")!;
-    expect(
-      overlay.querySelector('[data-testid="quests-list"]')
-    ).toBeNull();
+    expect(overlay.querySelector('[data-testid="quests-list"]')).toBeNull();
   });
 
   it("settles the deferred leak cap on the outcome of the run", () => {
     // Won with zero leaks: the line was held to the end -> complete.
     root = createRoot(container);
     act(() => {
-      useQuestStore.setState({
-        quests: QUESTS,
-        counters: terminalCounters({ victory: true }),
-      });
+      setQuestConfig(QUESTS);
+      setCounters(terminalCounters({ victory: true }));
     });
     mountOverlay(statsWithUsage(), "won");
     let holdRow = container.querySelector(
@@ -329,25 +367,19 @@ describe("HUDGameOver", () => {
     });
     root = createRoot(container);
     act(() => {
-      useQuestStore.setState({
-        quests: QUESTS,
-        counters: terminalCounters({ runOver: true }),
-      });
+      setQuestConfig(QUESTS);
+      setCounters(terminalCounters({ runOver: true }));
     });
     mountOverlay(statsWithUsage(), "gameOver");
-    holdRow = container.querySelector(
-      '[data-testid="quest-row-hold-front"]'
-    );
+    holdRow = container.querySelector('[data-testid="quest-row-hold-front"]');
     expect(holdRow?.getAttribute("data-state")).toBe("failed");
   });
 
   it("enlarges the modal so the stats and the quest summary both fit", () => {
     root = createRoot(container);
     act(() => {
-      useQuestStore.setState({
-        quests: QUESTS,
-        counters: terminalCounters(),
-      });
+      setQuestConfig(QUESTS);
+      setCounters(terminalCounters());
     });
     mountOverlay(statsWithUsage(), "gameOver");
     const overlay = container.querySelector("[data-game-camera-block]")!;
@@ -356,8 +388,6 @@ describe("HUDGameOver", () => {
     expect(content.className).toContain("max-w-xl");
     expect(content.className).toContain("md:max-w-2xl");
     // ...and the quest summary still renders inside it.
-    expect(
-      overlay.querySelector('[data-testid="quests-list"]')
-    ).not.toBeNull();
+    expect(overlay.querySelector('[data-testid="quests-list"]')).not.toBeNull();
   });
 });

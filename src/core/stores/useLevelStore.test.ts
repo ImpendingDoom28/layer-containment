@@ -5,9 +5,10 @@ import { GameEvent } from "../types/enums/events";
 import type { LevelConfigData } from "../configs/levelConfig";
 import type { MoneyChangedData } from "../types/game";
 import { world } from "../ecs/world";
+import { IsLevel } from "../ecs/traits/level";
+import { LevelQuests } from "../ecs/traits/quest";
 import { useGameStore } from "./useGameStore";
 import { useLevelStore } from "./useLevelStore";
-import { useQuestStore } from "./useQuestStore";
 
 const state = () => useLevelStore.getState();
 
@@ -107,8 +108,14 @@ const levelData: LevelConfigData = {
   gridSize: 4,
   // Two spawn portals; each portal's flat position is its first waypoint.
   pathWaypoints: [
-    [{ x: 1, y: 0, z: 2 }, { x: 3, y: 0, z: 4 }],
-    [{ x: 0, y: 0, z: 1 }, { x: 2, y: 0, z: 3 }],
+    [
+      { x: 1, y: 0, z: 2 },
+      { x: 3, y: 0, z: 4 },
+    ],
+    [
+      { x: 0, y: 0, z: 1 },
+      { x: 2, y: 0, z: 3 },
+    ],
   ],
   waveConfigs: [],
   waters: [],
@@ -211,7 +218,7 @@ describe("useLevelStore comet reveal", () => {
     expect(received[0].portalPositions).toEqual([{ x: 1, z: 2 }]);
   });
 
-  it("loads the level's quests into the quest store and clears them on reset", () => {
+  it("stamps the level's quests onto the level entity and clears them on reset", () => {
     seedGameConfig();
     const quest = {
       id: "start-1",
@@ -222,11 +229,10 @@ describe("useLevelStore comet reveal", () => {
     useLevelStore
       .getState()
       .initializeLevelState(world, { ...levelData, quests: [quest] }, 1);
-    expect(useQuestStore.getState().quests).toEqual([quest]);
-    expect(useQuestStore.getState().counters.wavesStarted).toBe(0);
+    expect(world.queryFirst(IsLevel)?.get(LevelQuests)).toEqual([quest]);
 
     useLevelStore.getState().resetLevelState(world);
-    expect(useQuestStore.getState().quests).toEqual([]);
+    expect(world.queryFirst(IsLevel)).toBeUndefined();
   });
 });
 

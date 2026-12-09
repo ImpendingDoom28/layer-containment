@@ -1,9 +1,4 @@
-import {
-  FC,
-  useEffect,
-  useState,
-  type AnimationEvent,
-} from "react";
+import { FC, useEffect, useState, type AnimationEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { EnemyType, GameStatus, TowerType } from "../../core/types/game";
@@ -17,11 +12,7 @@ import {
   totalWavesSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
-import {
-  questCountersSelector,
-  questsSelector,
-  useQuestStore,
-} from "../../core/stores/useQuestStore";
+import { useQuests } from "../../core/hooks/useQuests";
 import { UIButton } from "../ui/buttons/UIButton";
 import {
   UICard,
@@ -77,8 +68,7 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
   const towerTypes = useGameStore(towerTypesSelector);
   const enemyTypes = useGameStore(enemyTypesSelector);
   const totalWaves = useLevelStore(totalWavesSelector);
-  const questConfigs = useQuestStore(questsSelector);
-  const questCounters = useQuestStore(questCountersSelector);
+  const { quests: questConfigs, counters: questCounters } = useQuests();
 
   // Keep the overlay mounted through its exit animation: `hasOpened` stays
   // true while the card slides out, then everything resets and it unmounts.
@@ -133,7 +123,10 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
   const handleCardAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
     // Only the card's own exit animation unmounts the overlay (child
     // animations bubble up, so check the target).
-    if (event.target === event.currentTarget && event.animationName === "exit") {
+    if (
+      event.target === event.currentTarget &&
+      event.animationName === "exit"
+    ) {
       setHasOpened(false);
       setClosing(false);
     }
@@ -167,7 +160,10 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
       className={cn(closing && "pointer-events-none")}
       // The result screen carries stats plus the quest summary, so it gets a
       // wider content box than the overlay default.
-      contentClassName={cn("max-w-xl md:max-w-2xl", closing && "pointer-events-none")}
+      contentClassName={cn(
+        "max-w-xl md:max-w-2xl",
+        closing && "pointer-events-none"
+      )}
     >
       <UICard
         className={cn(
@@ -219,7 +215,11 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
                 {t("gameOver.totalEarned")}
               </UITypography>
               <div className="flex items-center justify-center">
-                <UIMoney money={runStats.totalEarned} variant="h3" iconSize={20} />
+                <UIMoney
+                  money={runStats.totalEarned}
+                  variant="h3"
+                  iconSize={20}
+                />
               </div>
             </div>
 
@@ -267,7 +267,10 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
                     .join(" · ");
 
                   return (
-                    <UITableRow key={towerType} className="border-t border-white/10">
+                    <UITableRow
+                      key={towerType}
+                      className="border-t border-white/10"
+                    >
                       <UITableCell>{t(`towers.${towerType}.name`)}</UITableCell>
                       <UITableCell align="right">
                         {formatDamage(

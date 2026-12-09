@@ -198,7 +198,7 @@ let ghostVeilMist: CanvasTexture | null = null;
 const getGhostVeilMist = (): CanvasTexture | null => {
   if (ghostVeilMist) return ghostVeilMist;
   if (typeof document === "undefined") return null;
-  const size = 128;
+  const size = 512;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
@@ -233,7 +233,7 @@ const getGhostVeilMist = (): CanvasTexture | null => {
       return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
     };
   };
-  const bandNoise = octave(5, 10);
+  const bandNoise = octave(4, 12);
   const detailNoise = octave(12, 12);
   const imageData = context.createImageData(size, size);
   for (let py = 0; py < size; py += 1) {
@@ -241,7 +241,7 @@ const getGhostVeilMist = (): CanvasTexture | null => {
       const u = px / (size - 1);
       const v = 1 - py / (size - 1);
       const rawMist =
-        bandNoise(u * 5, v * 10) * 0.7 + detailNoise(u * 12, v * 12) * 0.3;
+        bandNoise(u * 4, v * 12) * 0.7 + detailNoise(u * 12, v * 12) * 0.3;
       // The field is even across the tile (the ghost shape masks it), so it
       // only needs to vary enough to read as drifting vapor.
       const field = Math.max(
@@ -249,8 +249,9 @@ const getGhostVeilMist = (): CanvasTexture | null => {
         Math.min(1, rawMist * 1.15 - 0.08)
       );
       // The ghost's own hue (tinted white-blue) in rgb, the mist amount in
-      // alpha: the shader multiplies shape x mist x opacity, so the result
-      // stays linear in alpha — translucent vapor, not hot spots.
+      // alpha: the shader multiplies shape x (base fill + mist) x opacity,
+      // so the result stays linear in alpha — a steady ghost form with
+      // drifting vapor, not hot spots.
       const index = (py * size + px) * 4;
       imageData.data[index] = 235;
       imageData.data[index + 1] = 242;
@@ -265,13 +266,14 @@ const getGhostVeilMist = (): CanvasTexture | null => {
   return texture;
 };
 
-// The veil's fragment program: the wisp field drifts slowly upward with a
-// gentle lateral sway, so the mist flows like a ghost rather than standing
-// still. The texture carries both the ghost's hue (rgb, tinted white-blue)
-// and the silhouette (alpha); the alpha is kept linear in the field — no
-// hot spots, just a smooth translucent sheet. uOpacity scales the overall
-// strength (it breathes per frame) and the color brightens slightly with the
-// field and the tier.
+// The veil's fragment program: the ghost reads as a steady, solid form
+// (a constant base fill under the silhouette) while a wisp field drifts
+// slowly upward with a gentle lateral sway, so it flows like a ghost rather
+// than standing still. The texture carries the ghost's hue (rgb, tinted
+// white-blue) and the mist amount (alpha); the alpha stays linear in the
+// fields — no hot spots, just a smooth translucent sheet. uOpacity scales
+// the overall strength (it breathes per frame) and the color brightens
+// slightly with the field and the tier.
 const GHOST_VEIL_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -301,8 +303,10 @@ const GHOST_VEIL_FRAGMENT_SHADER = /* glsl */ `
     vec4 mist = texture2D(uMist, uv);
     // A very slight, slow shimmer keeps the ghost alive without flicker.
     float shimmer = 0.95 + 0.05 * sin(uTime * 1.1 + vUv.x * 3.0);
-    // Shape x mist x opacity, kept linear in the fields — no hot spots.
-    float alpha = shape * mist.a * uOpacity * shimmer;
+    // A constant base fill (35%) under the mist keeps the ghost a steady,
+    // solid form instead of dissolving into wherever the vapor is thin; the
+    // product stays linear in the fields — no hot spots.
+    float alpha = shape * (0.35 + 0.65 * mist.a) * uOpacity * shimmer;
     if (alpha < 0.003) discard;
     // The color brightens a little where the mist is dense and with tier.
     float glow = 0.9 + 0.2 * mist.a * (0.6 + 0.4 * uTier);

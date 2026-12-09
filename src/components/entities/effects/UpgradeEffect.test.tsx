@@ -193,13 +193,14 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-      // The ghost veil is a single billboarded plane per enemy (a
-      // PlaneGeometry) lying over the body, shared across every tier — tiers
+      // The ghost veil is a single yaw-billboarded shell per enemy (a
+      // CylinderGeometry) wrapping the body, shared across every tier — tiers
       // differ by the per-frame mesh scale and the shader's tier uniform, not
       // the scene graph. It is the only effect in a missing-out stack: no
-      // shell, no shield, no ring.
-      expect(countGeometry(tier1, "PlaneGeometry")).toBe(1);
-      expect(countGeometry(tier3, "PlaneGeometry")).toBe(1);
+      // glow shell, no shield, no ring.
+      expect(countGeometry(tier1, "CylinderGeometry")).toBe(1);
+      expect(countGeometry(tier3, "CylinderGeometry")).toBe(1);
+      expect(countGeometry(tier1, "PlaneGeometry")).toBe(0);
       expect(countGeometry(tier1, "SphereGeometry")).toBe(0);
       expect(countGeometry(tier1, "ExtrudeGeometry")).toBe(0);
       expect(countGeometry(tier1, "RingGeometry")).toBe(0);

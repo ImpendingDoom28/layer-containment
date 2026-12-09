@@ -14,7 +14,7 @@ import {
   MeshStandardMaterial,
   NoColorSpace,
   NormalBlending,
-  PlaneGeometry,
+  CylinderGeometry,
   Quaternion,
   RepeatWrapping,
   ShaderMaterial,
@@ -31,9 +31,6 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import ghostVeilSilhouetteUrl from "./assets/ghost-veil-silhouette.png?url";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
-import {
-  getBillboardLocalQuaternion,
-} from "../../../utils/planetSurfaceMapping";
 import {
   enemyUpgradesSelector,
   useGameStore,
@@ -116,53 +113,59 @@ const STRAP_FADE_TEXTURE = createStrapFadeTexture();
 // One material per (color, opacity, intensity): every enemy sharing an
 // upgrade picks the same compiled program; per-enemy animation lives on the
 // meshes (scale/position/quaternion), never on the shared material. The
-// missing-out veil is the exception: it is a custom-shaded quad whose wisp
+// missing-out veil is the exception: it is a custom-shaded shell whose wisp
 // bands, drift, sway and opacity all run per frame, so it animates through its
 // own shader uniforms.
 const materialCache = new Map<string, MeshStandardMaterial>();
 
-// The missing-out "ghost veil": a soft ethereal sheet lying gently over the
-// body (billboarded, always facing the camera, in front of it), like the
-// spectral form the enemy is half-materialized into. One shared quad, one
-// shader program; per-color materials carry the tint and two textures — a
-// static ghost silhouette (authored in Blender, so the shape is a proper
-// ghost: rounded crown, straight sides, wavy tattered hem) and a canvas-
-// baked noise field (the mist). The animation is time-based (uTime): the
-// mist scrolls upward and sways inside the fixed silhouette, so every enemy
-// reads as a stable ghost form with vapor flowing through it. Tier rides in
-// a static per-enemy uniform (uTier) that widens and brightens the veil.
-// Rest footprint of the veil in body-radius (`enemySize`) units. The body is
-// a group at [0, size/2, 0] holding a model recentered on its bounding-box
-// center (the fallback is a unit sphere scaled to radius `size`), so the body's
-// vertical center sits at y = 0.5 * size (it spans [-0.5, 1.5] * size). The
-// sheet is a little wider and taller than the body and is centered on that
-// same point, so it lies over the whole silhouette like a ghost — the crown
-// rises just above the head and the hem dissolves toward the feet — while the
-// body shows through it (it is in front of the body with depthTest on and no
-// depth write). Per-frame scale adds the tier width and the breathing swell.
-const GHOST_VEIL_WIDTH = 2.1;
+// The missing-out "ghost veil": a soft ethereal cylinder shell wrapping the
+// body — the crown rises just above the head, the hem dissolves toward the
+// feet — like the spectral form the enemy is half-materialized into. The
+// shell's face (eyes, mouth) is yaw-billboarded to the camera each frame and
+// stays vertical, so the ghost reads upright from any angle while the body
+// shows through it and occludes the shell's far side (depthTest on, no depth
+// write), which gives the veil real depth: front of the ghost in front of the
+// body, back behind it. One shared open-ended cylinder, one shader program;
+// per-color materials carry the tint and two textures — a static ghost
+// silhouette (authored in Blender, so the shape is a proper ghost: rounded
+// crown, straight sides, wavy tattered hem) and a canvas-baked noise field
+// (the mist). The animation is time-based (uTime): the mist scrolls upward
+// and sways inside the fixed silhouette, so every enemy reads as a stable
+// ghost form with vapor flowing through it. Tier rides in a static
+// per-enemy uniform (uTier) that widens and brightens the veil.
+// Rest dimensions of the shell in body-radius (`enemySize`) units. The body
+// is a group at [0, size/2, 0] holding a model recentered on its bounding-box
+// center (the fallback is a unit sphere scaled to radius `size`), so the
+// body's vertical center sits at y = 0.5 * size (it spans [-0.5, 1.5] * size).
+// The shell is a little wider and taller than the body and is centered on that
+// same point, so it wraps the whole silhouette like a ghost while the body
+// stays visible through it. Per-frame scale adds the tier width and the
+// breathing swell.
+const GHOST_VEIL_RADIUS = 1.05;
 const GHOST_VEIL_HEIGHT = 2.2;
-const GHOST_VEIL_OPACITY_BASE = 0.5;
-const GHOST_VEIL_OPACITY_STEP = 0.05;
+const GHOST_VEIL_OPACITY_BASE = 0.25;
+const GHOST_VEIL_OPACITY_STEP = 0.025;
 const GHOST_VEIL_TIER_STEP = 0.05;
 const GHOST_VEIL_BREATH = 0.03;
-// The group sits on the body's vertical center (y = 0.5 * size) so the veil
-// lies over the whole body instead of floating above it.
+// The group sits on the body's vertical center (y = 0.5 * size) so the shell
+// wraps the whole body instead of floating above it.
 const GHOST_VEIL_CENTER_Y = 0.5;
-// The quad is a PlaneGeometry scaled to the rest footprint (per-frame scale
-// adds the tier width and the breathing swell); the mesh is pushed out along
-// local +z (the billboarded group faces the camera, so +z is toward it — in
-// front of the enemy), so the body shows through the veil instead of hiding
-// its center. The offset must clear the body's camera-facing extent with
-// depthTest on: the fallback body is an opaque sphere of radius `enemySize`,
-// and the loaded models recentered on the body's center reach at most
-// `enemySize` from it toward the camera, so 1.05 * enemySize keeps the sheet
-// in front of any body (only 0.3 would sit inside the fallback sphere and be
-// depth-clipped to a faint rim). Double-sided, so the mirroring of the
-// plane's normal never matters.
-const GHOST_VEIL_FRONT_Z = 1.05;
-const GHOST_VEIL_GEOMETRY: PlaneGeometry = new PlaneGeometry(1, 1);
-GHOST_VEIL_GEOMETRY.scale(GHOST_VEIL_WIDTH, GHOST_VEIL_HEIGHT, 1);
+// An open-ended cylinder (the face is the silhouette mask, so there is no cap
+// to see). The radius clears the body's horizontal extent with depthTest on:
+// the fallback body is an opaque sphere of radius `enemySize` whose center
+// sits at the shell's center, and the loaded models reach at most
+// `enemySize` from it, so 1.05 * enemySize keeps every part of the shell
+// outside any body (only 0.3 would sit inside the fallback sphere and be
+// depth-clipped to a faint rim). Double-sided, with the silhouette mirrored
+// in the shader for the back faces so the ghost reads correctly all around.
+const GHOST_VEIL_GEOMETRY: CylinderGeometry = new CylinderGeometry(
+  GHOST_VEIL_RADIUS,
+  GHOST_VEIL_RADIUS,
+  GHOST_VEIL_HEIGHT,
+  48,
+  1,
+  true
+);
 
 // The ghost's *shape*: a static silhouette baked in Blender (a 2D curve —
 // rounded crown, straight sides, wavy tattered hem — rendered to a soft
@@ -273,7 +276,9 @@ const getGhostVeilMist = (): CanvasTexture | null => {
 // white-blue) and the mist amount (alpha); the alpha stays linear in the
 // fields — no hot spots, just a smooth translucent sheet. uOpacity scales
 // the overall strength (it breathes per frame) and the color brightens
-// slightly with the field and the tier.
+// slightly with the field and the tier. On the shell's back faces the
+// silhouette is mirrored horizontally so the face reads correctly from
+// behind as well as from in front.
 const GHOST_VEIL_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -293,8 +298,10 @@ const GHOST_VEIL_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     // The ghost shape is static (anchored to the enemy), so it is sampled
     // straight from vUv; the mask lives in its red channel (white ghost on
-    // black).
-    float shape = texture2D(uShape, vUv).r;
+    // black). On the back faces of the shell the texture is mirrored
+    // horizontally (1 - u), so the face reads correctly from behind too.
+    float shapeUvU = gl_FrontFacing ? vUv.x : 1.0 - vUv.x;
+    float shape = texture2D(uShape, vec2(shapeUvU, vUv.y)).r;
     // The mist drifts upward (the texture tiles seamlessly, so the scroll
     // never shows a seam) and sways with a slow lateral wave. Sampling from
     // decreasing v over time moves the features up the sheet.
@@ -732,13 +739,20 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
     const timeRef = useRef(0);
     const dirGroupRef = useRef<Group>(null);
     const glowRef = useRef<Mesh>(null);
-    // The ghost veil is a billboarded group (the group faces the camera, the
-    // quad inside it lies over the body on local +z). The per-frame billboard
-    // math runs on scratch quaternions, so no per-frame allocation.
+    // The ghost veil is a yaw-billboarded group (the shell wraps the body;
+    // only the face turns toward the camera around the enemy's up). The
+    // per-frame facing math runs on scratch quaternions/vectors, so no
+    // per-frame allocation.
     const veilRef = useRef<Group>(null);
     const veilMeshRef = useRef<Mesh>(null);
-    const veilCameraQuat = useRef(new Quaternion());
-    const veilGroupQuat = useRef(new Quaternion());
+    const veilParentQuat = useRef(new Quaternion());
+    const veilParentQuatInv = useRef(new Quaternion());
+    const veilCamPos = useRef(new Vector3());
+    const veilSelfPos = useRef(new Vector3());
+    const veilDir = useRef(new Vector3());
+    const veilParentUp = useRef(new Vector3());
+    const veilRight = useRef(new Vector3());
+    const veilBasis = useRef(new Matrix4());
     const ringRef = useRef<Mesh>(null);
     const regenWaveRef = useRef<Mesh>(null);
     const regenPointsRef = useRef<Points>(null);
@@ -883,29 +897,64 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
       }
 
       if (layout.hasMissingOut && veilRef.current && veilMeshRef.current) {
-        // The veil "phases": it breathes on a slower cycle (the sheet swells
+        // The veil "phases": it breathes on a slower cycle (the shell swells
         // and brightens with the same breath), and the wisp field drifts
         // upward, sways and shimmers on the simulation clock — so it freezes
         // with the world on pause, and reduced motion pins it to the still
-        // t = 0 veil. Tier widens the sheet and brightens the wisps.
+        // t = 0 veil. Tier widens the shell and brightens the wisps.
         const veilTime = reducedMotion
           ? 0
           : getSimulationTime(state.clock.elapsedTime);
-        // Billboard the group: face the camera (the group's local quaternion
-        // undoes the enemy's world rotation and turns toward the camera), so
-        // the flat sheet always reads as a ghost form over the body from any
-        // angle (the same hand-rolled billboard the health bar uses). Derive
-        // it from the *parent's* world quaternion, not the veil's own: folding
-        // the veil's previous rotation back in would make it oscillate between
-        // camera-facing and parent-aligned every frame.
+        // Yaw-billboard the shell: its face turns toward the camera around the
+        // enemy's world up (no pitch), so the ghost reads upright from any
+        // angle while the shell keeps wrapping the body. The local
+        // quaternion is rebuilt every frame from the *parent's* world pose —
+        // never folded back from the shell's own rotation, which would make it
+        // oscillate between camera-facing and parent-aligned every frame
+        // (the same anti-pattern the health bar's billboard avoids).
         const veilParent = veilRef.current.parent;
         if (veilParent) {
-          state.camera.getWorldQuaternion(veilCameraQuat.current);
-          veilParent.getWorldQuaternion(veilGroupQuat.current);
-          getBillboardLocalQuaternion(
-            veilGroupQuat.current,
-            veilCameraQuat.current,
-            veilRef.current.quaternion
+          veilParent.getWorldQuaternion(veilParentQuat.current);
+          veilParentQuatInv.current.copy(veilParentQuat.current).invert();
+          const veilCamWorldPos = state.camera.getWorldPosition(
+            veilCamPos.current
+          );
+          veilSelfPos.current.setFromMatrixPosition(
+            veilRef.current.matrixWorld
+          );
+          // The view direction to the camera, in the parent's local frame,
+          // kept horizontal (no pitch) so the shell never tilts. Degenerate
+          // when the camera sits straight above, in which case the shell
+          // simply keeps its last facing.
+          veilDir.current
+            .subVectors(veilCamWorldPos, veilSelfPos.current)
+            .applyQuaternion(veilParentQuatInv.current);
+          veilDir.current.y = 0;
+          if (veilDir.current.lengthSq() < 1e-8) {
+            veilDir.current.set(0, 0, 1);
+          }
+          veilDir.current.normalize();
+          // Build the group's world orientation from an orthonormal basis:
+          // the face (local +z) toward the camera along the horizon, the
+          // crown (local +y) along the enemy's world up, local +x to the
+          // right. Converting back to the parent's local frame (parent^-1 *
+          // world) always yields a yaw-only rotation — the face swivels
+          // around the enemy's up and the shell stays vertical from any
+          // angle.
+          veilParentUp.current
+            .set(0, 1, 0)
+            .applyQuaternion(veilParentQuat.current);
+          veilRight.current
+            .crossVectors(veilParentUp.current, veilDir.current)
+            .normalize();
+          veilBasis.current.makeBasis(
+            veilRight.current,
+            veilParentUp.current,
+            veilDir.current
+          );
+          veilRef.current.quaternion.setFromRotationMatrix(veilBasis.current);
+          veilRef.current.quaternion.premultiply(
+            veilParentQuatInv.current
           );
         }
         // The breath is a slow, gentle swell (a ~4 s cycle, small amplitude):
@@ -921,12 +970,12 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
         material.uniforms["uTime"].value = veilTime;
         material.uniforms["uTier"].value = layout.missingOutTier;
         // The opacity rides the same slow breath but with a shallow swing
-        // (±0.06 around the base), so the veil brightens and settles without
+        // (±0.03 around the base), so the veil brightens and settles without
         // strobing.
         material.uniforms["uOpacity"].value =
           GHOST_VEIL_OPACITY_BASE +
           (layout.missingOutTier - 1) * GHOST_VEIL_OPACITY_STEP +
-          0.12 * veilBreath;
+          0.06 * veilBreath;
       }
 
       if (layout.hasRegen) {
@@ -1031,18 +1080,15 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
         )}
 
         {layout.hasMissingOut && (
-          // The group is billboarded each frame (it faces the camera), so the
-          // quad inside it — pushed out along local +z, toward the camera and
-          // in front of the body — lies as a soft wisp sheet over the enemy
-          // from any angle (the body shows through it). The group is centered
-          // near the body's midpoint so the veil rises just above the head
-          // and dissolves toward the ground; the frame loop drives the quad's
-          // scale (the tier width and the breath) and the shader uniforms (the
-          // upward drift, sway, shimmer and the breathing opacity).
+          // The group is centered on the body's midpoint so the shell wraps
+          // the whole body (crown just above the head, hem toward the feet);
+          // it is yaw-billboarded each frame so the face turns toward the
+          // camera while staying vertical. The frame loop drives the shell's
+          // scale (the tier width and the breath) and the shader uniforms
+          // (the upward drift, sway, shimmer and the breathing opacity).
           <group ref={veilRef} position={[0, enemySize * GHOST_VEIL_CENTER_Y, 0]}>
             <mesh
               ref={veilMeshRef}
-              position={[0, 0, enemySize * GHOST_VEIL_FRONT_Z]}
               scale={enemySize}
               geometry={GHOST_VEIL_GEOMETRY}
               material={getGhostVeilMaterial(

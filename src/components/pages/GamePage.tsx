@@ -397,7 +397,9 @@ export const GamePage: FC<GamePageProps> = ({
                 <HUDBossBar />
 
                 {/* One-shot "BOSS WAVE" flash on boss-wave start. Self-gates
-                    on the WAVE_STARTED event + the level boss. */}
+                    on the active wave's boss + the level boss; the
+                    "already announced" state is recorded on the wave entity so
+                    a game-menu remount does not replay it. */}
                 <HUDBossWaveBanner />
 
                 {/* Mobile scheme: on-screen D-pad for camera moves (no WASD

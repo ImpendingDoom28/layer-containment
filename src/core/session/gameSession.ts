@@ -29,6 +29,20 @@ import { runSlowSystem } from "../ecs/systems/slowSystem";
 import { runStatsSystem } from "../ecs/systems/statsSystem";
 import { runWaveSystem } from "../ecs/systems/waveSystem";
 import { isBase, requestBaseDefeat } from "../ecs/traits/base";
+import {
+  baseDamageReceipt,
+  enemyDodgedReceipt,
+  enemyKilledReceipt,
+  enemyReachedEndReceipt,
+  gameOverReceipt,
+  gameWonReceipt,
+  projectileExplosionReceipt,
+  projectileHitReceipt,
+  towerFireReceipt,
+  towerPlacedReceipt,
+  towerSoldReceipt,
+  waveStartedReceipt,
+} from "../ecs/traits/event";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { isDead } from "../ecs/traits/health";
 import { IsStats, RunEnded } from "../ecs/traits/stats";
@@ -81,6 +95,30 @@ export const createGameSession = ({
   );
 
   const clearRunState = () => {
+    // Sweep the previous run's pending event receipts before any fresh
+    // per-run entities come up: the sink only drains them at the end of a
+    // tick, so a boundary crossed mid-frame (startWave -> restartRun) would
+    // otherwise leave receipts that the new run's first fold counts as its
+    // own.
+    for (const receipt of [
+      enemyKilledReceipt,
+      enemyReachedEndReceipt,
+      enemyDodgedReceipt,
+      towerFireReceipt,
+      projectileHitReceipt,
+      projectileExplosionReceipt,
+      baseDamageReceipt,
+      waveStartedReceipt,
+      towerPlacedReceipt,
+      towerSoldReceipt,
+      gameWonReceipt,
+      gameOverReceipt,
+    ]) {
+      for (const entity of world.query(receipt)) {
+        entity.destroy();
+      }
+    }
+
     runtime.clearProjectiles();
     towerCombat.reset();
     // Wave-owned run state is plain world data now: the per-run entities

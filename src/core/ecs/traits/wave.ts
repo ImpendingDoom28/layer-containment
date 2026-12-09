@@ -28,6 +28,15 @@ export const WaveProgress = trait({
 export type WaveProgressData = TraitRecord<typeof WaveProgress>;
 
 /**
+ * Tagged by the boss-wave banner the moment it has announced this wave. The
+ * banner can unmount and remount during a wave (the game menu closes and
+ * reopens its subtree), and its in-component memory resets on remount — the
+ * flag on the wave entity is the across-remount memory, and it dies with the
+ * entity when the wave ends.
+ */
+export const BossWaveAnnounced = trait();
+
+/**
  * Tagged the moment the field clears (queue drained, no living enemies).
  * While it is on, the completion delay is running — the next wave must not be
  * offered or started. Removed when the delay elapses (gate or win fired).

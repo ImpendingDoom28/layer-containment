@@ -193,4 +193,22 @@ describe("questSystem", () => {
       totalGoldEarned: 0,
     });
   });
+
+  it("keeps the counters object identity on an unchanged frame", () => {
+    // Koota notifies `useTrait` subscribers on every store write, so the fold
+    // must not republish the counters (and re-render the HUD consumers) when
+    // nothing changed.
+    startRun();
+    runQuestSystem(testWorld);
+    const first = testWorld.queryFirst(IsQuests)?.get(QuestCounters);
+
+    runQuestSystem(testWorld);
+    expect(testWorld.queryFirst(IsQuests)?.get(QuestCounters)).toBe(first);
+
+    // A changed counter publishes a new object.
+    testWorld.spawn(waveStartedReceipt());
+    runQuestSystem(testWorld);
+    expect(testWorld.queryFirst(IsQuests)?.get(QuestCounters)).not.toBe(first);
+    expect(counters()?.wavesStarted).toBe(1);
+  });
 });

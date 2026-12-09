@@ -55,7 +55,7 @@ export const runQuestSystem = (world: World): void => {
   const won = world.query(gameWonReceipt).length > 0;
   const lost = world.query(gameOverReceipt).length > 0;
 
-  questEntity.set(QuestCounters, {
+  const next = {
     leaks: counters.leaks + leaks,
     victory: counters.victory || won,
     runOver: counters.runOver || lost,
@@ -65,5 +65,31 @@ export const runQuestSystem = (world: World): void => {
     kills,
     killsByType,
     totalGoldEarned: moneyEarned?.total ?? 0,
-  });
+  };
+  // Koota notifies `useTrait` subscribers on every store write, so an
+  // unchanged counter would re-render the HUD quest consumers on every idle
+  // and paused tick. Only publish when something actually changed.
+  if (
+    next.leaks !== counters.leaks ||
+    next.victory !== counters.victory ||
+    next.runOver !== counters.runOver ||
+    next.wavesStarted !== counters.wavesStarted ||
+    next.towersPlaced !== counters.towersPlaced ||
+    next.towersSold !== counters.towersSold ||
+    next.kills !== counters.kills ||
+    next.totalGoldEarned !== counters.totalGoldEarned ||
+    !sameKillsByType(next.killsByType, counters.killsByType)
+  ) {
+    questEntity.set(QuestCounters, next);
+  }
+};
+
+const sameKillsByType = (
+  a: Partial<Record<EnemyType, number>>,
+  b: Partial<Record<EnemyType, number>>
+): boolean => {
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  return aKeys.every((key) => a[key as EnemyType] === b[key as EnemyType]);
 };

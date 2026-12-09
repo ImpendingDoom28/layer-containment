@@ -1,6 +1,10 @@
 import { useThree, useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
-import { MathUtils, PerspectiveCamera as ThreePerspectiveCamera, Vector3 } from "three";
+import {
+  MathUtils,
+  PerspectiveCamera as ThreePerspectiveCamera,
+  Vector3,
+} from "three";
 import { PerspectiveCamera } from "@react-three/drei";
 import {
   gridOffsetSelector,
@@ -47,6 +51,7 @@ import {
   useSettingsStore,
 } from "../../../core/stores/useSettingsStore";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
+import { useBaseHealth } from "../../../core/hooks/useBaseHealth";
 import {
   flatCombatPointToWorldPosition,
   getPlanetRadius,
@@ -132,7 +137,8 @@ export const GameCamera = ({
           return;
         }
         if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          shakeRemainingMsRef.current = UI_ACTION_DENIED_CAMERA_SHAKE_DURATION_MS;
+          shakeRemainingMsRef.current =
+            UI_ACTION_DENIED_CAMERA_SHAKE_DURATION_MS;
         }
       }
     );
@@ -144,58 +150,60 @@ export const GameCamera = ({
   // Both reuse the denied-shake decay in useFrame (a linear fade of a single
   // directional kick) at a much smaller amplitude. Skipped under
   // `prefers-reduced-motion`, like the denial shake.
+  const baseHealth = useBaseHealth();
+  const lastBaseHealthRef = useRef(0);
+
+  // Flat-field (x, z) mapped onto the planet surface: the kick aims at where
+  // the blast actually is. No position (base damage) falls back to the field
+  // center, which on a spherical field is straight up.
+  const flatToWorld = (
+    data: { worldPosition?: { x: number; z: number } } | undefined
+  ): Vector3 => {
+    const origin = data?.worldPosition ?? CAMERA_PUNCH_ORIGIN;
+    return flatCombatPointToWorldPosition(
+      origin.x,
+      origin.z,
+      0.15,
+      getPlanetRadius(gridSize, tileSize)
+    );
+  };
+
+  const startPunch = (
+    amplitude: number,
+    durationMs: number,
+    target: Vector3
+  ) => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    const current = camera.position;
+    const dx = target.x - current.x;
+    const dy = target.y - current.y;
+    const dz = target.z - current.z;
+    const len = Math.hypot(dx, dy, dz);
+    const punch = punchRef.current;
+    punch.amplitude = amplitude;
+    punch.durationMs = durationMs;
+    punch.remainingMs = durationMs;
+    if (len < 1e-6) {
+      punch.direction.set(0, 0, 0);
+    } else {
+      punch.direction.set(dx / len, dy / len, dz / len);
+    }
+  };
+
+  // The explosion and comet-impact punches are view-driven signals (the
+  // detonation FX and the comet reveal), not world state, so they stay on the
+  // event bus. The base-damage punch is world state (the base's health
+  // drops), so it is driven from the world below instead of
+  // `BASE_DAMAGE_TAKEN`.
   useEffect(() => {
-    const flatToWorld = (
-      data: { worldPosition?: { x: number; z: number } } | undefined
-    ): Vector3 => {
-      // Flat-field (x, z) mapped onto the planet surface: the kick aims at
-      // where the blast actually is. No position (base damage) falls back to
-      // the field center, which on a spherical field is straight up.
-      const origin = data?.worldPosition ?? CAMERA_PUNCH_ORIGIN;
-      return flatCombatPointToWorldPosition(
-        origin.x,
-        origin.z,
-        0.15,
-        getPlanetRadius(gridSize, tileSize)
-      );
-    };
-
-    const startPunch = (amplitude: number, durationMs: number, target: Vector3) => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        return;
-      }
-      const current = camera.position;
-      const dx = target.x - current.x;
-      const dy = target.y - current.y;
-      const dz = target.z - current.z;
-      const len = Math.hypot(dx, dy, dz);
-      const punch = punchRef.current;
-      punch.amplitude = amplitude;
-      punch.durationMs = durationMs;
-      punch.remainingMs = durationMs;
-      if (len < 1e-6) {
-        punch.direction.set(0, 0, 0);
-      } else {
-        punch.direction.set(dx / len, dy / len, dz / len);
-      }
-    };
-
     const onExplosion = (data: {
       worldPosition?: { x: number; z: number };
     }) => {
       startPunch(
         CAMERA_PUNCH_EXPLOSION_AMPLITUDE,
         CAMERA_PUNCH_EXPLOSION_DURATION_MS,
-        flatToWorld(data)
-      );
-    };
-
-    const onBaseDamage = (data: {
-      worldPosition?: { x: number; z: number };
-    }) => {
-      startPunch(
-        CAMERA_PUNCH_BASE_DAMAGE_AMPLITUDE,
-        CAMERA_PUNCH_BASE_DAMAGE_DURATION_MS,
         flatToWorld(data)
       );
     };
@@ -214,23 +222,41 @@ export const GameCamera = ({
       GameEvent.PROJECTILE_EXPLOSION,
       onExplosion
     );
-    const unsubscribeBaseDamage = gameEvents.on(
-      GameEvent.BASE_DAMAGE_TAKEN,
-      onBaseDamage
-    );
     const unsubscribeCometImpact = gameEvents.on(
       GameEvent.COMET_IMPACT,
       onCometImpact
     );
     return () => {
       unsubscribeExplosion();
-      unsubscribeBaseDamage();
       unsubscribeCometImpact();
       punchRef.current = createIdlePunch();
       camera.position.sub(punchOffsetRef.current);
       punchOffsetRef.current.set(0, 0, 0);
     };
+    // `startPunch` / `flatToWorld` close over exactly `camera`, `gridSize` and
+    // `tileSize`, so they are stable across those deps; re-subscribing on them
+    // keeps the listeners fresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera, gridSize, tileSize]);
+
+  // The base-damage punch: the base's health is world state (the `isBase`
+  // entity's `HealthInfo`), so it is detected from the world the same way
+  // `HUDBaseDamageFlash` detects it — a drop in the reactive `baseHealth`
+  // read — instead of the `BASE_DAMAGE_TAKEN` event. Re-baseline without a
+  // punch on the first read and on any increase (heal / run reset).
+  useEffect(() => {
+    if (baseHealth < lastBaseHealthRef.current) {
+      lastBaseHealthRef.current = baseHealth;
+      startPunch(
+        CAMERA_PUNCH_BASE_DAMAGE_AMPLITUDE,
+        CAMERA_PUNCH_BASE_DAMAGE_DURATION_MS,
+        flatToWorld(undefined)
+      );
+    } else {
+      lastBaseHealthRef.current = baseHealth;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baseHealth, camera, gridSize, tileSize]);
 
   // On-screen D-pad (mobile control scheme): the pad holds/releases camera
   // moves through the event emitter, the same source of truth as physical

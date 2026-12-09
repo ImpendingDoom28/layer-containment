@@ -9,6 +9,7 @@ import {
   DoubleSide,
   Euler,
   Float32BufferAttribute,
+  FrontSide,
   Matrix4,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -28,7 +29,11 @@ import {
   type Points,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import ghostVeilSilhouetteUrl from "./assets/ghost-veil-silhouette.png?url";
+// Inlined as a data URL (the mask is ~90 KB): it ships inside the cached
+// bundle, so a Missing Out enemy renders its veil on first use even when the
+// device is offline (a hashed file asset would be a runtime request the
+// service worker does not precache).
+import ghostVeilSilhouetteUrl from "./assets/ghost-veil-silhouette.png?inline";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import {
@@ -156,8 +161,10 @@ const GHOST_VEIL_CENTER_Y = 0.5;
 // sits at the shell's center, and the loaded models reach at most
 // `enemySize` from it, so 1.05 * enemySize keeps every part of the shell
 // outside any body (only 0.3 would sit inside the fallback sphere and be
-// depth-clipped to a faint rim). Double-sided, with the silhouette mirrored
-// in the shader for the back faces so the ghost reads correctly all around.
+// depth-clipped to a faint rim). Front-side only: the yaw billboard keeps a
+// front face toward the camera from any angle, and a single layer keeps the
+// alpha exactly at the uniform (double-sided would draw the shell's inner
+// surface over the outer one, stacking the alpha).
 const GHOST_VEIL_GEOMETRY: CylinderGeometry = new CylinderGeometry(
   GHOST_VEIL_RADIUS,
   GHOST_VEIL_RADIUS,
@@ -166,14 +173,20 @@ const GHOST_VEIL_GEOMETRY: CylinderGeometry = new CylinderGeometry(
   1,
   true
 );
+// The enemy's up in the veil group's parent-local frame (the enemy group is
+// aligned with the world up on the planet surface, so local +y is the enemy's
+// up): the axis the shell's face swivels around when it yaw-billboards to the
+// camera.
+const VEIL_UP = new Vector3(0, 1, 0);
 
 // The ghost's *shape*: a static silhouette baked in Blender (a 2D curve —
 // rounded crown, straight sides, wavy tattered hem — rendered to a soft
 // mask). It anchors the veil to the enemy: the shape does not scroll, so the
 // ghost reads as a stable spectral form while the mist inside it flows.
-// `?url` keeps it as a URL (Vite inlines small PNGs as data URLs); in node
-// (RTTR) the loader is skipped and the shape uniform is null — the shader
-// then sees no shape and draws nothing, which is fine for the test.
+// `?inline` resolves to a data URL (the mask ships inside the cached bundle,
+// so the veil works offline on first use); in node (RTTR) the loader is
+// skipped and the shape uniform is null — the shader then sees no shape and
+// draws nothing, which is fine for the test.
 let ghostVeilShape: Texture | null | undefined;
 const getGhostVeilShape = (): Texture | null => {
   if (ghostVeilShape !== undefined) return ghostVeilShape;
@@ -276,9 +289,7 @@ const getGhostVeilMist = (): CanvasTexture | null => {
 // white-blue) and the mist amount (alpha); the alpha stays linear in the
 // fields — no hot spots, just a smooth translucent sheet. uOpacity scales
 // the overall strength (it breathes per frame) and the color brightens
-// slightly with the field and the tier. On the shell's back faces the
-// silhouette is mirrored horizontally so the face reads correctly from
-// behind as well as from in front.
+// slightly with the field and the tier.
 const GHOST_VEIL_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -298,10 +309,13 @@ const GHOST_VEIL_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     // The ghost shape is static (anchored to the enemy), so it is sampled
     // straight from vUv; the mask lives in its red channel (white ghost on
-    // black). On the back faces of the shell the texture is mirrored
-    // horizontally (1 - u), so the face reads correctly from behind too.
-    float shapeUvU = gl_FrontFacing ? vUv.x : 1.0 - vUv.x;
-    float shape = texture2D(uShape, vec2(shapeUvU, vUv.y)).r;
+    // black). The mask is offset by half a tile (fract) so its center sits
+    // on the cylinder's u = 0 edge — the side that faces the camera after the
+    // yaw billboard — instead of the seam on the far side where the body
+    // would hide it. The offset makes the ghost a consistent volume: the
+    // face on the near side, the profiles on the sides, the dark mask ends
+    // meeting at the far seam (invisible behind the body).
+    float shape = texture2D(uShape, vec2(fract(vUv.x + 0.5), vUv.y)).r;
     // The mist drifts upward (the texture tiles seamlessly, so the scroll
     // never shows a seam) and sways with a slow lateral wave. Sampling from
     // decreasing v over time moves the features up the sheet.
@@ -346,7 +360,7 @@ const getGhostVeilMaterial = (color: string, tier: number): ShaderMaterial => {
     transparent: true,
     depthWrite: false,
     depthTest: true,
-    side: DoubleSide,
+    side: FrontSide,
     blending: NormalBlending,
   });
   ghostVeilMaterialCache.set(key, material);
@@ -750,7 +764,6 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
     const veilCamPos = useRef(new Vector3());
     const veilSelfPos = useRef(new Vector3());
     const veilDir = useRef(new Vector3());
-    const veilParentUp = useRef(new Vector3());
     const veilRight = useRef(new Vector3());
     const veilBasis = useRef(new Matrix4());
     const ringRef = useRef<Mesh>(null);
@@ -905,13 +918,14 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
         const veilTime = reducedMotion
           ? 0
           : getSimulationTime(state.clock.elapsedTime);
-        // Yaw-billboard the shell: its face turns toward the camera around the
-        // enemy's world up (no pitch), so the ghost reads upright from any
-        // angle while the shell keeps wrapping the body. The local
-        // quaternion is rebuilt every frame from the *parent's* world pose —
-        // never folded back from the shell's own rotation, which would make it
-        // oscillate between camera-facing and parent-aligned every frame
-        // (the same anti-pattern the health bar's billboard avoids).
+        // Yaw-billboard the shell: its face turns toward the camera around
+        // the enemy's up (no pitch), so the ghost reads upright from any
+        // angle while the shell keeps wrapping the body. Everything is built
+        // in the *parent's* local frame (the direction to the camera
+        // transformed into it, the enemy's up as local +y), so the resulting
+        // local quaternion is a pure yaw — no world-space mixing, no folding
+        // the shell's own previous rotation back in (the oscillation
+        // anti-pattern the health bar's billboard avoids).
         const veilParent = veilRef.current.parent;
         if (veilParent) {
           veilParent.getWorldQuaternion(veilParentQuat.current);
@@ -919,10 +933,8 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
           const veilCamWorldPos = state.camera.getWorldPosition(
             veilCamPos.current
           );
-          veilSelfPos.current.setFromMatrixPosition(
-            veilRef.current.matrixWorld
-          );
-          // The view direction to the camera, in the parent's local frame,
+          veilRef.current.getWorldPosition(veilSelfPos.current);
+          // The view direction to the camera in the parent's local frame,
           // kept horizontal (no pitch) so the shell never tilts. Degenerate
           // when the camera sits straight above, in which case the shell
           // simply keeps its last facing.
@@ -934,28 +946,15 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
             veilDir.current.set(0, 0, 1);
           }
           veilDir.current.normalize();
-          // Build the group's world orientation from an orthonormal basis:
-          // the face (local +z) toward the camera along the horizon, the
-          // crown (local +y) along the enemy's world up, local +x to the
-          // right. Converting back to the parent's local frame (parent^-1 *
-          // world) always yields a yaw-only rotation — the face swivels
-          // around the enemy's up and the shell stays vertical from any
-          // angle.
-          veilParentUp.current
-            .set(0, 1, 0)
-            .applyQuaternion(veilParentQuat.current);
           veilRight.current
-            .crossVectors(veilParentUp.current, veilDir.current)
+            .crossVectors(VEIL_UP, veilDir.current)
             .normalize();
           veilBasis.current.makeBasis(
             veilRight.current,
-            veilParentUp.current,
+            VEIL_UP,
             veilDir.current
           );
           veilRef.current.quaternion.setFromRotationMatrix(veilBasis.current);
-          veilRef.current.quaternion.premultiply(
-            veilParentQuatInv.current
-          );
         }
         // The breath is a slow, gentle swell (a ~4 s cycle, small amplitude):
         // it must read as the ghost easing, not as a flickering pulse.

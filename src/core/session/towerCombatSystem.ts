@@ -28,8 +28,7 @@ import {
 import { Position } from "../ecs/traits/position";
 import { useGameStore } from "../stores/useGameStore";
 import type { Enemy, Projectile } from "../types/game";
-import { GameEvent } from "../types/enums/events";
-import { gameEvents } from "../../utils/eventEmitter";
+import { towerFireReceipt } from "../ecs/traits/event";
 import {
   findEnemiesInLine,
   getRayObstacleClipDistance,
@@ -46,7 +45,10 @@ import type { SimulationFrame } from "./types";
 
 // Small helper: the `Targeting` relation must point at the enemy *entity*,
 // so resolve the enemy domain id to its entity before linking.
-const findEnemyEntityById = (world: World, enemyId: number): Entity | undefined =>
+const findEnemyEntityById = (
+  world: World,
+  enemyId: number
+): Entity | undefined =>
   world
     .query(IsEnemy, EnemyState)
     .find((e) => e.get(EnemyState)?.id === enemyId);
@@ -85,14 +87,19 @@ export const normalizeAngleDelta = (delta: number): number => {
 
 // Yaw (about Y) pointing the turret's rest muzzle (local +Z) at a flat
 // (x, z) direction from the tower: yaw = atan2(dx, dz).
-export const yawToward = (towerX: number, towerZ: number, x: number, z: number): number =>
-  Math.atan2(x - towerX, z - towerZ);
+export const yawToward = (
+  towerX: number,
+  towerZ: number,
+  x: number,
+  z: number
+): number => Math.atan2(x - towerX, z - towerZ);
 
 // Eased turn of `from` toward `to` with rate TOWER_TURN_LAMBDA (the same ease
 // the enemies use for their facing): `1 - exp(-8 * dt)` of the remaining arc
 // per frame, so the swing decelerates as it converges.
 export const stepYaw = (from: number, to: number, dt: number): number =>
-  from + normalizeAngleDelta(to - from) * (1 - Math.exp(-TOWER_TURN_LAMBDA * dt));
+  from +
+  normalizeAngleDelta(to - from) * (1 - Math.exp(-TOWER_TURN_LAMBDA * dt));
 
 type FireProjectile = (projectile: Omit<Projectile, "id">) => Projectile;
 
@@ -120,7 +127,8 @@ export const createTowerCombatSystem = (
   // per-tick stale-map sweeps are needed.
   const _muzzleLocal = new Vector3();
   const _muzzleWorld = new Vector3();
-  let cachedTowerTypes: ReturnType<typeof useGameStore.getState>["towerTypes"] = null;
+  let cachedTowerTypes: ReturnType<typeof useGameStore.getState>["towerTypes"] =
+    null;
   // The level's static data (LOS buildings + the path end footprints) is
   // cached per `IsLevel` entity: it changes only on level load, so the
   // obstacles list is rebuilt only when the entity changes.
@@ -200,7 +208,18 @@ export const createTowerCombatSystem = (
       )
       .updateEach(
         (
-          [grid, position, fireRate, fireState, repickTime, lastTarget, turretYaw, muzzleCursor, targeting, effectiveStats],
+          [
+            grid,
+            position,
+            fireRate,
+            fireState,
+            repickTime,
+            lastTarget,
+            turretYaw,
+            muzzleCursor,
+            targeting,
+            effectiveStats,
+          ],
           entity
         ) => {
           const cfg = cachedTowerTypes?.[grid.type];
@@ -246,7 +265,9 @@ export const createTowerCombatSystem = (
           const cachedId =
             entity.targetFor(Targeting)?.get(EnemyState)?.id ?? -1;
           const cachedEnemy: Enemy | null =
-            cachedId >= 0 ? (enemies.find((e) => e.id === cachedId) ?? null) : null;
+            cachedId >= 0
+              ? (enemies.find((e) => e.id === cachedId) ?? null)
+              : null;
 
           let pickedTarget: Enemy | null = cachedEnemy;
           const cachedIsStale =
@@ -300,7 +321,12 @@ export const createTowerCombatSystem = (
           let desiredYaw = currentYaw;
           let steppedYaw = currentYaw;
           if (pickedTarget) {
-            desiredYaw = yawToward(position.x, position.z, pickedTarget.x, pickedTarget.z);
+            desiredYaw = yawToward(
+              position.x,
+              position.z,
+              pickedTarget.x,
+              pickedTarget.z
+            );
             steppedYaw = stepYaw(currentYaw, desiredYaw, frame.deltaSeconds);
             turretYaw.yaw = steppedYaw;
             if (node) {
@@ -310,7 +336,8 @@ export const createTowerCombatSystem = (
 
           if (
             pickedTarget &&
-            Math.abs(normalizeAngleDelta(desiredYaw - steppedYaw)) > TOWER_AIM_TOLERANCE
+            Math.abs(normalizeAngleDelta(desiredYaw - steppedYaw)) >
+              TOWER_AIM_TOLERANCE
           ) {
             return;
           }
@@ -388,13 +415,12 @@ export const createTowerCombatSystem = (
           );
 
           const muzzleOffsets = cfg.muzzle?.muzzleOffsets;
-          const muzzleSpec =
-            muzzleOffsets?.length
-              ? muzzleOffsets[muzzleCursor.index % muzzleOffsets.length]
-              : cfg.muzzle?.muzzle;
+          const muzzleSpec = muzzleOffsets?.length
+            ? muzzleOffsets[muzzleCursor.index % muzzleOffsets.length]
+            : cfg.muzzle?.muzzle;
           if (muzzleOffsets?.length) {
             muzzleCursor.index =
-              ((muzzleCursor.index + 1) % muzzleOffsets.length);
+              (muzzleCursor.index + 1) % muzzleOffsets.length;
           }
           const startWorld = _muzzleWorld;
           const muzzleNode = entity.get(TurretNodeRef);
@@ -446,18 +472,20 @@ export const createTowerCombatSystem = (
 
           lastTarget.id = firedTarget.id;
           fireState.lastFireTime = currentTime;
-          gameEvents.emit(GameEvent.TOWER_FIRE, {
-            towerId: grid.id,
-            towerType: grid.type,
-            worldPosition: {
-              x: startWorld.x,
-              y: startWorld.y,
-              z: startWorld.z,
-            },
-            muzzleLocal: muzzleSpec
-              ? { x: muzzleSpec.x, y: muzzleSpec.y, z: muzzleSpec.z }
-              : null,
-          });
+          world.spawn(
+            towerFireReceipt({
+              towerId: grid.id,
+              towerType: grid.type,
+              worldPosition: {
+                x: startWorld.x,
+                y: startWorld.y,
+                z: startWorld.z,
+              },
+              muzzleLocal: muzzleSpec
+                ? { x: muzzleSpec.x, y: muzzleSpec.y, z: muzzleSpec.z }
+                : null,
+            })
+          );
         }
       );
   };
@@ -469,5 +497,3 @@ export const createTowerCombatSystem = (
     hasTowerTarget,
   };
 };
-
-

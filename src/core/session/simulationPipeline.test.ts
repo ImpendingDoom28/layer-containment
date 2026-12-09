@@ -29,6 +29,8 @@ const createSystems = (calls: string[]): SimulationPipelineSystems => ({
   updateWaves: () => calls.push("waves"),
   resolveWin: () => calls.push("resolve-win"),
   foldStats: () => calls.push("stats"),
+  foldQuests: () => calls.push("quests"),
+  eventSink: () => calls.push("sink"),
 });
 
 describe("runSimulationPipeline", () => {
@@ -53,6 +55,8 @@ describe("runSimulationPipeline", () => {
       "damage",
       "request-defeat",
       "stats",
+      "quests",
+      "sink",
     ]);
   });
 
@@ -76,6 +80,8 @@ describe("runSimulationPipeline", () => {
       "damage",
       "request-defeat",
       "stats",
+      "quests",
+      "sink",
     ]);
   });
 });

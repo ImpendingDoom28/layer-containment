@@ -1,65 +1,59 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { runDamageSystem } from "./damageSystem";
 import { isBase } from "../traits/base";
 import { damageRequest } from "../traits/damage";
+import { baseDamageReceipt } from "../traits/event";
 import { HealthInfo } from "../traits/health";
 import { testWorld } from "../world";
-import { gameEvents } from "../../../utils/eventEmitter";
-import { GameEvent } from "../../types/enums/events";
 
-const clearDamaged = () => {
-  for (const entity of [...testWorld.query(HealthInfo, damageRequest)]) {
+const clearAll = () => {
+  for (const entity of [...testWorld.query(HealthInfo)]) {
     entity.destroy();
   }
-  for (const entity of [...testWorld.query(HealthInfo)]) {
+  for (const entity of [...testWorld.query(baseDamageReceipt)]) {
     entity.destroy();
   }
 };
 
-describe("damageSystem base-damage punch event", () => {
-  const onBaseDamage = vi.fn();
-  let offBaseDamage: () => void;
-
+describe("damageSystem base-damage receipt", () => {
   beforeEach(() => {
-    clearDamaged();
-    onBaseDamage.mockClear();
-    offBaseDamage = gameEvents.on(GameEvent.BASE_DAMAGE_TAKEN, onBaseDamage);
+    clearAll();
   });
 
   afterEach(() => {
-    offBaseDamage();
-    clearDamaged();
+    clearAll();
   });
 
-  it("raises BASE_DAMAGE_TAKEN with the merged amount when the base is hit", () => {
+  it("raises a baseDamageReceipt with the merged amount when the base is hit", () => {
     testWorld
       .spawn(isBase, HealthInfo({ currentHealth: 100, maxHealth: 100 }))
       .add(damageRequest({ amount: 37 }));
 
     runDamageSystem(testWorld);
 
-    expect(onBaseDamage).toHaveBeenCalledTimes(1);
-    expect(onBaseDamage).toHaveBeenCalledWith({ amount: 37 });
+    const receipt = testWorld.queryFirst(baseDamageReceipt);
+    expect(receipt).toBeDefined();
+    expect(receipt?.get(baseDamageReceipt)?.amount).toBe(37);
     expect(testWorld.queryFirst(isBase)?.get(HealthInfo)?.currentHealth).toBe(
       63
     );
   });
 
-  it("does not raise the event for non-base damage targets", () => {
+  it("raises no receipt for non-base damage targets", () => {
     testWorld
       .spawn(HealthInfo({ currentHealth: 10, maxHealth: 10 }))
       .add(damageRequest({ amount: 4 }));
 
     runDamageSystem(testWorld);
 
-    expect(onBaseDamage).not.toHaveBeenCalled();
+    expect(testWorld.queryFirst(baseDamageReceipt)).toBeUndefined();
   });
 
   it("raises nothing when there is no pending damage", () => {
     runDamageSystem(testWorld);
 
-    expect(onBaseDamage).not.toHaveBeenCalled();
+    expect(testWorld.queryFirst(baseDamageReceipt)).toBeUndefined();
   });
 
   it("raises nothing when the base has no pending damage", () => {
@@ -67,6 +61,6 @@ describe("damageSystem base-damage punch event", () => {
 
     runDamageSystem(testWorld);
 
-    expect(onBaseDamage).not.toHaveBeenCalled();
+    expect(testWorld.queryFirst(baseDamageReceipt)).toBeUndefined();
   });
 });

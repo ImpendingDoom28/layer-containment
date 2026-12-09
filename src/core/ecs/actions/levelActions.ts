@@ -7,6 +7,7 @@ import type {
   PathWaypoint,
   WaveConfig,
 } from "../../types/game";
+import type { QuestConfig } from "../../types/quests";
 import {
   IsLevel,
   LevelBoss,
@@ -16,6 +17,7 @@ import {
   LevelPaths,
   LevelWaves,
 } from "../traits/level";
+import { LevelQuests } from "../traits/quest";
 
 /**
  * Static level data, captured at load time and stamped onto the single
@@ -34,6 +36,9 @@ export type LevelEntityData = {
   boss: BossConfig | null;
   buildings: Building[];
   enemyWeights: Record<EnemyType, number> | null;
+  /** The level's quest definitions (static level data). Optional: a level
+   * without quests stamps an empty `LevelQuests` (the HUD then shows none). */
+  quests?: QuestConfig[];
 };
 
 /**
@@ -61,7 +66,8 @@ export const levelActions = createActions((world) => ({
       }),
       LevelBoss(data.boss),
       LevelBuildings(data.buildings),
-      LevelEnemyWeights(data.enemyWeights)
+      LevelEnemyWeights(data.enemyWeights),
+      LevelQuests(data.quests ?? [])
     );
   },
 

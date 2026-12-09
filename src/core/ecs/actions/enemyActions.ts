@@ -5,8 +5,11 @@ import { useLevelStore } from "../../stores/useLevelStore";
 import { useGameStore } from "../../stores/useGameStore";
 import { getLevel } from "../selectors/level";
 import type { Enemy, TowerType } from "../../types/game";
-import { GameEvent } from "../../types/enums/events";
-import { gameEvents } from "../../../utils/eventEmitter";
+import {
+  enemyDodgedReceipt,
+  enemyKilledReceipt,
+  enemyReachedEndReceipt,
+} from "../traits/event";
 import { getPathDirection } from "../../../utils/pathUtils";
 import {
   IsStats,
@@ -89,7 +92,10 @@ const enemyToMotion = (enemyData: Enemy): EnemyMotionData => ({
   hasReachedEnd: false,
 });
 
-const enemyToFacing = (world: World, enemyData: Enemy): { x: number; z: number } => {
+const enemyToFacing = (
+  world: World,
+  enemyData: Enemy
+): { x: number; z: number } => {
   // Face the direction of travel at the spawn point so every enemy — whatever
   // its type — spawns looking down the path. The level's waypoint array is
   // read from the `IsLevel` entity (the simulation no longer reads the level
@@ -124,7 +130,10 @@ const enemyToLocomotion = (enemyData: Enemy): EnemyLocomotionData => {
   };
 };
 
-/** Settle a kill: reward, kill count, ENEMY_KILLED. Private to the enemy domain. */
+/**
+ * Settle a kill: reward, kill count, and the `ENEMY_KILLED` receipt (the event
+ * sink emits it for the view). Private to the enemy domain.
+ */
 const handleEnemyDeath = (world: World, enemy: Enemy): void => {
   const gameStatus = useGameStore.getState().gameStatus;
   useLevelStore.getState().addMoney(enemy.reward);
@@ -135,18 +144,20 @@ const handleEnemyDeath = (world: World, enemy: Enemy): void => {
       world.spawn(moneyEarnedRequest({ amount: enemy.reward }));
     }
   }
-  gameEvents.emit(GameEvent.ENEMY_KILLED, {
-    enemyId: enemy.id,
-    enemyType: enemy.type,
-    reward: enemy.reward,
-    size: enemy.size,
-    color: enemy.color,
-    worldPosition: {
-      x: enemy.x,
-      y: enemy.size / 2,
-      z: enemy.z,
-    },
-  });
+  world.spawn(
+    enemyKilledReceipt({
+      enemyId: enemy.id,
+      enemyType: enemy.type,
+      reward: enemy.reward,
+      size: enemy.size,
+      color: enemy.color,
+      worldPosition: {
+        x: enemy.x,
+        y: enemy.size / 2,
+        z: enemy.z,
+      },
+    })
+  );
 };
 
 export const enemyActions = createActions((world) => ({
@@ -318,15 +329,17 @@ export const enemyActions = createActions((world) => ({
           base.add(damageRequest({ amount: enemy.healthLoss }));
         }
       }
-      gameEvents.emit(GameEvent.ENEMY_REACHED_END, {
-        enemyId,
-        enemyType: enemy.type,
-        worldPosition: {
-          x: enemy.x,
-          y: enemy.size / 2,
-          z: enemy.z,
-        },
-      });
+      world.spawn(
+        enemyReachedEndReceipt({
+          enemyId,
+          enemyType: enemy.type,
+          worldPosition: {
+            x: enemy.x,
+            y: enemy.size / 2,
+            z: enemy.z,
+          },
+        })
+      );
     } else {
       handleEnemyDeath(world, enemy);
     }
@@ -369,15 +382,17 @@ export const enemyActions = createActions((world) => ({
     ) {
       const position = entity.get(Position);
       if (position) {
-        gameEvents.emit(GameEvent.ENEMY_DODGED, {
-          enemyId,
-          enemyType: enemy.type,
-          worldPosition: {
-            x: position.x,
-            y: enemy.size / 2,
-            z: position.z,
-          },
-        });
+        world.spawn(
+          enemyDodgedReceipt({
+            enemyId,
+            enemyType: enemy.type,
+            worldPosition: {
+              x: position.x,
+              y: enemy.size / 2,
+              z: position.z,
+            },
+          })
+        );
       }
       return false;
     }

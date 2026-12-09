@@ -5,8 +5,7 @@ import { useLevelStore } from "../../stores/useLevelStore";
 import { useUpgradeStore } from "../../stores/useUpgradeStore";
 import { useWaveStore } from "../../stores/useWaveStore";
 import { buildWaveQueue } from "../../../utils/waveEnemyCounts";
-import { gameEvents } from "../../../utils/eventEmitter";
-import { GameEvent } from "../../types/enums/events";
+import { waveStartedReceipt } from "../traits/event";
 import { enemyActions } from "./enemyActions";
 import { getLevel } from "../selectors/level";
 import { runPortalNextEnemySizeSystem } from "../systems/portalNextEnemySizeSystem";
@@ -189,12 +188,14 @@ export const waveActions = createActions((world) => ({
     runPortalNextEnemySizeSystem(world);
 
     const waypoint = pathWaypoints[0]?.[0];
-    gameEvents.emit(GameEvent.WAVE_STARTED, {
-      waveNumber: nextWave,
-      worldPosition: waypoint
-        ? { x: waypoint.x, y: waypoint.y, z: waypoint.z }
-        : { x: 0, y: 0, z: 0 },
-    });
+    world.spawn(
+      waveStartedReceipt({
+        waveNumber: nextWave,
+        worldPosition: waypoint
+          ? { x: waypoint.x, y: waypoint.y, z: waypoint.z }
+          : { x: 0, y: 0, z: 0 },
+      })
+    );
   },
 
   /**
@@ -212,9 +213,7 @@ export const waveActions = createActions((world) => ({
     const activeQueueLength = world.queryFirst(IsWave)
       ? world.query(IsPendingSpawn).length
       : 0;
-    return (
-      activeQueueLength + enemyActions(world).getRemainingEnemyCount()
-    );
+    return activeQueueLength + enemyActions(world).getRemainingEnemyCount();
   },
 
   /**

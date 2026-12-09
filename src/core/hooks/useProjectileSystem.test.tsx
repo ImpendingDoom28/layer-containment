@@ -7,9 +7,11 @@ import { useProjectileSystem } from "./useProjectileSystem";
 import type { EnemyActions } from "./useEnemyActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
-import { testWorld } from "../ecs/world";
-import { gameEvents } from "../../utils/eventEmitter";
-import { GameEvent } from "../types/enums/events";
+import { world } from "../ecs/world";
+import {
+  projectileExplosionReceipt,
+  projectileHitReceipt,
+} from "../ecs/traits/event";
 import type { Enemy, Projectile } from "../types/game";
 
 (globalThis as unknown as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] =
@@ -65,20 +67,20 @@ const HitProbe = ({ actions }: HitProbeProps) => {
   return null;
 };
 
-describe("useProjectileSystem explosion event", () => {
+describe("useProjectileSystem explosion receipt", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot> | null;
   const damageSpy = vi.fn();
-  const onExplosion = vi.fn();
-  const onHit = vi.fn();
 
   const mount = () => {
     const element: ReactNode = (
       <HitProbe
-        actions={{
-          damageEnemy: damageSpy,
-          slowEnemy: vi.fn(),
-        } as unknown as EnemyActions}
+        actions={
+          {
+            damageEnemy: damageSpy,
+            slowEnemy: vi.fn(),
+          } as unknown as EnemyActions
+        }
       />
     );
     const newRoot = createRoot(container);
@@ -90,14 +92,13 @@ describe("useProjectileSystem explosion event", () => {
 
   beforeEach(() => {
     damageSpy.mockClear();
-    onExplosion.mockClear();
-    onHit.mockClear();
-    gameEvents.on(GameEvent.PROJECTILE_EXPLOSION, onExplosion);
-    gameEvents.on(GameEvent.PROJECTILE_HIT, onHit);
     capturedHit.fn = undefined;
     container = document.createElement("div");
     document.body.appendChild(container);
-    enemyActions(testWorld).clearAllEnemies();
+    enemyActions(world).clearAllEnemies();
+    for (const entity of world.query(projectileExplosionReceipt))
+      entity.destroy();
+    for (const entity of world.query(projectileHitReceipt)) entity.destroy();
   });
 
   afterEach(() => {
@@ -108,17 +109,18 @@ describe("useProjectileSystem explosion event", () => {
       });
       root = null;
     }
-    gameEvents.off(GameEvent.PROJECTILE_EXPLOSION, onExplosion);
-    gameEvents.off(GameEvent.PROJECTILE_HIT, onHit);
-    enemyActions(testWorld).clearAllEnemies();
+    enemyActions(world).clearAllEnemies();
+    for (const entity of world.query(projectileExplosionReceipt))
+      entity.destroy();
+    for (const entity of world.query(projectileHitReceipt)) entity.destroy();
     container.remove();
   });
 
-  it("raises PROJECTILE_EXPLOSION for a rocket/AoE detonation", () => {
-    enemyActions(testWorld).spawnEnemy(baseEnemy(1, 3, -2));
+  it("raises a projectile explosion receipt for a rocket/AoE detonation", () => {
+    enemyActions(world).spawnEnemy(baseEnemy(1, 3, -2));
     mount();
 
-    const target = getEnemySnapshots(testWorld)[0]!;
+    const target = getEnemySnapshots(world)[0]!;
     act(() => {
       capturedHit.fn!(
         makeProjectile({ projectileType: "rocket", aoeRadius: 2 }),
@@ -126,9 +128,13 @@ describe("useProjectileSystem explosion event", () => {
       );
     });
 
-    expect(onHit).toHaveBeenCalledTimes(1);
-    expect(onExplosion).toHaveBeenCalledTimes(1);
-    expect(onExplosion).toHaveBeenCalledWith(
+    expect(world.query(projectileHitReceipt).length).toBe(1);
+    expect(world.query(projectileExplosionReceipt).length).toBe(1);
+    expect(
+      world
+        .query(projectileExplosionReceipt)[0]!
+        .get(projectileExplosionReceipt)
+    ).toEqual(
       expect.objectContaining({
         projectileId: 1,
         towerType: "brl",
@@ -137,11 +143,11 @@ describe("useProjectileSystem explosion event", () => {
     );
   });
 
-  it("raises PROJECTILE_EXPLOSION for an aoe shot", () => {
-    enemyActions(testWorld).spawnEnemy(baseEnemy(1, 1, 1));
+  it("raises a projectile explosion receipt for an aoe shot", () => {
+    enemyActions(world).spawnEnemy(baseEnemy(1, 1, 1));
     mount();
 
-    const target = getEnemySnapshots(testWorld)[0]!;
+    const target = getEnemySnapshots(world)[0]!;
     act(() => {
       capturedHit.fn!(
         makeProjectile({ projectileType: "aoe", aoeRadius: 3 }),
@@ -149,14 +155,14 @@ describe("useProjectileSystem explosion event", () => {
       );
     });
 
-    expect(onExplosion).toHaveBeenCalledTimes(1);
+    expect(world.query(projectileExplosionReceipt).length).toBe(1);
   });
 
-  it("does not raise PROJECTILE_EXPLOSION for a single-target hit", () => {
-    enemyActions(testWorld).spawnEnemy(baseEnemy(1, 0, 0));
+  it("does not raise an explosion receipt for a single-target hit", () => {
+    enemyActions(world).spawnEnemy(baseEnemy(1, 0, 0));
     mount();
 
-    const target = getEnemySnapshots(testWorld)[0]!;
+    const target = getEnemySnapshots(world)[0]!;
     act(() => {
       capturedHit.fn!(
         makeProjectile({
@@ -168,16 +174,16 @@ describe("useProjectileSystem explosion event", () => {
       );
     });
 
-    expect(onHit).toHaveBeenCalledTimes(1);
+    expect(world.query(projectileHitReceipt).length).toBe(1);
     expect(damageSpy).toHaveBeenCalled();
-    expect(onExplosion).not.toHaveBeenCalled();
+    expect(world.query(projectileExplosionReceipt).length).toBe(0);
   });
 
-  it("does not raise PROJECTILE_EXPLOSION for a beam hit", () => {
-    enemyActions(testWorld).spawnEnemy(baseEnemy(1, 0, 0));
+  it("does not raise an explosion receipt for a beam hit", () => {
+    enemyActions(world).spawnEnemy(baseEnemy(1, 0, 0));
     mount();
 
-    const target = getEnemySnapshots(testWorld)[0]!;
+    const target = getEnemySnapshots(world)[0]!;
     act(() => {
       capturedHit.fn!(
         makeProjectile({ projectileType: "beam", towerType: "laser" }),
@@ -185,6 +191,6 @@ describe("useProjectileSystem explosion event", () => {
       );
     });
 
-    expect(onExplosion).not.toHaveBeenCalled();
+    expect(world.query(projectileExplosionReceipt).length).toBe(0);
   });
 });

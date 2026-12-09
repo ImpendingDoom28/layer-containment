@@ -6,18 +6,24 @@ import {
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { portalActions } from "../ecs/actions/portalActions";
+import { questActions } from "../ecs/actions/questActions";
 import { runActions } from "../ecs/actions/runActions";
 import { statsActions } from "../ecs/actions/statsActions";
 import { towerActions } from "../ecs/actions/towerActions";
 import { waveActions } from "../ecs/actions/waveActions";
 import { runApplyEffectSystem } from "../ecs/systems/applyEffectSystem";
 import { runDamageSystem } from "../ecs/systems/damageSystem";
+import { runEventSink } from "../ecs/systems/eventSinkSystem";
 import { runEnemyDeathSystem } from "../ecs/systems/enemyDeathSystem";
 import { runEnemyMovementSystem } from "../ecs/systems/enemyMovementSystem";
 import { runEnemySplitSystem } from "../ecs/systems/enemySplitSystem";
-import { runBaseDefeatSystem, runWinSystem } from "../ecs/systems/gameProcessSystem";
+import {
+  runBaseDefeatSystem,
+  runWinSystem,
+} from "../ecs/systems/gameProcessSystem";
 import { runMedicHealPulseSystem } from "../ecs/systems/medicHealPulseSystem";
 import { runPathSwapSystem } from "../ecs/systems/pathSwapSystem";
+import { runQuestSystem } from "../ecs/systems/questSystem";
 import { runPhaseSystem } from "../ecs/systems/phaseSystem";
 import { runSlowSystem } from "../ecs/systems/slowSystem";
 import { runStatsSystem } from "../ecs/systems/statsSystem";
@@ -153,6 +159,7 @@ export const createGameSession = ({
     isRunStarting = false;
     currentLevelId = levelId;
     statsActions(world).startRunStats();
+    questActions(world).startRunQuests();
     // The per-run game entity (the win requests land on it) and the `IsLevel`
     // entity every sim system reads.
     runActions(world).startRun();
@@ -188,6 +195,7 @@ export const createGameSession = ({
     isRunStarting = false;
     clearRunState();
     statsActions(world).endRunStats();
+    questActions(world).endRunQuests();
     useGameStore.getState().resetGameState();
     useGameStore.getState().setGameStatus("menu");
   };
@@ -241,6 +249,12 @@ export const createGameSession = ({
       if (base && !base.has(requestBaseDefeat)) base.add(requestBaseDefeat);
     },
     foldStats,
+    // The quest counters are folded from the just-folded stats and this
+    // frame's event receipts, then the receipts are drained onto the bus.
+    // Both run every tick (outside the gameplay guard) so build-phase tower
+    // place/sell receipts and pause-adjacent end states settle within a frame.
+    foldQuests: () => runQuestSystem(world),
+    eventSink: () => runEventSink(world),
   };
 
   const tick = (frame: SimulationFrame) => {
@@ -280,7 +294,8 @@ export const createGameSession = ({
     // communication channel.
     registerTurretNode: (towerId: number, node: Object3D | null) =>
       towerActions(world).registerTurretNode(towerId, node),
-    hasTowerTarget: (towerId: number) => towerActions(world).hasTowerTarget(towerId),
+    hasTowerTarget: (towerId: number) =>
+      towerActions(world).hasTowerTarget(towerId),
     markTowerDeploying: (towerId: number, deploying: boolean) =>
       towerActions(world).markTowerDeploying(towerId, deploying),
   };

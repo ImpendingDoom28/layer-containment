@@ -142,14 +142,14 @@ const materialCache = new Map<string, MeshStandardMaterial>();
 // is a group at [0, size/2, 0] holding a model recentered on its bounding-box
 // center (the fallback is a unit sphere scaled to radius `size`), so the
 // body's vertical center sits at y = 0.5 * size (it spans [-0.5, 1.5] * size).
-// The shell is a little wider and taller than the body and is centered on that
-// same point, so it wraps the whole silhouette like a ghost while the body
-// stays visible through it. Per-frame scale adds the tier width and the
-// breathing swell.
-const GHOST_VEIL_RADIUS = 1.05;
-const GHOST_VEIL_HEIGHT = 2.2;
-const GHOST_VEIL_OPACITY_BASE = 0.25;
-const GHOST_VEIL_OPACITY_STEP = 0.025;
+// The shell hugs the body tightly (2% above the widest extent — the fallback
+// sphere's radius — so it never clips the model) and is centered on the same
+// point, so it reads as a mist clinging to the enemy rather than a loose
+// shell. Per-frame scale adds the tier width and the breathing swell.
+const GHOST_VEIL_RADIUS = 1.02;
+const GHOST_VEIL_HEIGHT = 2.0;
+const GHOST_VEIL_OPACITY_BASE = 0.125;
+const GHOST_VEIL_OPACITY_STEP = 0.0125;
 const GHOST_VEIL_TIER_STEP = 0.05;
 const GHOST_VEIL_BREATH = 0.03;
 // The group sits on the body's vertical center (y = 0.5 * size) so the shell
@@ -158,14 +158,13 @@ const GHOST_VEIL_CENTER_Y = 0.5;
 // A closed cylinder: the full-bleed ghost mask (white field, tattered hem,
 // face) wraps the sides, and the caps seal the open ends so nothing shows
 // through the hollow — the shell reads as a solid spectral volume. The radius
-// clears the body's horizontal extent with depthTest on: the fallback body is
-// an opaque sphere of radius `enemySize` whose center sits at the shell's
-// center, and the loaded models reach at most `enemySize` from it, so
-// 1.05 * enemySize keeps every part of the shell outside any body (only 0.3
-// would sit inside the fallback sphere and be depth-clipped to a faint rim).
-// Front-side only: a single layer keeps the alpha exactly at the uniform
-// (double-sided would draw the shell's inner surface over the outer one,
-// stacking the alpha).
+// sits just above the body's horizontal extent with depthTest on: the
+// fallback body is an opaque sphere of radius `enemySize` whose center sits
+// at the shell's center, and the loaded models never reach farther than
+// `enemySize` from it, so 1.02 * enemySize keeps the shell outside any body
+// while hugging it as closely as depthTest allows. Front-side only: a single
+// layer keeps the alpha exactly at the uniform (double-sided would draw the
+// shell's inner surface over the outer one, stacking the alpha).
 const GHOST_VEIL_GEOMETRY: CylinderGeometry = new CylinderGeometry(
   GHOST_VEIL_RADIUS,
   GHOST_VEIL_RADIUS,
@@ -286,14 +285,14 @@ const getGhostVeilMist = (): CanvasTexture | null => {
   return texture;
 };
 
-// The veil's fragment program: the ghost reads as a steady, solid form
-// (a constant base fill under the silhouette) while a wisp field drifts
-// slowly upward with a gentle lateral sway, so it flows like a ghost rather
-// than standing still. The texture carries the ghost's hue (rgb, tinted
-// white-blue) and the mist amount (alpha); the alpha stays linear in the
-// fields — no hot spots, just a smooth translucent sheet. uOpacity scales
-// the overall strength (it breathes per frame) and the color brightens
-// slightly with the field and the tier.
+// The veil's fragment program: the ghost is a wisp of mist around the
+// enemy — its silhouette edges ripple slowly (the tattered hem undulates),
+// and the wisp field inside drifts upward with a gentle lateral sway, so
+// the whole form flows like vapor rather than standing still. The texture
+// carries the ghost's hue (rgb, tinted white-blue) and the mist amount
+// (alpha); the alpha stays linear in the fields — no hot spots. uOpacity
+// scales the overall strength (it breathes per frame) and the color
+// brightens slightly with the field and the tier.
 const GHOST_VEIL_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -313,28 +312,44 @@ const GHOST_VEIL_FRAGMENT_SHADER = /* glsl */ `
   uniform float uCap;
   varying vec2 vUv;
   void main() {
-    // The ghost shape is static (anchored to the enemy), so it is sampled
-    // straight from vUv; the mask lives in its red channel. The mask is
-    // full-bleed (the whole tile is the ghost, the face at its center), so
-    // the shell reads as a solid volume; the half-tile offset lands the face
-    // on the cylinder's u = 0 edge (local +z), which the fixed quarter turn
-    // points at the enemy's heading (local +x). The caps (uCap) ignore the
-    // shape entirely and are a plain mist sheet, sealing the cylinder ends.
+    // The ghost shape is anchored to the enemy but *not* rigid: its edges
+    // (the tattered hem, the crown) ripple slowly — one wave around the
+    // circumference traveling along it, plus a vertical bob with two waves
+    // around — so the silhouette undulates like mist while the face (the
+    // mask's center) stays put. The mask is full-bleed (the whole tile is
+    // the ghost), so the shell reads as a solid volume; the half-tile
+    // offset lands the face on the cylinder's u = 0 edge (local +z), which
+    // the fixed quarter turn points at the enemy's heading (local +x). The
+    // caps (uCap) ignore the shape entirely and are a plain mist sheet,
+    // sealing the cylinder ends.
+    // Two ripples at different speeds: a slow primary traveling around the
+    // circumference (one wave) plus a faster, finer second (two waves), so
+    // the edges undulate like drifting mist instead of a single uniform
+    // wobble. The ripple is held out around the face (the mask's center) so
+    // the eyes keep looking the way the enemy walks; only the silhouette
+    // (the tattered hem, the sides, the crown) waves.
+    float baseU = fract(vUv.x + 0.5);
+    float ripple = 0.035 * sin(vUv.y * 6.2831 + uTime * 0.3)
+      + 0.012 * sin(vUv.y * 12.566 - uTime * 0.7);
+    float faceHold = 1.0 - smoothstep(0.08, 0.30, abs(baseU - 0.5));
+    float shapeUvX = fract(baseU + ripple * faceHold);
+    // A slow vertical bob gives the whole sheet a gentle sway.
+    float shapeUvY = vUv.y + 0.03 * sin(vUv.x * 12.566 + uTime * 0.45);
     float shape = uCap > 0.5
       ? 1.0
-      : texture2D(uShape, vec2(fract(vUv.x + 0.5), vUv.y)).r;
+      : texture2D(uShape, vec2(shapeUvX, shapeUvY)).r;
     // The mist drifts upward (the texture tiles seamlessly, so the scroll
     // never shows a seam) and sways with a slow lateral wave. Sampling from
     // decreasing v over time moves the features up the sheet.
-    vec2 uv = vUv - vec2(0.0, 0.03) * uTime;
-    uv.x += sin(vUv.y * 4.0 + uTime * 0.4) * 0.015;
+    vec2 uv = vUv - vec2(0.0, 0.045) * uTime;
+    uv.x += sin(vUv.y * 4.0 + uTime * 0.55) * 0.035;
     vec4 mist = texture2D(uMist, uv);
     // A very slight, slow shimmer keeps the ghost alive without flicker.
-    float shimmer = 0.95 + 0.05 * sin(uTime * 1.1 + vUv.x * 3.0);
-    // A constant base fill (35%) under the mist keeps the ghost a steady,
-    // solid form instead of dissolving into wherever the vapor is thin; the
-    // product stays linear in the fields — no hot spots.
-    float alpha = shape * (0.35 + 0.65 * mist.a) * uOpacity * shimmer;
+    float shimmer = 0.94 + 0.06 * sin(uTime * 1.3 + vUv.x * 3.0);
+    // A lighter base fill (25%) under the mist keeps the ghost translucent
+    // and wispy — the vapor bands, not a flat sheet, carry its body — while
+    // the product stays linear in the fields (no hot spots).
+    float alpha = shape * (0.25 + 0.75 * mist.a) * uOpacity * shimmer;
     if (alpha < 0.003) discard;
     // The color brightens a little where the mist is dense and with tier.
     float glow = 0.9 + 0.2 * mist.a * (0.6 + 0.4 * uTier);
@@ -960,8 +975,6 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
               (layout.missingOutTier - 1) * GHOST_VEIL_TIER_STEP +
               veilBreath * GHOST_VEIL_BREATH)
         );
-        // The sides carry the animated face; the caps are a flat sheet that
-        // needs no per-frame uniform. Both breathe with the same opacity.
         // The sides carry the animated face (uTime/uTier ride the breath);
         // the caps are a flat sheet whose only varying uniform is the same
         // breathing opacity.
@@ -970,12 +983,12 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
         material.uniforms["uTime"].value = veilTime;
         material.uniforms["uTier"].value = layout.missingOutTier;
         // The opacity rides the same slow breath but with a shallow swing
-        // (±0.03 around the base), so the veil brightens and settles without
+        // (±0.015 around the base), so the veil brightens and settles without
         // strobing.
         const veilOpacity =
           GHOST_VEIL_OPACITY_BASE +
           (layout.missingOutTier - 1) * GHOST_VEIL_OPACITY_STEP +
-          0.06 * veilBreath;
+          0.03 * veilBreath;
         material.uniforms["uOpacity"].value = veilOpacity;
         capMaterial.uniforms["uOpacity"].value = veilOpacity;
       }

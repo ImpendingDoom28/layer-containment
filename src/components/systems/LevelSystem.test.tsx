@@ -3,10 +3,13 @@ import { createRoot } from "react-dom/client";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { WorldProvider } from "koota/react";
+
 import { LevelSystem } from "./LevelSystem";
 import { useLevelStore } from "../../core/stores/useLevelStore";
 import { useGameStore } from "../../core/stores/useGameStore";
 import { EntityIdProvider } from "../../core/contexts/EntityIdContext";
+import { world } from "../../core/ecs/world";
 import type { LevelConfigData } from "../../core/configs/levelConfig";
 
 const levelConfigMock = vi.fn();
@@ -59,7 +62,7 @@ describe("LevelSystem load failure", () => {
     act(() => {
       root.unmount();
     });
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     useGameStore.setState({
       tileSize: 0,
       towerTypes: null,
@@ -86,9 +89,11 @@ describe("LevelSystem load failure", () => {
 
     root = createRoot(container);
     const element: ReactNode = (
-      <EntityIdProvider>
-        <LevelSystem levelName="level_main" />
-      </EntityIdProvider>
+      <WorldProvider world={world}>
+        <EntityIdProvider>
+          <LevelSystem levelName="level_main" />
+        </EntityIdProvider>
+      </WorldProvider>
     );
     act(() => {
       root.render(element);
@@ -107,9 +112,11 @@ describe("LevelSystem load failure", () => {
 
     root = createRoot(container);
     const element: ReactNode = (
-      <EntityIdProvider>
-        <LevelSystem levelName="level_main" />
-      </EntityIdProvider>
+      <WorldProvider world={world}>
+        <EntityIdProvider>
+          <LevelSystem levelName="level_main" />
+        </EntityIdProvider>
+      </WorldProvider>
     );
     act(() => {
       root.render(element);

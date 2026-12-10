@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
 
 import { enemyActions } from "./enemyActions";
+import { levelActions } from "./levelActions";
 import { statsActions, sweepStatsReceipts } from "./statsActions";
 import { worldBaseActions } from "./baseActions";
 import { getEnemySnapshots } from "../selectors/enemySnapshots";
@@ -18,13 +19,15 @@ import {
 import { testWorld } from "../world";
 import { splitRequest } from "../traits/split";
 import { useGameStore } from "../../stores/useGameStore";
-import { useLevelStore } from "../../stores/useLevelStore";
 import type { Enemy, EnemyConfig, EnemyType } from "../../types/game";
 import { runEnemyDeathSystem } from "../systems/enemyDeathSystem";
 import { runEnemySplitSystem } from "../systems/enemySplitSystem";
 import { SPLITTER_DEATH_PREBURST_SECONDS } from "../../../constants/enemyLocomotion";
-import { GameEvent } from "../../types/enums/events";
-import { gameEvents } from "../../../utils/eventEmitter";
+import {
+  enemyDodgedReceipt,
+  enemyKilledReceipt,
+  enemyReachedEndReceipt,
+} from "../traits/event";
 import {
   beginPauseSegment,
   createPauseClock,
@@ -33,6 +36,21 @@ import {
 } from "../../../utils/pauseClock";
 import { EnemyPhase } from "../traits/phase";
 import { runPhaseSystem } from "../systems/phaseSystem";
+
+// The event receipts are destroyed by the event sink (which these isolated
+// action tests never run), so clear them between tests to keep the shared
+// `testWorld` free of stray kill / dodge / leak receipts.
+const clearEventReceipts = (): void => {
+  for (const receipt of [
+    enemyKilledReceipt,
+    enemyDodgedReceipt,
+    enemyReachedEndReceipt,
+  ]) {
+    for (const entity of testWorld.query(receipt)) {
+      entity.destroy();
+    }
+  }
+};
 
 const baseEnemy = (id: number, health: number): Enemy => ({
   id,
@@ -75,6 +93,7 @@ describe("enemyActions", () => {
   beforeEach(() => {
     enemyActions(testWorld).clearAllEnemies();
     worldBaseActions(testWorld).removeBase();
+    clearEventReceipts();
   });
 
   afterEach(() => {
@@ -87,7 +106,9 @@ describe("enemyActions", () => {
     sweepStatsReceipts(testWorld);
     vi.restoreAllMocks();
     useGameStore.setState({ gameStatus: "menu" });
-    useLevelStore.setState({ pathWaypoints: [] });
+    // The facing tests publish a level entity on the shared `testWorld`; drop
+    // it so later tests start without one.
+    levelActions(testWorld).removeLevelEntity();
   });
 
   it("spawnEnemy adds entity readable via snapshots", () => {
@@ -98,13 +119,22 @@ describe("enemyActions", () => {
   });
 
   it("sets the initial facing along the path at spawn", () => {
-    useLevelStore.setState({
+    levelActions(testWorld).spawnLevelEntity({
+      gridSize: 10,
+      radius: 50,
+      gridOffset: 0,
       pathWaypoints: [
         [
           { x: 0, y: 0, z: 0 },
           { x: 10, y: 0, z: 0 },
         ],
       ],
+      totalWaves: 0,
+      waveConfigs: [],
+      boss: null,
+      buildings: [],
+      enemyWeights: null,
+      quests: [],
     });
     const entity = enemyActions(testWorld).spawnEnemy(baseEnemy(1, 100));
 
@@ -114,7 +144,7 @@ describe("enemyActions", () => {
   });
 
   it("falls back to +x facing when the path is missing", () => {
-    useLevelStore.setState({ pathWaypoints: [] });
+    // No level entity (a fresh world): the facing falls back to +X.
     const entity = enemyActions(testWorld).spawnEnemy(baseEnemy(1, 100));
 
     const facing = entity.get(FacingDirection)!;
@@ -123,7 +153,10 @@ describe("enemyActions", () => {
   });
 
   it("gives split children the path direction at their spawn point", () => {
-    useLevelStore.setState({
+    levelActions(testWorld).spawnLevelEntity({
+      gridSize: 10,
+      radius: 50,
+      gridOffset: 0,
       pathWaypoints: [
         [],
         [
@@ -131,6 +164,12 @@ describe("enemyActions", () => {
           { x: 10, y: 0, z: 0 },
         ],
       ],
+      totalWaves: 0,
+      waveConfigs: [],
+      boss: null,
+      buildings: [],
+      enemyWeights: null,
+      quests: [],
     });
     const actions = enemyActions(testWorld);
     let nextChildId = 100;
@@ -212,9 +251,6 @@ describe("enemyActions", () => {
   });
 
   it("removeEnemy with reachedEnd raises damageRequest on the base instead of calling baseActions", () => {
-    const reachedEndSpy = vi.fn();
-    gameEvents.on(GameEvent.ENEMY_REACHED_END, reachedEndSpy);
-
     worldBaseActions(testWorld).spawnBase(20);
     const enemy = baseEnemy(2, 100);
     enemy.healthLoss = 7;
@@ -229,11 +265,10 @@ describe("enemyActions", () => {
     const base = testWorld.queryFirst(isBase);
     expect(base).toBeDefined();
     expect(base!.get(damageRequest)).toEqual({ amount: 7 });
-    // …and the base's health is untouched by the action itself.
+    // …and the base's health is untouched by the action itself. The leak is
+    // reported as a receipt the event sink drains (not a direct bus emit).
     expect(base!.get(HealthInfo)).toEqual({ currentHealth: 20, maxHealth: 20 });
-    expect(reachedEndSpy).toHaveBeenCalledTimes(1);
-
-    gameEvents.off(GameEvent.ENEMY_REACHED_END, reachedEndSpy);
+    expect(testWorld.queryFirst(enemyReachedEndReceipt)).toBeDefined();
   });
 
   it("stores slow expiry in pause-adjusted simulation time", () => {
@@ -332,13 +367,9 @@ describe("enemyActions", () => {
     expect(testWorld.query(damageDealtRequest)).toHaveLength(0);
   });
 
-  it("a missing-out enemy dodges a hit: no damage, no receipt, ENEMY_DODGED raised", () => {
+  it("a missing-out enemy dodges a hit: no damage, no receipt, dodge receipt raised", () => {
     vi.spyOn(Math, "random").mockReturnValue(0.01); // below the 5% dodge chance
     statsActions(testWorld).startRunStats();
-    const killedSpy = vi.fn();
-    const dodgedSpy = vi.fn();
-    gameEvents.on(GameEvent.ENEMY_KILLED, killedSpy);
-    gameEvents.on(GameEvent.ENEMY_DODGED, dodgedSpy);
     enemyActions(testWorld).spawnEnemy({
       ...baseEnemy(1, 100),
       dodgeChance: 0.05,
@@ -351,10 +382,8 @@ describe("enemyActions", () => {
     expect(dodged).toBe(false);
     expect(testWorld.query(EnemyState)[0]?.get(EnemyState)!.health).toBe(100);
     expect(testWorld.query(damageDealtRequest)).toHaveLength(0);
-    expect(dodgedSpy).toHaveBeenCalledTimes(1);
-    expect(killedSpy).not.toHaveBeenCalled();
-    gameEvents.off(GameEvent.ENEMY_KILLED, killedSpy);
-    gameEvents.off(GameEvent.ENEMY_DODGED, dodgedSpy);
+    expect(testWorld.queryFirst(enemyDodgedReceipt)).toBeDefined();
+    expect(testWorld.queryFirst(enemyKilledReceipt)).toBeUndefined();
   });
 
   it("a missing-out enemy still takes damage when the dodge roll misses", () => {
@@ -397,19 +426,14 @@ describe("enemyActions", () => {
       nextTransitionAt: 5,
     });
 
-    const dodgedSpy = vi.fn();
-    gameEvents.on(GameEvent.ENEMY_DODGED, dodgedSpy);
     const dropped = enemyActions(testWorld).damageEnemy(1, 10, {
       towerType: "basic",
     });
 
     expect(dropped).toBe(false);
-    expect(
-      testWorld.query(EnemyState)[0]?.get(EnemyState)!.health
-    ).toBe(70);
+    expect(testWorld.query(EnemyState)[0]?.get(EnemyState)!.health).toBe(70);
     expect(testWorld.query(damageDealtRequest)).toHaveLength(0);
-    expect(dodgedSpy).not.toHaveBeenCalled();
-    gameEvents.off(GameEvent.ENEMY_DODGED, dodgedSpy);
+    expect(testWorld.queryFirst(enemyDodgedReceipt)).toBeUndefined();
   });
 
   it("a solid phantom takes damage normally", () => {
@@ -425,9 +449,7 @@ describe("enemyActions", () => {
     });
 
     expect(killed).toBe(false);
-    expect(
-      testWorld.query(EnemyState)[0]?.get(EnemyState)!.health
-    ).toBe(40);
+    expect(testWorld.query(EnemyState)[0]?.get(EnemyState)!.health).toBe(40);
     expect(testWorld.query(damageDealtRequest)).toHaveLength(1);
   });
 

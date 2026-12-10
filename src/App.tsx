@@ -8,7 +8,7 @@ import { GamePage } from "./components/pages/GamePage";
 import { EntityIdProvider } from "./core/contexts/EntityIdContext";
 import { useGameAudioSystem } from "./core/audio/useGameAudioSystem";
 import { isDebugFlag } from "./core/flags/isDebugFlag";
-import { editorWorld, world } from "./core/ecs/world";
+import { world } from "./core/ecs/world";
 
 const LevelEditorPage = lazy(() =>
   import("./components/pages/LevelEditorPage").then((mod) => ({
@@ -60,20 +60,18 @@ const AppRoutes: FC = () => {
       <Route
         path="/editor"
         element={
-          <WorldProvider world={editorWorld}>
-            <EntityIdProvider>
-              <Suspense
-                fallback={
-                  <HUDLoading
-                    className="fixed inset-0"
-                    message={t("common.loadingEditor")}
-                  />
-                }
-              >
-                <LevelEditorPage onBackToGame={onOpenMainMenu} />
-              </Suspense>
-            </EntityIdProvider>
-          </WorldProvider>
+          <EntityIdProvider>
+            <Suspense
+              fallback={
+                <HUDLoading
+                  className="fixed inset-0"
+                  message={t("common.loadingEditor")}
+                />
+              }
+            >
+              <LevelEditorPage onBackToGame={onOpenMainMenu} />
+            </Suspense>
+          </EntityIdProvider>
         }
       />
       <Route

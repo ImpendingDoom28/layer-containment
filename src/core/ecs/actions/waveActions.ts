@@ -5,9 +5,9 @@ import { useLevelStore } from "../../stores/useLevelStore";
 import { useUpgradeStore } from "../../stores/useUpgradeStore";
 import { useWaveStore } from "../../stores/useWaveStore";
 import { buildWaveQueue } from "../../../utils/waveEnemyCounts";
-import { gameEvents } from "../../../utils/eventEmitter";
-import { GameEvent } from "../../types/enums/events";
+import { waveStartedReceipt } from "../traits/event";
 import { enemyActions } from "./enemyActions";
+import { getLevel } from "../selectors/level";
 import { runPortalNextEnemySizeSystem } from "../systems/portalNextEnemySizeSystem";
 import { IsTower, PlacedBetweenWaves } from "../traits/tower";
 import {
@@ -36,7 +36,11 @@ const stackKey = (stack: readonly string[]) => stack.join("|");
  * drained before the wave can clear), so only the upgrade stack does.
  */
 export const buildNextWaveQueue = (world: World, targetWave: number): void => {
-  const { waveConfigs, totalWaves, pathWaypoints } = useLevelStore.getState();
+  // The level's wave plan (wave configs, count, paths, boss) is the level's
+  // static data — read from the `IsLevel` entity, not the level store.
+  const level = getLevel(world);
+  if (!level) return;
+  const { waveConfigs, totalWaves, pathWaypoints, boss } = level;
   if (targetWave <= 0 || targetWave > totalWaves) return;
   // Prebuilding is build-phase-only: while an `IsWave` is in flight the
   // pending queue is that wave's own. Without this, an *empty* wave (whose
@@ -66,7 +70,7 @@ export const buildNextWaveQueue = (world: World, targetWave: number): void => {
     waveConfigs,
     totalWaves,
     pathWaypoints.length,
-    useLevelStore.getState().boss,
+    boss,
     useGameStore.getState().enemyUpgrades
   );
   if (!queue) return;
@@ -111,7 +115,13 @@ export const waveActions = createActions((world) => ({
    * wave actually spawns in.
    */
   startWave: (): void => {
-    const { currentWave, totalWaves, pathWaypoints } = useLevelStore.getState();
+    // `totalWaves` / `pathWaypoints` are the level's static data (the `IsLevel`
+    // entity); `currentWave` is the run's progress (the level store, until the
+    // GameRun entity in #5).
+    const level = getLevel(world);
+    if (!level) return;
+    const { totalWaves, pathWaypoints } = level;
+    const { currentWave } = useLevelStore.getState();
     if (currentWave >= totalWaves) return;
     // Hold wave 1 until the comet reveal has settled on the ground. The HUD
     // button is the only start path and it is withheld while `revealSettled`
@@ -178,12 +188,14 @@ export const waveActions = createActions((world) => ({
     runPortalNextEnemySizeSystem(world);
 
     const waypoint = pathWaypoints[0]?.[0];
-    gameEvents.emit(GameEvent.WAVE_STARTED, {
-      waveNumber: nextWave,
-      worldPosition: waypoint
-        ? { x: waypoint.x, y: waypoint.y, z: waypoint.z }
-        : { x: 0, y: 0, z: 0 },
-    });
+    world.spawn(
+      waveStartedReceipt({
+        waveNumber: nextWave,
+        worldPosition: waypoint
+          ? { x: waypoint.x, y: waypoint.y, z: waypoint.z }
+          : { x: 0, y: 0, z: 0 },
+      })
+    );
   },
 
   /**
@@ -193,14 +205,15 @@ export const waveActions = createActions((world) => ({
    * pending spawns are the next wave's prebuild and must not show as "left".
    */
   getRemainingEnemiesInWave: (): number => {
-    const { currentWave, totalWaves } = useLevelStore.getState();
+    const level = getLevel(world);
+    if (!level) return 0;
+    const { totalWaves } = level;
+    const { currentWave } = useLevelStore.getState();
     if (currentWave === 0 || currentWave > totalWaves) return 0;
     const activeQueueLength = world.queryFirst(IsWave)
       ? world.query(IsPendingSpawn).length
       : 0;
-    return (
-      activeQueueLength + enemyActions(world).getRemainingEnemyCount()
-    );
+    return activeQueueLength + enemyActions(world).getRemainingEnemyCount();
   },
 
   /**

@@ -1,7 +1,7 @@
 import type { World } from "koota";
 
 import { getPositionAlongMultiplePaths, getPathDirection } from "../../../utils/pathUtils";
-import type { PathWaypoint } from "../../types/game";
+import { getLevel } from "../selectors/level";
 import { EnemyMotion, EnemyState } from "../traits/enemy";
 import { FacingDirection } from "../traits/facing";
 import {
@@ -12,7 +12,6 @@ import {
 import { Position } from "../traits/position";
 
 export type PathSwapSystemOptions = {
-  pathWaypoints: PathWaypoint[][];
   /**
    * Current simulation time (the pause-adjusted clock the movement system
    * uses). The telegraph countdown runs on it, so a telegraph in flight
@@ -65,7 +64,12 @@ export const runPathSwapSystem = (
   world: World,
   options: PathSwapSystemOptions
 ): void => {
-  const { pathWaypoints, simulationTimeSeconds } = options;
+  const { simulationTimeSeconds } = options;
+  // The level's paths come from the `IsLevel` entity (the simulation no longer
+  // reads the level store); with no level there is nothing to swap onto.
+  const level = getLevel(world);
+  if (!level) return;
+  const pathWaypoints = level.pathWaypoints;
 
   // EnemyState/EnemyMotion are queried so they can be written in place (the
   // cross re-assigns pathIndex); Position/FacingDirection are queried so the

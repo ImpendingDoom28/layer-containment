@@ -1,9 +1,9 @@
 import type { World } from "koota";
 
 import { useGameStore } from "../../stores/useGameStore";
-import { useLevelStore } from "../../stores/useLevelStore";
 import { useWaveStore } from "../../stores/useWaveStore";
 import type { PortalNextEnemySizes } from "../../../utils/portalNextEnemySize";
+import { getLevel } from "../selectors/level";
 import { IsPortal, PendingSpawn, PortalPath, SpawnQueue, SpawnsFrom } from "../traits/wave";
 
 /**
@@ -16,9 +16,11 @@ import { IsPortal, PendingSpawn, PortalPath, SpawnQueue, SpawnsFrom } from "../t
  * (re)built and after every spawn.
  */
 export const runPortalNextEnemySizeSystem = (world: World): void => {
-  const { pathWaypoints } = useLevelStore.getState();
+  // The level's path count comes from the `IsLevel` entity (the simulation no
+  // longer reads the level store); `enemyTypes` is the game config.
+  const level = getLevel(world);
   const { enemyTypes } = useGameStore.getState();
-  if (pathWaypoints.length === 0) return;
+  if (!level || level.pathWaypoints.length === 0) return;
   const enemySizes: Record<string, number> = {};
   for (const [type, config] of Object.entries(enemyTypes ?? {})) {
     enemySizes[type] = config.size;

@@ -3,6 +3,7 @@ import type { Entity } from "koota";
 
 import { runEnemyMovementSystem } from "./enemyMovementSystem";
 import { enemyActions } from "../actions/enemyActions";
+import { levelActions } from "../actions/levelActions";
 import { getEnemySnapshots } from "../selectors/enemySnapshots";
 import { EnemyMotion, EnemyState } from "../traits/enemy";
 import { EnemyPhase } from "../traits/phase";
@@ -21,6 +22,26 @@ const path: PathWaypoint[][] = [
     { x: 10, y: 0, z: 0 },
   ],
 ];
+
+/**
+ * Publishes a level entity on `testWorld` (replacing any previous one): the
+ * movement system reads its paths and the planet radius from the entity, so a
+ * test with a custom path re-spawns the level rather than passing the path
+ * in as an option.
+ */
+const spawnLevel = (pathWaypoints: PathWaypoint[][], radius = 50): void =>
+  levelActions(testWorld).spawnLevelEntity({
+    gridSize: 10,
+    radius,
+    gridOffset: 0,
+    pathWaypoints,
+    totalWaves: 0,
+    waveConfigs: [],
+    boss: null,
+    buildings: [],
+    enemyWeights: null,
+    quests: [],
+  });
 
 const makeEnemy = (id: number, overrides: Partial<Enemy> = {}): Enemy => ({
   id,
@@ -42,14 +63,10 @@ const makeEnemy = (id: number, overrides: Partial<Enemy> = {}): Enemy => ({
 });
 
 type TestOptions = {
-  pathWaypoints: PathWaypoint[][];
-  radius: number;
   onEnemyReachEnd: ((enemyId: number) => void) | null;
 };
 
 const defaultOptions = (): TestOptions => ({
-  pathWaypoints: path,
-  radius: 50,
   onEnemyReachEnd: vi.fn(),
 });
 
@@ -70,6 +87,7 @@ describe("enemyMovementSystem", () => {
     enemyActions(testWorld).clearAllEnemies();
     for (const entity of [...testWorld.query(spawnEffectRequest)])
       entity.destroy();
+    spawnLevel(path);
   });
 
   const run = (
@@ -154,8 +172,9 @@ describe("enemyMovementSystem", () => {
         { x: 40, y: 0, z: 0 },
       ],
     ];
+    spawnLevel(longPath);
     const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
-    run(0.2, 0, { ...defaultOptions(), pathWaypoints: longPath });
+    run(0.2, 0);
 
     expect(motionOf(entity).pathProgress).toBeCloseTo(0.05);
     expect(positionOf(entity).x).toBeCloseTo(2);
@@ -317,22 +336,17 @@ describe("enemyMovementSystem", () => {
         { x: 0, y: 0, z: 8 },
       ],
     ];
+    spawnLevel(corneredPath);
     const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
     // First segment direction is (+4, +4)/√32.
-    run(0.02, 0, {
-      ...defaultOptions(),
-      pathWaypoints: corneredPath,
-    });
+    run(0.02, 0);
     expect(facingOf(entity).x).toBeCloseTo(4 / L);
     expect(facingOf(entity).z).toBeCloseTo(4 / L);
 
     // Force the enemy just past the corner (the corner sits at progress 0.5).
     entity.set(EnemyMotion, { ...motionOf(entity), pathProgress: 0.55 });
-    run(0.02, 0.02, {
-      ...defaultOptions(),
-      pathWaypoints: corneredPath,
-    });
+    run(0.02, 0.02);
 
     // Second segment direction is (-4, +4)/√32.
     expect(facingOf(entity).x).toBeCloseTo(-4 / L);
@@ -370,10 +384,7 @@ describe("enemyMovementSystem", () => {
 
     // At the jump time the telegraph has expired, so the enemy moves again.
     run(0.2, 1.2);
-    expect(motionOf(entity).pathProgress).toBeCloseTo(
-      (10 * 0.2) / 10,
-      5
-    );
+    expect(motionOf(entity).pathProgress).toBeCloseTo((10 * 0.2) / 10, 5);
   });
 
   it("keeps regeneration ticking while a path-swap telegraph is freezing movement", () => {

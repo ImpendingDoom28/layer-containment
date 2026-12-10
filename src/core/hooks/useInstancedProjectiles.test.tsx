@@ -103,7 +103,7 @@ const advance = async (frames = 1) => {
 
 beforeEach(() => {
   onHit.mockClear();
-  useLevelStore.getState().resetLevelState();
+  useLevelStore.getState().resetLevelState(world);
   useGameStore.getState().setGameStatus("playing");
   enemyActions(world).clearAllEnemies();
 });

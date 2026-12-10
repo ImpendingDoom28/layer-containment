@@ -1,0 +1,192 @@
+import { trait } from "koota";
+
+import type { EnemyType, ProjectileType, TowerType } from "../../types/game";
+
+/**
+ * Event receipts: one-shot world entities the simulation raises in place of
+ * emitting a `gameEvents` event directly, and that the `runEventSink` system
+ * drains (converts to the corresponding bus event, then destroys). They are
+ * the simulation's single output channel to the view — the "world-as-truth +
+ * one event sink" of the decoupling plan: the sim writes the world and raises
+ * a receipt, and exactly one place (the sink, at the end of every frame)
+ * projects it onto the event bus that the audio and FX consumers subscribe to.
+ *
+ * Every receipt is a world-state transition the sim owns: a kill, a leak, a
+ * dodge, a base hit, a wave start, a tower place/sell, a win, a loss.
+ * View-driven signals that are not world state (money, level enter, pause,
+ * UI, touch, the comet impact) stay direct emits.
+ *
+ * All receipts are AoS (a fresh payload object per entity): several carry a
+ * nested `worldPosition` (or an optional one) and SoA traits hold primitives
+ * only. A receipt is never mutated after spawn — it is raised, drained, and
+ * destroyed — so change tracking is unnecessary.
+ */
+
+export type WorldPositionData = { x: number; y: number; z: number };
+
+const createWorldPosition = (): WorldPositionData => ({ x: 0, y: 0, z: 0 });
+
+/** A combat enemy was killed (the death was settled by the EnemyDeathSystem). */
+export type EnemyKilledData = {
+  enemyId: number;
+  enemyType: EnemyType;
+  reward: number;
+  size: number;
+  color: string;
+  worldPosition: WorldPositionData;
+};
+
+export const enemyKilledReceipt = trait((): EnemyKilledData => ({
+  enemyId: 0,
+  enemyType: "basic",
+  reward: 0,
+  size: 0,
+  color: "",
+  worldPosition: createWorldPosition(),
+}));
+
+/** A combat enemy reached the end of its path (the base took its healthLoss). */
+export type EnemyReachedEndData = {
+  enemyId: number;
+  enemyType: EnemyType;
+  worldPosition: WorldPositionData;
+};
+
+export const enemyReachedEndReceipt = trait((): EnemyReachedEndData => ({
+  enemyId: 0,
+  enemyType: "basic",
+  worldPosition: createWorldPosition(),
+}));
+
+/** A hit was dodged by a missing-out enemy (no damage dealt). */
+export type EnemyDodgedData = {
+  enemyId: number;
+  enemyType: EnemyType;
+  worldPosition: WorldPositionData;
+};
+
+export const enemyDodgedReceipt = trait((): EnemyDodgedData => ({
+  enemyId: 0,
+  enemyType: "basic",
+  worldPosition: createWorldPosition(),
+}));
+
+/**
+ * A projectile connected with an enemy (a hit landed). Raised by the
+ * projectile-resolution hook; the sink emits it for the impact FX and audio.
+ */
+export type ProjectileHitData = {
+  projectileId: number;
+  enemyId: number;
+  towerType: TowerType;
+  projectileType: ProjectileType;
+  aoeRadius?: number;
+  color: string;
+  worldPosition: WorldPositionData;
+};
+
+export const projectileHitReceipt = trait((): ProjectileHitData => ({
+  projectileId: 0,
+  enemyId: 0,
+  towerType: "basic",
+  projectileType: "single",
+  color: "",
+  worldPosition: createWorldPosition(),
+}));
+
+/** An AoE / BRL rocket detonated (its area damage resolved). */
+export type ProjectileExplosionData = {
+  projectileId: number;
+  towerType: TowerType;
+  worldPosition: WorldPositionData;
+};
+
+export const projectileExplosionReceipt = trait(
+  (): ProjectileExplosionData => ({
+    projectileId: 0,
+    towerType: "basic",
+    worldPosition: createWorldPosition(),
+  })
+);
+
+/** A tower fired (the projectile left the muzzle). */
+export type TowerFireData = {
+  towerId: number;
+  towerType: TowerType;
+  worldPosition: WorldPositionData;
+  muzzleLocal: WorldPositionData | null;
+};
+
+export const towerFireReceipt = trait((): TowerFireData => ({
+  towerId: 0,
+  towerType: "basic",
+  worldPosition: createWorldPosition(),
+  muzzleLocal: null,
+}));
+
+/** The player placed a tower on a tile. */
+export type TowerPlacedData = {
+  towerId: number;
+  towerType: TowerType;
+  gridX: number;
+  gridZ: number;
+  worldPosition: WorldPositionData;
+};
+
+export const towerPlacedReceipt = trait((): TowerPlacedData => ({
+  towerId: 0,
+  towerType: "basic",
+  gridX: 0,
+  gridZ: 0,
+  worldPosition: createWorldPosition(),
+}));
+
+/** The player sold a tower (the refund was paid). */
+export type TowerSoldData = {
+  towerId: number;
+  towerType: TowerType;
+  sellPrice: number;
+  worldPosition: WorldPositionData;
+};
+
+export const towerSoldReceipt = trait((): TowerSoldData => ({
+  towerId: 0,
+  towerType: "basic",
+  sellPrice: 0,
+  worldPosition: createWorldPosition(),
+}));
+
+/** A new wave started. */
+export type WaveStartedData = {
+  waveNumber: number;
+  worldPosition: WorldPositionData;
+};
+
+export const waveStartedReceipt = trait((): WaveStartedData => ({
+  waveNumber: 0,
+  worldPosition: createWorldPosition(),
+}));
+
+/** The player's base took damage (an enemy reached the end of a path). */
+export type BaseDamageData = {
+  amount: number;
+  worldPosition?: WorldPositionData;
+};
+
+export const baseDamageReceipt = trait((): BaseDamageData => ({
+  amount: 0,
+}));
+
+/** The run was won. */
+export type GameWonData = { gameWonType: "win" };
+
+export const gameWonReceipt = trait((): GameWonData => ({
+  gameWonType: "win",
+}));
+
+/** The run was lost (the base was destroyed). */
+export type GameOverData = { gameOverType: "loss" };
+
+export const gameOverReceipt = trait((): GameOverData => ({
+  gameOverType: "loss",
+}));

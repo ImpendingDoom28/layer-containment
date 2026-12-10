@@ -1,4 +1,3 @@
-import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import {
   loadLevelConfigFile,
@@ -7,26 +6,47 @@ import {
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { portalActions } from "../ecs/actions/portalActions";
+import { questActions } from "../ecs/actions/questActions";
 import { runActions } from "../ecs/actions/runActions";
 import { statsActions } from "../ecs/actions/statsActions";
 import { towerActions } from "../ecs/actions/towerActions";
 import { waveActions } from "../ecs/actions/waveActions";
 import { runApplyEffectSystem } from "../ecs/systems/applyEffectSystem";
 import { runDamageSystem } from "../ecs/systems/damageSystem";
+import { runEventSink } from "../ecs/systems/eventSinkSystem";
 import { runEnemyDeathSystem } from "../ecs/systems/enemyDeathSystem";
 import { runEnemyMovementSystem } from "../ecs/systems/enemyMovementSystem";
 import { runEnemySplitSystem } from "../ecs/systems/enemySplitSystem";
-import { runBaseDefeatSystem, runWinSystem } from "../ecs/systems/gameProcessSystem";
+import {
+  runBaseDefeatSystem,
+  runWinSystem,
+} from "../ecs/systems/gameProcessSystem";
 import { runMedicHealPulseSystem } from "../ecs/systems/medicHealPulseSystem";
 import { runPathSwapSystem } from "../ecs/systems/pathSwapSystem";
+import { runQuestSystem } from "../ecs/systems/questSystem";
 import { runPhaseSystem } from "../ecs/systems/phaseSystem";
 import { runSlowSystem } from "../ecs/systems/slowSystem";
 import { runStatsSystem } from "../ecs/systems/statsSystem";
 import { runWaveSystem } from "../ecs/systems/waveSystem";
 import { isBase, requestBaseDefeat } from "../ecs/traits/base";
+import {
+  baseDamageReceipt,
+  enemyDodgedReceipt,
+  enemyKilledReceipt,
+  enemyReachedEndReceipt,
+  gameOverReceipt,
+  gameWonReceipt,
+  projectileExplosionReceipt,
+  projectileHitReceipt,
+  towerFireReceipt,
+  towerPlacedReceipt,
+  towerSoldReceipt,
+  waveStartedReceipt,
+} from "../ecs/traits/event";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { isDead } from "../ecs/traits/health";
 import { IsStats, RunEnded } from "../ecs/traits/stats";
+import { getLevel } from "../ecs/selectors/level";
 import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
 import { useUpgradeStore } from "../stores/useUpgradeStore";
@@ -75,6 +95,30 @@ export const createGameSession = ({
   );
 
   const clearRunState = () => {
+    // Sweep the previous run's pending event receipts before any fresh
+    // per-run entities come up: the sink only drains them at the end of a
+    // tick, so a boundary crossed mid-frame (startWave -> restartRun) would
+    // otherwise leave receipts that the new run's first fold counts as its
+    // own.
+    for (const receipt of [
+      enemyKilledReceipt,
+      enemyReachedEndReceipt,
+      enemyDodgedReceipt,
+      towerFireReceipt,
+      projectileHitReceipt,
+      projectileExplosionReceipt,
+      baseDamageReceipt,
+      waveStartedReceipt,
+      towerPlacedReceipt,
+      towerSoldReceipt,
+      gameWonReceipt,
+      gameOverReceipt,
+    ]) {
+      for (const entity of world.query(receipt)) {
+        entity.destroy();
+      }
+    }
+
     runtime.clearProjectiles();
     towerCombat.reset();
     // Wave-owned run state is plain world data now: the per-run entities
@@ -85,7 +129,7 @@ export const createGameSession = ({
     runActions(world).endRun();
     portalActions(world).clearPortals();
     waveActions(world).resetWaveState();
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     getNextTowerId(true);
     getNextEnemyId(true);
     getNextProjectileId(true);
@@ -144,7 +188,7 @@ export const createGameSession = ({
     if (tileSize <= 0) {
       isRunStarting = false;
       currentLevelId = null;
-      useLevelStore.getState().resetLevelState();
+      useLevelStore.getState().resetLevelState(world);
       useGameStore.getState().resetGameState();
       useGameStore.getState().setGameStatus("menu");
       throw new Error("Cannot start a run before the game config is loaded.");
@@ -153,10 +197,11 @@ export const createGameSession = ({
     isRunStarting = false;
     currentLevelId = levelId;
     statsActions(world).startRunStats();
-    // The per-run game entity (the win requests land on it) and the portal
-    // entities (one per path — the pending spawns' `SpawnsFrom` targets).
+    questActions(world).startRunQuests();
+    // The per-run game entity (the win requests land on it) and the `IsLevel`
+    // entity every sim system reads.
     runActions(world).startRun();
-    useLevelStore.getState().initializeLevelState(levelData, tileSize);
+    useLevelStore.getState().initializeLevelState(world, levelData, tileSize);
     // Each counter is reset by `clearRunState` (and the in-scene level store's
     // `resetLevelState`) before the level loads, so the freshly loaded level's
     // pre-placed towers, enemies, and projectiles — which take ids 1..N in
@@ -167,10 +212,11 @@ export const createGameSession = ({
     ensureEnemyIdAtLeast(getMaxEntityId(levelData.enemies) + 1);
     ensureProjectileIdAtLeast(getMaxEntityId(levelData.projectiles) + 1);
     worldBaseActions(world).spawnBase(levelData.startingHealth);
-    // One portal entity per path, now that the level's `pathWaypoints` are
-    // known (the pending spawns' `SpawnsFrom` targets).
-    const { pathWaypoints } = useLevelStore.getState();
-    for (let i = 0; i < pathWaypoints.length; i++) {
+    // One portal entity per path (the pending spawns' `SpawnsFrom` targets);
+    // the path count is the level's static data (the `IsLevel` entity).
+    const level = getLevel(world);
+    const pathCount = level ? level.pathWaypoints.length : 0;
+    for (let i = 0; i < pathCount; i++) {
       portalActions(world).spawnPortal(i);
     }
     return true;
@@ -187,6 +233,7 @@ export const createGameSession = ({
     isRunStarting = false;
     clearRunState();
     statsActions(world).endRunStats();
+    questActions(world).endRunQuests();
     useGameStore.getState().resetGameState();
     useGameStore.getState().setGameStatus("menu");
   };
@@ -211,29 +258,19 @@ export const createGameSession = ({
     applyEffects: () => runApplyEffectSystem(world),
     settleEnemyDeaths: (time: number) => runEnemyDeathSystem(world, time),
     splitEnemies: () => runEnemySplitSystem(world, getNextEnemyId),
-    pathSwap: (time: number) => {
-      const { pathWaypoints } = useLevelStore.getState();
-      runPathSwapSystem(world, {
-        pathWaypoints,
-        simulationTimeSeconds: time,
-      });
-    },
-    moveEnemies: (frame: SimulationFrame) => {
-      const { pathWaypoints, gridSize } = useLevelStore.getState();
-      const { tileSize } = useGameStore.getState();
+    pathSwap: (time: number) =>
+      runPathSwapSystem(world, { simulationTimeSeconds: time }),
+    moveEnemies: (frame: SimulationFrame) =>
       runEnemyMovementSystem(
         world,
         frame.deltaSeconds,
         frame.simulationTimeSeconds,
         {
-          pathWaypoints,
-          radius: getPlanetRadius(gridSize, tileSize),
           onEnemyReachEnd: (enemyId) =>
             enemyActions(world).removeEnemy(enemyId, true),
           canFinish: frame.canResolveGameplay,
         }
-      );
-    },
+      ),
     healEnemies: (time: number) => runMedicHealPulseSystem(world, time),
     fireTowers: towerCombat.tick,
     updateProjectiles: (frame: SimulationFrame) =>
@@ -250,6 +287,12 @@ export const createGameSession = ({
       if (base && !base.has(requestBaseDefeat)) base.add(requestBaseDefeat);
     },
     foldStats,
+    // The quest counters are folded from the just-folded stats and this
+    // frame's event receipts, then the receipts are drained onto the bus.
+    // Both run every tick (outside the gameplay guard) so build-phase tower
+    // place/sell receipts and pause-adjacent end states settle within a frame.
+    foldQuests: () => runQuestSystem(world),
+    eventSink: () => runEventSink(world),
   };
 
   const tick = (frame: SimulationFrame) => {
@@ -289,7 +332,8 @@ export const createGameSession = ({
     // communication channel.
     registerTurretNode: (towerId: number, node: Object3D | null) =>
       towerActions(world).registerTurretNode(towerId, node),
-    hasTowerTarget: (towerId: number) => towerActions(world).hasTowerTarget(towerId),
+    hasTowerTarget: (towerId: number) =>
+      towerActions(world).hasTowerTarget(towerId),
     markTowerDeploying: (towerId: number, deploying: boolean) =>
       towerActions(world).markTowerDeploying(towerId, deploying),
   };

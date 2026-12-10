@@ -46,7 +46,7 @@ describe("runEnemyDeathSystem", () => {
     enemyActions(testWorld).clearAllEnemies();
     for (const entity of testWorld.query(splitRequest)) entity.destroy();
     useGameStore.setState({ gameStatus: "playing" });
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(testWorld);
   });
 
   it("settles a non-splitter death on the same pass", () => {

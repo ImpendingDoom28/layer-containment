@@ -2,13 +2,14 @@ import { Object3D } from "three";
 import { type World } from "koota";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { gameEvents } from "../../utils/eventEmitter";
 import {
   flatCombatPointToWorldPosition,
   getPlanetRadius,
 } from "../../utils/planetSurfaceMapping";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { levelActions } from "../ecs/actions/levelActions";
 import { towerActions } from "../ecs/actions/towerActions";
+import { towerFireReceipt } from "../ecs/traits/event";
 import {
   FireRate,
   IsTower,
@@ -19,9 +20,7 @@ import { testWorld } from "../ecs/world";
 
 const findTowerEntityById = (world: World, towerId: number) =>
   world.query(IsTower).find((e) => e.get(TowerGrid)?.id === towerId);
-import { GameEvent } from "../types/enums/events";
 import { useGameStore } from "../stores/useGameStore";
-import { useLevelStore } from "../stores/useLevelStore";
 import type {
   Building,
   Enemy,
@@ -94,15 +93,29 @@ const tick = (simulationTimeSeconds: number, canResolveGameplay = true) =>
     canResolveGameplay,
   });
 
+// The combat system reads the level's static data (the planet radius, the LOS
+// buildings) from the `IsLevel` entity — the same one the level load spawns.
+const spawnLevel = (buildings: Building[] = []) =>
+  levelActions(testWorld).spawnLevelEntity({
+    gridSize: 8,
+    radius: getPlanetRadius(8, 1),
+    gridOffset: 0,
+    pathWaypoints: [],
+    totalWaves: 0,
+    waveConfigs: [],
+    boss: null,
+    buildings,
+    enemyWeights: null,
+    quests: [],
+  });
+
 beforeEach(() => {
   fireProjectile.mockClear();
   enemyActions(testWorld).clearAllEnemies();
-  useLevelStore.getState().resetLevelState();
-  useLevelStore.setState({
-    gridSize: 8,
-    pathWaypoints: [],
-    isLevelConfigLoaded: true,
-  });
+  // The fire receipt is drained by the event sink (which this isolated test
+  // never runs), so clear it manually to keep the world between tests.
+  for (const entity of testWorld.query(towerFireReceipt)) entity.destroy();
+  spawnLevel();
   useGameStore.setState({
     gameStatus: "playing",
     isPageVisible: true,
@@ -184,7 +197,7 @@ describe("createTowerCombatSystem line of sight", () => {
   const enemyB = (): Enemy => ({ ...makeEnemy(2), x: 0, z: 1 });
 
   it("skips a hidden enemy and fires at a visible target", () => {
-    useLevelStore.getState().setBuildings([makeBuilding(0.5, 0)]);
+    spawnLevel([makeBuilding(0.5, 0)]);
     enemyActions(testWorld).spawnEnemy(enemyA());
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);
@@ -194,7 +207,7 @@ describe("createTowerCombatSystem line of sight", () => {
   });
 
   it("fires at the nearest enemy when a building is off the sight line", () => {
-    useLevelStore.getState().setBuildings([makeBuilding(0, 0.5)]);
+    spawnLevel([makeBuilding(0, 0.5)]);
     enemyActions(testWorld).spawnEnemy(enemyA());
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);
@@ -203,7 +216,7 @@ describe("createTowerCombatSystem line of sight", () => {
   });
 
   it("does not fire when every in-range enemy is hidden", () => {
-    useLevelStore.getState().setBuildings([makeBuilding(0.5, 0)]);
+    spawnLevel([makeBuilding(0.5, 0)]);
     enemyActions(testWorld).spawnEnemy(enemyA());
     tick(1);
 
@@ -211,9 +224,7 @@ describe("createTowerCombatSystem line of sight", () => {
   });
 
   it("checks every building independently", () => {
-    useLevelStore
-      .getState()
-      .setBuildings([makeBuilding(0.5, 0.5), makeBuilding(0.5, 0)]);
+    spawnLevel([makeBuilding(0.5, 0.5), makeBuilding(0.5, 0)]);
     enemyActions(testWorld).spawnEnemy(enemyA());
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);
@@ -275,18 +286,20 @@ describe("createTowerCombatSystem turret aim", () => {
   // turn step is exercised at a real per-frame rate instead of the
   // fully-converging delta of 1 the default `tick` uses.
   const tickWithDelta = (deltaSeconds: number, simulationTimeSeconds: number) =>
-    combat.tick({ deltaSeconds, simulationTimeSeconds, canResolveGameplay: true });
+    combat.tick({
+      deltaSeconds,
+      simulationTimeSeconds,
+      canResolveGameplay: true,
+    });
 
   // Registers a bare turret node (at the given world position, identity
   // rotation) the same way the model would once it loads, so the sim's aim
   // pass can mirror the yaw onto it and read the muzzle from its matrix.
   // The bridge is the `TurretNodeRef` trait, written through the tower
   // actions (the old `combat.registerTurretNode` method is gone).
-  const registerTurretNode = (position: [number, number, number] = [
-    0,
-    0,
-    0,
-  ]): Object3D => {
+  const registerTurretNode = (
+    position: [number, number, number] = [0, 0, 0]
+  ): Object3D => {
     const node = new Object3D();
     node.position.set(position[0], position[1], position[2]);
     towerActions(testWorld).registerTurretNode(tower.id, node);
@@ -344,7 +357,8 @@ describe("createTowerCombatSystem turret aim", () => {
         (1 - Math.exp(-TOWER_TURN_LAMBDA * 1));
     expect(node.rotation.y).toBeCloseTo(expectedFromVisible, 6);
     const expectedFromStored =
-      0 + normalizeAngleDelta(Math.PI / 2) * (1 - Math.exp(-TOWER_TURN_LAMBDA * 1));
+      0 +
+      normalizeAngleDelta(Math.PI / 2) * (1 - Math.exp(-TOWER_TURN_LAMBDA * 1));
     expect(Math.abs(node.rotation.y - expectedFromVisible)).toBeLessThan(
       Math.abs(node.rotation.y - expectedFromStored)
     );
@@ -395,34 +409,26 @@ describe("createTowerCombatSystem turret aim", () => {
     // not swing and the node stays at identity — the tip is the rest muzzle.
     enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
 
-    let fireWorld: { x: number; y: number; z: number } | null = null;
-    const off = gameEvents.on(GameEvent.TOWER_FIRE, (data) => {
-      fireWorld = (data as {
-        worldPosition: { x: number; y: number; z: number };
-      }).worldPosition;
-    });
+    tick(1);
+    expect(fireProjectile).toHaveBeenCalledTimes(1);
 
-    try {
-      tick(1);
-      expect(fireProjectile).toHaveBeenCalledTimes(1);
-
-      const muzzle = basicConfig.muzzle.muzzle!;
-      const shot = fireProjectile.mock.calls[0][0];
-      // The node is at the origin with identity orientation, so the world
-      // barrel tip is the local rest muzzle.
-      expect(shot.startX).toBeCloseTo(muzzle.x, 5);
-      expect(shot.startY).toBeCloseTo(muzzle.y, 5);
-      expect(shot.startZ).toBeCloseTo(muzzle.z, 5);
-      // The fire sound uses the same world position as the projectile.
-      expect(fireWorld).not.toBeNull();
-      expect(fireWorld!.x).toBeCloseTo(muzzle.x, 5);
-      expect(fireWorld!.y).toBeCloseTo(muzzle.y, 5);
-      expect(fireWorld!.z).toBeCloseTo(muzzle.z, 5);
-      // The node mirrors the logical aim (here the rest direction, yaw 0).
-      expect(node.rotation.y).toBeCloseTo(0, 5);
-    } finally {
-      off();
-    }
+    const muzzle = basicConfig.muzzle.muzzle!;
+    const shot = fireProjectile.mock.calls[0][0];
+    // The node is at the origin with identity orientation, so the world
+    // barrel tip is the local rest muzzle.
+    expect(shot.startX).toBeCloseTo(muzzle.x, 5);
+    expect(shot.startY).toBeCloseTo(muzzle.y, 5);
+    expect(shot.startZ).toBeCloseTo(muzzle.z, 5);
+    // The fire receipt carries the same world position the sound reads.
+    const fireWorld = testWorld
+      .queryFirst(towerFireReceipt)
+      ?.get(towerFireReceipt)?.worldPosition;
+    expect(fireWorld).not.toBeNull();
+    expect(fireWorld!.x).toBeCloseTo(muzzle.x, 5);
+    expect(fireWorld!.y).toBeCloseTo(muzzle.y, 5);
+    expect(fireWorld!.z).toBeCloseTo(muzzle.z, 5);
+    // The node mirrors the logical aim (here the rest direction, yaw 0).
+    expect(node.rotation.y).toBeCloseTo(0, 5);
   });
 
   it("falls back to the tower-centre emitter while the turret node is missing", () => {

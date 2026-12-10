@@ -22,7 +22,8 @@ import {
   RunEnded,
   moneyEarnedRequest,
 } from "../ecs/traits/stats";
-import { testWorld, world } from "../ecs/world";
+import { waveStartedReceipt } from "../ecs/traits/event";
+import { testWorld } from "../ecs/world";
 import { createIdCounter } from "../hooks/utils/useNextId";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
@@ -153,7 +154,7 @@ const clearWorld = () => {
 
 beforeEach(() => {
   clearWorld();
-  useLevelStore.getState().resetLevelState();
+  useLevelStore.getState().resetLevelState(testWorld);
   useUpgradeStore.getState().resetLevelEnemyUpgrades();
   useGameStore.setState({
     gameStatus: "menu",
@@ -199,10 +200,9 @@ describe("createGameSession lifecycle", () => {
 
     await session.startRun("level_1");
 
-    // The level store's `initializeLevelState` spawns pre-placed towers on the
-    // singleton `world` (it hard-codes that world), so the count is read from
-    // there — the session's own `world` (testWorld) holds the run's enemies.
-    expect(world.query(IsTower)).toHaveLength(2);
+    // The level's pre-placed towers land on the session's world (testWorld)
+    // alongside the run's enemies.
+    expect(testWorld.query(IsTower)).toHaveLength(2);
     // The run reset the shared counter to 1, then the level's two pre-placed
     // towers must have pushed it past their max — the first player-placed
     // tower is id 3, not 1 (which would collide with the pre-placed tower).
@@ -241,6 +241,20 @@ describe("createGameSession lifecycle", () => {
     session.startWave();
     session.tick(frame);
     expect(getEnemySnapshots(testWorld)[0].id).toBe(firstRunEnemyId);
+  });
+
+  it("sweeps the previous run's pending receipts at the run boundary", async () => {
+    // The sink drains receipts only at the end of a tick, so a boundary
+    // crossed before the next tick (startWave -> restartRun) must not leak
+    // the pending receipts into the fresh run: the new run's first fold would
+    // count them as its own (wavesStarted 1 while currentWave 0).
+    const { session } = makeSession();
+    await session.startRun("level_1");
+    session.startWave();
+    expect(testWorld.query(waveStartedReceipt)).toHaveLength(1);
+
+    await session.restartRun();
+    expect(testWorld.query(waveStartedReceipt)).toHaveLength(0);
   });
 
   it("endRun tears down the run but not terminal stats before then", async () => {
@@ -288,8 +302,8 @@ describe("createGameSession lifecycle", () => {
   });
 
   it("returns to the menu when the level load fails after the run started", async () => {
-    const { session } = makeSession(
-      () => Promise.reject(new Error("level fetch failed"))
+    const { session } = makeSession(() =>
+      Promise.reject(new Error("level fetch failed"))
     );
 
     await expect(session.startRun("level_1")).rejects.toThrow(
@@ -400,12 +414,8 @@ describe("createGameSession pipeline integration", () => {
     // marked ended, and `GAME_WON` fired — a no-op `runWinSystem` would leave
     // the status "playing" and the request still on the run entity.
     expect(useGameStore.getState().gameStatus).toBe("won");
-    expect(
-      testWorld.queryFirst(IsRun)?.has(requestWin)
-    ).toBe(false); // consumed by the win system
-    expect(
-      testWorld.queryFirst(IsStats, RunEnded)
-    ).toBeUndefined(); // run end flushed the terminal tag
+    expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(false); // consumed by the win system
+    expect(testWorld.queryFirst(IsStats, RunEnded)).toBeUndefined(); // run end flushed the terminal tag
     expect(useLevelStore.getState().enemiesKilled).toBe(1);
     expect(gameWon).toEqual([{ gameWonType: "win" }]);
   });

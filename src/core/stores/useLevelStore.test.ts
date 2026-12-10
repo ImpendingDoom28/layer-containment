@@ -4,9 +4,11 @@ import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 import type { LevelConfigData } from "../configs/levelConfig";
 import type { MoneyChangedData } from "../types/game";
+import { world } from "../ecs/world";
+import { IsLevel } from "../ecs/traits/level";
+import { LevelQuests } from "../ecs/traits/quest";
 import { useGameStore } from "./useGameStore";
 import { useLevelStore } from "./useLevelStore";
-import { useQuestStore } from "./useQuestStore";
 
 const state = () => useLevelStore.getState();
 
@@ -106,8 +108,14 @@ const levelData: LevelConfigData = {
   gridSize: 4,
   // Two spawn portals; each portal's flat position is its first waypoint.
   pathWaypoints: [
-    [{ x: 1, y: 0, z: 2 }, { x: 3, y: 0, z: 4 }],
-    [{ x: 0, y: 0, z: 1 }, { x: 2, y: 0, z: 3 }],
+    [
+      { x: 1, y: 0, z: 2 },
+      { x: 3, y: 0, z: 4 },
+    ],
+    [
+      { x: 0, y: 0, z: 1 },
+      { x: 2, y: 0, z: 3 },
+    ],
   ],
   waveConfigs: [],
   waters: [],
@@ -128,7 +136,7 @@ describe("useLevelStore comet reveal", () => {
     unsubscribe?.();
     unsubscribe = undefined;
     received.length = 0;
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     useGameStore.setState({
       tileSize: 0,
       towerTypes: null,
@@ -150,7 +158,7 @@ describe("useLevelStore comet reveal", () => {
     seedGameConfig();
     subscribe();
 
-    useLevelStore.getState().initializeLevelState(levelData, 1);
+    useLevelStore.getState().initializeLevelState(world, levelData, 1);
 
     expect(received.length).toBe(1);
     const { run, portalPositions } = received[0];
@@ -172,7 +180,7 @@ describe("useLevelStore comet reveal", () => {
     subscribe();
 
     const baseline = useLevelStore.getState().levelEnterRun;
-    useLevelStore.getState().initializeLevelState(levelData, 1);
+    useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const runA = useLevelStore.getState().levelEnterRun;
     expect(runA).toBe(baseline + 1);
 
@@ -180,13 +188,13 @@ describe("useLevelStore comet reveal", () => {
     // clears any in-flight reveal.
     useLevelStore.getState().setCometReveal({ run: runA, phase: "armed" });
     expect(useLevelStore.getState().cometReveal?.phase).toBe("armed");
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     expect(useLevelStore.getState().levelEnterRun).toBe(runA);
     expect(useLevelStore.getState().cometReveal).toBe(null);
 
     // The next load gets a strictly higher id, so a restart replays the
     // comet reveal even on the same level.
-    useLevelStore.getState().initializeLevelState(levelData, 1);
+    useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const runB = useLevelStore.getState().levelEnterRun;
     expect(runB).toBe(runA + 1);
     expect(runB).toBeGreaterThan(runA);
@@ -204,13 +212,13 @@ describe("useLevelStore comet reveal", () => {
     };
 
     expect(() =>
-      useLevelStore.getState().initializeLevelState(emptyPathLevel, 1)
+      useLevelStore.getState().initializeLevelState(world, emptyPathLevel, 1)
     ).not.toThrow();
     expect(received.length).toBe(1);
     expect(received[0].portalPositions).toEqual([{ x: 1, z: 2 }]);
   });
 
-  it("loads the level's quests into the quest store and clears them on reset", () => {
+  it("stamps the level's quests onto the level entity and clears them on reset", () => {
     seedGameConfig();
     const quest = {
       id: "start-1",
@@ -218,18 +226,19 @@ describe("useLevelStore comet reveal", () => {
       labelParams: { count: 1 },
       counters: { wavesStarted: 1 },
     };
-    useLevelStore.getState().initializeLevelState({ ...levelData, quests: [quest] }, 1);
-    expect(useQuestStore.getState().quests).toEqual([quest]);
-    expect(useQuestStore.getState().counters.wavesStarted).toBe(0);
+    useLevelStore
+      .getState()
+      .initializeLevelState(world, { ...levelData, quests: [quest] }, 1);
+    expect(world.queryFirst(IsLevel)?.get(LevelQuests)).toEqual([quest]);
 
-    useLevelStore.getState().resetLevelState();
-    expect(useQuestStore.getState().quests).toEqual([]);
+    useLevelStore.getState().resetLevelState(world);
+    expect(world.queryFirst(IsLevel)).toBeUndefined();
   });
 });
 
 describe("useLevelStore tile blockage cache", () => {
   afterEach(() => {
-    useLevelStore.getState().resetLevelState();
+    useLevelStore.getState().resetLevelState(world);
     useGameStore.setState({
       tileSize: 0,
       towerTypes: null,
@@ -248,7 +257,7 @@ describe("useLevelStore tile blockage cache", () => {
     seedGameConfig();
     useGameStore.setState({ pathWidth: 1 });
 
-    state().initializeLevelState(levelData, 1);
+    state().initializeLevelState(world, levelData, 1);
 
     expect(state().tileBlockage).not.toBe(null);
     // Tile (2,2) holds the level's spawn waypoint (0,1) at its corner, so it

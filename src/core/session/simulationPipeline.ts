@@ -24,6 +24,20 @@ export type SimulationPipelineSystems = {
    */
   resolveWin: () => void;
   foldStats: () => void;
+  /**
+   * Folds the per-run quest counters (derived kills/gold from the just-folded
+   * `IsStats`, plus this frame's discrete receipts). Runs after `foldStats`
+   * so same-frame kills are visible to quests, and before `eventSink` so the
+   * receipts it counts are still alive (the sink destroys them).
+   */
+  foldQuests: () => void;
+  /**
+   * Drains the event receipts raised by this frame's systems onto the event
+   * bus (the sim's single view output). Runs last, after `foldQuests`, so
+   * same-frame kills, damage, and win/loss reach the bus in the frame they
+   * happened.
+   */
+  eventSink: () => void;
 };
 
 export const runSimulationPipeline = (
@@ -53,4 +67,6 @@ export const runSimulationPipeline = (
   systems.applyDamage();
   systems.requestBaseDefeat();
   systems.foldStats();
+  systems.foldQuests();
+  systems.eventSink();
 };

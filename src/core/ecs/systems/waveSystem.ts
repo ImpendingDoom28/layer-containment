@@ -6,6 +6,7 @@ import { isRevealSettled } from "../../utils/revealSettle";
 import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
 import { useUpgradeStore } from "../../stores/useUpgradeStore";
+import { getLevel } from "../selectors/level";
 import { useWaveStore } from "../../stores/useWaveStore";
 import type { SimulationFrame } from "../../session/types";
 import { enemyActions } from "../actions/enemyActions";
@@ -46,7 +47,11 @@ export const runWaveSystem = (
   if (!frame.canResolveGameplay) return;
   if (useGameStore.getState().gameStatus !== "playing") return;
 
-  const { currentWave, totalWaves } = useLevelStore.getState();
+  // `totalWaves` is the level's static data (the `IsLevel` entity); `currentWave`
+  // is the run's progress (the level store, until the GameRun entity in #5).
+  const level = getLevel(world);
+  const { currentWave } = useLevelStore.getState();
+  const totalWaves = level?.totalWaves ?? 0;
 
   const waveEntity = world.queryFirst(IsWave);
   const progress = waveEntity?.get(WaveProgress);

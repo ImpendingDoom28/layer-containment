@@ -1,0 +1,95 @@
+import { trait } from "koota";
+
+import type {
+  BossConfig,
+  Building,
+  EnemyType,
+  PathWaypoint,
+  WaveConfig,
+} from "../../types/game";
+
+/**
+ * Tags the single level entity: the level's static, load-time data that the
+ * simulation needs. Spawned once on level load (by the level store's
+ * `initializeLevelState`) and destroyed on load reset — the same lifetime as
+ * the per-run `IsStats`/`IsRun` entities. It is the authoritative source for
+ * the level's paths, grid, wave plan and boss, so the pipeline's systems read
+ * it from the world instead of the level store: the simulation becomes
+ * portable (a `testWorld` + one `spawnLevelEntity` call, no zustand) and the
+ * level store shrinks to a view-layer cache.
+ */
+export const IsLevel = trait();
+
+/**
+ * SoA: the level's grid geometry. `radius` is the planet surface radius
+ * (`getPlanetRadius(gridSize, tileSize)`) — stored here so the movement and
+ * combat systems do not need the game store's `tileSize` to map flat field
+ * coordinates onto the sphere. `gridOffset` is the board's flat-field center
+ * offset (the view's placement overlay reads the store's copy; kept here so
+ * the whole level is one entity).
+ */
+export const LevelGrid = trait({
+  gridSize: 0,
+  radius: 0,
+  gridOffset: 0,
+});
+export type LevelGridData = {
+  gridSize: number;
+  radius: number;
+  gridOffset: number;
+};
+
+/**
+ * AoS: the level's paths — one waypoint array per portal, in portal order.
+ * AoS (callback) because it is a nested array of objects (SoA traits hold
+ * primitives only). Systems read the live reference and must not retain it
+ * across ticks. `LevelPaths()` (no data) is the empty-level default.
+ */
+export const LevelPaths = trait((): PathWaypoint[][] => []);
+export type LevelPathsData = PathWaypoint[][];
+
+/**
+ * AoS: the level's wave plan — how many waves there are and their per-wave
+ * enemy composition (the raw `waveConfigs`, before upgrade-stack application).
+ * `totalWaves` is `waveConfigs.length`, kept separate for the common
+ * "which wave am I on / of" reads.
+ */
+export type LevelWavesData = {
+  totalWaves: number;
+  waveConfigs: WaveConfig[];
+};
+
+const createDefaultLevelWaves = (): LevelWavesData => ({
+  totalWaves: 0,
+  waveConfigs: [],
+});
+
+export const LevelWaves = trait(createDefaultLevelWaves);
+
+/**
+ * AoS: the level's boss definition, or `null` when the level has no boss
+ * waves (the default). Absent-equivalent is encoded as `null` so readers
+ * always find the trait on the level entity and only null-check the value.
+ */
+export const LevelBoss = trait((): BossConfig | null => null);
+export type LevelBossData = BossConfig | null;
+
+/**
+ * AoS: the level's buildings with recalculated world coordinates — the
+ * line-of-sight obstacles for tower targeting (each becomes a footprint the
+ * ray is clipped against). Stored recalculated (not raw config) so the
+ * combat system reads them directly without re-deriving from grid cells.
+ */
+export const LevelBuildings = trait((): Building[] => []);
+export type LevelBuildingsData = Building[];
+
+/**
+ * AoS: the level's ambient-spawn enemy weights (per enemy type), or `null`
+ * when the level defines none (the main-menu backdrop then falls back to a
+ * single enemy type). `null` (not absent) so the menu spawner always finds
+ * the trait on the level entity.
+ */
+export const LevelEnemyWeights = trait(
+  (): Record<EnemyType, number> | null => null
+);
+export type LevelEnemyWeightsData = Record<EnemyType, number> | null;

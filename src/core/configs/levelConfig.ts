@@ -313,6 +313,7 @@ export type LevelConfigFiles =
   | "level_3"
   | "level_4"
   | "level_5"
+  | "level_6"
   | "level_testing"
   | "stress";
 

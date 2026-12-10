@@ -3,8 +3,7 @@ import type { World } from "koota";
 import { damageRequest } from "../traits/damage";
 import { HealthInfo, isDead } from "../traits/health";
 import { isBase } from "../traits/base";
-import { GameEvent } from "../../types/enums/events";
-import { gameEvents } from "../../../utils/eventEmitter";
+import { baseDamageReceipt } from "../traits/event";
 
 export const runDamageSystem = (world: World): void => {
   const targets = world.query(HealthInfo, damageRequest);
@@ -20,13 +19,11 @@ export const runDamageSystem = (world: World): void => {
         entity.add(isDead);
       }
       // The base is the only non-enemy damage target; report its hits so the
-      // view layer can play the stronger, red-tinted camera punch (the event
+      // view layer can play the stronger, red-tinted camera punch (the receipt
       // carries the merged amount; the base has no Position trait, so the
       // punch falls back to the field center).
       if (entity.has(isBase)) {
-        gameEvents.emit(GameEvent.BASE_DAMAGE_TAKEN, {
-          amount: request.amount,
-        });
+        world.spawn(baseDamageReceipt({ amount: request.amount }));
       }
     }
     entity.remove(damageRequest);

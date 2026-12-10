@@ -34,6 +34,7 @@ import {
 import { Position } from "../traits/position";
 import type { TowerTargeting, TowerType } from "../../types/game";
 import { GameEvent } from "../../types/enums/events";
+import { towerPlacedReceipt, towerSoldReceipt } from "../traits/event";
 import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
 
@@ -172,22 +173,37 @@ export const towerActions = createActions((world) => ({
       placementState
     );
     if (denyReason) {
-      const x = tileToWorldCoordinate(gridX, levelStore.gridSize, gameStore.tileSize);
-      const z = tileToWorldCoordinate(gridZ, levelStore.gridSize, gameStore.tileSize);
+      const x = tileToWorldCoordinate(
+        gridX,
+        levelStore.gridSize,
+        gameStore.tileSize
+      );
+      const z = tileToWorldCoordinate(
+        gridZ,
+        levelStore.gridSize,
+        gameStore.tileSize
+      );
       gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
         reason: denyReason,
         towerType: type,
         elementId: towerShopRowElementId(type),
         // The scene plays the blocked-tile ripple only when the rejected
         // action points at an on-field tile (the ripple reads x/z only).
-        worldPosition:
-          denyReason === "blocked_tile" ? { x, z } : undefined,
+        worldPosition: denyReason === "blocked_tile" ? { x, z } : undefined,
       });
       return undefined;
     }
 
-    const x = tileToWorldCoordinate(gridX, levelStore.gridSize, gameStore.tileSize);
-    const z = tileToWorldCoordinate(gridZ, levelStore.gridSize, gameStore.tileSize);
+    const x = tileToWorldCoordinate(
+      gridX,
+      levelStore.gridSize,
+      gameStore.tileSize
+    );
+    const z = tileToWorldCoordinate(
+      gridZ,
+      levelStore.gridSize,
+      gameStore.tileSize
+    );
     const entity = spawnTowerEntity(
       world,
       id,
@@ -207,17 +223,19 @@ export const towerActions = createActions((world) => ({
     // part of the original `placeTower` hook).
     gameStore.setSelectedTowerTypeToPlace(null);
 
-    gameEvents.emit(GameEvent.TOWER_PLACED, {
-      towerId: id,
-      towerType: type,
-      gridX,
-      gridZ,
-      worldPosition: {
-        x,
-        y: getEmitterAlongNormal(type, gameStore.towerHeight),
-        z,
-      },
-    });
+    world.spawn(
+      towerPlacedReceipt({
+        towerId: id,
+        towerType: type,
+        gridX,
+        gridZ,
+        worldPosition: {
+          x,
+          y: getEmitterAlongNormal(type, gameStore.towerHeight),
+          z,
+        },
+      })
+    );
     return entity;
   },
 
@@ -230,7 +248,6 @@ export const towerActions = createActions((world) => ({
     const entity = towerEntitiesById.get(towerId);
     if (!entity) return false;
 
-    const grid = entity.get(TowerGrid);
     const gameStore = useGameStore.getState();
     const snapshot = toTowerSnapshot(entity, gameStore.towerTypes);
     const sellPrice = getTowerSellPrice(
@@ -240,16 +257,18 @@ export const towerActions = createActions((world) => ({
     useLevelStore.getState().addMoney(sellPrice);
 
     const position = entity.get(Position);
-    gameEvents.emit(GameEvent.TOWER_SOLD, {
-      towerId,
-      towerType: grid?.type,
-      sellPrice,
-      worldPosition: {
-        x: position?.x ?? 0,
-        y: getEmitterAlongNormal(grid?.type ?? "basic", gameStore.towerHeight),
-        z: position?.z ?? 0,
-      },
-    });
+    world.spawn(
+      towerSoldReceipt({
+        towerId,
+        towerType: snapshot.type,
+        sellPrice,
+        worldPosition: {
+          x: position?.x ?? 0,
+          y: getEmitterAlongNormal(snapshot.type, gameStore.towerHeight),
+          z: position?.z ?? 0,
+        },
+      })
+    );
 
     if (entity.has(IsSelectedTower)) entity.remove(IsSelectedTower);
     towerEntitiesById.delete(towerId);
@@ -303,7 +322,8 @@ export const towerActions = createActions((world) => ({
       if (entity.has(IsDeploying)) entity.remove(IsDeploying);
       // The render layer re-registers the live node on re-mount; clear the
       // stale reference so the sim does not mirror yaw onto an unmounted node.
-      if (entity.get(TurretNodeRef) !== null) entity.set(TurretNodeRef, () => null);
+      if (entity.get(TurretNodeRef) !== null)
+        entity.set(TurretNodeRef, () => null);
     }
   },
 
@@ -380,9 +400,7 @@ export const towerActions = createActions((world) => ({
    * RelayBuffSystem recomputes `TowerEffectiveStats` when the tower set
    * changes; the combat system reads it directly.
    */
-  getEffectiveStats: (
-    towerId: number
-  ): { damage: number; range: number } => {
+  getEffectiveStats: (towerId: number): { damage: number; range: number } => {
     const entity = towerEntitiesById.get(towerId);
     if (!entity) return { damage: 0, range: 0 };
     const stats = entity.get(TowerEffectiveStats);

@@ -167,6 +167,7 @@ const spawnLevelPlan = (
     boss,
     buildings: [],
     enemyWeights: null,
+    quests: [],
   });
 
 let nextId = 0;
@@ -629,17 +630,23 @@ describe("runWaveSystem", () => {
       expect(orders.sort((a, b) => a - b)).toEqual([0, 1, 2]);
       // "What will portal X emit next" is a query.
       const portal = testWorld.queryFirst(IsPortal)!;
-      expect(
-        testWorld.query(IsPendingSpawn, SpawnsFrom(portal)).length
-      ).toBe(3);
+      expect(testWorld.query(IsPendingSpawn, SpawnsFrom(portal)).length).toBe(
+        3
+      );
     });
 
     it("prebuilds the next wave during the build phase and reuses it on start", () => {
       tick(0); // the initial build phase prebuilds wave 1's queue
       expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
-      const prebuilt = testWorld.query(IsPendingSpawn).map(Number).sort((a, b) => a - b);
+      const prebuilt = testWorld
+        .query(IsPendingSpawn)
+        .map(Number)
+        .sort((a, b) => a - b);
       startWave(); // reuses the prebuild (same stack → no rebuild)
-      const after = testWorld.query(IsPendingSpawn).map(Number).sort((a, b) => a - b);
+      const after = testWorld
+        .query(IsPendingSpawn)
+        .map(Number)
+        .sort((a, b) => a - b);
       expect(after).toHaveLength(3);
       // The same three entities survive (reused, not rebuilt).
       expect(after).toEqual(prebuilt);
@@ -658,11 +665,9 @@ describe("runWaveSystem", () => {
       expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
       // The rebuilt queue carries the new stack key on every spawn.
       let key = "";
-      testWorld
-        .query(IsPendingSpawn, PendingSpawn)
-        .readEach(([data]) => {
-          key = data.stackKey;
-        });
+      testWorld.query(IsPendingSpawn, PendingSpawn).readEach(([data]) => {
+        key = data.stackKey;
+      });
       expect(key).toBe("armored");
     });
 

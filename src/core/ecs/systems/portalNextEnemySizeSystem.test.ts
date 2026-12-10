@@ -91,6 +91,7 @@ describe("runPortalNextEnemySizeSystem", () => {
       boss: null,
       buildings: [],
       enemyWeights: null,
+      quests: [],
     });
     useGameStore.setState({
       enemyTypes: {

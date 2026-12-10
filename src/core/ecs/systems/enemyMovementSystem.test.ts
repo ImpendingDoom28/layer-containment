@@ -40,6 +40,7 @@ const spawnLevel = (pathWaypoints: PathWaypoint[][], radius = 50): void =>
     boss: null,
     buildings: [],
     enemyWeights: null,
+    quests: [],
   });
 
 const makeEnemy = (id: number, overrides: Partial<Enemy> = {}): Enemy => ({
@@ -383,10 +384,7 @@ describe("enemyMovementSystem", () => {
 
     // At the jump time the telegraph has expired, so the enemy moves again.
     run(0.2, 1.2);
-    expect(motionOf(entity).pathProgress).toBeCloseTo(
-      (10 * 0.2) / 10,
-      5
-    );
+    expect(motionOf(entity).pathProgress).toBeCloseTo((10 * 0.2) / 10, 5);
   });
 
   it("keeps regeneration ticking while a path-swap telegraph is freezing movement", () => {

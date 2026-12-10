@@ -81,6 +81,7 @@ describe("pathSwapSystem", () => {
       boss: null,
       buildings: [],
       enemyWeights: null,
+      quests: [],
     });
   });
 
@@ -93,9 +94,18 @@ describe("pathSwapSystem", () => {
   ) => {
     // Spawn at the enemy's real path position so the initial Position trait
     // (seeded from x/z) matches where the enemy is on its route.
-    const point = getPositionAlongMultiplePaths(pathWaypoints, pathIndex, progress);
+    const point = getPositionAlongMultiplePaths(
+      pathWaypoints,
+      pathIndex,
+      progress
+    );
     const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { pathProgress: progress, pathIndex, x: point.x, z: point.z })
+      makeEnemy(1, {
+        pathProgress: progress,
+        pathIndex,
+        x: point.x,
+        z: point.z,
+      })
     );
     entity.add(
       PathSwap({ swaps, nextSwap: 0, telegraphReadyAt: 0, lastCrossAt: 0 })
@@ -123,7 +133,11 @@ describe("pathSwapSystem", () => {
     expect(entity.get(EnemyState)!.pathIndex).toBe(1);
     expect(entity.get(EnemyMotion)!.pathProgress).toBeCloseTo(SWAP_PROGRESS);
     expect(entity.get(PathSwap)!.lastCrossAt).toBeCloseTo(TELEGRAPH);
-    const landed = getPositionAlongMultiplePaths(pathWaypoints, 1, SWAP_PROGRESS);
+    const landed = getPositionAlongMultiplePaths(
+      pathWaypoints,
+      1,
+      SWAP_PROGRESS
+    );
     // Path A at 12/33 is the inner lane on the z = -1.5 row; the same fraction
     // on path B is the counterpart on the same row — a valid position on the
     // other front.
@@ -131,7 +145,9 @@ describe("pathSwapSystem", () => {
     expect(landed.x).toBeCloseTo(2.86, 1);
     // The trait lingers for the arrival burst: all rules are consumed but the
     // ability is not dropped until the burst window elapses.
-    expect(entity.get(PathSwap)!.nextSwap).toBe(entity.get(PathSwap)!.swaps.length);
+    expect(entity.get(PathSwap)!.nextSwap).toBe(
+      entity.get(PathSwap)!.swaps.length
+    );
     expect(entity.has(PathSwap)).toBe(true);
     // Once the burst window elapses the trait is dropped (koota flushes the
     // removal after the pass, so it is gone by the following pass).

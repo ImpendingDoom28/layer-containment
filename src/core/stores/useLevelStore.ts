@@ -36,7 +36,6 @@ import { splitRequest } from "../ecs/traits/split";
 import { world } from "../ecs/world";
 import type { TileData } from "../types/utils";
 import { useGameStore } from "./useGameStore";
-import { useQuestStore } from "./useQuestStore";
 
 /**
  * A comet reveal in progress for a given run: `phase` `armed` hides the
@@ -235,6 +234,7 @@ export const useLevelStore = create<LevelStore>((set) => ({
       boss: boss ?? null,
       buildings: levelBuildings,
       enemyWeights: enemyWeights as Record<EnemyType, number> | null,
+      quests: quests ?? [],
     });
 
     const levelEnemies = enemies.map((enemy) => ({
@@ -304,10 +304,9 @@ export const useLevelStore = create<LevelStore>((set) => ({
     // positions; the scene maps them onto the planet surface itself. A scene
     // that mounts *after* this load (the game flow) re-arms the strike on
     // mount from `cometReveal` (a `null` or other-run armed reveal) and skips
-    // one that has already completed.
-    // Fresh quest state per load: the level's declarative quests and a clean
-    // counter set (the counters are rebuilt from the run's events).
-    useQuestStore.getState().setQuests(quests);
+    // one that has already completed. The level's declarative quests were
+    // stamped onto the `IsLevel` entity with the rest of the static level
+    // data; the run's live counters live on the per-run `IsQuests` entity.
 
     set((state) => ({
       isLevelConfigLoaded: true,
@@ -447,7 +446,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
     // fresh one): leaving it would let the pipeline read stale paths / waves
     // for a level that is no longer loaded.
     levelActions(world).removeLevelEntity();
-    useQuestStore.getState().resetQuests();
     set((state) => ({
       ...DEFAULT_STATE,
       // Keep the load id monotonic across resets so every (re)load gets a
@@ -486,12 +484,14 @@ export const moneySelector = (state: LevelStore) => state.money;
 export const enemiesKilledSelector = (state: LevelStore) => state.enemiesKilled;
 export const isLevelConfigLoadedSelector = (state: LevelStore) =>
   state.isLevelConfigLoaded;
-export const levelLoadErrorSelector = (state: LevelStore) => state.levelLoadError;
+export const levelLoadErrorSelector = (state: LevelStore) =>
+  state.levelLoadError;
 export const levelLoadRetryTokenSelector = (state: LevelStore) =>
   state.levelLoadRetryToken;
 export const setLevelLoadErrorSelector = (state: LevelStore) =>
   state.setLevelLoadError;
-export const retryLevelLoadSelector = (state: LevelStore) => state.retryLevelLoad;
+export const retryLevelLoadSelector = (state: LevelStore) =>
+  state.retryLevelLoad;
 export const spendMoneySelector = (state: LevelStore) => state.spendMoney;
 export const addMoneySelector = (state: LevelStore) => state.addMoney;
 export const resetLevelStateSelector = (state: LevelStore) =>
@@ -505,8 +505,7 @@ export const hoveredTileSelector = (state: LevelStore) => state.hoveredTile;
  * selector re-renders only when the cursor enters or leaves it.
  */
 export const createTileHoveredSelector =
-  (gridX: number, gridZ: number) =>
-  (state: LevelStore) =>
+  (gridX: number, gridZ: number) => (state: LevelStore) =>
     state.hoveredTile?.gridX === gridX && state.hoveredTile?.gridZ === gridZ;
 export const setHoveredTileSelector = (state: LevelStore) =>
   state.setHoveredTile;
@@ -515,5 +514,6 @@ export const getTilePlacementStateSelector = (state: LevelStore) =>
   state.getTilePlacementState;
 export const levelEnterRunSelector = (state: LevelStore) => state.levelEnterRun;
 export const cometRevealSelector = (state: LevelStore) => state.cometReveal;
-export const setCometRevealSelector = (state: LevelStore) => state.setCometReveal;
+export const setCometRevealSelector = (state: LevelStore) =>
+  state.setCometReveal;
 export const enemyWeightsSelector = (state: LevelStore) => state.enemyWeights;

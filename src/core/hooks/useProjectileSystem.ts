@@ -1,13 +1,15 @@
 import { useCallback } from "react";
 
 import { findEnemiesInRange } from "../../utils/mathUtils";
-import { gameEvents } from "../../utils/eventEmitter";
 import type { Enemy, Projectile } from "../types/game";
 import type { EnemyActions } from "./useEnemyActions";
 import { useLevelStore } from "../stores/useLevelStore";
-import { GameEvent } from "../types/enums/events";
 import { world } from "../ecs/world";
 import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
+import {
+  projectileExplosionReceipt,
+  projectileHitReceipt,
+} from "../ecs/traits/event";
 
 export const useProjectileSystem = (enemyActions: EnemyActions) => {
   const removeProjectile = useLevelStore((state) => state.removeProjectile);
@@ -56,22 +58,24 @@ export const useProjectileSystem = (enemyActions: EnemyActions) => {
           );
         }
       }
-      gameEvents.emit(GameEvent.PROJECTILE_HIT, {
-        projectileId: projectile.id,
-        enemyId: targetEnemy.id,
-        projectileType: projectile.projectileType,
-        towerType: projectile.towerType,
-        // The blast radius and tower color: the rocket's impact FX (the
-        // ground-blast ring) reads both off the hit event to size and tint
-        // the area of effect.
-        aoeRadius: projectile.aoeRadius,
-        color: projectile.color,
-        worldPosition: {
-          x: targetEnemy.x,
-          y: targetEnemy.size / 2,
-          z: targetEnemy.z,
-        },
-      });
+      // The blast radius and tower color: the rocket's impact FX (the
+      // ground-blast ring) reads both off the hit receipt to size and tint
+      // the area of effect. The sink emits `PROJECTILE_HIT` from it.
+      world.spawn(
+        projectileHitReceipt({
+          projectileId: projectile.id,
+          enemyId: targetEnemy.id,
+          projectileType: projectile.projectileType,
+          towerType: projectile.towerType,
+          aoeRadius: projectile.aoeRadius,
+          color: projectile.color,
+          worldPosition: {
+            x: targetEnemy.x,
+            y: targetEnemy.size / 2,
+            z: targetEnemy.z,
+          },
+        })
+      );
       if (
         (projectile.projectileType === "aoe" ||
           projectile.projectileType === "rocket") &&
@@ -79,15 +83,17 @@ export const useProjectileSystem = (enemyActions: EnemyActions) => {
       ) {
         // The detonation itself (not the single-target hit that triggers it):
         // the micro camera punch listens to this and kicks toward the blast.
-        gameEvents.emit(GameEvent.PROJECTILE_EXPLOSION, {
-          projectileId: projectile.id,
-          towerType: projectile.towerType,
-          worldPosition: {
-            x: targetEnemy.x,
-            y: 0,
-            z: targetEnemy.z,
-          },
-        });
+        world.spawn(
+          projectileExplosionReceipt({
+            projectileId: projectile.id,
+            towerType: projectile.towerType,
+            worldPosition: {
+              x: targetEnemy.x,
+              y: 0,
+              z: targetEnemy.z,
+            },
+          })
+        );
       }
     },
     [damageEnemy, slowEnemy]

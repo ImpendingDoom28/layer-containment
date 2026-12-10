@@ -1,10 +1,10 @@
+import { useWorld } from "koota/react";
 import { useCallback } from "react";
 
 import { findEnemiesInRange } from "../../utils/mathUtils";
 import type { Enemy, Projectile } from "../types/game";
 import type { EnemyActions } from "./useEnemyActions";
 import { useLevelStore } from "../stores/useLevelStore";
-import { world } from "../ecs/world";
 import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
 import {
   projectileExplosionReceipt,
@@ -12,6 +12,10 @@ import {
 } from "../ecs/traits/event";
 
 export const useProjectileSystem = (enemyActions: EnemyActions) => {
+  // The receipts must land on the world the session drains — the provider
+  // world, not the imported singleton — so a `testWorld`-based session still
+  // delivers them to the hit / explosion listeners.
+  const world = useWorld();
   const removeProjectile = useLevelStore((state) => state.removeProjectile);
   const { damageEnemy, slowEnemy } = enemyActions;
 
@@ -96,7 +100,7 @@ export const useProjectileSystem = (enemyActions: EnemyActions) => {
         );
       }
     },
-    [damageEnemy, slowEnemy]
+    [damageEnemy, slowEnemy, world]
   );
 
   const onProjectileRemove = useCallback(

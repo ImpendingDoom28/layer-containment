@@ -3,11 +3,13 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { WorldProvider } from "koota/react";
+
 import { useProjectileSystem } from "./useProjectileSystem";
 import type { EnemyActions } from "./useEnemyActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
-import { world } from "../ecs/world";
+import { testWorld, world } from "../ecs/world";
 import {
   projectileExplosionReceipt,
   projectileHitReceipt,
@@ -70,18 +72,21 @@ const HitProbe = ({ actions }: HitProbeProps) => {
 describe("useProjectileSystem explosion receipt", () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot> | null;
+  let providerWorld = world;
   const damageSpy = vi.fn();
 
   const mount = () => {
     const element: ReactNode = (
-      <HitProbe
-        actions={
-          {
-            damageEnemy: damageSpy,
-            slowEnemy: vi.fn(),
-          } as unknown as EnemyActions
-        }
-      />
+      <WorldProvider world={providerWorld}>
+        <HitProbe
+          actions={
+            {
+              damageEnemy: damageSpy,
+              slowEnemy: vi.fn(),
+            } as unknown as EnemyActions
+          }
+        />
+      </WorldProvider>
     );
     const newRoot = createRoot(container);
     root = newRoot;
@@ -93,12 +98,15 @@ describe("useProjectileSystem explosion receipt", () => {
   beforeEach(() => {
     damageSpy.mockClear();
     capturedHit.fn = undefined;
+    providerWorld = world;
     container = document.createElement("div");
     document.body.appendChild(container);
-    enemyActions(world).clearAllEnemies();
-    for (const entity of world.query(projectileExplosionReceipt))
-      entity.destroy();
-    for (const entity of world.query(projectileHitReceipt)) entity.destroy();
+    for (const w of [world, testWorld]) {
+      enemyActions(w).clearAllEnemies();
+      for (const entity of w.query(projectileExplosionReceipt))
+        entity.destroy();
+      for (const entity of w.query(projectileHitReceipt)) entity.destroy();
+    }
   });
 
   afterEach(() => {
@@ -109,10 +117,12 @@ describe("useProjectileSystem explosion receipt", () => {
       });
       root = null;
     }
-    enemyActions(world).clearAllEnemies();
-    for (const entity of world.query(projectileExplosionReceipt))
-      entity.destroy();
-    for (const entity of world.query(projectileHitReceipt)) entity.destroy();
+    for (const w of [world, testWorld]) {
+      enemyActions(w).clearAllEnemies();
+      for (const entity of w.query(projectileExplosionReceipt))
+        entity.destroy();
+      for (const entity of w.query(projectileHitReceipt)) entity.destroy();
+    }
     container.remove();
   });
 
@@ -176,6 +186,28 @@ describe("useProjectileSystem explosion receipt", () => {
 
     expect(world.query(projectileHitReceipt).length).toBe(1);
     expect(damageSpy).toHaveBeenCalled();
+    expect(world.query(projectileExplosionReceipt).length).toBe(0);
+  });
+
+  it("raises the receipts on the provider world, not the singleton", () => {
+    // A session can run on an alternate world (e.g. `testWorld` in tests),
+    // and the sink drains that world's receipts — so the hook must spawn
+    // them on the provider world it resolves.
+    providerWorld = testWorld;
+    enemyActions(testWorld).spawnEnemy(baseEnemy(1, 2, 1));
+    mount();
+
+    const target = getEnemySnapshots(testWorld)[0]!;
+    act(() => {
+      capturedHit.fn!(
+        makeProjectile({ projectileType: "rocket", aoeRadius: 2 }),
+        target
+      );
+    });
+
+    expect(testWorld.query(projectileHitReceipt).length).toBe(1);
+    expect(testWorld.query(projectileExplosionReceipt).length).toBe(1);
+    expect(world.query(projectileHitReceipt).length).toBe(0);
     expect(world.query(projectileExplosionReceipt).length).toBe(0);
   });
 

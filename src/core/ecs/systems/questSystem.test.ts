@@ -19,7 +19,7 @@ import {
   towerSoldReceipt,
   waveStartedReceipt,
 } from "../traits/event";
-import { IsQuests, QuestCounters } from "../traits/quest";
+import { IsQuests, QuestCounters, QuestSaleGold } from "../traits/quest";
 import { testWorld } from "../world";
 
 // The discrete event receipts are destroyed by the event sink at the end of
@@ -54,6 +54,14 @@ const startRun = () => {
 };
 
 const counters = () => testWorld.queryFirst(IsQuests)?.get(QuestCounters);
+
+const soldReceipt = (sellPrice: number) =>
+  towerSoldReceipt({
+    towerId: 1,
+    towerType: "basic",
+    sellPrice,
+    worldPosition: { x: 0, y: 0, z: 0 },
+  });
 
 describe("questSystem", () => {
   beforeEach(() => {
@@ -102,10 +110,14 @@ describe("questSystem", () => {
     expect(counters()?.killsByType).toEqual({ fast: 2, tank: 1 });
   });
 
-  it("reads total gold from the stats' kill rewards (kills only)", () => {
+  it("reads total gold from kill rewards plus tower-sale refunds", () => {
     startRun();
     testWorld.spawn(moneyEarnedRequest({ amount: 10 }));
     testWorld.spawn(moneyEarnedRequest({ amount: 5 }));
+    // The old quest store summed `MONEY_EARNED`, which covered both kills and
+    // sales: the sale refunds are added on top of the stats' kill-only total.
+    testWorld.spawn(soldReceipt(12));
+    testWorld.spawn(soldReceipt(8));
 
     runStatsSystem(testWorld);
     runQuestSystem(testWorld);
@@ -113,7 +125,29 @@ describe("questSystem", () => {
     expect(testWorld.queryFirst(IsStats)?.get(MoneyEarned)).toEqual({
       total: 15,
     });
-    expect(counters()?.totalGoldEarned).toBe(15);
+    expect(counters()?.totalGoldEarned).toBe(35);
+  });
+
+  it("accumulates the run's sale refunds across frames", () => {
+    // The sale receipts are one-shot (the sink destroys them each frame), so
+    // the refund total must outlive them on the quest entity.
+    startRun();
+    testWorld.spawn(soldReceipt(12));
+    runQuestSystem(testWorld);
+    expect(counters()?.totalGoldEarned).toBe(12);
+    expect(testWorld.queryFirst(IsQuests)?.get(QuestSaleGold)).toEqual({
+      total: 12,
+    });
+    drainReceipts();
+
+    testWorld.spawn(soldReceipt(8));
+    testWorld.spawn(moneyEarnedRequest({ amount: 5 }));
+    runStatsSystem(testWorld);
+    runQuestSystem(testWorld);
+    expect(counters()?.totalGoldEarned).toBe(25);
+    expect(testWorld.queryFirst(IsQuests)?.get(QuestSaleGold)).toEqual({
+      total: 20,
+    });
   });
 
   it("counts the frame's discrete events from the raised receipts", () => {

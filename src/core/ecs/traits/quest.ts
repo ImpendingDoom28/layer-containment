@@ -44,3 +44,13 @@ export const IsQuests = trait();
 export const QuestCounters = trait((): QuestCountersData =>
   createEmptyQuestCounters()
 );
+
+/**
+ * The run's accumulated tower-sale refund gold (SoA). `totalGoldEarned`
+ * counts the run's gold income the way the old quest store did — kill
+ * rewards *plus* sale refunds — but the stats' `MoneyEarned` tracks kills
+ * only, so the sale refunds are folded here from the one-shot
+ * `towerSoldReceipt`s (the sink destroys them each frame, so the total is
+ * accumulated on the run and outlives the receipts).
+ */
+export const QuestSaleGold = trait({ total: 0 });

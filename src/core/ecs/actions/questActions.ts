@@ -3,6 +3,7 @@ import { createActions } from "koota";
 import {
   IsQuests,
   QuestCounters,
+  QuestSaleGold,
   createEmptyQuestCounters,
 } from "../traits/quest";
 
@@ -18,7 +19,13 @@ export const questActions = createActions((world) => ({
     for (const entity of world.query(IsQuests)) {
       entity.destroy();
     }
-    world.spawn(IsQuests, QuestCounters(createEmptyQuestCounters()));
+    // `QuestSaleGold` is stamped at spawn (the SoA store is allocated with
+    // the entity) so the fold can accumulate the run's sale refunds.
+    world.spawn(
+      IsQuests,
+      QuestCounters(createEmptyQuestCounters()),
+      QuestSaleGold()
+    );
   },
 
   endRunQuests: (): void => {

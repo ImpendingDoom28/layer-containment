@@ -1,4 +1,5 @@
 import { useThree, useFrame } from "@react-three/fiber";
+import { useQueryFirst } from "koota/react";
 import { useEffect, useRef } from "react";
 import {
   MathUtils,
@@ -17,6 +18,7 @@ import {
 } from "../../../core/stores/useGameStore";
 import { isPointerOverGameCameraBlock } from "../../../utils/isPointerOverGameCameraBlock";
 import { gameEvents } from "../../../utils/eventEmitter";
+import { isBase } from "../../../core/ecs/traits/base";
 import { GameEvent } from "../../../core/types/enums/events";
 import type { UiActionDeniedData } from "../../../core/types/game";
 import {
@@ -151,7 +153,13 @@ export const GameCamera = ({
   // directional kick) at a much smaller amplitude. Skipped under
   // `prefers-reduced-motion`, like the denial shake.
   const baseHealth = useBaseHealth();
+  const base = useQueryFirst(isBase);
+  // The base-damage baseline is tracked per base *entity*, not per health
+  // value: a restart removes the old base (health reads 0) before the new one
+  // spawns, and the drop from the old base's health to 0 is not a hit.
+  const lastBaseIdRef = useRef<number | undefined>(undefined);
   const lastBaseHealthRef = useRef(0);
+  const baseId = base?.id();
 
   // Flat-field (x, z) mapped onto the planet surface: the kick aims at where
   // the blast actually is. No position (base damage) falls back to the field
@@ -242,21 +250,29 @@ export const GameCamera = ({
   // The base-damage punch: the base's health is world state (the `isBase`
   // entity's `HealthInfo`), so it is detected from the world the same way
   // `HUDBaseDamageFlash` detects it — a drop in the reactive `baseHealth`
-  // read — instead of the `BASE_DAMAGE_TAKEN` event. Re-baseline without a
-  // punch on the first read and on any increase (heal / run reset).
+  // read — instead of the `BASE_DAMAGE_TAKEN` event. The baseline is tracked
+  // per base entity (its id): re-baseline without a punch when the base
+  // disappears (a restart removes the old base before the new one spawns, and
+  // that drop to 0 is not a hit) or changes, and punch only when the same
+  // base's health decreases.
   useEffect(() => {
-    if (baseHealth < lastBaseHealthRef.current) {
+    if (
+      !base ||
+      lastBaseIdRef.current !== baseId ||
+      baseHealth >= lastBaseHealthRef.current
+    ) {
+      lastBaseIdRef.current = baseId;
       lastBaseHealthRef.current = baseHealth;
-      startPunch(
-        CAMERA_PUNCH_BASE_DAMAGE_AMPLITUDE,
-        CAMERA_PUNCH_BASE_DAMAGE_DURATION_MS,
-        flatToWorld(undefined)
-      );
-    } else {
-      lastBaseHealthRef.current = baseHealth;
+      return;
     }
+    lastBaseHealthRef.current = baseHealth;
+    startPunch(
+      CAMERA_PUNCH_BASE_DAMAGE_AMPLITUDE,
+      CAMERA_PUNCH_BASE_DAMAGE_DURATION_MS,
+      flatToWorld(undefined)
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseHealth, camera, gridSize, tileSize]);
+  }, [base, baseHealth, camera, gridSize, tileSize]);
 
   // On-screen D-pad (mobile control scheme): the pad holds/releases camera
   // moves through the event emitter, the same source of truth as physical

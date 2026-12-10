@@ -193,11 +193,12 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-      // The ghost veil is a single yaw-billboarded shell per enemy (a
-      // CylinderGeometry) wrapping the body, shared across every tier — tiers
-      // differ by the per-frame mesh scale and the shader's tier uniform, not
-      // the scene graph. It is the only mesh in a missing-out stack: no
-      // glow shell, no shield, no ring.
+      // The ghost veil is a single closed shell per enemy (a
+      // CylinderGeometry) wrapping the body, its face fixed to the enemy's
+      // heading, shared across every tier — tiers differ by the per-frame
+      // mesh scale and the shader's tier uniform, not the scene graph. It is
+      // the only mesh in a missing-out stack: no glow shell, no shield, no
+      // ring.
       expect(getMeshes(tier1)).toHaveLength(1);
       expect(getMeshes(tier3)).toHaveLength(1);
       expect(countGeometry(tier1, "CylinderGeometry")).toBe(1);

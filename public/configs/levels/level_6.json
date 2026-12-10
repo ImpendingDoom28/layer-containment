@@ -689,8 +689,7 @@
         {
           "type": "phantom",
           "count": 5,
-          "spawnInterval": 0.65,
-          "pathIndex": 0
+          "spawnInterval": 0.65
         },
         {
           "type": "tank",
@@ -730,8 +729,7 @@
         {
           "type": "phantom",
           "count": 7,
-          "spawnInterval": 0.6,
-          "pathIndex": 0
+          "spawnInterval": 0.6
         },
         {
           "type": "tank",
@@ -777,8 +775,7 @@
         {
           "type": "phantom",
           "count": 9,
-          "spawnInterval": 0.55,
-          "pathIndex": 0
+          "spawnInterval": 0.55
         },
         {
           "type": "tank",
@@ -824,8 +821,7 @@
         {
           "type": "phantom",
           "count": 12,
-          "spawnInterval": 0.5,
-          "pathIndex": 0
+          "spawnInterval": 0.5
         },
         {
           "type": "tank",
@@ -871,8 +867,7 @@
         {
           "type": "phantom",
           "count": 14,
-          "spawnInterval": 0.45,
-          "pathIndex": 0
+          "spawnInterval": 0.45
         },
         {
           "type": "tank",
@@ -918,8 +913,7 @@
         {
           "type": "phantom",
           "count": 16,
-          "spawnInterval": 0.42,
-          "pathIndex": 0
+          "spawnInterval": 0.42
         },
         {
           "type": "tank",
@@ -965,8 +959,7 @@
         {
           "type": "phantom",
           "count": 18,
-          "spawnInterval": 0.4,
-          "pathIndex": 0
+          "spawnInterval": 0.4
         },
         {
           "type": "tank",
@@ -1012,8 +1005,7 @@
         {
           "type": "phantom",
           "count": 22,
-          "spawnInterval": 0.35,
-          "pathIndex": 0
+          "spawnInterval": 0.35
         },
         {
           "type": "tank",

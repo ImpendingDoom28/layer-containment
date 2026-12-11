@@ -1,6 +1,7 @@
-import { FC } from "react";
-import { useQuery } from "koota/react";
+import { FC, useEffect } from "react";
+import { useQuery, useWorld } from "koota/react";
 
+import { runCorrupterAuraSystem } from "../../../core/ecs/systems/corrupterAuraSystem";
 import { LevelSystem } from "../../systems/LevelSystem";
 import { Grid } from "../../entities/Grid";
 import { Path } from "../../entities/Path";
@@ -17,9 +18,10 @@ import { Skybox } from "../shared/Skybox";
 import { Light } from "../shared/Light";
 import {
   buildingsSelector,
-  gridSizeSelector,
   canyonsSelector,
   gridOffsetSelector,
+  gridSizeSelector,
+  isLevelConfigLoadedSelector,
   pathWaypointsSelector,
   useLevelStore,
   watersSelector,
@@ -30,6 +32,7 @@ import {
   useGameStore,
 } from "../../../core/stores/useGameStore";
 import { useTileOccupancyMasks } from "../../../core/hooks/utils/useTileOccupancyMasks";
+import { useDisabledTowerIds } from "../../../core/hooks/useDisabledTowerIds";
 import { useTowerSnapshots } from "../../../core/hooks/useTowerSnapshots";
 import { IsEnemy } from "../../../core/ecs/traits/enemy";
 import { SimulationClockProvider } from "../../../core/contexts/SimulationClockContext";
@@ -60,7 +63,10 @@ const REINFORCEMENT_PORTALS: { tier: number; position: [number, number, number] 
  * movement / tower-fire / projectile / death / split systems run. Enemies and
  * towers are spawned by the level config and then simply rendered in place;
  * the level's static projectiles are drawn by `StaticProjectiles` (the live
- * instanced pool only renders projectiles that towers actually fire).
+ * instanced pool only renders projectiles that towers actually fire). The
+ * corrupter's aura is the one exception: it is projected onto the tower set
+ * once at level load, so the frozen snapshot shows the tower standing in the
+ * field in its disabled state (dimmed, discharging).
  */
 export const TestingLevelScene: FC = () => {
   const buildings = useLevelStore(buildingsSelector);
@@ -73,6 +79,18 @@ export const TestingLevelScene: FC = () => {
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
   const enemyEntities = useQuery(IsEnemy);
+  const disabledTowerIds = useDisabledTowerIds();
+  const world = useWorld();
+  const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
+
+  // No simulation runs here, but the corrupter's field still has to be
+  // projected onto the tower set once, so the frozen snapshot shows the
+  // chain tower in its disabled state (the view's `IsDisabled` query picks
+  // the tag up and dims the tower).
+  useEffect(() => {
+    if (!isLevelConfigLoaded) return;
+    runCorrupterAuraSystem(world);
+  }, [isLevelConfigLoaded, world]);
 
   const occupancy = useTileOccupancyMasks({
     gridSize,
@@ -110,7 +128,11 @@ export const TestingLevelScene: FC = () => {
       ))}
 
       {towers.map((tower) => (
-        <Tower key={tower.id} tower={tower} />
+        <Tower
+          key={tower.id}
+          tower={tower}
+          disabled={disabledTowerIds.has(tower.id)}
+        />
       ))}
 
       {/* The showcase is a frozen snapshot: enemies must not move, fire, or

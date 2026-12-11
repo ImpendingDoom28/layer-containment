@@ -51,6 +51,7 @@ import { Position } from "../../core/ecs/traits/position";
 import { PathSwap } from "../../core/ecs/traits/pathSwap";
 import { useSimulationClock } from "../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../core/hooks/useReducedMotion";
+import { CorrupterAuraRing } from "./effects/CorrupterAuraRing";
 import { HitFlash } from "./effects/HitFlash";
 import { PhaseGlow } from "./effects/PhaseGlow";
 import { MedicHealBurstEffect } from "./effects/MedicHealBurstEffect";
@@ -732,6 +733,16 @@ export const Enemy: FC<EnemyProps> = memo(
           <UpgradeEffect
             enemySize={size}
             upgradeStacks={snapshot.upgradeStacks!}
+          />
+        )}
+
+        {/* Corrupter's EM field: a ground-level ring with a running current
+            around it (the sim disables towers inside the radius; the ring is
+            the visible boundary of that field). */}
+        {snapshot.corrupterAura && (
+          <CorrupterAuraRing
+            radius={snapshot.corrupterAura.radius}
+            color={snapshot.color}
           />
         )}
 

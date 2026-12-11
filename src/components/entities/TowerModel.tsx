@@ -100,21 +100,39 @@ export const prepareTowerModel = (source: Object3D, size: number): Group => {
 
 // "solid" is the placed tower (the model's own baked materials). "preview" is
 // the translucent placement ghost; "invalid" is the same ghost tinted the
-// destructive colour so an illegal drop reads at a glance.
-export type TowerModelVariant = "solid" | "preview" | "invalid";
+// destructive colour so an illegal drop reads at a glance. "disabled" is the
+// suppressed look (inside a corrupter's field): desaturated, dimmed, and
+// translucent so the body reads as "powered down" beneath the discharge FX.
+export type TowerModelVariant = "solid" | "preview" | "invalid" | "disabled";
 
 // Ghost opacity, matching the old primitive preview's previewOpacity.
 const PREVIEW_OPACITY = 0.5;
+// The disabled look: more transparent than the preview (the body "powers
+// down" beneath the discharge FX), desaturated, and with the emissive crushed
+// so the tower's glow dies.
+const DISABLED_OPACITY = 0.45;
+const DISABLED_SATURATION = 0.25;
 
 type GhostMaterials = (Material | Material[])[];
 
-const makeGhostMaterial = (original: Material, invalid: boolean): Material => {
+const makeGhostMaterial = (
+  original: Material,
+  variant: TowerModelVariant
+): Material => {
   const mat = original.clone();
   mat.transparent = true;
+  if (variant === "disabled") {
+    mat.opacity = DISABLED_OPACITY;
+    if (mat instanceof MeshStandardMaterial) {
+      mat.color.lerp(new Color("#8a94a6"), DISABLED_SATURATION);
+      mat.emissiveIntensity = 0.05;
+    }
+    return mat;
+  }
   mat.opacity = PREVIEW_OPACITY;
   // Only color-bearing materials (e.g. MeshStandardMaterial from the GLTF)
   // can be tinted; base Material has no `color`.
-  if (invalid && mat instanceof MeshStandardMaterial) {
+  if (variant === "invalid" && mat instanceof MeshStandardMaterial) {
     mat.color.copy(new Color(getCssColorValue("destructive")));
   }
   return mat;
@@ -127,19 +145,20 @@ const makeGhostMaterial = (original: Material, invalid: boolean): Material => {
  * index. When the GLB reuses one material on several meshes, the ghost clone
  * is made once per distinct source material (keyed by uuid) and shared across
  * those slots, instead of one clone per mesh. `invalid` tints the ghost the
- * destructive colour. Pure: no caching, no DOM access beyond the single
- * `getCssColorValue` lookup for the red tint.
+ * destructive colour; `disabled` desaturates and dims it (the suppress
+ * look). Pure: no caching, no DOM access beyond the `getCssColorValue`
+ * lookup for the red tint.
  */
 export const buildGhostMaterials = (
   source: Object3D,
-  invalid: boolean,
+  variant: TowerModelVariant,
 ): GhostMaterials => {
   const result: GhostMaterials = [];
   const bySource = new Map<Material, Material>();
   const ghostOf = (original: Material): Material => {
     let ghost = bySource.get(original);
     if (!ghost) {
-      ghost = makeGhostMaterial(original, invalid);
+      ghost = makeGhostMaterial(original, variant);
       bySource.set(original, ghost);
     }
     return ghost;
@@ -172,7 +191,7 @@ const getPreviewMaterials = (
   const key = `${type}|${variant}`;
   const cached = previewMaterialsCache.get(key);
   if (cached) return cached;
-  const materials = buildGhostMaterials(source, variant === "invalid");
+  const materials = buildGhostMaterials(source, variant);
   previewMaterialsCache.set(key, materials);
   return materials;
 };
@@ -183,9 +202,10 @@ type TowerModelProps = {
   model: TowerModelSpec;
   size: number;
   /**
-   * Which look to render: the placed tower's own materials ("solid"), or the
+   * Which look to render: the placed tower's own materials ("solid"), the
    * translucent placement ghost ("preview" / "invalid", the latter tinted the
-   * destructive colour).
+   * destructive colour), or the suppressed "disabled" look (inside a
+   * corrupter's field).
    */
   variant?: TowerModelVariant;
   fallback: ReactNode;

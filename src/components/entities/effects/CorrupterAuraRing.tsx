@@ -76,15 +76,21 @@ const createCircleGeometry = (
 // A `LineSegmentsGeometry` pre-sized for the whole arc (one segment slot each
 // for the main leg + the branches). `setPositions`/`setColors` wrap the passed
 // arrays without copying, so the two must be distinct.
-const createArcGeometry = (segments: number): LineSegmentsGeometry => {
+const createArcGeometry = (segments: number, radius: number): LineSegmentsGeometry => {
   const geometry = new LineSegmentsGeometry();
   geometry.setPositions(new Float32Array(segments * 6));
   geometry.setColors(new Float32Array(segments * 6));
-  // The arcs wander around the board, so skip frustum culling entirely.
-  geometry.boundingSphere = new Sphere(new Vector3(), 1e5);
+  // Finite bounds sized to the ring's edge (radius + wobble + the glow
+  // half-width) instead of a sentinel: the enemy's `computeBoundingRadius`
+  // (frustumCulling) unions the subtree's bounds, so a ±1e5 box would make the
+  // whole enemy uncullable. The lines still keep `frustumCulled = false`
+  // (three's per-object cull stays off).
+  const bound =
+    radius + 0.35 /* branch reach */ + ARC_WOBBLE + GLOW_WIDTH / 2 + 0.05;
+  geometry.boundingSphere = new Sphere(new Vector3(), bound);
   geometry.boundingBox = new Box3(
-    new Vector3(-1e5, -1e5, -1e5),
-    new Vector3(1e5, 1e5, 1e5)
+    new Vector3(-bound, -0.1, -bound),
+    new Vector3(bound, 0.4, bound)
   );
   return geometry;
 };
@@ -209,10 +215,13 @@ export const CorrupterAuraRing: FC<CorrupterAuraRingProps> = memo(
       () => createCircleGeometry(radius, BASE_RING_SEGMENTS),
       [radius]
     );
-    const coreGeometry = useMemo(() => createArcGeometry(ARC_TOTAL_SEGMENTS), []);
+    const coreGeometry = useMemo(
+      () => createArcGeometry(ARC_TOTAL_SEGMENTS, radius),
+      [radius]
+    );
     const glowGeometry = useMemo(
-      () => createArcGeometry(ARC_TOTAL_SEGMENTS),
-      []
+      () => createArcGeometry(ARC_TOTAL_SEGMENTS, radius),
+      [radius]
     );
 
     const baseRingMaterial = useMemo(

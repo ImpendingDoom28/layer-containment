@@ -57,13 +57,22 @@ def frustum(node, mat, x0t, x1t, x0b, x1b, y0, y1, z0t, z1t, z0b, z1b):
     top = [(x0t,y1,z0t),(x1t,y1,z0t),(x1t,y1,z1t),(x0t,y1,z1t)]
     return hexa(node, mat, bot, top)
 
+def frustumZ(node, mat, x0b, x1b, y0b, y1b, z0, x0t, x1t, y0t, y1t, z1):
+    """A tapered square prism along +Z: base square at z0, tip square at z1, centered on x/y."""
+    bot = [(x0b,y0b,z0),(x1b,y0b,z0),(x1b,y1b,z0),(x0b,y1b,z0)]
+    top = [(x0t,y0t,z1),(x1t,y0t,z1),(x1t,y1t,z1),(x0t,y1t,z1)]
+    return hexa(node, mat, bot, top)
+
 def octahedron(node, mat, cx, cy, cz, rx, ry, rz):
     """A stretched octahedron (8 faces) centered at (cx, cy, cz)."""
     T = (cx, cy+ry, cz); B = (cx, cy-ry, cz)
     N = (cx, cy, cz+rz); S = (cx, cy, cz-rz)
     E = (cx+rx, cy, cz); W = (cx-rx, cy, cz)
-    for f in ((T, N, E), (T, E, B), (T, S, W), (T, W, N),
-              (B, N, S), (B, E, N), (B, S, W), (B, W, E)):
+    # Eight exterior facets: each pairs one pole with two *adjacent* equator
+    # vertices (cyclic order N -> E -> S -> W). Pairing a pole with two
+    # opposite equator vertices would cut a triangle through the interior.
+    for f in ((T, N, E), (T, E, S), (T, S, W), (T, W, N),
+              (B, N, W), (B, W, S), (B, S, E), (B, E, N)):
         cen = (cx, cy, cz)
         add_face(node, mat, list(f), cen)
 
@@ -79,13 +88,16 @@ for off in (PLATE_OFF, -PLATE_OFF):
     box("ARMOR", "armor", -PLATE_D/2, PLATE_D/2, NUC_Y-PLATE_H/2, NUC_Y+PLATE_H/2, off-PLATE_T/2, off+PLATE_T/2)
 
 # ---- PRONG_FRONT : the emitter nose — a tapered prong from the core out along +Z ----
-frustum("PRONG_FRONT", "armor",
-    -0.05, 0.05,    # tip 0.10 wide
+# The prong tapers along +Z (not Y): a 0.22 x 0.22 base at the core (z -0.05)
+# narrowing to a 0.10 x 0.10 tip at z 0.50, meeting the emissive cap below.
+frustumZ("PRONG_FRONT", "armor",
     -0.11, 0.11,    # base 0.22 wide (meets the core)
-    0.44, 0.66,     # base y -> tip y (centered on the nucleus)
-    -0.02, 0.02,
-    -0.11, 0.11)
-# Emitter tip: a small emissive cap at the very nose (z 0.52..0.58).
+    0.44, 0.66,     # base 0.22 tall (centered on the nucleus)
+    -0.05,
+    -0.05, 0.05,    # tip 0.10 wide
+    0.50, 0.60,     # tip 0.10 tall
+    0.50)
+# Emitter tip: a small emissive cap at the very nose (z 0.50..0.58).
 box("PRONG_FRONT", "nucleus", -0.028, 0.028, 0.52, 0.58, 0.50, 0.58)
 
 # ---- PRONG_SIDE : two smaller emitter prongs, angled out and forward (±X) ----

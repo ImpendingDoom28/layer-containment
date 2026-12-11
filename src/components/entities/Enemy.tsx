@@ -202,6 +202,11 @@ export const Enemy: FC<EnemyProps> = memo(
 
     const meshRef = useRef<Group>(null);
     useFrustumCulling(meshRef);
+    // The Corrupter's field ring (see JSX below): a fixed world radius, not a
+    // body-sized effect. It sits in its own group offset to the feet (the body
+    // group is lifted `size/2`) and is counter-scaled against the portal pop-out
+    // so the radius-2 boundary is visible at full size from the first frame.
+    const auraRef = useRef<Group>(null);
     const healthBarRef = useRef<Group>(null);
     const fillBarRef = useRef<Mesh>(null);
     // The hit marker: `HitFlash` wraps the body and renders a hidden clone of
@@ -478,6 +483,16 @@ export const Enemy: FC<EnemyProps> = memo(
         }
       }
 
+      // The Corrupter's field ring must stay at its fixed world radius during
+      // the portal pop-out: the ring group inherits `meshRef`'s 0.03 → 1 scale,
+      // so counter-scale it back (at rest the counter is 1). This keeps the
+      // visible radius-2 boundary in sync with `corrupterAuraSystem` from the
+      // first frame.
+      if (auraRef.current && meshRef.current) {
+        const bodyScale = meshRef.current.scale.x;
+        auraRef.current.scale.setScalar(1 / bodyScale);
+      }
+
       // The Phantom's phase fade: while `isPhased` (toggled by the PhaseSystem)
       // the body fades to a translucent ghost, solid it fades back to full
       // opacity. Same clone-once/restore-on-settle pattern as the spawn pop-out
@@ -738,12 +753,17 @@ export const Enemy: FC<EnemyProps> = memo(
 
         {/* Corrupter's EM field: a ground-level ring with a running current
             around it (the sim disables towers inside the radius; the ring is
-            the visible boundary of that field). */}
+            the visible boundary of that field). It sits in its own group
+            offset down to the feet (the body group is lifted `size/2`) and is
+            counter-scaled against the portal pop-out (see `useFrame`) so its
+            world radius stays fixed at `corrupterAura.radius`. */}
         {snapshot.corrupterAura && (
-          <CorrupterAuraRing
-            radius={snapshot.corrupterAura.radius}
-            color={snapshot.color}
-          />
+          <group ref={auraRef} position={[0, -size / 2, 0]}>
+            <CorrupterAuraRing
+              radius={snapshot.corrupterAura.radius}
+              color={snapshot.color}
+            />
+          </group>
         )}
 
         {/* Slow effect indicator */}

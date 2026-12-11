@@ -69,12 +69,16 @@ describe("runSimulationPipeline", () => {
       createSystems(calls)
     );
 
+    // `corrupter-aura` still runs on the dilated-motion pass: the field's
+    // boundary keeps sweeping while movement eases out after a pause, so the
+    // tower tags must reconcile even though gameplay is paused.
     expect(calls).toEqual([
       "effects",
       "death",
       "split",
       "path-swap",
       "movement",
+      "corrupter-aura",
       "projectiles",
       "waves",
       "resolve-win",

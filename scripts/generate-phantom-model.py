@@ -5,7 +5,7 @@
 # head with the recessed visor and energy strip, machined-edge details),
 # riding on a square cone — a tapered square frustum (BODY) that narrows from
 # the bottom of the body down to a flat tip — plus a faint cyan hover
-# underglow and a translucent phase shell hugging the whole body.
+# underglow.
 #
 # The kit materials are the troop's own (copied PBR parameters); the visor's
 # energy strip is re-mapped to `light_status` so it glows amber while the
@@ -163,15 +163,6 @@ box("BODY","steel",-0.245,0.245,0.33,0.385,-0.245,0.245)
 # ---- LIGHT_HOVER : faint cyan underglow under the tip ----
 box("LIGHT_HOVER","light_hover",-0.13,0.13,-0.02,0.015,-0.13,0.13)
 
-# ---- PHASE_SHELL : translucent aura hugging the chassis + body (pulses while phased) ----
-box("PHASE_SHELL","phase_shell",-0.47,0.47,0.32,1.16,-0.38,0.29)     # over the chassis
-frustum("PHASE_SHELL","phase_shell",
-    -0.245, 0.245,   # over the cone top
-    -0.09, 0.09,     # over the tip
-    0.00, 0.40,
-    -0.245, 0.245,
-    -0.09, 0.09)
-
 MATS = [
  {"name":"armor","pbrMetallicRoughness":CHASSIS_PARAMS.get("armor", {"baseColorFactor":[0.09,0.09,0.09,1],"metallicFactor":0.12,"roughnessFactor":0.70})},
  {"name":"graphite","pbrMetallicRoughness":CHASSIS_PARAMS.get("graphite", {"baseColorFactor":[0.208,0.227,0.24,1],"metallicFactor":0.72,"roughnessFactor":0.38})},
@@ -182,9 +173,6 @@ MATS = [
   "extras":{"lc_vulnerable_emissive":[1.0,0.55,0.08],"lc_phase_emissive":[0.12,0.85,1.0]}},
  {"name":"light_hover","pbrMetallicRoughness":{"baseColorFactor":[0.01,0.03,0.04,1],"metallicFactor":0.0,"roughnessFactor":0.6},
   "emissiveFactor":[0.10,0.50,0.65],"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":1.2}}},
- {"name":"phase_shell","pbrMetallicRoughness":{"baseColorFactor":[0.20,0.80,1.0,0.10],"metallicFactor":0.0,"roughnessFactor":0.4},
-  "emissiveFactor":[0.06,0.30,0.40],"alphaMode":"BLEND",
-  "extras":{"lc_idle_alpha":0.10,"lc_phase_alpha":0.35}},
 ]
 MI = {m["name"]:i for i,m in enumerate(MATS)}
 
@@ -203,7 +191,7 @@ def accessor(vals, is_pos=False):
     return idx
 
 tri_total = 0
-for nm in ["CHASSIS","BODY","LIGHT_HOVER","PHASE_SHELL"]:
+for nm in ["CHASSIS","BODY","LIGHT_HOVER"]:
     prims=[]
     for mat in sorted(PARTS[nm], key=lambda m: MI[m]):
         P,Nn=[],[]
@@ -219,7 +207,7 @@ for nm in ["CHASSIS","BODY","LIGHT_HOVER","PHASE_SHELL"]:
 # The scene root the app's `ModelLoader` extracts by name.
 nodes.append({"name":"Enemy_Phantom_ROOT","children":list(range(len(nodes))),
     "extras":{"up":"+Y","forward":"+Z","gridCell":1.0,
-              "phaseHook":"i-frames: light_status (visor strip) emissive -> [0.12,0.85,1.0]; PHASE_SHELL alpha 0.10 -> 0.35"}})
+              "phaseHook":"i-frames: light_status (visor strip) emissive -> [0.12,0.85,1.0]"}})
 
 gltf = {"asset":{"version":"2.0","generator":"Layer Containment procedural pipeline"},
         "scene":0,"scenes":[{"name":"Phantom","nodes":[len(nodes)-1]}],

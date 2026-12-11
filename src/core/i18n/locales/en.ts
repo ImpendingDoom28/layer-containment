@@ -408,6 +408,11 @@ export const en = {
       description:
         "Cycles between solid and phased. While phased it is invulnerable and moves faster; land damage in its solid windows.",
     },
+    corrupter: {
+      name: "Corrupter",
+      description:
+        "EM disruptor. Projects an electromagnetic field around itself that disables enemy towers inside it — they cannot fire or track targets while the field is active.",
+    },
   },
   enemyUpgrades: {
     armored: {

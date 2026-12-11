@@ -4,6 +4,7 @@ import type {
   TowerConfig,
   EnemyConfig,
   EnemyUpgradeConfig,
+  CorrupterAuraConfig,
   PhaseConfig,
   SplitConfig,
 } from "../types/game";
@@ -38,6 +39,7 @@ const enemyTypeSchema = z.enum([
   "medic",
   "splitter",
   "phantom",
+  "corrupter",
 ]);
 
 const healPulseConfigSchema = z.object({
@@ -53,6 +55,9 @@ const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
   solidSeconds: z.number().positive(),
   phaseSeconds: z.number().positive(),
   phaseSpeedMultiplier: z.number().positive(),
+});
+const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> = z.object({
+  radius: z.number().positive(),
 });
 const enemyUpgradeIdSchema = z.enum([
   "armored",
@@ -122,6 +127,7 @@ const enemyConfigSchema: z.ZodType<EnemyConfig> = z.object({
   healPulse: healPulseConfigSchema.optional(),
   split: splitConfigSchema.optional(),
   phase: phaseConfigSchema.optional(),
+  corrupterAura: corrupterAuraConfigSchema.optional(),
 });
 
 const enemyUpgradeTierSchema = z.object({

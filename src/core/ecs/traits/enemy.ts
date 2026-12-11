@@ -1,6 +1,7 @@
 import { trait, type TraitRecord } from "koota";
 
 import type {
+  CorrupterAuraConfig,
   Enemy,
   EnemyType,
   EnemyUpgradeId,
@@ -60,6 +61,11 @@ export type EnemyStateData = {
   split?: SplitConfig;
   /** Present on the Phantom: solid/phase cycling (periodic invulnerability). */
   phase?: PhaseConfig;
+  /**
+   * Present on the Corrupter: radius of the field that disables towers
+   * inside it (the CorrupterAuraSystem owns the `IsDisabled` tags).
+   */
+  corrupterAura?: CorrupterAuraConfig;
 };
 
 export const createDefaultEnemyState = (): EnemyStateData => ({
@@ -141,4 +147,5 @@ export const toEnemySnapshot = (
   healPulse: state.healPulse,
   split: state.split,
   phase: state.phase,
+  corrupterAura: state.corrupterAura,
 });

@@ -87,6 +87,13 @@ export const ENEMY_LOCOMOTION: Record<EnemyType, EnemyLocomotionSpec> = {
     breathFrequency: SPLITTER_BREATH_FREQUENCY,
     deathPreburstSeconds: SPLITTER_DEATH_PREBURST_SECONDS,
   },
+  corrupter: {
+    // Hovers like the wraith — it is an electromagnetic unit, not a ground
+    // walker.
+    ...NO_LOCOMOTION,
+    bobAmplitudeRatio: WRAITH_BOB_AMPLITUDE_RATIO,
+    bobFrequency: WRAITH_BOB_FREQUENCY,
+  },
 };
 
 const easeOutCubic = (t: number): number => 1 - Math.pow(1 - t, 3);

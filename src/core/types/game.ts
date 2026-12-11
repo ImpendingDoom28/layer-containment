@@ -55,7 +55,8 @@ export type EnemyType =
   | "tank"
   | "medic"
   | "splitter"
-  | "phantom";
+  | "phantom"
+  | "corrupter";
 
 export type HealPulseConfig = {
   radius: number;
@@ -84,6 +85,17 @@ export type PhaseConfig = {
 export type SplitConfig = {
   minChildren: number;
   maxChildren: number;
+};
+
+/**
+ * Corrupter corruption field: while the enemy lives, every tower within
+ * `radius` (flat-field world units) is disabled — it stops firing and tracking
+ * and crackles with blue discharge. The field is the enemy's own static aura
+ * (not a wave mechanic): the `CorrupterAuraSystem` reads the `corrupterAura`
+ * trait to disable every tower inside the radius.
+ */
+export type CorrupterAuraConfig = {
+  radius: number;
 };
 
 // Enemy upgrade types
@@ -255,6 +267,13 @@ export type Tower = Omit<TowerConfig, "id"> & {
    * here) all sell at the standard fraction.
    */
   placedBetweenWaves?: boolean;
+  /**
+   * True while a corrupter's field (or any other disable source) holds the
+   * tower: it neither fires nor tracks. The `IsDisabled` tag on the tower
+   * entity is the source of truth; this snapshot field lets the render layer
+   * dim the body and run the discharge effect.
+   */
+  disabled?: boolean;
 };
 
 // Enemy configuration
@@ -273,6 +292,8 @@ export type EnemyConfig = {
   split?: SplitConfig;
   /** Present on the Phantom: solid/phase cycling (periodic invulnerability). */
   phase?: PhaseConfig;
+  /** Present on the Corrupter: disables every tower within the radius. */
+  corrupterAura?: CorrupterAuraConfig;
 };
 
 // Enemy instance
@@ -293,6 +314,8 @@ export type Enemy = Omit<EnemyConfig, "id"> & {
   nextHealPulseAt?: number;
   /** Present on the Phantom: solid/phase cycling (periodic invulnerability). */
   phase?: PhaseConfig;
+  /** Present on the Corrupter: disables every tower within the radius. */
+  corrupterAura?: CorrupterAuraConfig;
 };
 
 // Projectile instance

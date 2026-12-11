@@ -156,8 +156,10 @@ const GHOST_VEIL_BREATH = 0.03;
 // wraps the whole body instead of floating above it.
 const GHOST_VEIL_CENTER_Y = 0.5;
 // A closed cylinder: the full-bleed ghost mask (white field, tattered hem,
-// face) wraps the sides, and the caps seal the open ends so nothing shows
-// through the hollow — the shell reads as a solid spectral volume. The radius
+// face) wraps the sides, and the bottom cap seals the open end so nothing
+// shows through the hollow — the shell reads as a solid spectral volume.
+// The top cap stays in the geometry (group 1) but its material is set
+// invisible, so the crown is open: the mist is a hood, not a hat. The radius
 // sits just above the body's horizontal extent with depthTest on: the
 // fallback body is an opaque sphere of radius `enemySize` whose center sits
 // at the shell's center, and the loaded models never reach farther than
@@ -362,15 +364,16 @@ const GHOST_VEIL_FRAGMENT_SHADER = /* glsl */ `
 // and uOpacity are written per frame and differ by tier — a per-color cache
 // would hand every tier the same material and the last frame's write would
 // win for all of them, so each tier gets its own instance (a handful at
-// most). The `cap` variant (uCap = 1) is the end cap's flat mist sheet; the
-// node (RTTR) never compiles the shader.
+// most). The `cap` variant (uCap = 1) is the bottom cap's flat mist sheet;
+// the `topCap` variant reuses the cap program but is never drawn (the crown
+// is open). The node (RTTR) never compiles the shader.
 const ghostVeilMaterialCache = new Map<string, ShaderMaterial>();
 const getGhostVeilMaterial = (
   color: string,
   tier: number,
-  cap = false
+  variant: "side" | "cap" | "topCap" = "side"
 ): ShaderMaterial => {
-  const key = `ghostVeil|${color}|${tier}|${cap ? "cap" : "side"}`;
+  const key = `ghostVeil|${color}|${tier}|${variant}`;
   const entry = ghostVeilMaterialCache.get(key);
   if (entry) return entry;
   const material = new ShaderMaterial({
@@ -383,7 +386,7 @@ const getGhostVeilMaterial = (
       uTime: { value: 0 },
       uTier: { value: tier },
       uOpacity: { value: GHOST_VEIL_OPACITY_BASE },
-      uCap: { value: cap ? 1 : 0 },
+      uCap: { value: variant === "side" ? 0 : 1 },
     },
     transparent: true,
     depthWrite: false,
@@ -391,6 +394,9 @@ const getGhostVeilMaterial = (
     side: FrontSide,
     blending: NormalBlending,
   });
+  // The top cap (geometry group 1) stays in the shared closed cylinder but
+  // is never rendered, leaving the crown open.
+  material.visible = variant !== "topCap";
   ghostVeilMaterialCache.set(key, material);
   return material;
 };
@@ -797,8 +803,9 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
     );
 
     // The closed cylinder has three draw groups (sides, top cap, bottom
-    // cap): the sides carry the ghost face, the caps are a plain flat mist
-    // sheet. Both materials are per-tier cached, so the array itself is
+    // cap): the sides carry the ghost face, the bottom cap is a plain flat
+    // mist sheet, and the top cap's material is invisible (the crown is
+    // open). The materials are per-tier cached, so the array itself is
     // stable for the lifetime of the stack.
     const veilMaterials = useMemo(
       () =>
@@ -811,12 +818,12 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
               getGhostVeilMaterial(
                 layout.missingOutColor,
                 layout.missingOutTier,
-                true
+                "topCap"
               ),
               getGhostVeilMaterial(
                 layout.missingOutColor,
                 layout.missingOutTier,
-                true
+                "cap"
               ),
             ]
           : [],
@@ -976,10 +983,10 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
               veilBreath * GHOST_VEIL_BREATH)
         );
         // The sides carry the animated face (uTime/uTier ride the breath);
-        // the caps are a flat sheet whose only varying uniform is the same
-        // breathing opacity.
+        // the bottom cap is a flat sheet whose only varying uniform is the
+        // same breathing opacity. (The top cap, slot 1, is invisible.)
         const material = veilMaterials[0];
-        const capMaterial = veilMaterials[1];
+        const capMaterial = veilMaterials[2];
         material.uniforms["uTime"].value = veilTime;
         material.uniforms["uTier"].value = layout.missingOutTier;
         // The opacity rides the same slow breath but with a shallow swing

@@ -41,24 +41,6 @@ export const useSimulationClock = (): SimulationClockValue => {
   return value;
 };
 
-type SimulationClockProviderProps = {
-  children: ReactNode;
-  /**
-   * Freeze the clock at zero. Used by the asset-showcase scene, whose enemies
-   * and effects must render static while the decorative portals keep
-   * animating on the scene's live clock.
-   */
-  frozen?: boolean;
-};
-
-// The showcase clock never moves: simulation time is a constant zero, the
-// scale never dilates, and movement is always stopped.
-const FROZEN_CLOCK: SimulationClockValue = {
-  getSimulationTime: () => 0,
-  getTimeScale: () => 0,
-  shouldStopMovement: true,
-};
-
 /**
  * Owns the one pause-aware simulation clock for a scene and shares it with
  * every consumer (portals, floating text, enemy effects, movement, tower
@@ -73,24 +55,7 @@ const FROZEN_CLOCK: SimulationClockValue = {
  * and never per frame; the dilation itself is maintained imperatively in
  * `useFrame` inside `usePauseClock`.
  */
-export const SimulationClockProvider: FC<SimulationClockProviderProps> = ({
-  children,
-  frozen = false,
-}) => {
-  if (frozen) {
-    return (
-      <SimulationClockContext.Provider value={FROZEN_CLOCK}>
-        {children}
-      </SimulationClockContext.Provider>
-    );
-  }
-
-  return (
-    <LiveSimulationClockProvider>{children}</LiveSimulationClockProvider>
-  );
-};
-
-const LiveSimulationClockProvider: FC<{ children: ReactNode }> = ({
+export const SimulationClockProvider: FC<{ children: ReactNode }> = ({
   children,
 }) => {
   const gameStatus = useGameStore(gameStatusSelector);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { LEVEL_CONFIG_FILE_IDS } from "../../constants/playableLevels";
 import { loadFile } from "../../utils/fileLoader";
 import { MAX_GRID_SIZE, MIN_GRID_SIZE } from "../../utils/gridSizeLimits";
 import type {
@@ -306,15 +307,13 @@ const projectileSchema: z.ZodType<Projectile> = z.object({
   pierceEnemyIds: z.array(z.number()).optional(),
 });
 
-export type LevelConfigFiles =
-  | "level_main"
-  | "level_1"
-  | "level_2"
-  | "level_3"
-  | "level_4"
-  | "level_5"
-  | "level_testing"
-  | "stress";
+/**
+ * Every level config file the game ships (id without the `.json` suffix).
+ * Derived from the level registry in `src/constants/playableLevels.ts` —
+ * the single place a new level id is added (the SW precache list is
+ * generated from it at build time).
+ */
+export type LevelConfigFiles = (typeof LEVEL_CONFIG_FILE_IDS)[number];
 
 export const DEFAULT_STARTING_HEALTH = 20;
 

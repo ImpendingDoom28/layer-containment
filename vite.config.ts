@@ -1,17 +1,52 @@
+import fs from "node:fs";
 import path from "path";
 import { createRequire } from "node:module";
+import type { Plugin } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
+// Explicit extension: the Vite config loader resolves it (and the upcoming
+// native loader requires it); vite.config.ts is outside the `src` tsconfig.
+import { LEVEL_CONFIG_FILE_IDS } from "./src/constants/playableLevels.ts";
+
 const nodeRequire = createRequire(import.meta.url);
+
+// `public/sw.js` ships as a classic (non-module) service worker that can't
+// import the level registry, so the build rewrites its level-id list from
+// `src/constants/playableLevels.ts` — the single source of truth for every
+// level config the SW must precache. `public/` is copied into `dist/` before
+// the bundle is written, so `closeBundle` (after the build) is the earliest
+// safe point where the emitted SW exists and won't be clobbered.
+const injectSwLevelIds: Plugin = {
+  name: "vite:inject-sw-level-ids",
+  apply: "build",
+  closeBundle() {
+    const swPath = path.resolve(import.meta.dirname, "dist", "sw.js");
+    if (!fs.existsSync(swPath)) return;
+    const source = fs.readFileSync(swPath, "utf-8");
+    const listPattern = /const __LEVEL_CONFIG_FILE_IDS__ = \[[^\]]*\]/;
+    if (!listPattern.test(source)) {
+      throw new Error(
+        "sw.js is missing the __LEVEL_CONFIG_FILE_IDS__ list, so the level precache entries can't be regenerated from the level registry"
+      );
+    }
+    const injectedList = `[
+${LEVEL_CONFIG_FILE_IDS.map((id) => `  "${id}"`).join(",\n")}
+]`;
+    fs.writeFileSync(
+      swPath,
+      source.replace(listPattern, `const __LEVEL_CONFIG_FILE_IDS__ = ${injectedList}`)
+    );
+  },
+};
 
 // https://vitejs.dev/config/
 export default defineConfig({
   // Relative base so the built app works from file:// (Electron) and from
   // any sub-path; the dev server ignores it for its own URLs.
   base: "./",
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), injectSwLevelIds],
   server: {
     port: 5173,
     strictPort: false, // For workspaces so we can run in app in different worktrees

@@ -12,6 +12,7 @@ import { towerActions } from "../ecs/actions/towerActions";
 import { towerFireReceipt } from "../ecs/traits/event";
 import {
   FireRate,
+  IsDisabled,
   IsTower,
   TowerGrid,
   TowerTargeting as TowerTargetingTrait,
@@ -449,6 +450,25 @@ describe("createTowerCombatSystem turret aim", () => {
     expect(shot.startX).toBeCloseTo(expected.x, 5);
     expect(shot.startY).toBeCloseTo(expected.y, 5);
     expect(shot.startZ).toBeCloseTo(expected.z, 5);
+  });
+});
+
+describe("createTowerCombatSystem disabled gate", () => {
+  it("does not fire or track while a tower is disabled, and resumes when re-enabled", () => {
+    enemyActions(testWorld).spawnEnemy(makeEnemy(1));
+
+    // Inside a corrupter's field: the CorrupterAuraSystem tags the tower.
+    const entity = findTowerEntityById(testWorld, tower.id);
+    entity?.add(IsDisabled());
+    tick(1);
+    expect(fireProjectile).not.toHaveBeenCalled();
+    // And it is inert: the sim is not tracking a target for it.
+    expect(combat.hasTowerTarget(tower.id)).toBe(false);
+
+    // The corrupter leaves: the tag is removed and the tower can fire again.
+    entity?.remove(IsDisabled);
+    tick(2);
+    expect(fireProjectile).toHaveBeenCalledTimes(1);
   });
 });
 

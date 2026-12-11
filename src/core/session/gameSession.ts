@@ -12,6 +12,7 @@ import { statsActions } from "../ecs/actions/statsActions";
 import { towerActions } from "../ecs/actions/towerActions";
 import { waveActions } from "../ecs/actions/waveActions";
 import { runApplyEffectSystem } from "../ecs/systems/applyEffectSystem";
+import { runCorrupterAuraSystem } from "../ecs/systems/corrupterAuraSystem";
 import { runDamageSystem } from "../ecs/systems/damageSystem";
 import { runEventSink } from "../ecs/systems/eventSinkSystem";
 import { runEnemyDeathSystem } from "../ecs/systems/enemyDeathSystem";
@@ -272,6 +273,7 @@ export const createGameSession = ({
         }
       ),
     healEnemies: (time: number) => runMedicHealPulseSystem(world, time),
+    corrupterAura: () => runCorrupterAuraSystem(world),
     fireTowers: towerCombat.tick,
     updateProjectiles: (frame: SimulationFrame) =>
       runtime.updateProjectiles(frame),

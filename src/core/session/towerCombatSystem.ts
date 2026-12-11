@@ -9,6 +9,7 @@ import {
   ChainLightning,
   FireRate,
   IsDeploying,
+  IsDisabled,
   IsTower,
   LastTarget,
   MuzzleCursor,
@@ -232,6 +233,11 @@ export const createTowerCombatSystem = (
           // A tower mid-deploy (its placement drop still in flight) does not
           // fire or track — the mass has not finished settling.
           if (entity.has(IsDeploying)) return;
+
+          // A tower inside a corrupter's field is disabled — no fire, no
+          // tracking (the CorrupterAuraSystem owns the tag; the field lifts
+          // the moment the corrupter leaves the tower's radius).
+          if (entity.has(IsDisabled)) return;
 
           const tower = toTowerSnapshot(entity, cachedTowerTypes);
 

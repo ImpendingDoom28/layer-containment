@@ -164,9 +164,11 @@ const GHOST_VEIL_CENTER_Y = 0.5;
 // fallback body is an opaque sphere of radius `enemySize` whose center sits
 // at the shell's center, and the loaded models never reach farther than
 // `enemySize` from it, so 1.02 * enemySize keeps the shell outside any body
-// while hugging it as closely as depthTest allows. Front-side only: a single
-// layer keeps the alpha exactly at the uniform (double-sided would draw the
-// shell's inner surface over the outer one, stacking the alpha).
+// while hugging it as closely as depthTest allows. The sides render
+// double-sided: the far half of the shell is behind the body (depth-tested
+// out) from the front, and with the crown open a FrontSide cull left a visible
+// gap in the mist from high and behind camera angles — the interior wall
+// restores the full silhouette from every direction.
 const GHOST_VEIL_GEOMETRY: CylinderGeometry = new CylinderGeometry(
   GHOST_VEIL_RADIUS,
   GHOST_VEIL_RADIUS,
@@ -391,7 +393,10 @@ const getGhostVeilMaterial = (
     transparent: true,
     depthWrite: false,
     depthTest: true,
-    side: FrontSide,
+    // The sides are double-sided so the shell's interior wall renders behind
+    // the body from every camera angle; the caps stay single-sided (the
+    // bottom cap faces down, the top one is never drawn).
+    side: variant === "side" ? DoubleSide : FrontSide,
     blending: NormalBlending,
   });
   // The top cap (geometry group 1) stays in the shared closed cylinder but

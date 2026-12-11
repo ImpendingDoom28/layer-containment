@@ -14,6 +14,7 @@ export const PLAYABLE_LEVEL_IDS = [
   "level_3",
   "level_4",
   "level_5",
+  "level_6",
 ] as const;
 
 /**

@@ -1,0 +1,1266 @@
+{
+  "name": "6",
+  "label": "Sector 6: The Nexus",
+  "description": "Three corridors converge on a single nexus straddling two water bands and a canyon trench. Phantom raiders press all three fronts at once \u2014 and the Warden slips between them.",
+  "startingHealth": 14,
+  "startingMoney": 320,
+  "gridSize": 20,
+  "waters": [
+    {
+      "id": 1,
+      "gridX": 0,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 2,
+      "gridX": 1,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 3,
+      "gridX": 2,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 4,
+      "gridX": 3,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 5,
+      "gridX": 4,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 6,
+      "gridX": 5,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 7,
+      "gridX": 6,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 8,
+      "gridX": 7,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 9,
+      "gridX": 8,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 10,
+      "gridX": 9,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 11,
+      "gridX": 10,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 12,
+      "gridX": 11,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 13,
+      "gridX": 12,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 14,
+      "gridX": 13,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 15,
+      "gridX": 14,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 16,
+      "gridX": 15,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 17,
+      "gridX": 16,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 18,
+      "gridX": 17,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 19,
+      "gridX": 18,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 20,
+      "gridX": 19,
+      "gridZ": 4,
+      "shape": "box",
+      "color": "#2c7d96",
+      "variant": "full"
+    },
+    {
+      "id": 21,
+      "gridX": 0,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 22,
+      "gridX": 1,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 23,
+      "gridX": 2,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 24,
+      "gridX": 3,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 25,
+      "gridX": 4,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 26,
+      "gridX": 5,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 27,
+      "gridX": 6,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 28,
+      "gridX": 7,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 29,
+      "gridX": 8,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 30,
+      "gridX": 9,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 31,
+      "gridX": 10,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 32,
+      "gridX": 11,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 33,
+      "gridX": 12,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 34,
+      "gridX": 13,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 35,
+      "gridX": 14,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 36,
+      "gridX": 15,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 37,
+      "gridX": 16,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 38,
+      "gridX": 17,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 39,
+      "gridX": 18,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 40,
+      "gridX": 19,
+      "gridZ": 10,
+      "shape": "box",
+      "color": "#0e4a5c",
+      "variant": "full"
+    },
+    {
+      "id": 41,
+      "gridX": 5,
+      "gridZ": 13,
+      "shape": "box",
+      "color": "#155e75",
+      "variant": "full"
+    },
+    {
+      "id": 42,
+      "gridX": 6,
+      "gridZ": 13,
+      "shape": "box",
+      "color": "#155e75",
+      "variant": "full"
+    },
+    {
+      "id": 43,
+      "gridX": 13,
+      "gridZ": 13,
+      "shape": "box",
+      "color": "#155e75",
+      "variant": "full"
+    },
+    {
+      "id": 44,
+      "gridX": 14,
+      "gridZ": 13,
+      "shape": "box",
+      "color": "#155e75",
+      "variant": "full"
+    },
+    {
+      "id": 45,
+      "gridX": 3,
+      "gridZ": 1,
+      "shape": "box",
+      "color": "#155e75",
+      "variant": "full"
+    },
+    {
+      "id": 46,
+      "gridX": 16,
+      "gridZ": 1,
+      "shape": "box",
+      "color": "#155e75",
+      "variant": "full"
+    }
+  ],
+  "canyons": [
+    {
+      "id": 1,
+      "gridX": 0,
+      "gridZ": 7
+    },
+    {
+      "id": 2,
+      "gridX": 1,
+      "gridZ": 7
+    },
+    {
+      "id": 3,
+      "gridX": 2,
+      "gridZ": 7
+    },
+    {
+      "id": 4,
+      "gridX": 3,
+      "gridZ": 7
+    },
+    {
+      "id": 5,
+      "gridX": 4,
+      "gridZ": 7
+    },
+    {
+      "id": 6,
+      "gridX": 5,
+      "gridZ": 7
+    },
+    {
+      "id": 7,
+      "gridX": 6,
+      "gridZ": 7
+    },
+    {
+      "id": 8,
+      "gridX": 7,
+      "gridZ": 7
+    },
+    {
+      "id": 9,
+      "gridX": 8,
+      "gridZ": 7
+    },
+    {
+      "id": 10,
+      "gridX": 9,
+      "gridZ": 7
+    },
+    {
+      "id": 11,
+      "gridX": 10,
+      "gridZ": 7
+    },
+    {
+      "id": 12,
+      "gridX": 11,
+      "gridZ": 7
+    },
+    {
+      "id": 13,
+      "gridX": 12,
+      "gridZ": 7
+    },
+    {
+      "id": 14,
+      "gridX": 13,
+      "gridZ": 7
+    },
+    {
+      "id": 15,
+      "gridX": 14,
+      "gridZ": 7
+    },
+    {
+      "id": 16,
+      "gridX": 15,
+      "gridZ": 7
+    },
+    {
+      "id": 17,
+      "gridX": 16,
+      "gridZ": 7
+    },
+    {
+      "id": 18,
+      "gridX": 17,
+      "gridZ": 7
+    },
+    {
+      "id": 19,
+      "gridX": 18,
+      "gridZ": 7
+    },
+    {
+      "id": 20,
+      "gridX": 19,
+      "gridZ": 7
+    }
+  ],
+  "pathWaypoints": [
+    [
+      {
+        "x": 0.5,
+        "y": 0,
+        "z": -9.5
+      },
+      {
+        "x": 0.5,
+        "y": 0,
+        "z": 7.5
+      }
+    ],
+    [
+      {
+        "x": -9.5,
+        "y": 0,
+        "z": -9.5
+      },
+      {
+        "x": -9.5,
+        "y": 0,
+        "z": 7.5
+      },
+      {
+        "x": 0.5,
+        "y": 0,
+        "z": 7.5
+      }
+    ],
+    [
+      {
+        "x": 9.5,
+        "y": 0,
+        "z": -9.5
+      },
+      {
+        "x": 9.5,
+        "y": 0,
+        "z": 7.5
+      },
+      {
+        "x": 0.5,
+        "y": 0,
+        "z": 7.5
+      }
+    ]
+  ],
+  "waveConfigs": [
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 12,
+          "spawnInterval": 0.9,
+          "pathIndex": 0
+        },
+        {
+          "type": "basic",
+          "count": 10,
+          "spawnInterval": 0.9,
+          "pathIndex": 1
+        },
+        {
+          "type": "basic",
+          "count": 10,
+          "spawnInterval": 0.9,
+          "pathIndex": 2
+        }
+      ],
+      "totalEnemies": 32
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 14,
+          "spawnInterval": 0.8,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 6,
+          "spawnInterval": 0.8,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 6,
+          "spawnInterval": 0.8,
+          "pathIndex": 2
+        },
+        {
+          "type": "basic",
+          "count": 6,
+          "spawnInterval": 0.8,
+          "pathIndex": 1
+        },
+        {
+          "type": "basic",
+          "count": 6,
+          "spawnInterval": 0.8,
+          "pathIndex": 2
+        }
+      ],
+      "totalEnemies": 38
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 16,
+          "spawnInterval": 0.75,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 8,
+          "spawnInterval": 0.75,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 8,
+          "spawnInterval": 0.75,
+          "pathIndex": 2
+        },
+        {
+          "type": "tank",
+          "count": 3,
+          "spawnInterval": 0.75,
+          "pathIndex": 1
+        },
+        {
+          "type": "tank",
+          "count": 3,
+          "spawnInterval": 0.75,
+          "pathIndex": 2
+        },
+        {
+          "type": "basic",
+          "count": 4,
+          "spawnInterval": 0.75,
+          "pathIndex": 0
+        }
+      ],
+      "totalEnemies": 42
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 18,
+          "spawnInterval": 0.7,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 10,
+          "spawnInterval": 0.7,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 10,
+          "spawnInterval": 0.7,
+          "pathIndex": 2
+        },
+        {
+          "type": "tank",
+          "count": 4,
+          "spawnInterval": 0.7,
+          "pathIndex": 0
+        },
+        {
+          "type": "splitter",
+          "count": 4,
+          "spawnInterval": 0.7,
+          "pathIndex": 1
+        },
+        {
+          "type": "splitter",
+          "count": 4,
+          "spawnInterval": 0.7,
+          "pathIndex": 2
+        }
+      ],
+      "totalEnemies": 50
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 20,
+          "spawnInterval": 0.65,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 12,
+          "spawnInterval": 0.65,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 12,
+          "spawnInterval": 0.65,
+          "pathIndex": 2
+        },
+        {
+          "type": "phantom",
+          "count": 5,
+          "spawnInterval": 0.65
+        },
+        {
+          "type": "tank",
+          "count": 5,
+          "spawnInterval": 0.65,
+          "pathIndex": 1
+        },
+        {
+          "type": "medic",
+          "count": 3,
+          "spawnInterval": 0.65,
+          "pathIndex": 2
+        }
+      ],
+      "totalEnemies": 57
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 22,
+          "spawnInterval": 0.6,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 14,
+          "spawnInterval": 0.6,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 14,
+          "spawnInterval": 0.6,
+          "pathIndex": 2
+        },
+        {
+          "type": "phantom",
+          "count": 7,
+          "spawnInterval": 0.6
+        },
+        {
+          "type": "tank",
+          "count": 6,
+          "spawnInterval": 0.6,
+          "pathIndex": 1
+        },
+        {
+          "type": "splitter",
+          "count": 5,
+          "spawnInterval": 0.6,
+          "pathIndex": 2
+        },
+        {
+          "type": "medic",
+          "count": 4,
+          "spawnInterval": 0.6,
+          "pathIndex": 0
+        }
+      ],
+      "totalEnemies": 72
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 26,
+          "spawnInterval": 0.55,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 16,
+          "spawnInterval": 0.55,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 16,
+          "spawnInterval": 0.55,
+          "pathIndex": 2
+        },
+        {
+          "type": "phantom",
+          "count": 9,
+          "spawnInterval": 0.55
+        },
+        {
+          "type": "tank",
+          "count": 8,
+          "spawnInterval": 0.55,
+          "pathIndex": 1
+        },
+        {
+          "type": "medic",
+          "count": 6,
+          "spawnInterval": 0.55,
+          "pathIndex": 2
+        },
+        {
+          "type": "splitter",
+          "count": 5,
+          "spawnInterval": 0.55,
+          "pathIndex": 0
+        }
+      ],
+      "totalEnemies": 86
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 30,
+          "spawnInterval": 0.5,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 18,
+          "spawnInterval": 0.5,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 18,
+          "spawnInterval": 0.5,
+          "pathIndex": 2
+        },
+        {
+          "type": "phantom",
+          "count": 12,
+          "spawnInterval": 0.5
+        },
+        {
+          "type": "tank",
+          "count": 10,
+          "spawnInterval": 0.5,
+          "pathIndex": 1
+        },
+        {
+          "type": "medic",
+          "count": 8,
+          "spawnInterval": 0.5,
+          "pathIndex": 2
+        },
+        {
+          "type": "splitter",
+          "count": 6,
+          "spawnInterval": 0.5,
+          "pathIndex": 0
+        }
+      ],
+      "totalEnemies": 102
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 34,
+          "spawnInterval": 0.45,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 20,
+          "spawnInterval": 0.45,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 20,
+          "spawnInterval": 0.45,
+          "pathIndex": 2
+        },
+        {
+          "type": "phantom",
+          "count": 14,
+          "spawnInterval": 0.45
+        },
+        {
+          "type": "tank",
+          "count": 12,
+          "spawnInterval": 0.45,
+          "pathIndex": 1
+        },
+        {
+          "type": "medic",
+          "count": 10,
+          "spawnInterval": 0.45,
+          "pathIndex": 2
+        },
+        {
+          "type": "splitter",
+          "count": 8,
+          "spawnInterval": 0.45,
+          "pathIndex": 0
+        }
+      ],
+      "totalEnemies": 118
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 38,
+          "spawnInterval": 0.42,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 24,
+          "spawnInterval": 0.42,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 24,
+          "spawnInterval": 0.42,
+          "pathIndex": 2
+        },
+        {
+          "type": "phantom",
+          "count": 16,
+          "spawnInterval": 0.42
+        },
+        {
+          "type": "tank",
+          "count": 14,
+          "spawnInterval": 0.42,
+          "pathIndex": 1
+        },
+        {
+          "type": "medic",
+          "count": 12,
+          "spawnInterval": 0.42,
+          "pathIndex": 2
+        },
+        {
+          "type": "splitter",
+          "count": 10,
+          "spawnInterval": 0.42,
+          "pathIndex": 0
+        }
+      ],
+      "totalEnemies": 138
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 44,
+          "spawnInterval": 0.4,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 28,
+          "spawnInterval": 0.4,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 28,
+          "spawnInterval": 0.4,
+          "pathIndex": 2
+        },
+        {
+          "type": "phantom",
+          "count": 18,
+          "spawnInterval": 0.4
+        },
+        {
+          "type": "tank",
+          "count": 16,
+          "spawnInterval": 0.4,
+          "pathIndex": 1
+        },
+        {
+          "type": "medic",
+          "count": 14,
+          "spawnInterval": 0.4,
+          "pathIndex": 2
+        },
+        {
+          "type": "splitter",
+          "count": 12,
+          "spawnInterval": 0.4,
+          "pathIndex": 0
+        }
+      ],
+      "totalEnemies": 160
+    },
+    {
+      "enemies": [
+        {
+          "type": "basic",
+          "count": 52,
+          "spawnInterval": 0.35,
+          "pathIndex": 0
+        },
+        {
+          "type": "fast",
+          "count": 32,
+          "spawnInterval": 0.35,
+          "pathIndex": 1
+        },
+        {
+          "type": "fast",
+          "count": 32,
+          "spawnInterval": 0.35,
+          "pathIndex": 2
+        },
+        {
+          "type": "phantom",
+          "count": 22,
+          "spawnInterval": 0.35
+        },
+        {
+          "type": "tank",
+          "count": 18,
+          "spawnInterval": 0.35,
+          "pathIndex": 1
+        },
+        {
+          "type": "medic",
+          "count": 16,
+          "spawnInterval": 0.35,
+          "pathIndex": 2
+        },
+        {
+          "type": "splitter",
+          "count": 14,
+          "spawnInterval": 0.35,
+          "pathIndex": 0
+        }
+      ],
+      "totalEnemies": 186
+    }
+  ],
+  "quests": [
+    {
+      "id": "start-6-waves",
+      "labelKey": "quests.startWave",
+      "labelParams": {
+        "count": 6
+      },
+      "counters": {
+        "wavesStarted": 6
+      }
+    },
+    {
+      "id": "hold-the-nexus",
+      "labelKey": "quests.noLeaks",
+      "labelParams": {
+        "count": 3
+      },
+      "counters": {
+        "leaks": 3
+      },
+      "deferred": true
+    },
+    {
+      "id": "cut-the-raiders",
+      "additional": true,
+      "labelKey": "quests.defeatType",
+      "counters": {
+        "killsByType": {
+          "phantom": 15
+        }
+      }
+    },
+    {
+      "id": "earn-3000",
+      "additional": true,
+      "labelKey": "quests.gold",
+      "labelParams": {
+        "count": 3000
+      },
+      "counters": {
+        "totalGoldEarned": 3000
+      }
+    }
+  ],
+  "buildings": [
+    {
+      "id": 1,
+      "gridX": 2,
+      "gridZ": 2,
+      "x": -7.5,
+      "z": -7.5,
+      "shape": "box",
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 2.1,
+      "color": "#a8a294"
+    },
+    {
+      "id": 2,
+      "gridX": 3,
+      "gridZ": 2,
+      "x": -6.5,
+      "z": -7.5,
+      "shape": "cylinder",
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 1.4,
+      "color": "#94a3b8"
+    },
+    {
+      "id": 3,
+      "gridX": 16,
+      "gridZ": 2,
+      "x": 6.5,
+      "z": -7.5,
+      "shape": "box",
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 1.4,
+      "color": "#94a3b8"
+    },
+    {
+      "id": 4,
+      "gridX": 17,
+      "gridZ": 2,
+      "x": 7.5,
+      "z": -7.5,
+      "shape": "cylinder",
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 2.1,
+      "color": "#a8a294"
+    },
+    {
+      "id": 5,
+      "gridX": 2,
+      "gridZ": 15,
+      "x": -7.5,
+      "z": 5.5,
+      "shape": "box",
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 2.1,
+      "color": "#a8a294"
+    },
+    {
+      "id": 6,
+      "gridX": 3,
+      "gridZ": 15,
+      "x": -6.5,
+      "z": 5.5,
+      "shape": "cylinder",
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 1.4,
+      "color": "#94a3b8"
+    },
+    {
+      "id": 7,
+      "gridX": 16,
+      "gridZ": 15,
+      "x": 6.5,
+      "z": 5.5,
+      "shape": "cylinder",
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 2.1,
+      "color": "#a8a294"
+    },
+    {
+      "id": 8,
+      "gridX": 17,
+      "gridZ": 15,
+      "x": 7.5,
+      "z": 5.5,
+      "shape": "box",
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 1.4,
+      "color": "#94a3b8"
+    },
+    {
+      "id": 9,
+      "gridX": 8,
+      "gridZ": 16,
+      "x": -1.5,
+      "z": 6.5,
+      "shape": "box",
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 2.1,
+      "color": "#a8a294"
+    },
+    {
+      "id": 10,
+      "gridX": 11,
+      "gridZ": 16,
+      "x": 1.5,
+      "z": 6.5,
+      "shape": "box",
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 2.1,
+      "color": "#a8a294"
+    }
+  ],
+  "towers": [
+    {
+      "id": 1,
+      "type": "basic",
+      "gridX": 9,
+      "gridZ": 15,
+      "x": -0.5,
+      "z": 5.5
+    },
+    {
+      "id": 2,
+      "type": "basic",
+      "gridX": 11,
+      "gridZ": 15,
+      "x": 1.5,
+      "z": 5.5
+    },
+    {
+      "id": 3,
+      "type": "relay",
+      "gridX": 9,
+      "gridZ": 11,
+      "x": -0.5,
+      "z": 1.5
+    },
+    {
+      "id": 4,
+      "type": "slow",
+      "gridX": 11,
+      "gridZ": 11,
+      "x": 1.5,
+      "z": 1.5
+    },
+    {
+      "id": 5,
+      "type": "brl",
+      "gridX": 9,
+      "gridZ": 6,
+      "x": -0.5,
+      "z": -3.5
+    }
+  ],
+  "enemies": [],
+  "projectiles": [],
+  "enemyWeights": null,
+  "boss": {
+    "name": "The Nexus Warden",
+    "everyNthWave": 4,
+    "baseStats": {
+      "health": 2600,
+      "speed": 0.8,
+      "size": 1.9,
+      "healthLoss": 10,
+      "reward": 600
+    },
+    "hpGrowthPerAppearance": 1.8,
+    "pathSwap": [
+      {
+        "atProgress": 0.3,
+        "targetPathIndex": 1
+      },
+      {
+        "atProgress": 0.55,
+        "targetPathIndex": 2,
+        "minAppearance": 2
+      }
+    ]
+  }
+}

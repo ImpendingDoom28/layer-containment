@@ -14,6 +14,13 @@
 // "check-for-update" message) fresh-fetches the live index, computes its
 // version, and precaches it in the background under a hard timeout. No
 // build-time version constant is shared between the app and the SW.
+//
+// The level-config precache list is generated at build time: the
+// `vite:inject-sw-level-ids` plugin (vite.config.ts) rewrites the
+// __LEVEL_CONFIG_FILE_IDS__ marker below with the ids from the level
+// registry (src/constants/playableLevels.ts). The committed file therefore
+// always holds the placeholder, and every build emits an up-to-date SW —
+// adding a level requires no edit here.
 
 const PREFIX = "lc-";
 const SHELL_PREFIX = `${PREFIX}shell-`;
@@ -29,6 +36,21 @@ const UPDATE_TIMEOUT_MS = 30000;
 // intercepted by the SW's own fetch handler, which passes it straight to the
 // network.
 const FRESH_QUERY = "src=fresh";
+
+// Level config ids, rewritten at build time by the vite:inject-sw-level-ids
+// plugin from the level registry (src/constants/playableLevels.ts). The
+// committed placeholder below is replaced in the emitted SW, so this list is
+// never edited by hand — adding a level only touches the registry.
+const __LEVEL_CONFIG_FILE_IDS__ = [
+  "level_main",
+  "level_1",
+  "level_2",
+  "level_3",
+  "level_4",
+  "level_5",
+  "level_testing",
+  "stress",
+];
 
 // Assets the app loads at runtime (not referenced by index.html). Kept in
 // sync with the app's sources: enemy/base/tower model URLs in
@@ -65,18 +87,9 @@ const STATIC_ASSETS = [
   "assets/audio/basic-shot.mp3",
   // Game config (src/core/configs/gameConfig.ts).
   "configs/game.json",
-  // Level configs (src/utils/fileLoader.ts loads configs/levels/<id>.json
-  // for the playable levels plus level_main, level_testing and the stress
-  // level).
-  "configs/levels/level_main.json",
-  "configs/levels/level_1.json",
-  "configs/levels/level_2.json",
-  "configs/levels/level_3.json",
-  "configs/levels/level_4.json",
-  "configs/levels/level_5.json",
-  "configs/levels/level_6.json",
-  "configs/levels/level_testing.json",
-  "configs/levels/stress.json",
+  // Level configs: derived from the level registry (rewritten at build
+  // time); src/utils/fileLoader.ts loads configs/levels/<id>.json for each.
+  ...__LEVEL_CONFIG_FILE_IDS__.map((id) => `configs/levels/${id}.json`),
 ];
 
 // ---- Version hashing -------------------------------------------------------

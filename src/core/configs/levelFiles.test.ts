@@ -331,10 +331,10 @@ describe("3D asset showcase level", () => {
   it("shows the corrupter with its tower-disabling aura next to a tower", () => {
     // The showcase stands the corrupter one tile right of the chain tower
     // (grid 9,6 next to 8,6), so the frozen snapshot also shows the disabled
-    // state of a tower inside the field (radius 2).
+    // state of a tower inside the field (radius 2.5).
     const corrupter = level.enemies.find((e) => e.type === "corrupter");
     expect(corrupter).toBeTruthy();
-    expect(corrupter!.corrupterAura?.radius).toBe(2);
+    expect(corrupter!.corrupterAura?.radius).toBe(2.5);
     const chainTower = level.towers.find((t) => t.type === "chain");
     expect(chainTower).toBeTruthy();
     const distance = Math.hypot(

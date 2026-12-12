@@ -486,7 +486,7 @@ export const Enemy: FC<EnemyProps> = memo(
       // The Corrupter's field ring must stay at its fixed world radius during
       // the portal pop-out: the ring group inherits `meshRef`'s 0.03 → 1 scale,
       // so counter-scale it back (at rest the counter is 1). This keeps the
-      // visible radius-2 boundary in sync with `corrupterAuraSystem` from the
+      // visible radius-2.5 boundary in sync with `corrupterAuraSystem` from the
       // first frame.
       if (auraRef.current && meshRef.current) {
         const bodyScale = meshRef.current.scale.x;

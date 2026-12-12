@@ -14,7 +14,7 @@
     "corrupter": {
       "color": "#3b82f6",
       "corrupterAura": {
-        "radius": 2
+        "radius": 2.5
       },
       "description": "Disruptor unit. Projects an electromagnetic field around itself that disables enemy towers inside it — they cannot fire or track targets while the field is active.",
       "health": 60,

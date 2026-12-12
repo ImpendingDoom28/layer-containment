@@ -275,6 +275,7 @@ describe("3D asset showcase level", () => {
       "medic",
       "splitter",
       "phantom",
+      "corrupter",
     ]) {
       expect(enemyTypes.has(type as never), `enemy type ${type} missing`).toBe(
         true
@@ -325,6 +326,22 @@ describe("3D asset showcase level", () => {
     ]) {
       expect(count(id), `upgrade ${id} should have 3 tiers`).toBe(3);
     }
+  });
+
+  it("shows the corrupter with its tower-disabling aura next to a tower", () => {
+    // The showcase stands the corrupter one tile right of the chain tower
+    // (grid 9,6 next to 8,6), so the frozen snapshot also shows the disabled
+    // state of a tower inside the field (radius 2).
+    const corrupter = level.enemies.find((e) => e.type === "corrupter");
+    expect(corrupter).toBeTruthy();
+    expect(corrupter!.corrupterAura?.radius).toBe(2);
+    const chainTower = level.towers.find((t) => t.type === "chain");
+    expect(chainTower).toBeTruthy();
+    const distance = Math.hypot(
+      corrupter!.x - chainTower!.x,
+      corrupter!.z - chainTower!.z
+    );
+    expect(distance).toBeLessThanOrEqual(corrupter!.corrupterAura!.radius);
   });
 
   it("is not playable: no waves and no enemy weights", () => {

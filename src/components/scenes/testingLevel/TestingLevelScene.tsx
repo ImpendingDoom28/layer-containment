@@ -1,6 +1,7 @@
-import { FC } from "react";
-import { useQuery } from "koota/react";
+import { FC, useEffect } from "react";
+import { useQuery, useWorld } from "koota/react";
 
+import { runCorrupterAuraSystem } from "../../../core/ecs/systems/corrupterAuraSystem";
 import { LevelSystem } from "../../systems/LevelSystem";
 import { Grid } from "../../entities/Grid";
 import { Path } from "../../entities/Path";
@@ -17,9 +18,10 @@ import { Skybox } from "../shared/Skybox";
 import { Light } from "../shared/Light";
 import {
   buildingsSelector,
-  gridSizeSelector,
   canyonsSelector,
   gridOffsetSelector,
+  gridSizeSelector,
+  isLevelConfigLoadedSelector,
   pathWaypointsSelector,
   useLevelStore,
   watersSelector,
@@ -30,6 +32,7 @@ import {
   useGameStore,
 } from "../../../core/stores/useGameStore";
 import { useTileOccupancyMasks } from "../../../core/hooks/utils/useTileOccupancyMasks";
+import { useDisabledTowerIds } from "../../../core/hooks/useDisabledTowerIds";
 import { useTowerSnapshots } from "../../../core/hooks/useTowerSnapshots";
 import { IsEnemy } from "../../../core/ecs/traits/enemy";
 
@@ -59,7 +62,10 @@ const REINFORCEMENT_PORTALS: { tier: number; position: [number, number, number] 
  * movement / tower-fire / projectile / death / split systems run. Enemies and
  * towers are spawned by the level config and then simply rendered in place;
  * the level's static projectiles are drawn by `StaticProjectiles` (the live
- * instanced pool only renders projectiles that towers actually fire).
+ * instanced pool only renders projectiles that towers actually fire). The
+ * corrupter's aura is the one exception: it is projected onto the tower set
+ * once at level load, so towers standing in the field render in their
+ * disabled state (dimmed, discharging).
  */
 export const TestingLevelScene: FC = () => {
   const buildings = useLevelStore(buildingsSelector);
@@ -72,6 +78,18 @@ export const TestingLevelScene: FC = () => {
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
   const enemyEntities = useQuery(IsEnemy);
+  const disabledTowerIds = useDisabledTowerIds();
+  const world = useWorld();
+  const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
+
+  // No simulation runs here, but the corrupter's field still has to be
+  // projected onto the tower set once, so the chain tower renders in its
+  // disabled state (the view's `IsDisabled` query picks up the tag and dims
+  // the tower).
+  useEffect(() => {
+    if (!isLevelConfigLoaded) return;
+    runCorrupterAuraSystem(world);
+  }, [isLevelConfigLoaded, world]);
 
   const occupancy = useTileOccupancyMasks({
     gridSize,
@@ -108,8 +126,18 @@ export const TestingLevelScene: FC = () => {
         <Building key={building.id} building={building} />
       ))}
 
+      {/* The towers render in place at rest (no placement drop — they are
+          already deployed in the showcase) and the ones inside a corrupter's
+          field render dimmed with their discharge FX, like in-game. The
+          showcase runs on the scene's live simulation clock, so the discharge
+          arcs animate in place next to the animated enemies below. */}
       {towers.map((tower) => (
-        <Tower key={tower.id} tower={tower} />
+        <Tower
+          key={tower.id}
+          tower={tower}
+          disabled={disabledTowerIds.has(tower.id)}
+          playPlacementFX={false}
+        />
       ))}
 
       {/* The showcase runs on the scene's live simulation clock, so every

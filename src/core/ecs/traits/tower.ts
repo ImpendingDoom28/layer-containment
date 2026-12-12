@@ -105,6 +105,15 @@ export const PlacedBetweenWaves = trait();
 export const IsSelectedTower = trait();
 
 /**
+ * Tag: the tower is inside a corrupter's field (a `CorrupterAura` on a
+ * Corrupter enemy within its radius). A disabled tower neither fires nor
+ * tracks targets until the corrupter leaves its field or dies. The
+ * CorrupterAuraSystem is the sole owner of this tag — it adds it for every
+ * tower inside a field and removes it the moment the tower leaves one.
+ */
+export const IsDisabled = trait();
+
+/**
  * Exclusive relation: the enemy entity a tower currently has picked
  * (replaces the `cachedTargets` map). Koota keeps exclusive pairs clean in
  * both directions on entity destruction — no manual cleanup.
@@ -193,5 +202,6 @@ export const toTowerSnapshot = (
     z: position?.z ?? 0,
     lastFireTime: fire?.lastFireTime ?? 0,
     placedBetweenWaves: entity.has(PlacedBetweenWaves),
+    disabled: entity.has(IsDisabled),
   } as Tower;
 };

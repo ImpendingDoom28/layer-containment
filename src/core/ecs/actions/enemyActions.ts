@@ -83,6 +83,7 @@ const enemyToState = (enemyData: Enemy): EnemyStateData => ({
   healPulse: enemyData.healPulse,
   split: enemyData.split,
   phase: enemyData.phase,
+  corrupterAura: enemyData.corrupterAura,
 });
 
 const enemyToMotion = (enemyData: Enemy): EnemyMotionData => ({

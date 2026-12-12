@@ -16,6 +16,7 @@ import {
   gridSizeSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
+import { useDisabledTowerIds } from "../../core/hooks/useDisabledTowerIds";
 import { useSelectedTower } from "../../core/hooks/useSelectedTower";
 import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
 import { tileToWorldCoordinate } from "../../utils/levelEditor";
@@ -53,6 +54,7 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
     const gridSize = useLevelStore(gridSizeSelector);
     const towers = useTowerSnapshots();
     const selectedTower = useSelectedTower();
+    const disabledTowerIds = useDisabledTowerIds();
 
     // Stable so `Tower`'s `onModelReady` callback identity does not churn on
     // every re-render (it is a dependency of that callback).
@@ -123,6 +125,7 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
                 onTowerClick={onTowerClick ?? undefined}
                 onTurretNode={onTurretNode}
                 playPlacementFX={playPlacementFX}
+                disabled={disabledTowerIds.has(tower.id)}
               />
             );
           })}

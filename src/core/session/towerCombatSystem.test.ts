@@ -470,6 +470,30 @@ describe("createTowerCombatSystem disabled gate", () => {
     tick(2);
     expect(fireProjectile).toHaveBeenCalledTimes(1);
   });
+
+  it("releases the picked target the moment a tower that already has one is disabled", () => {
+    enemyActions(testWorld).spawnEnemy(makeEnemy(1));
+
+    // The tower acquires and fires at a target, so it holds the `Targeting`
+    // relation.
+    tick(1);
+    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(combat.hasTowerTarget(tower.id)).toBe(true);
+
+    // It enters a corrupter's field while tracking: the gate must drop the
+    // `Targeting` relation (not just stop firing), so the view's idle scan
+    // resumes instead of being suppressed by a stale pick.
+    const entity = findTowerEntityById(testWorld, tower.id);
+    entity?.add(IsDisabled());
+    tick(2);
+    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(combat.hasTowerTarget(tower.id)).toBe(false);
+
+    // Re-enabled, the tower re-selects a valid target and fires again.
+    entity?.remove(IsDisabled);
+    tick(3);
+    expect(fireProjectile).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("createTowerCombatSystem deploy gate", () => {

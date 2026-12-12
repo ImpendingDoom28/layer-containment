@@ -139,4 +139,22 @@ describe("runCorrupterAuraSystem", () => {
     runCorrupterAuraSystem(testWorld);
     expect(isDisabled(1)).toBe(false);
   });
+
+  it("is config-driven: any enemy with a corrupterAura field disables towers (not just type 'corrupter')", () => {
+    const tower = towerActions(testWorld);
+    // The tower sits at (1, 0), 1 unit from the emitter's start.
+    tower.spawnTower(1, "basic", 1, 0, 1, 0);
+
+    // A `basic` enemy that carries the same `corrupterAura` field: the system
+    // keys off the field's data, not the enemy's type, so this also disables
+    // the tower (the schema allows the field on any enemy type).
+    const basicWithField: Enemy = {
+      ...makeCorrupter(2, 0, 0),
+      id: 2,
+      type: "basic",
+    };
+    enemyActions(testWorld).spawnEnemy(basicWithField);
+    runCorrupterAuraSystem(testWorld);
+    expect(isDisabled(1)).toBe(true);
+  });
 });

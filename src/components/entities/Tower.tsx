@@ -164,6 +164,10 @@ export const Tower: FC<TowerProps> = memo(
     // The barrel node inside the turret, kept locally for the firing feedback's
     // recoil punch (the barrel dips; the rest of the turret stays put).
     const barrelNodeRef = useRef<Object3D | null>(null);
+    // The turret node's yaw just before its model is replaced (a variant
+    // change, e.g. the tower entering a corrupter's field), so the rebuilt
+    // model can restore the pose instead of snapping back to the baked yaw.
+    const lastTurretYawRef = useRef<number | null>(null);
     // The preview tower follows the cursor and is always inside the view, so a
     // zero margin (no grace band) is safe and keeps it from being culled.
     useFrustumCulling(groupRef, isPreview ? 0 : FRUSTUM_CULLING_MARGIN);
@@ -234,6 +238,12 @@ export const Tower: FC<TowerProps> = memo(
         idleCleanupRef.current?.();
         idleCleanupRef.current = null;
         if (object == null) {
+          // Capture the turret's current yaw on replacement so a rebuilt model
+          // (e.g. the tower entering a corrupter's field) can restore the pose
+          // instead of snapping back to the baked yaw.
+          if (turretNodeRef.current) {
+            lastTurretYawRef.current = turretNodeRef.current.rotation.y;
+          }
           turretNodeRef.current = null;
           barrelNodeRef.current = null;
           onTurretNode?.(tower.id, null);
@@ -244,6 +254,14 @@ export const Tower: FC<TowerProps> = memo(
             ? object.getObjectByName(tower.muzzle.turretNode)
             : undefined;
         const node = turret ?? null;
+        // A rebuilt model starts at its baked yaw; if a previous model for
+        // this tower was aiming, restore the last yaw so the barrel does not
+        // snap sideways when the variant changes (and the sim / idle scan both
+        // key off this node's rotation, so the restored pose carries on).
+        if (node && lastTurretYawRef.current != null) {
+          node.rotation.y = lastTurretYawRef.current;
+        }
+        lastTurretYawRef.current = null;
         turretNodeRef.current = node;
         barrelNodeRef.current =
           node != null && tower.muzzle?.barrelNode != null

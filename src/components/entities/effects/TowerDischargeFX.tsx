@@ -260,18 +260,21 @@ export const TowerDischargeFX: FC<TowerDischargeFXProps> = memo(
         const endX = Math.cos(endAngle) * outR;
         const endZ = Math.sin(endAngle) * outR;
 
+        // The glow re-rolls with the core's exact salt, so it wobbles the
+        // core's centerline (a halo), not a parallel line beside it.
+        const salt = i * 2 + 1;
         rollArc(
           coreGeoms[i],
           startX, topY, startZ,
           endX, groundY, endZ,
-          i * 2 + 1,
+          salt,
           time
         );
         rollArc(
           glowGeoms[i],
           startX, topY, startZ,
           endX, groundY, endZ,
-          i * 2 + 2,
+          salt,
           time
         );
       }

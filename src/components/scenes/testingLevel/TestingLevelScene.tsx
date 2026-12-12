@@ -127,13 +127,22 @@ export const TestingLevelScene: FC = () => {
         <Building key={building.id} building={building} />
       ))}
 
-      {towers.map((tower) => (
-        <Tower
-          key={tower.id}
-          tower={tower}
-          disabled={disabledTowerIds.has(tower.id)}
-        />
-      ))}
+      {/* The showcase is a frozen snapshot: the towers render in place at
+          rest (no placement drop — under a frozen clock the drop could never
+          settle, so it is skipped and the towers appear already deployed) and
+          their discharge FX is frozen to a single static pose, matching the
+          frozen enemies above. The decorative reinforcement portals below
+          stay on the scene's live clock. */}
+      <SimulationClockProvider frozen>
+        {towers.map((tower) => (
+          <Tower
+            key={tower.id}
+            tower={tower}
+            disabled={disabledTowerIds.has(tower.id)}
+            playPlacementFX={false}
+          />
+        ))}
+      </SimulationClockProvider>
 
       {/* The showcase is a frozen snapshot: enemies must not move, fire, or
           animate, so they read a frozen clock — while the decorative

@@ -5,25 +5,29 @@ import { IsDisabled, IsTower } from "../traits/tower";
 import { Position } from "../traits/position";
 
 /**
- * Projects each Corrupter's electromagnetic field onto the tower set: a tower
- * standing flat-distance within the field's radius is tagged `IsDisabled`
- * (no fire, no tracking — the combat system skips disabled towers), and the
- * tag is removed the same frame the tower leaves the field (or the corrupter
- * dies, since the query then no longer contains it).
+ * Projects every electromagnetic field onto the tower set. Any enemy carrying
+ * a `corrupterAura` config projects one (the Corrupter in the default game
+ * config; the field is data, not a type). A tower standing flat-distance
+ * within a field's radius is tagged `IsDisabled` (no fire, no tracking — the
+ * combat system skips disabled towers), and the tag is removed the same frame
+ * the tower leaves the field (or the emitter dies, since the query then no
+ * longer contains it).
  *
- * Runs after enemy movement and before tower fire, so a corrupter's field
- * gates the same frame's shots with its updated position. The field is a
- * flat (x/z) circle of radius 2; towers are few, so the per-corrupter sweep
- * is cheap.
+ * Runs after enemy movement and before tower fire, so a field gates the same
+ * frame's shots with its updated position. Each field is a flat (x/z) circle;
+ * towers are few, so the per-emitter sweep is cheap.
  */
 export const runCorrupterAuraSystem = (world: World): void => {
   const fields: Array<{ x: number; z: number; radius: number }> = [];
 
+  // Collect the field from any enemy carrying a `corrupterAura` config — the
+  // field is data, not a type, so this stays in sync with the schema (which
+  // allows it on any enemy) and the renderer (which draws the ring off the
+  // same field). A `basic` enemy with the field set disables towers exactly
+  // like a Corrupter would.
   world
     .query(IsEnemy, EnemyState, Position)
     .updateEach(([state, position]) => {
-      if (state.type !== "corrupter") return;
-
       const aura = state.corrupterAura;
       if (!aura) return;
 

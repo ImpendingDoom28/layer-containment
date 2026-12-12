@@ -236,8 +236,19 @@ export const createTowerCombatSystem = (
 
           // A tower inside a corrupter's field is disabled — no fire, no
           // tracking (the CorrupterAuraSystem owns the tag; the field lifts
-          // the moment the corrupter leaves the tower's radius).
-          if (entity.has(IsDisabled)) return;
+          // the moment the corrupter leaves the tower's radius). Release any
+          // target it had picked before it was disabled: leaving the
+          // `Targeting` relation in place would keep `hasTowerTarget` true
+          // (suppressing the view's idle scan) and the stale pick would only be
+          // cleared on the next re-pick. Dropping it here means the re-enabled
+          // tower re-selects a valid target on its first live frame.
+          if (entity.has(IsDisabled)) {
+            const heldTarget = entity.targetFor(Targeting);
+            if (heldTarget) {
+              entity.remove(Targeting(heldTarget));
+            }
+            return;
+          }
 
           const tower = toTowerSnapshot(entity, cachedTowerTypes);
 

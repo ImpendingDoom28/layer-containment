@@ -457,15 +457,16 @@ export const Ground: FC<GroundProps> = memo(
     return cutSphereAtCanyon(baseGeometry, caps, gridSize * tileSize);
   }, [baseGeometry, canyonBBox, waterCaps, gridSize, tileSize]);
 
-  // The exposed ring around the board wears the same procedural regolith as
-  // the tile tops (world-space XZ, one shared field), darkened so it reads
-  // as the terrain under the slabs. One material per scene.
+  // The exposed ring around the board wears the identical procedural
+  // regolith as the tile tops (world-space XZ, one shared field, the same
+  // tonal treatment and PBR values), so the sphere and the board are one
+  // continuous surface in one color. One material per scene.
   const material = useMemo(
     () =>
       createPlanetGroundMaterial({
         baseColor: getCssColorValue("scene-gray-700"),
-        metalness: 0.08,
-        roughness: 0.9,
+        metalness: 0.05,
+        roughness: 0.88,
         regolithHighlight: getCssColorValue("scene-regolith-highlight"),
         regolithShadow: getCssColorValue("scene-regolith-shadow"),
       }),

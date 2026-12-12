@@ -45,6 +45,10 @@ const copyEnemyFromRow = (
   enemy.nextHealPulseAt = state.nextHealPulseAt;
   enemy.healPulse = state.healPulse;
   enemy.split = state.split;
+  // The optional field is cleared when the replacement has none (a reused id
+  // swapped for a type without an aura), mirroring how the static fields above
+  // never serve stale values across a type change.
+  enemy.corrupterAura = state.corrupterAura;
 };
 
 const enemyRegistry = createWorldRegistry<number, Enemy, EnemyRow>({

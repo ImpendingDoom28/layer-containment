@@ -32,7 +32,6 @@ import {
 import { useTileOccupancyMasks } from "../../../core/hooks/utils/useTileOccupancyMasks";
 import { useTowerSnapshots } from "../../../core/hooks/useTowerSnapshots";
 import { IsEnemy } from "../../../core/ecs/traits/enemy";
-import { SimulationClockProvider } from "../../../core/contexts/SimulationClockContext";
 
 // The tiles are purely visual here (no placement), so a stable no-op keeps
 // the memoized `Grid` from re-rendering on unrelated store updates.
@@ -113,17 +112,17 @@ export const TestingLevelScene: FC = () => {
         <Tower key={tower.id} tower={tower} />
       ))}
 
-      {/* The showcase is a frozen snapshot: enemies must not move, fire, or
-          animate, so they read a frozen clock — while the decorative
-          reinforcement portals outside it keep animating on the scene's live
-          clock. */}
-      <SimulationClockProvider frozen>
-        <group name="enemies">
-          {enemyEntities.map((entity) => (
-            <Enemy key={entity} entity={entity} />
-          ))}
-        </group>
-      </SimulationClockProvider>
+      {/* The showcase runs on the scene's live simulation clock, so every
+          enemy's idle motion (hover bob, breathing, walk-in-place) and its
+          upgrade effects (the ghost veil's drifting mist, the regen ring, the
+          phase glow) play in place. Nothing here mounts a movement or
+          combat system, so the enemies stay planted on their showcase row —
+          they animate, they do not move. */}
+      <group name="enemies">
+        {enemyEntities.map((entity) => (
+          <Enemy key={entity} entity={entity} />
+        ))}
+      </group>
 
       <StaticProjectiles />
 

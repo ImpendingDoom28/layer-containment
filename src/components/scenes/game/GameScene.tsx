@@ -17,6 +17,7 @@ import { EntitiesSystem } from "../../systems/EntitiesSystem";
 import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { FocusDim } from "../../entities/effects/FocusDim";
+import { PlanetVeins } from "../../entities/effects/PlanetVeins";
 import {
   canyonsSelector,
   gridOffsetSelector,
@@ -101,6 +102,11 @@ export const GameScene: React.FC<GameSceneProps> = ({
       <Skybox />
       <Light />
       <Ground waters={waters} />
+      {/* The living energy veins: a faint cyan web crawling across the exposed
+          planet ring around the board, so the field's backdrop reads as a
+          powered planet. Purely view-side; mounted here and the menu +
+          showcase. */}
+      <PlanetVeins />
       <CanyonBasin />
       {/* The pools sit in shallow basins carved in the ground: the ground
           sphere is cut at each pool's cap and the bowl fills the hole, so the

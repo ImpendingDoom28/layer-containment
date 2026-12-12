@@ -11,6 +11,7 @@ import { Tower } from "../../entities/Tower";
 import { Enemy } from "../../entities/Enemy";
 import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
 import { StaticProjectiles } from "../../entities/StaticProjectiles";
+import { PlanetVeins } from "../../entities/effects/PlanetVeins";
 import { TestingLevelCamera } from "./TestingLevelCamera";
 import { Ground } from "../shared/Ground";
 import { Skybox } from "../shared/Skybox";
@@ -90,6 +91,10 @@ export const TestingLevelScene: FC = () => {
       <Skybox />
       <Light />
       <Ground waters={waters} />
+      {/* The living energy veins are a visual effect (not a 3D model asset), so
+          they're shown here rather than in the asset rows: the showcase runs on
+          the live simulation clock, so the veins crawl in place for judging. */}
+      <PlanetVeins />
       <WaterBasin />
 
       <TestingLevelCamera />

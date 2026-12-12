@@ -18,10 +18,10 @@ export type PlanetGroundMaterialParams = {
  * planet — no per-tile patchwork, no UV seams, no texture asset.
  *
  * The land-tile tops are flush with the sphere, so the ring is the same-level
- * continuation of the board terrain: the same field, sampled at the sphere's
- * own positions and darkened, so a tile top and the ring around it are
- * obviously the same material and the ring stays a step quieter than the
- * board. The FBM grain
+ * continuation of the board terrain: the identical field and the identical
+ * tonal treatment as the tile tops (`planetTileMaterial`), sampled at the
+ * sphere's own positions, so a tile top and the ring around it are one
+ * continuous surface in one color. The FBM grain
  * also modulates the roughness and the fragment normal (tilted against the
  * analytic gradient, the same closed-form derivative the path material uses),
  * kept small so the planet reads as weathered stone, not relief.
@@ -69,8 +69,8 @@ ${TERRAIN_NOISE_GLSL}`
     );
 
     // Color: the tile regolith field at the sphere's own world position
-    // (offset from the tile tops' sample points), darkened to read as the
-    // terrain under the slabs.
+    // (offset from the tile tops' sample points) — the exact same treatment
+    // as the tile tops, so the ring and the board are one color.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>
@@ -88,7 +88,7 @@ ${TERRAIN_NOISE_GLSL}`
 	reg = mix( reg, uRegolithHighlight, speckle * 0.16 );
 	reg = mix( reg, uRegolithShadow, grit * 0.22 );
 	reg *= 1.0 - seam * 0.18;
-	diffuseColor.rgb = reg * 0.86;
+	diffuseColor.rgb = reg;
 }`
     );
 

@@ -1,6 +1,6 @@
 export const MAIN_MENU_CAMERA_CONFIG = {
   angleSpeed: 0.04,
-  height: 3.5,
+  height: 14,
   radius: 10,
 };
 

@@ -173,6 +173,46 @@ describe("UpgradeEffect", () => {
     }
   });
 
+  it("renders an animated ghost veil over the body (Missing Out)", async () => {
+    useGameStore.setState({ enemyUpgrades: upgradeConfigs });
+    const tier1 = await ReactThreeTestRenderer.create(
+      <SimulationClockProvider>
+        <UpgradeEffect
+          enemySize={0.4}
+          upgradeStacks={[{ id: "missingOut", tier: 1 }]}
+        />
+      </SimulationClockProvider>
+    );
+    const tier3 = await ReactThreeTestRenderer.create(
+      <SimulationClockProvider>
+        <UpgradeEffect
+          enemySize={0.4}
+          upgradeStacks={[{ id: "missingOut", tier: 3 }]}
+        />
+      </SimulationClockProvider>
+    );
+
+    try {
+      // The ghost veil is a single closed shell per enemy (a
+      // CylinderGeometry) wrapping the body, its face fixed to the enemy's
+      // heading, shared across every tier — tiers differ by the per-frame
+      // mesh scale and the shader's tier uniform, not the scene graph. It is
+      // the only mesh in a missing-out stack: no glow shell, no shield, no
+      // ring.
+      expect(getMeshes(tier1)).toHaveLength(1);
+      expect(getMeshes(tier3)).toHaveLength(1);
+      expect(countGeometry(tier1, "CylinderGeometry")).toBe(1);
+      expect(countGeometry(tier3, "CylinderGeometry")).toBe(1);
+      expect(countGeometry(tier1, "PlaneGeometry")).toBe(0);
+      expect(countGeometry(tier1, "SphereGeometry")).toBe(0);
+      expect(countGeometry(tier1, "ExtrudeGeometry")).toBe(0);
+      expect(countGeometry(tier1, "RingGeometry")).toBe(0);
+    } finally {
+      tier1.unmount();
+      tier3.unmount();
+    }
+  });
+
   it("renders a ground ring plus rising particles, scaled by tier (Regenerating)", async () => {
     useGameStore.setState({ enemyUpgrades: upgradeConfigs });
     const tier1 = await ReactThreeTestRenderer.create(

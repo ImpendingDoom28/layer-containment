@@ -35,7 +35,6 @@ import { useTileOccupancyMasks } from "../../../core/hooks/utils/useTileOccupanc
 import { useDisabledTowerIds } from "../../../core/hooks/useDisabledTowerIds";
 import { useTowerSnapshots } from "../../../core/hooks/useTowerSnapshots";
 import { IsEnemy } from "../../../core/ecs/traits/enemy";
-import { SimulationClockProvider } from "../../../core/contexts/SimulationClockContext";
 
 // The tiles are purely visual here (no placement), so a stable no-op keeps
 // the memoized `Grid` from re-rendering on unrelated store updates.
@@ -65,8 +64,8 @@ const REINFORCEMENT_PORTALS: { tier: number; position: [number, number, number] 
  * the level's static projectiles are drawn by `StaticProjectiles` (the live
  * instanced pool only renders projectiles that towers actually fire). The
  * corrupter's aura is the one exception: it is projected onto the tower set
- * once at level load, so the frozen snapshot shows the tower standing in the
- * field in its disabled state (dimmed, discharging).
+ * once at level load, so towers standing in the field render in their
+ * disabled state (dimmed, discharging).
  */
 export const TestingLevelScene: FC = () => {
   const buildings = useLevelStore(buildingsSelector);
@@ -84,9 +83,9 @@ export const TestingLevelScene: FC = () => {
   const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
 
   // No simulation runs here, but the corrupter's field still has to be
-  // projected onto the tower set once, so the frozen snapshot shows the
-  // chain tower in its disabled state (the view's `IsDisabled` query picks
-  // the tag up and dims the tower).
+  // projected onto the tower set once, so the chain tower renders in its
+  // disabled state (the view's `IsDisabled` query picks up the tag and dims
+  // the tower).
   useEffect(() => {
     if (!isLevelConfigLoaded) return;
     runCorrupterAuraSystem(world);
@@ -127,34 +126,31 @@ export const TestingLevelScene: FC = () => {
         <Building key={building.id} building={building} />
       ))}
 
-      {/* The showcase is a frozen snapshot: the towers render in place at
-          rest (no placement drop — under a frozen clock the drop could never
-          settle, so it is skipped and the towers appear already deployed) and
-          their discharge FX is frozen to a single static pose, matching the
-          frozen enemies above. The decorative reinforcement portals below
-          stay on the scene's live clock. */}
-      <SimulationClockProvider frozen>
-        {towers.map((tower) => (
-          <Tower
-            key={tower.id}
-            tower={tower}
-            disabled={disabledTowerIds.has(tower.id)}
-            playPlacementFX={false}
-          />
-        ))}
-      </SimulationClockProvider>
+      {/* The towers render in place at rest (no placement drop — they are
+          already deployed in the showcase) and the ones inside a corrupter's
+          field render dimmed with their discharge FX, like in-game. The
+          showcase runs on the scene's live simulation clock, so the discharge
+          arcs animate in place next to the animated enemies below. */}
+      {towers.map((tower) => (
+        <Tower
+          key={tower.id}
+          tower={tower}
+          disabled={disabledTowerIds.has(tower.id)}
+          playPlacementFX={false}
+        />
+      ))}
 
-      {/* The showcase is a frozen snapshot: enemies must not move, fire, or
-          animate, so they read a frozen clock — while the decorative
-          reinforcement portals outside it keep animating on the scene's live
-          clock. */}
-      <SimulationClockProvider frozen>
-        <group name="enemies">
-          {enemyEntities.map((entity) => (
-            <Enemy key={entity} entity={entity} />
-          ))}
-        </group>
-      </SimulationClockProvider>
+      {/* The showcase runs on the scene's live simulation clock, so every
+          enemy's idle motion (hover bob, breathing, walk-in-place) and its
+          upgrade effects (the ghost veil's drifting mist, the regen ring, the
+          phase glow) play in place. Nothing here mounts a movement or
+          combat system, so the enemies stay planted on their showcase row —
+          they animate, they do not move. */}
+      <group name="enemies">
+        {enemyEntities.map((entity) => (
+          <Enemy key={entity} entity={entity} />
+        ))}
+      </group>
 
       <StaticProjectiles />
 

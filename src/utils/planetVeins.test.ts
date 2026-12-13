@@ -1,180 +1,162 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  VEIN_OFFSET_SPREAD,
-  computeVeinIntensity,
-  getVeinFade,
-  getVeinFieldOffset,
+  computeBurstPhase,
+  computeVeinBurstShape,
+  getVeinBursts,
 } from "./planetVeins";
 
-// The board half-extent used throughout: a 20×20 board at tile size 1 spans
-// [-10, 10] per axis, so the veins start just outside r = 10 and the visible
-// sphere extends out to the horizon at r = radius = 20 * 20 = 400.
-const BOARD_HALF = 10;
-const RADIUS = BOARD_HALF * 2 * 20;
-
-describe("getVeinFade", () => {
-  it("starts just outside the board rim (no veins on the board)", () => {
-    const fade = getVeinFade(BOARD_HALF);
-    expect(fade.inner).toBeGreaterThan(BOARD_HALF);
-    expect(fade.fade).toBeGreaterThan(0);
-    expect(fade.fade).toBeLessThan(BOARD_HALF);
-  });
-});
-
-describe("getVeinFieldOffset", () => {
-  it("returns a random offset within the field's spread", () => {
-    for (let i = 0; i < 20; i += 1) {
-      const [ox, oz] = getVeinFieldOffset();
-      expect(ox).toBeGreaterThanOrEqual(0);
-      expect(ox).toBeLessThan(VEIN_OFFSET_SPREAD);
-      expect(oz).toBeGreaterThanOrEqual(0);
-      expect(oz).toBeLessThan(VEIN_OFFSET_SPREAD);
-    }
-  });
-
-  it("differs per load (randomised veins)", () => {
-    // Two loads almost always land at different offsets into the field.
-    let distinct = 0;
-    for (let i = 0; i < 50; i += 1) {
-      const a = getVeinFieldOffset();
-      const b = getVeinFieldOffset();
-      if (a[0] !== b[0] || a[1] !== b[1]) distinct += 1;
-    }
-    expect(distinct).toBeGreaterThan(45);
-  });
-});
-
-describe("computeVeinIntensity", () => {
-  it("is zero on the board (inside the inner radius)", () => {
-    for (let i = 0; i < 500; i += 1) {
-      const angle = Math.random() * Math.PI * 2;
-      const r = Math.random() * (BOARD_HALF - 0.2);
-      const x = r * Math.cos(angle);
-      const z = r * Math.sin(angle);
-      expect(computeVeinIntensity(x, z, BOARD_HALF, 1.0)).toBe(0);
-    }
-  });
-
-  // A point at spherical elevation phi (angle from the north pole, the
-  // horizon being phi = 90°) sits at flat radius radius * tan(phi).
-  const atElevation = (phiDeg: number, angle: number): [number, number] => {
-    const phi = (phiDeg / 180) * Math.PI;
-    const r = RADIUS * Math.tan(phi);
-    return [r * Math.cos(angle), r * Math.sin(angle)];
+// A deterministic random source (so the burst-set tests are reproducible).
+const lcg = (seed: number): (() => number) => {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0x100000000;
   };
+};
 
-  it("is zero at the horizon edge (past the polar fade)", () => {
-    // The polar fade completes just short of the horizon (90° elevation), so
-    // the last sliver of the visible sphere is dark.
+describe("getVeinBursts", () => {
+  it("returns a randomised set of bursts (16..30)", () => {
+    for (let i = 0; i < 20; i += 1) {
+      const bursts = getVeinBursts();
+      expect(bursts.length).toBeGreaterThanOrEqual(16);
+      expect(bursts.length).toBeLessThanOrEqual(30);
+    }
+  });
+
+  it("keeps bursts on the visible surface band with random sizes and timings", () => {
+    const bursts = getVeinBursts(lcg(1));
+    for (const b of bursts) {
+      // Just past the board rim (2°) and within the visible band (14°).
+      expect(b.polar).toBeGreaterThanOrEqual((2 * Math.PI) / 180);
+      expect(b.polar).toBeLessThan((14 * Math.PI) / 180);
+      expect(b.azimuth).toBeGreaterThanOrEqual(0);
+      expect(b.azimuth).toBeLessThan(Math.PI * 2);
+      expect(b.radius).toBeGreaterThanOrEqual(8);
+      expect(b.radius).toBeLessThan(16);
+      expect(b.cycle).toBeGreaterThanOrEqual(12);
+      expect(b.cycle).toBeLessThan(28);
+      expect(b.duty).toBeGreaterThanOrEqual(0.35);
+      expect(b.duty).toBeLessThan(0.55);
+      expect(b.phase).toBeGreaterThanOrEqual(0);
+      expect(b.phase).toBeLessThan(b.cycle);
+    }
+  });
+
+  it("is deterministic per seed and differs per roll (randomised locations)", () => {
+    const a = getVeinBursts(lcg(7));
+    const b = getVeinBursts(lcg(7));
+    const c = getVeinBursts(lcg(8));
+    // Same seed: the same burst set.
+    expect(a).toEqual(b);
+    // Different seed: a different arrangement (positions or timings differ).
+    expect(a.some((x, i) => x.polar !== c[i].polar || x.azimuth !== c[i].azimuth || x.radius !== c[i].radius)).toBe(true);
+  });
+});
+
+describe("computeVeinBurstShape", () => {
+  const R = 10;
+
+  it("is zero outside the burst disc", () => {
     for (let i = 0; i < 500; i += 1) {
       const angle = Math.random() * Math.PI * 2;
-      const phi = 89 + Math.random() * 0.8;
-      const [x, z] = atElevation(phi, angle);
-      expect(computeVeinIntensity(x, z, BOARD_HALF, 1.0)).toBe(0);
+      const d = R * (1.01 + Math.random());
+      expect(computeVeinBurstShape(d * Math.cos(angle), d * Math.sin(angle), R)).toBe(0);
     }
   });
 
-  it("reaches the horizon (nonzero near the visible edge)", () => {
-    // Just inside the horizon the polar fade is small but nonzero, so the
-    // veins push all the way to the rim of the visible sphere.
-    let max = 0;
-    for (let i = 0; i < 4000; i += 1) {
-      const angle = Math.random() * Math.PI * 2;
-      const phi = 85 + Math.random() * 3;
-      const [x, z] = atElevation(phi, angle);
-      max = Math.max(max, computeVeinIntensity(x, z, BOARD_HALF, 1.0));
-    }
-    expect(max).toBeGreaterThan(0);
-  });
-
-  it("is bounded within [0, 1]", () => {
-    for (let i = 0; i < 2000; i += 1) {
-      const x = (Math.random() * 2 - 1) * (RADIUS + 2);
-      const z = (Math.random() * 2 - 1) * (RADIUS + 2);
-      const value = computeVeinIntensity(x, z, BOARD_HALF, 3.7);
-      expect(value).toBeGreaterThanOrEqual(0);
-      expect(value).toBeLessThanOrEqual(1);
-    }
-  });
-
-  it("forms a connected web: a non-trivial share of the visible surface is lit", () => {
+  it("is bounded within [0, 1] and is a filament network (not a flat disc)", () => {
+    let min = 1;
+    let max = -1;
     let lit = 0;
-    const samples = 20000;
+    const samples = 4000;
     for (let i = 0; i < samples; i += 1) {
       const angle = Math.random() * Math.PI * 2;
-      // Uniform-ish in flat radius out to the horizon (the board rim is
-      // excluded by the rim fade, so it simply never lights).
-      const r = (BOARD_HALF + 1) + Math.random() * (RADIUS - BOARD_HALF - 1);
-      const x = r * Math.cos(angle);
-      const z = r * Math.sin(angle);
-      if (computeVeinIntensity(x, z, BOARD_HALF, 1.0) > 0.001) lit += 1;
+      const d = Math.random() * R * 0.95;
+      const value = computeVeinBurstShape(d * Math.cos(angle), d * Math.sin(angle), R);
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThanOrEqual(1);
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+      if (value > 0.001) lit += 1;
     }
-    // The veins are a network, not sparse dots: a solid fraction of the
-    // surface is lit (the exact figure depends on the noise field, so this
-    // pins the order of magnitude without over-constraining it).
+    // The burst is a vein network: some points are dark, some glow, and the
+    // brightest veins are clearly brighter (structure, not a flat fill).
+    expect(min).toBe(0);
+    expect(max).toBeGreaterThan(0.1);
     expect(lit / samples).toBeGreaterThan(0.05);
     expect(lit / samples).toBeLessThan(0.9);
   });
 
-  it("varies over the surface (the web is non-uniform, not a flat glow)", () => {
-    const offset = getVeinFieldOffset();
-    let min = Infinity;
-    let max = -Infinity;
-    for (let i = 0; i < 6000; i += 1) {
+  it("fades to zero at the disc rim (soft edge, no hard circle)", () => {
+    // The shape is zero just inside the rim while it is nonzero at the
+    // centre (a soft falloff, not a step edge).
+    let centreMax = 0;
+    for (let i = 0; i < 2000; i += 1) {
       const angle = Math.random() * Math.PI * 2;
-      const r = (BOARD_HALF + 2) + Math.random() * (RADIUS * 0.6);
-      const value = computeVeinIntensity(
-        r * Math.cos(angle),
-        r * Math.sin(angle),
-        BOARD_HALF,
-        1.0,
-        offset
-      );
-      min = Math.min(min, value);
-      max = Math.max(max, value);
+      const d = Math.random() * R * 0.3;
+      centreMax = Math.max(centreMax, computeVeinBurstShape(d * Math.cos(angle), d * Math.sin(angle), R));
     }
-    // Real contrast: the brightest veins are clearly brighter than the dimmest
-    // lit points (the network has structure, not a flat glow).
-    expect(min).toBe(0);
-    expect(max).toBeGreaterThan(0.1);
+    expect(centreMax).toBeGreaterThan(0);
+
+    let rimMax = 0;
+    for (let i = 0; i < 2000; i += 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const d = R * (0.98 + Math.random() * 0.019);
+      rimMax = Math.max(rimMax, computeVeinBurstShape(d * Math.cos(angle), d * Math.sin(angle), R));
+    }
+    expect(rimMax).toBeLessThan(0.05);
+  });
+});
+
+describe("computeBurstPhase", () => {
+  const cycle = 20;
+  const duty = 0.4;
+  const phase = 5;
+
+  it("is zero outside the burst's lit window", () => {
+    // Well before and after the pulse (and after its lit fraction ends) the
+    // burst is dark.
+    expect(computeBurstPhase(0, cycle, duty, phase)).toBe(0);
+    expect(computeBurstPhase(phase + 0.5 * cycle, cycle, duty, phase)).toBe(0);
+    expect(computeBurstPhase(phase + 0.9 * cycle, cycle, duty, phase)).toBe(0);
   });
 
-  it("changes over time (the crawling light moves)", () => {
-    // Sample a fixed point in the visible field and confirm its intensity
-    // differs across simulation times — the flow term animates the field.
-    const r = BOARD_HALF * 1.5;
-    const angle = 1.234;
-    const x = r * Math.cos(angle);
-    const z = r * Math.sin(angle);
-    const values = new Set(
-      [0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0].map((t) =>
-        computeVeinIntensity(x, z, BOARD_HALF, t)
-      )
-    );
-    // The field is continuous in time, so a single point sweeps through
-    // several distinct brightness levels as the light crawls.
-    expect(values.size).toBeGreaterThan(1);
+  it("is a one-shot pulse: quick rise, brief hold, long fade", () => {
+    // Scan the pulse over its lit window (the duty fraction of the cycle).
+    const litDuration = cycle * duty;
+    const N = 400;
+    const samples: number[] = [];
+    for (let i = 0; i <= N; i += 1) {
+      samples.push(computeBurstPhase(phase + (i / N) * litDuration, cycle, duty, phase));
+    }
+    // It holds at full brightness (a plateau at 1).
+    expect(Math.max(...samples)).toBe(1);
+    // Quick rise: it reaches half brightness within the first quarter of the
+    // lit window.
+    const firstLit = samples.findIndex((v) => v >= 0.5);
+    expect(firstLit).toBeGreaterThan(0);
+    expect(firstLit).toBeLessThan(0.25 * N);
+    // Long fade: it is still at half brightness well into the lit window
+    // (the fade is the longest part of the envelope).
+    const lastLit = N - [...samples].reverse().findIndex((v) => v >= 0.5);
+    expect(lastLit).toBeGreaterThan(0.6 * N);
+    // And it ends dark (a one-shot flash, not a steady glow).
+    expect(samples[N]).toBe(0);
+    // The pulse is a sparse fraction of the cycle (most of the cycle is dark).
+    const wholeCycle: number[] = [];
+    for (let i = 0; i <= 400; i += 1) {
+      wholeCycle.push(computeBurstPhase(phase + (i / 400) * cycle, cycle, duty, phase));
+    }
+    const litFraction = wholeCycle.filter((v) => v >= 0.5).length / wholeCycle.length;
+    expect(litFraction).toBeGreaterThan(0.15);
+    expect(litFraction).toBeLessThan(0.6);
   });
 
-  it("produces a different web per offset (randomised per load)", () => {
-    // Sample a band of points on the visible surface at two different field
-    // offsets: the lit patterns differ (the offsets land the noise lattice on
-    // different cells).
-    const band = Array.from({ length: 400 }, (_, i) => {
-      const angle = (i / 400) * Math.PI * 2;
-      const r = BOARD_HALF * 2.2;
-      return [r * Math.cos(angle), r * Math.sin(angle)] as const;
-    });
-    const litAt = (offset: [number, number]): number => {
-      let lit = 0;
-      for (const [x, z] of band) {
-        if (computeVeinIntensity(x, z, BOARD_HALF, 1.0, offset) > 0.01) lit += 1;
-      }
-      return lit;
-    };
-    // Different offsets shift the noise lattice to different cells, so the
-    // two webs light up different parts of the same band.
-    expect(litAt([1, 1])).not.toBe(litAt([3, 7]));
+  it("is periodic with the burst's cycle (the pulse repeats on its own clock)", () => {
+    const at = (t: number): number => computeBurstPhase(t, cycle, duty, phase);
+    for (let i = 1; i <= 3; i += 1) {
+      expect(at(phase + i * cycle + 3)).toBeCloseTo(at(phase + 3), 5);
+    }
   });
 });

@@ -1,90 +1,111 @@
 /**
- * The "living energy veins" field: a thresholded, drifting noise network laid
- * on the exposed planet surface (everything visible above the board — the whole
- * sphere up to the horizon) so the planet reads as being powered: faint cyan
- * veins that pulse and crawl.
+ * The "living energy veins" effect: small one-shot vein pulses at randomised
+ * positions on the visible planet surface. Each pulse is a short vein network
+ * (thresholded noise filaments) that flares up, holds, and fades out on a
+ * per-burst cycle — sparse, scattered, one-shot flashes instead of a
+ * continuous crawling web.
  *
- * This is the single source of truth for the field's shape. The component's
- * fragment shader inlines the same math (the shared `TERRAIN_NOISE_GLSL` field
- * plus the fade/flow terms below), so the rendered veins and this JS port can
- * never drift apart — the unit test pins the port's properties (no veins on the
- * board, the web covers a non-trivial share of the surface, fades toward the
- * horizon, and animates). The field is sampled at a random per-load offset
- * (`getVeinFieldOffset`), so every level gets a different vein network. The
- * component animates `uTime`; this function takes a `t` so the same field can
- * be sampled at any simulation time.
+ * This is the single source of truth for the field's shape and timing. The
+ * component's fragment shader inlines the same math (the shared
+ * `TERRAIN_NOISE_GLSL` field plus the shape/fade terms below), so the
+ * rendered veins and this JS port can never drift apart — the unit test pins
+ * the port's properties (bursts stay on the visible surface band, one-shot
+ * asymmetric fades, filament-shaped networks). Positions, sizes and timings
+ * are rolled per level load (`getVeinBursts`), so every load gets its own
+ * arrangement. The component animates the simulation clock; the functions
+ * take a `t` so the same pulse can be sampled at any simulation time.
  */
 
-import { GROUND_SIZE_RADIUS_FACTOR } from "./planetSurfaceMapping";
+// Burst count: a sparse field of one-shot pulses across the visible hemisphere.
+const MIN_BURSTS = 16;
+const MAX_BURSTS = 30;
 
-// The board's rim fade: the veins start just outside the rim (`inner`, a hair
-// past the board so they never touch the tiles) and ramp in over `fade`.
-export const getVeinFade = (boardHalf: number): {
-  inner: number;
-  fade: number;
-} => {
-  return {
-    inner: boardHalf * 1.03,
-    fade: boardHalf * 0.14,
-  };
+// The visible band of the surface, in polar angle from the north pole (the
+// board): the camera orbits close to the surface, so the ground is visible
+// out to ~14.8° at the default framing and ~20° fully pulled back (beyond
+// the limb is space, not ground). The minimum stays just past the board rim
+// (the board spans 0..~1.4°); placement is uniform across the band, so the
+// pulses read as scattered across the visible surface.
+const POLAR_MIN_DEG = 2;
+const POLAR_MAX_DEG = 14;
+
+// One-shot pulse duration: each burst is lit for a fraction of its cycle
+// (a slow rise, a brief hold, and a long fade), then dark until its next
+// cycle. The cycle length itself is random per burst so the pulses never
+// re-align into a rhythm.
+const CYCLE_MIN = 12;
+const CYCLE_MAX = 28;
+const DUTY_MIN = 0.35;
+const DUTY_MAX = 0.55;
+// The pulse is one-shot: it rises quickly, holds briefly, then fades out
+// slowly (the fade is the longest part, so each flash reads as a single
+ // event rather than a steady glow).
+const RISE_FRACTION = 0.22;
+const HOLD_FRACTION = 0.18;
+
+// Field tuning. `VEIN_SHARP`/`VEIN_POWER` carve the noise's zero-crossings
+// into thin filaments (only the near-zero isolines glow, and higher power
+// makes them thinner); the noise is sampled in bounded local coordinates
+// (the unit square scaled by the burst radius), so the pattern is a
+// self-contained patch. A fixed low-frequency patchiness (half the vein
+// frequency) keeps the filaments gathered into organic clusters.
+const VEIN_SHARP = 3.2;
+const VEIN_POWER = 5.5;
+
+// The noise is sampled in bounded flat coordinates (a unit square scaled by
+// the burst radius), so the pattern never drifts into a large-scale
+// structure (the "concentric circles" artifact of sampling far-field
+// coordinates).
+const SHAPE_NOISE_BOUND = 1.5;
+
+// Per-load randomness: every level load rolls a fresh burst set (positions,
+// sizes, timings), so the veins read as randomised locations, not a fixed
+// layout.
+export type VeinBurst = {
+  polar: number;
+  azimuth: number;
+  radius: number;
+  cycle: number;
+  duty: number;
+  phase: number;
 };
 
-// The horizon fade, in the surface normal's up component (1 at the north pole,
-// 0 at the horizon): the veins cover the whole visible hemisphere and dissolve
-// right at the horizon, so nothing hard-edged sits where the sphere ends.
-const POLAR_FADE_START = 0.1;
-const POLAR_FADE_END = 0.02;
+// A random one-shot vein pulse. `rand` is the per-load random source so the
+// same burst set can be re-rolled deterministically in tests.
+const makeBurst = (rand: () => number): VeinBurst => {
+  const polar =
+    (POLAR_MIN_DEG + rand() * (POLAR_MAX_DEG - POLAR_MIN_DEG)) * (Math.PI / 180);
+  const azimuth = rand() * Math.PI * 2;
+  const radius = 8 + rand() * 8;
+  const cycle = CYCLE_MIN + rand() * (CYCLE_MAX - CYCLE_MIN);
+  const duty = DUTY_MIN + rand() * (DUTY_MAX - DUTY_MIN);
+  const phase = rand() * cycle;
+  return { polar, azimuth, radius, cycle, duty, phase };
+};
 
-// Field tuning. `VEIN_SCALE` sets the vein density; `VEIN_SHARP`/`VEIN_POWER`
-// carve the noise's zero-crossings into thin filaments (only the near-zero
-// isolines glow, and higher power makes them thinner); `CLUSTER_SCALE` is a
-// low-frequency patchiness so the veins gather in organic clusters instead of
-// covering the surface uniformly.
-const VEIN_SCALE = 0.55;
-const VEIN_SHARP = 4.2;
-const VEIN_POWER = 7.0;
-const CLUSTER_SCALE = 0.16;
+// The randomised set of one-shot vein pulses for a level load: a random count
+// (16..30) of bursts, each with a random position on the visible surface band
+// (uniform across it), size, and cycle. The component re-rolls this on every
+// level load.
+export const getVeinBursts = (rand: () => number = Math.random): VeinBurst[] => {
+  const count =
+    MIN_BURSTS + Math.floor(rand() * (MAX_BURSTS - MIN_BURSTS + 1));
+  const bursts: VeinBurst[] = [];
+  for (let i = 0; i < count; i += 1) {
+    bursts.push(makeBurst(rand));
+  }
+  return bursts;
+};
 
-// The crawling-light wave: `FLOW_K` stretches the wave over the field value,
-// `FLOW_A` adds a slow swirl around the board, and `FLOW_SPEED` is the crawl
-// speed (field phases per second). Kept slow so the veins read as breathing,
-// not strobing.
-const FLOW_K = 6.0;
-const FLOW_A = 2.0;
-const FLOW_SPEED = 0.45;
-
-// The static part of the wave's brightness envelope (0..1): the veins carry a
-// low base glow plus a pulsing term, so they never go fully dark.
-const BASE_GLOW = 0.32;
-
-// Master brightness (0..1): the peak vein intensity. Kept low so the network
-// reads as a faint, subtle underglow on the regolith rather than a bright
-// overlay.
-const PEAK_INTENSITY = 0.5;
-
-// Per-load randomness: the field is sampled from a random point in its noise
-// space, so each level load gets a different vein network. The offset lives in
-// cells of the value-noise lattice (one octave) — large enough that the network
-// is recognisably different, small enough that the fbm octaves stay smooth.
-export const VEIN_OFFSET_SPREAD = 40;
-
+// The noise field, inlined (the same math as `TERRAIN_NOISE_GLSL`): a value
+// noise fbm, roughly within [-0.5, 0.5].
 const fract = (v: number): number => v - Math.floor(v);
 const clamp = (v: number, lo: number, hi: number): number =>
   Math.min(hi, Math.max(lo, v));
 
-// A random per-load sample offset into the vein field (the component rolls a
-// fresh pair on every level load).
-export const getVeinFieldOffset = (): [number, number] => [
-  Math.random() * VEIN_OFFSET_SPREAD,
-  Math.random() * VEIN_OFFSET_SPREAD,
-];
-
-// The JS port of `terrainHash` (the first line of `TERRAIN_NOISE_GLSL`).
 const terrainHash = (x: number, y: number): number =>
   fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453123);
 
-// The JS port of `terrainValueNoise` (the second function of
-// `TERRAIN_NOISE_GLSL`).
 const terrainValueNoise = (x: number, y: number): number => {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
@@ -101,8 +122,6 @@ const terrainValueNoise = (x: number, y: number): number => {
   return mixX0 + (mixX1 - mixX0) * uy - 0.5;
 };
 
-// The JS port of `terrainFbm` (the third function of `TERRAIN_NOISE_GLSL`):
-// three octaves, roughly within [-0.5, 0.5].
 const terrainFbm = (x: number, y: number): number => {
   let v = 0;
   let a = 0.5;
@@ -122,54 +141,57 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-// The surface normal's up component (1 at the north pole, 0 at the horizon) at
-// a flat-field point: the gnomonic mapping puts the point at spherical
-// elevation phi with flat radius r = radius * tan(phi), so normal.y = cos(phi)
-// = radius / sqrt(r^2 + radius^2).
-const polarAt = (r: number, radius: number): number =>
-  radius / Math.hypot(r, radius);
+/**
+ * The vein shape (0..1) at a local flat coordinate of a burst: a short vein
+ * network (thresholded noise filaments, clustered) confined to the unit disc
+ * (the burst's disc, scaled by `radius`). The coordinates are bounded (the
+ * unit square), so the pattern is a self-contained patch, not a far-field
+ * structure.
+ */
+export const computeVeinBurstShape = (
+  localX: number,
+  localZ: number,
+  radius: number
+): number => {
+  const d = Math.hypot(localX, localZ);
+  if (d > radius) return 0;
+  const nx = (localX / radius) * SHAPE_NOISE_BOUND;
+  const nz = (localZ / radius) * SHAPE_NOISE_BOUND;
+  const f = terrainFbm(nx, nz);
+  const veins = Math.pow(clamp(1 - Math.abs(f) * VEIN_SHARP, 0, 1), VEIN_POWER);
+  const cluster = 0.5 + 0.5 * terrainFbm(nx * 0.5, nz * 0.5);
+  const network = veins * cluster;
+  // Soft edge: the network fades to zero at the disc rim so there is no hard
+  // circle around the burst.
+  const edge = 1 - smoothstep(radius * 0.7, radius, d);
+  return network * edge;
+};
 
 /**
- * The vein brightness (0..1) at a flat-field point, at simulation time `t`,
- * for the vein network sampled at field offset `offset`.
- *
- * The veins cover the whole visible hemisphere (fading out right at the
- * horizon via `polarAt`) but keep the board rim clean (zero inside `inner`).
- * The brightness is scaled by the low `PEAK_INTENSITY` so the network stays a
- * faint underglow. `t` drives the crawling light; pass `0` for the static pose
- * (reduced motion / the showcase).
+ * The one-shot fade (0..1) of a burst at simulation time `t`: zero most of the
+ * cycle, then within the lit window (a `duty` fraction of the cycle) a quick
+ * rise, a brief hold, and a long fade-out (the longest part, so the pulse
+ * reads as a single flash). The rise/hold/fade are fractions of the lit
+ * window. The cycle length and phase are per-burst (randomised), so the pulses
+ * are scattered in time as well as space.
  */
-export const computeVeinIntensity = (
-  flatX: number,
-  flatZ: number,
-  boardHalf: number,
+export const computeBurstPhase = (
   t: number,
-  offset: [number, number] = [0, 0]
+  cycle: number,
+  duty: number,
+  phase: number
 ): number => {
-  const { inner, fade } = getVeinFade(boardHalf);
-  const radius = boardHalf * 2 * GROUND_SIZE_RADIUS_FACTOR;
-  const r = Math.hypot(flatX, flatZ);
-  const rim = smoothstep(inner, inner + fade, r);
-  if (rim <= 0) return 0;
-
-  const f = terrainFbm(
-    flatX * VEIN_SCALE + offset[0],
-    flatZ * VEIN_SCALE + offset[1]
-  );
-  const veins = Math.pow(clamp(1 - Math.abs(f) * VEIN_SHARP, 0, 1), VEIN_POWER);
-  const cluster =
-    0.5 +
-    0.5 *
-      terrainFbm(
-        flatX * CLUSTER_SCALE + offset[0] * 0.4,
-        flatZ * CLUSTER_SCALE + offset[1] * 0.4
-      );
-  const network = veins * cluster;
-  if (network <= 0) return 0;
-
-  const angle = Math.atan2(flatZ, flatX);
-  const flow = 0.5 + 0.5 * Math.sin(f * FLOW_K + angle * FLOW_A - t * FLOW_SPEED);
-  const polar = polarAt(r, radius);
-  const horizon = smoothstep(POLAR_FADE_END, POLAR_FADE_START, polar);
-  return PEAK_INTENSITY * network * rim * horizon * (BASE_GLOW + (1 - BASE_GLOW) * flow);
+  const litDuration = cycle * duty;
+  const local = (t - phase) % cycle;
+  if (local < 0 || local >= litDuration) return 0;
+  const lit = local / litDuration;
+  const riseEnd = RISE_FRACTION;
+  const holdEnd = RISE_FRACTION + HOLD_FRACTION;
+  if (lit < riseEnd) {
+    return smoothstep(0, riseEnd, lit);
+  }
+  if (lit < holdEnd) {
+    return 1;
+  }
+  return 1 - smoothstep(holdEnd, 1, lit);
 };

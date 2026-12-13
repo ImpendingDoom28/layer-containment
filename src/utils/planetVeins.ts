@@ -182,8 +182,10 @@ export const computeBurstPhase = (
   phase: number
 ): number => {
   const litDuration = cycle * duty;
-  const local = (t - phase) % cycle;
-  if (local < 0 || local >= litDuration) return 0;
+  // GLSL's `mod` wraps a negative offset to the previous cycle (JS's `%`
+  // keeps the sign), so match it with a floor-based wrap.
+  const local = (t - phase) - cycle * Math.floor((t - phase) / cycle);
+  if (local >= litDuration) return 0;
   const lit = local / litDuration;
   const riseEnd = RISE_FRACTION;
   const holdEnd = RISE_FRACTION + HOLD_FRACTION;

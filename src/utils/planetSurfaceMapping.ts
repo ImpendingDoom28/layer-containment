@@ -97,6 +97,32 @@ export const flatCombatPointToWorldPosition = (
   return result.copy(surfacePoint).addScaledVector(normal, offsetAlongNormal);
 };
 
+// The board's tiles sit tangent to the analytic (true) sphere, but the ground
+// is a faceted SphereGeometry whose chord surface sags *below* the true
+// sphere. Right at the board's rim that sag reads as a raised-plate step and
+// the dark rim line (the tiles "floating" above the planet). The sag at the
+// board's farthest point (its corner) scales as ~radius / segments^2, so the
+// segment count scales with sqrt(radius) to keep the rim gap sub-pixel
+// (~4mm) for every board size — 100 segments (the old fixed value) leaves a
+// ~32mm gap on the 20x20 board and a ~100mm gap on the 64x64 stress board.
+// Shared by the ground and the vein carrier: a carrier built on the same grid
+// stays a constant lift above Ground on every facet instead of dipping below
+// it between the ground's denser facets.
+const MIN_GROUND_SEGMENTS = 100;
+const MAX_GROUND_SEGMENTS = 1024;
+const GROUND_RIM_TARGET_GAP = 0.004; // world units to keep at the board rim
+// Empirical chord-sag coefficient: rim gap ~= COEFF * radius / segments^2.
+const GROUND_SAG_COEFFICIENT = 1.25;
+export const getGroundSegments = (radius: number): number => {
+  const segments = Math.sqrt(
+    (GROUND_SAG_COEFFICIENT * radius) / GROUND_RIM_TARGET_GAP
+  );
+  return Math.min(
+    MAX_GROUND_SEGMENTS,
+    Math.max(MIN_GROUND_SEGMENTS, Math.round(segments))
+  );
+};
+
 export const getGridMaxTileTopWorldY = (
   gridSize: number,
   tileSize: number,

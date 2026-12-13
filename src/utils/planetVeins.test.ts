@@ -153,6 +153,16 @@ describe("computeBurstPhase", () => {
     expect(litFraction).toBeLessThan(0.6);
   });
 
+  it("wraps to the previous cycle for t before the phase (matches the shader's mod)", () => {
+    // GLSL's `mod` wraps a negative offset into the previous cycle, so a
+    // sample before the phase falls into the tail of the pulse that started
+    // in the previous cycle (the JS `%` would have kept the sign and gone
+    // dark instead).
+    expect(computeBurstPhase(1, 20, 0.5, 18)).toBe(1);
+    // And a sample that wraps into the previous cycle's dark tail is dark.
+    expect(computeBurstPhase(8, 20, 0.5, 18)).toBe(0);
+  });
+
   it("is periodic with the burst's cycle (the pulse repeats on its own clock)", () => {
     const at = (t: number): number => computeBurstPhase(t, cycle, duty, phase);
     for (let i = 1; i <= 3; i += 1) {

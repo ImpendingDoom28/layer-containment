@@ -17,6 +17,7 @@ import { tileSizeSelector, useGameStore } from "../../../core/stores/useGameStor
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import {
+  getGroundSegments,
   getPlanetRadius,
   getPlanetSphereMeshPositionY,
 } from "../../../utils/planetSurfaceMapping";
@@ -32,11 +33,6 @@ import { getCssColorValue } from "../../ui/lib/cssUtils";
 // of the regolith instead of z-fighting it (the ground is a faceted sphere a
 // hair below the analytic surface).
 const VEIN_LIFT = 0.03;
-
-// Resolution of the sphere mesh. The veins are drawn in the fragment shader
-// from the view direction, so the mesh is just a carrier — 96x48 is plenty.
-const U_SEGMENTS = 96;
-const V_SEGMENTS = 48;
 
 // The maximum burst count (the GLSL loop bound): the random per-load count is
 // clamped to this, and unused slots are skipped in the fragment shader.
@@ -197,11 +193,14 @@ export const PlanetVeins: FC = memo(() => {
   const radius = getPlanetRadius(gridSize, tileSize);
 
   // One sphere per planet size (a carrier for the shader; the veins are drawn
-  // in the fragment shader from the view direction).
-  const geometry = useMemo(
-    () => new SphereGeometry(radius + VEIN_LIFT, U_SEGMENTS, V_SEGMENTS),
-    [radius]
-  );
+  // in the fragment shader from the view direction). Built on the same facet
+  // grid as Ground (`getGroundSegments`): the carrier's chords then sag the
+  // same amount as the ground's, so the constant VEIN_LIFT holds on every
+  // facet and Ground never clips the pulses.
+  const geometry = useMemo(() => {
+    const segments = getGroundSegments(radius);
+    return new SphereGeometry(radius + VEIN_LIFT, segments, segments);
+  }, [radius]);
 
   // One burst set per level load (the gridSize/tileSize change when the level
   // loads): randomised positions, sizes, and one-shot timings.

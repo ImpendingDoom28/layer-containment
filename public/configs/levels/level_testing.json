@@ -156,6 +156,31 @@
       "corrupterAura": { "radius": 2.5 }
     },
     {
+      "id": 23,
+      "type": "tank",
+      "name": "Sprinter",
+      "health": 200,
+      "speed": 0.8,
+      "reward": 25,
+      "color": "#f59e0b",
+      "size": 0.55,
+      "healthLoss": 2,
+      "maxHealth": 200,
+      "pathProgress": 0.5,
+      "pathIndex": 0,
+      "gridX": 11,
+      "gridZ": 3,
+      "x": 1.5,
+      "z": -6.5,
+      "upgrades": [],
+      "speedBurst": {
+        "tilesPerStep": 5,
+        "baseMultiplier": 1.5,
+        "multiplierGrowth": 1.15,
+        "maxMultiplier": 2.5
+      }
+    },
+    {
       "id": 6,
       "type": "basic",
       "name": "Troop",

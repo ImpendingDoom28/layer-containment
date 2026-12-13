@@ -32,25 +32,31 @@ const POLAR_MAX_DEG = 14;
 // One-shot pulse duration: each burst is lit for a fraction of its cycle
 // (a slow rise, a brief hold, and a long fade), then dark until its next
 // cycle. The cycle length itself is random per burst so the pulses never
-// re-align into a rhythm.
+// re-align into a rhythm. The duty stays low so only a few pulses are lit
+// at any moment — the surface mostly glows in the dark.
 const CYCLE_MIN = 12;
 const CYCLE_MAX = 28;
-const DUTY_MIN = 0.35;
-const DUTY_MAX = 0.55;
+const DUTY_MIN = 0.25;
+const DUTY_MAX = 0.4;
 // The pulse is one-shot: it rises quickly, holds briefly, then fades out
 // slowly (the fade is the longest part, so each flash reads as a single
- // event rather than a steady glow).
+// event rather than a steady glow).
 const RISE_FRACTION = 0.22;
 const HOLD_FRACTION = 0.18;
 
-// Field tuning. `VEIN_SHARP`/`VEIN_POWER` carve the noise's zero-crossings
-// into thin filaments (only the near-zero isolines glow, and higher power
-// makes them thinner); the noise is sampled in bounded local coordinates
-// (the unit square scaled by the burst radius), so the pattern is a
-// self-contained patch. A fixed low-frequency patchiness (half the vein
-// frequency) keeps the filaments gathered into organic clusters.
+// Field tuning. `VEIN_SHARP` carves the noise's zero-crossings into
+// filaments (only the near-zero isolines glow); the noise is sampled in
+// bounded local coordinates (the unit square scaled by the burst radius), so
+// the pattern is a self-contained patch. Each filament has two layers: a
+// thin, bright `core` (high power) and a wide, dim `halo` (low power) — the
+// light diffusing through the regolith around the channel, which is what
+// gives the veins their depth (a glowing channel in the rock, not a flat
+// painted line). A fixed low-frequency patchiness (half the vein frequency)
+// keeps the filaments gathered into organic clusters.
 const VEIN_SHARP = 3.2;
-const VEIN_POWER = 5.5;
+const VEIN_CORE_POWER = 8.0;
+const VEIN_HALO_POWER = 2.5;
+const VEIN_HALO_STRENGTH = 0.25;
 
 // The noise is sampled in bounded flat coordinates (a unit square scaled by
 // the burst radius), so the pattern never drifts into a large-scale
@@ -76,7 +82,7 @@ const makeBurst = (rand: () => number): VeinBurst => {
   const polar =
     (POLAR_MIN_DEG + rand() * (POLAR_MAX_DEG - POLAR_MIN_DEG)) * (Math.PI / 180);
   const azimuth = rand() * Math.PI * 2;
-  const radius = 8 + rand() * 8;
+  const radius = 4 + rand() * 4;
   const cycle = CYCLE_MIN + rand() * (CYCLE_MAX - CYCLE_MIN);
   const duty = DUTY_MIN + rand() * (DUTY_MAX - DUTY_MIN);
   const phase = rand() * cycle;
@@ -146,7 +152,9 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
  * network (thresholded noise filaments, clustered) confined to the unit disc
  * (the burst's disc, scaled by `radius`). The coordinates are bounded (the
  * unit square), so the pattern is a self-contained patch, not a far-field
- * structure.
+ * structure. Each filament is a bright thin core over a wide dim halo (the
+ * light diffusing through the rock around the channel), which is what gives
+ * the veins their depth.
  */
 export const computeVeinBurstShape = (
   localX: number,
@@ -158,13 +166,15 @@ export const computeVeinBurstShape = (
   const nx = (localX / radius) * SHAPE_NOISE_BOUND;
   const nz = (localZ / radius) * SHAPE_NOISE_BOUND;
   const f = terrainFbm(nx, nz);
-  const veins = Math.pow(clamp(1 - Math.abs(f) * VEIN_SHARP, 0, 1), VEIN_POWER);
+  const veins = clamp(1 - Math.abs(f) * VEIN_SHARP, 0, 1);
   const cluster = 0.5 + 0.5 * terrainFbm(nx * 0.5, nz * 0.5);
-  const network = veins * cluster;
+  const core = Math.pow(veins, VEIN_CORE_POWER);
+  const halo = Math.pow(veins, VEIN_HALO_POWER) * VEIN_HALO_STRENGTH;
+  const network = (core + halo) * cluster;
   // Soft edge: the network fades to zero at the disc rim so there is no hard
   // circle around the burst.
   const edge = 1 - smoothstep(radius * 0.7, radius, d);
-  return network * edge;
+  return Math.min(network, 1) * edge;
 };
 
 /**

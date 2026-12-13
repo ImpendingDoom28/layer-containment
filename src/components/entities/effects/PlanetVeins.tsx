@@ -39,9 +39,13 @@ const VEIN_LIFT = 0.03;
 const MAX_BURSTS = 30;
 
 // Field tuning — kept in one place; the fragment shader receives these as
-// uniforms so the GLSL and the JS port (see `planetVeins`) can't drift.
+// uniforms so the GLSL and the JS port (see `planetVeins`) can't drift. Each
+// filament is a bright thin core over a wide dim halo (light diffusing
+// through the rock), which gives the veins their depth.
 const VEIN_SHARP = 3.2;
-const VEIN_POWER = 5.5;
+const VEIN_CORE_POWER = 8.0;
+const VEIN_HALO_POWER = 2.5;
+const VEIN_HALO_STRENGTH = 0.25;
 // The noise is sampled in bounded flat coordinates (a unit square scaled by
 // the burst radius), so the pattern never drifts into a large-scale
 // structure (the "concentric circles" artifact of sampling far-field
@@ -77,7 +81,9 @@ uniform float uDuty[${MAX_BURSTS}];
 uniform float uPhase[${MAX_BURSTS}];
 uniform float uPlanetRadius;
 uniform float uSharp;
-uniform float uPower;
+uniform float uCorePower;
+uniform float uHaloPower;
+uniform float uHaloStrength;
 uniform float uNoiseBound;
 uniform float uRiseEnd;
 uniform float uHoldEnd;
@@ -114,9 +120,14 @@ void main() {
     float nx = (dx / uRadius[i]) * uNoiseBound;
     float nz = (dz / uRadius[i]) * uNoiseBound;
     float f = terrainFbm(vec2(nx, nz));
-    float veins = pow(clamp(1.0 - abs(f) * uSharp, 0.0, 1.0), uPower);
+    // A bright thin core (the channel itself) over a wide dim halo (light
+    // diffusing through the rock around it) — the core+halo split is what
+    // gives the veins their depth.
+    float veins = clamp(1.0 - abs(f) * uSharp, 0.0, 1.0);
+    float core = pow(veins, uCorePower);
+    float halo = pow(veins, uHaloPower) * uHaloStrength;
     float cluster = 0.5 + 0.5 * terrainFbm(vec2(nx, nz) * 0.5);
-    float network = veins * cluster;
+    float network = (core + halo) * cluster;
     // Soft edge: the network fades to zero at the disc rim (no hard circle).
     float edge = 1.0 - smoothstep(uRadius[i] * 0.7, uRadius[i], localR);
 
@@ -224,11 +235,13 @@ export const PlanetVeins: FC = memo(() => {
           uPhase: { value: new Float32Array(MAX_BURSTS) },
           uPlanetRadius: { value: radius },
           uSharp: { value: VEIN_SHARP },
-          uPower: { value: VEIN_POWER },
+          uCorePower: { value: VEIN_CORE_POWER },
+          uHaloPower: { value: VEIN_HALO_POWER },
+          uHaloStrength: { value: VEIN_HALO_STRENGTH },
           uNoiseBound: { value: SHAPE_NOISE_BOUND },
           uRiseEnd: { value: RISE_FRACTION },
           uHoldEnd: { value: RISE_FRACTION + HOLD_FRACTION },
-          uPeak: { value: 0.8 },
+          uPeak: { value: 0.3 },
         },
         vertexShader: VEIN_VERTEX_SHADER,
         fragmentShader: VEIN_FRAGMENT_SHADER,

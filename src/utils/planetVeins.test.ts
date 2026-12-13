@@ -32,12 +32,12 @@ describe("getVeinBursts", () => {
       expect(b.polar).toBeLessThan((14 * Math.PI) / 180);
       expect(b.azimuth).toBeGreaterThanOrEqual(0);
       expect(b.azimuth).toBeLessThan(Math.PI * 2);
-      expect(b.radius).toBeGreaterThanOrEqual(8);
-      expect(b.radius).toBeLessThan(16);
+      expect(b.radius).toBeGreaterThanOrEqual(4);
+      expect(b.radius).toBeLessThan(8);
       expect(b.cycle).toBeGreaterThanOrEqual(12);
       expect(b.cycle).toBeLessThan(28);
-      expect(b.duty).toBeGreaterThanOrEqual(0.35);
-      expect(b.duty).toBeLessThan(0.55);
+      expect(b.duty).toBeGreaterThanOrEqual(0.25);
+      expect(b.duty).toBeLessThan(0.4);
       expect(b.phase).toBeGreaterThanOrEqual(0);
       expect(b.phase).toBeLessThan(b.cycle);
     }
@@ -78,10 +78,14 @@ describe("computeVeinBurstShape", () => {
       expect(value).toBeLessThanOrEqual(1);
       min = Math.min(min, value);
       max = Math.max(max, value);
-      if (value > 0.001) lit += 1;
+      // "Lit" = bright enough to read as a filament (above the dim halo
+      // floor): the fraction of the disc the vein channels actually cover.
+      if (value > 0.05) lit += 1;
     }
-    // The burst is a vein network: some points are dark, some glow, and the
-    // brightest veins are clearly brighter (structure, not a flat fill).
+    // The burst is a vein network: some points are dark, the bright filaments
+    // cover a sparse-but-substantial fraction (the rest is dim halo or dark),
+    // and the brightest veins are clearly brighter (structure, not a flat
+    // fill).
     expect(min).toBe(0);
     expect(max).toBeGreaterThan(0.1);
     expect(lit / samples).toBeGreaterThan(0.05);

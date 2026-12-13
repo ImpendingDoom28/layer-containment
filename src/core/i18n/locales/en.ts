@@ -245,6 +245,10 @@ export const en = {
       countdownPhased: "Solid in {{seconds}}s",
       countdownSolid: "Phased in {{seconds}}s",
     },
+    speed: {
+      current: "Speed ×{{multiplier}}",
+      bursting: "Bursting",
+    },
   },
   editor: {
     backToGame: "Back to game",

@@ -2,6 +2,10 @@ import { useQueryFirst, useTrait } from "koota/react";
 
 import { EnemyState, IsBoss } from "../ecs/traits/enemy";
 import { EnemyPhase } from "../ecs/traits/phase";
+import {
+  SpeedBurst,
+  getSpeedBurstMultiplier,
+} from "../ecs/traits/speedBurst";
 
 export type BossInfo = {
   name: string;
@@ -18,6 +22,19 @@ export type BossInfo = {
     isPhased: boolean;
     nextTransitionAt: number;
   };
+  /**
+   * Present while the boss carries the speed-burst behavior (`SpeedBurst`).
+   * `steps` is the current tier (each covered section of path), `multiplier`
+   * the speed factor the boss runs at while its burst window is in flight,
+   * and `burstUntil` the pause-adjusted simulation timestamp the current
+   * window ends at (`0` = no window in flight). The trait updates only when a
+   * new step fires, so `useTrait` re-renders only on tier changes.
+   */
+  speedBurst?: {
+    steps: number;
+    multiplier: number;
+    burstUntil: number;
+  };
 };
 
 /**
@@ -31,6 +48,7 @@ export const useBossInfo = (): BossInfo | null => {
   const boss = useQueryFirst(IsBoss);
   const state = useTrait(boss, EnemyState);
   const phase = useTrait(boss, EnemyPhase);
+  const speedBurst = useTrait(boss, SpeedBurst);
   if (!boss || !state) return null;
   return {
     name: state.name,
@@ -41,6 +59,18 @@ export const useBossInfo = (): BossInfo | null => {
           phase: {
             isPhased: phase.isPhased,
             nextTransitionAt: phase.nextTransitionAt,
+          },
+        }
+      : {}),
+    ...(speedBurst
+      ? {
+          speedBurst: {
+            steps: speedBurst.steps,
+            multiplier: getSpeedBurstMultiplier(
+              speedBurst.config,
+              speedBurst.steps
+            ),
+            burstUntil: speedBurst.burstUntil,
           },
         }
       : {}),

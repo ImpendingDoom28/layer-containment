@@ -21,6 +21,10 @@ import { HUDWrapper } from "./HUDWrapper";
  * phased = invulnerable) and a countdown to the next flip, driven by the
  * pause-aware simulation time (via the `useSimTimeRaf` bridge, since the HUD
  * lives outside the Canvas). The countdown freezes on pause with the game.
+ *
+ * A boss carrying the speed-burst behavior (`SpeedBurst`, the Coil Runner)
+ * gets a third line: the current burst tier's speed multiplier, highlighted
+ * with a "Bursting" badge while the 0.8s burst window is in flight.
  */
 export const HUDBossBar: FC = () => {
   const { t } = useTranslation();
@@ -28,9 +32,10 @@ export const HUDBossBar: FC = () => {
   const boss = useBossInfo();
 
   const hasPhase = !!boss?.phase;
-  // The sim-time poll runs only while a phased boss is on the field; a
-  // non-phased boss (or no boss) renders no countdown (and no rAF loop).
-  const simTime = useSimTimeRaf(hasPhase);
+  const hasBurst = !!boss?.speedBurst;
+  // The sim-time poll runs only while a phased or speed-burst boss is on the
+  // field; other bosses render no countdown (and no rAF loop).
+  const simTime = useSimTimeRaf(hasPhase || hasBurst);
 
   if (!boss || boss.maxHealth <= 0) return null;
 
@@ -102,6 +107,32 @@ export const HUDBossBar: FC = () => {
                   : t("bossBar.phase.countdownSolid", {
                       seconds: secondsToFlip.toFixed(1),
                     })}
+              </UITypography>
+            )}
+          </div>
+        )}
+        {hasBurst && boss.speedBurst && (
+          <div className="flex items-center justify-between gap-3">
+            <UITypography
+              variant="small"
+              data-testid="boss-bar-speed-multiplier"
+              className={
+                boss.speedBurst.burstUntil > simTime
+                  ? "font-semibold uppercase tracking-[0.14em] text-amber-400"
+                  : "text-muted-foreground uppercase tracking-[0.14em]"
+              }
+            >
+              {t("bossBar.speed.current", {
+                multiplier: boss.speedBurst.multiplier.toFixed(2),
+              })}
+            </UITypography>
+            {boss.speedBurst.burstUntil > simTime && (
+              <UITypography
+                variant="small"
+                data-testid="boss-bar-speed-bursting"
+                className="font-semibold uppercase tracking-[0.14em] text-amber-400"
+              >
+                {t("bossBar.speed.bursting")}
               </UITypography>
             )}
           </div>

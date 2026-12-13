@@ -1,8 +1,10 @@
 /**
  * The "living energy veins" effect: small one-shot vein pulses at randomised
- * positions on the visible planet surface. Each pulse is a short vein network
- * (thresholded noise filaments) that flares up, holds, and fades out on a
- * per-burst cycle — sparse, scattered, one-shot flashes instead of a
+ * positions on the visible planet surface. Each pulse rises from inside the
+ * planet: a soft source glow at a point, then the short vein network (the
+ * channel the energy travels through) is revealed as a wave of light sweeps
+ * outward from the centre to the rim, and the whole thing fades out on a
+ * per-burst cycle — sparse, scattered, one-shot pulses instead of a
  * continuous crawling web.
  *
  * This is the single source of truth for the field's shape and timing. The
@@ -10,10 +12,11 @@
  * `TERRAIN_NOISE_GLSL` field plus the shape/fade terms below), so the
  * rendered veins and this JS port can never drift apart — the unit test pins
  * the port's properties (bursts stay on the visible surface band, one-shot
- * asymmetric fades, filament-shaped networks). Positions, sizes and timings
- * are rolled per level load (`getVeinBursts`), so every load gets its own
- * arrangement. The component animates the simulation clock; the functions
- * take a `t` so the same pulse can be sampled at any simulation time.
+ * asymmetric fades, filament-shaped networks, the outward sweep). Positions,
+ * sizes and timings are rolled per level load (`getVeinBursts`), so every
+ * load gets its own arrangement. The component animates the simulation
+ * clock; the functions take a `t` so the same pulse can be sampled at any
+ * simulation time.
  */
 
 // Burst count: a sparse field of one-shot pulses across the visible hemisphere.
@@ -29,20 +32,22 @@ const MAX_BURSTS = 30;
 const POLAR_MIN_DEG = 2;
 const POLAR_MAX_DEG = 14;
 
-// One-shot pulse duration: each burst is lit for a fraction of its cycle
-// (a slow rise, a brief hold, and a long fade), then dark until its next
-// cycle. The cycle length itself is random per burst so the pulses never
-// re-align into a rhythm. The duty stays low so only a few pulses are lit
-// at any moment — the surface mostly glows in the dark.
+// One-shot pulse timing: each burst stays lit for a fixed, short window
+// (seconds) on its per-burst cycle, then is dark until its next cycle. The
+// cycle length is random per burst so the pulses never re-align into a
+// rhythm, and the lit window is a low fraction of it, so only a few pulses
+// are lit at any moment — the surface mostly glows in the dark.
 const CYCLE_MIN = 12;
 const CYCLE_MAX = 28;
-const DUTY_MIN = 0.25;
-const DUTY_MAX = 0.4;
-// The pulse is one-shot: it rises quickly, holds briefly, then fades out
-// slowly (the fade is the longest part, so each flash reads as a single
-// event rather than a steady glow).
-const RISE_FRACTION = 0.22;
-const HOLD_FRACTION = 0.18;
+const LIT_SECONDS = 3.5;
+// The pulse is one-shot: it rises quickly, the light then sweeps outward
+// from the centre (the energy leaving the core), and finally it fades out
+// (the longest part, so each flash reads as a single event rather than a
+// steady glow). The LIT_SECONDS window splits into the rise
+// (RISE_FRACTION of it), the sweep (1.5 s, ending at SWEEP_END of it), and
+// the rest — the fade.
+const RISE_FRACTION = 0.1;
+const SWEEP_END = 1.5 / LIT_SECONDS;
 
 // Field tuning. `VEIN_SHARP` carves the noise's zero-crossings into
 // filaments (only the near-zero isolines glow); the noise is sampled in
@@ -57,6 +62,14 @@ const VEIN_SHARP = 3.2;
 const VEIN_CORE_POWER = 8.0;
 const VEIN_HALO_POWER = 2.5;
 const VEIN_HALO_STRENGTH = 0.25;
+// The pulse rises from inside the planet: a soft source glow at the centre
+// (light through the rock at the origin point), and the channel network is
+// revealed as a wave of light sweeps outward from the centre to the disc rim
+// over the sweep part of the lit window (the front is softened by the band,
+// in fractions of the disc radius).
+const SWEEP_BAND = 0.18;
+const SOURCE_STRENGTH = 0.5;
+const SOURCE_FALLOFF = 6.0;
 
 // The noise is sampled in bounded flat coordinates (a unit square scaled by
 // the burst radius), so the pattern never drifts into a large-scale
@@ -84,7 +97,10 @@ const makeBurst = (rand: () => number): VeinBurst => {
   const azimuth = rand() * Math.PI * 2;
   const radius = 4 + rand() * 4;
   const cycle = CYCLE_MIN + rand() * (CYCLE_MAX - CYCLE_MIN);
-  const duty = DUTY_MIN + rand() * (DUTY_MAX - DUTY_MIN);
+  // The lit window has a fixed real duration (LIT_SECONDS) so the outward
+  // sweep always takes the same time; the cycle is the (random) spacing
+  // between pulses, so duty = lit / cycle.
+  const duty = LIT_SECONDS / cycle;
   const phase = rand() * cycle;
   return { polar, azimuth, radius, cycle, duty, phase };
 };
@@ -149,20 +165,28 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
 
 /**
  * The vein shape (0..1) at a local flat coordinate of a burst: a short vein
- * network (thresholded noise filaments, clustered) confined to the unit disc
- * (the burst's disc, scaled by `radius`). The coordinates are bounded (the
+ * network (thresholded noise filaments, clustered) plus the source glow, both
+ * confined to the disc (scaled by `radius`). The coordinates are bounded (the
  * unit square), so the pattern is a self-contained patch, not a far-field
  * structure. Each filament is a bright thin core over a wide dim halo (the
  * light diffusing through the rock around the channel), which is what gives
- * the veins their depth.
+ * the veins their depth. `front` is the outward-sweep position (in disc
+ * radii, from `computeBurstSweep`): the channel network is only visible up to
+ * the front (softened over `SWEEP_BAND`), while the source glow (the point
+ * the energy rises from inside the rock) is already lit — the pulse reads as
+ * rising from a point, not as a patch fading in.
  */
 export const computeVeinBurstShape = (
   localX: number,
   localZ: number,
-  radius: number
+  radius: number,
+  // The fully-revealed state (the sweep's leading edge has passed the rim):
+  // the front plus one more band of softness.
+  front: number = 1 + 2 * SWEEP_BAND
 ): number => {
   const d = Math.hypot(localX, localZ);
   if (d > radius) return 0;
+  const dNorm = d / radius;
   const nx = (localX / radius) * SHAPE_NOISE_BOUND;
   const nz = (localZ / radius) * SHAPE_NOISE_BOUND;
   const f = terrainFbm(nx, nz);
@@ -171,19 +195,25 @@ export const computeVeinBurstShape = (
   const core = Math.pow(veins, VEIN_CORE_POWER);
   const halo = Math.pow(veins, VEIN_HALO_POWER) * VEIN_HALO_STRENGTH;
   const network = (core + halo) * cluster;
-  // Soft edge: the network fades to zero at the disc rim so there is no hard
+  // Soft edge: the shape fades to zero at the disc rim so there is no hard
   // circle around the burst.
   const edge = 1 - smoothstep(radius * 0.7, radius, d);
-  return Math.min(network, 1) * edge;
+  // Outward reveal: visible up to the sweep front, softened over the band.
+  const reveal = smoothstep(0, 1, clamp((front - dNorm) / SWEEP_BAND, 0, 1));
+  // The source glow: light through the rock at the origin point, decaying
+  // radially (it peaks as the pulse ignites and fades with the envelope).
+  const source = SOURCE_STRENGTH * Math.exp(-SOURCE_FALLOFF * dNorm * dNorm);
+  return Math.min(network * reveal + source, 1) * edge;
 };
 
 /**
- * The one-shot fade (0..1) of a burst at simulation time `t`: zero most of the
+ * The lit progress (0..1) of a burst at simulation time `t`: zero most of the
  * cycle, then within the lit window (a `duty` fraction of the cycle) a quick
- * rise, a brief hold, and a long fade-out (the longest part, so the pulse
- * reads as a single flash). The rise/hold/fade are fractions of the lit
- * window. The cycle length and phase are per-burst (randomised), so the pulses
- * are scattered in time as well as space.
+ * rise to 1 and a long fade-out (the longest part, so the pulse reads as a
+ * single flash). This is the brightness envelope — the outward sweep
+ * (see `computeBurstSweep`) is derived from the same progress, so the two
+ * ports stay in sync. The cycle length and phase are per-burst
+ * (randomised), so the pulses are scattered in time as well as space.
  */
 export const computeBurstPhase = (
   t: number,
@@ -198,12 +228,35 @@ export const computeBurstPhase = (
   if (local >= litDuration) return 0;
   const lit = local / litDuration;
   const riseEnd = RISE_FRACTION;
-  const holdEnd = RISE_FRACTION + HOLD_FRACTION;
   if (lit < riseEnd) {
     return smoothstep(0, riseEnd, lit);
   }
-  if (lit < holdEnd) {
+  if (lit < SWEEP_END) {
     return 1;
   }
-  return 1 - smoothstep(holdEnd, 1, lit);
+  return 1 - smoothstep(SWEEP_END, 1, lit);
+};
+
+/**
+ * The outward-sweep progress (0..1) of a burst's channel at simulation time
+ * `t`: the position of the wave of light travelling from the centre of the
+ * burst's disc to its rim. It starts at 0 as the source glow ignites, reaches
+ * 1 when the front has passed the rim (at the end of the sweep,
+ * `SWEEP_END` of the lit window), and holds there while the pulse fades out.
+ * It is 0 outside the lit window (dark). The front is smoothed over
+ * `SWEEP_BAND` disc radii, so it reads as a soft travelling glow rather than
+ * a hard ring.
+ */
+export const computeBurstSweep = (
+  t: number,
+  cycle: number,
+  duty: number,
+  phase: number
+): number => {
+  const litDuration = cycle * duty;
+  const local = (t - phase) - cycle * Math.floor((t - phase) / cycle);
+  if (local <= 0 || local >= litDuration) return 0;
+  const lit = local / litDuration;
+  const front = (lit / SWEEP_END) * (1 + SWEEP_BAND);
+  return clamp(front - SWEEP_BAND, 0, 1);
 };

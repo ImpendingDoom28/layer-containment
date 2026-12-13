@@ -52,10 +52,21 @@ const VEIN_HALO_STRENGTH = 0.25;
 // coordinates).
 const SHAPE_NOISE_BOUND = 1.5;
 // The one-shot pulse envelope (fractions of the lit part of a burst's cycle):
-// a slow rise, a brief hold, then a long fade-out (the longest part, so each
-// flash reads as a single event rather than a steady glow).
-const RISE_FRACTION = 0.22;
-const HOLD_FRACTION = 0.18;
+// a quick rise, then the light sweeps outward from the centre to the rim
+// (the energy leaving the core), then a long fade-out (the longest part, so
+// each flash reads as a single event rather than a steady glow). The lit
+// window has a fixed real duration (LIT_SECONDS) on every burst — the cycle
+// is only the spacing — so the sweep always takes the same ~1.5 s. The
+// sweep front is softened over SWEEP_BAND disc radii.
+const LIT_SECONDS = 3.5;
+const RISE_FRACTION = 0.1;
+const SWEEP_END = 1.5 / LIT_SECONDS;
+const SWEEP_BAND = 0.18;
+// The source glow at the burst centre: light through the rock at the point
+// the energy rises from (peaks as the pulse ignites, fades with the
+// envelope).
+const SOURCE_STRENGTH = 0.5;
+const SOURCE_FALLOFF = 6.0;
 
 const VEIN_VERTEX_SHADER = /* glsl */ `
 varying vec3 vDir;
@@ -86,7 +97,10 @@ uniform float uHaloPower;
 uniform float uHaloStrength;
 uniform float uNoiseBound;
 uniform float uRiseEnd;
-uniform float uHoldEnd;
+uniform float uSweepEnd;
+uniform float uSweepBand;
+uniform float uSourceStrength;
+uniform float uSourceFalloff;
 uniform float uPeak;
 
 varying vec3 vDir;
@@ -97,9 +111,10 @@ void main() {
   vec3 dir = normalize(vDir);
   float intensity = 0.0;
 
-  // Each burst: a short vein network (thresholded noise filaments) on a
-  // randomised patch of the visible surface, flaring up, holding, and fading
-  // out on its own per-load cycle — a sparse field of one-shot pulses.
+  // Each burst: a one-shot pulse that rises from inside the planet on its own
+  // per-load cycle — a soft source glow at a point, then the short vein
+  // network (the channel) revealed as a wave of light sweeps outward from the
+  // centre to the rim, then the whole thing fades out.
   for (int i = 0; i < ${MAX_BURSTS}; i++) {
     if (i >= uBurstCount) break;
 
@@ -117,6 +132,7 @@ void main() {
     float localR = length(vec2(dx, dz));
     if (localR >= uRadius[i]) continue;
 
+    float dNorm = localR / uRadius[i];
     float nx = (dx / uRadius[i]) * uNoiseBound;
     float nz = (dz / uRadius[i]) * uNoiseBound;
     float f = terrainFbm(vec2(nx, nz));
@@ -128,25 +144,35 @@ void main() {
     float halo = pow(veins, uHaloPower) * uHaloStrength;
     float cluster = 0.5 + 0.5 * terrainFbm(vec2(nx, nz) * 0.5);
     float network = (core + halo) * cluster;
-    // Soft edge: the network fades to zero at the disc rim (no hard circle).
+    // Soft edge: the shape fades to zero at the disc rim (no hard circle).
     float edge = 1.0 - smoothstep(uRadius[i] * 0.7, uRadius[i], localR);
 
-    // The one-shot fade: zero most of the cycle, a slow rise, a brief hold,
-    // and a long fade-out (the fractions are of the lit window, so the fade
-    // completes exactly at its end).
+    // The one-shot envelope (brightness): zero most of the cycle, a quick
+    // rise, then a long fade-out that completes exactly at the lit window's
+    // end (the fractions are of the lit window).
     float lit = mod(uTime - uPhase[i], uCycle[i]) / (uCycle[i] * uDuty[i]);
     float fade = 0.0;
     if (lit < 1.0) {
       if (lit < uRiseEnd) {
         fade = smoothstep(0.0, uRiseEnd, lit);
-      } else if (lit < uHoldEnd) {
+      } else if (lit < uSweepEnd) {
         fade = 1.0;
       } else {
-        fade = 1.0 - smoothstep(uHoldEnd, 1.0, lit);
+        fade = 1.0 - smoothstep(uSweepEnd, 1.0, lit);
       }
     }
 
-    intensity += network * edge * fade;
+    // The outward sweep: the wave of light travels from the centre to the rim
+    // (in disc radii) over the sweep part of the lit window (up to uSweepEnd)
+    // — the energy leaving the core. The front is softened over uSweepBand so
+    // it reads as a travelling glow, not a hard ring.
+    float front = (lit / uSweepEnd) * (1.0 + uSweepBand);
+    float reveal = smoothstep(0.0, 1.0, clamp((front - uSweepBand - dNorm) / uSweepBand, 0.0, 1.0));
+    // The source glow: light through the rock at the point the energy rises
+    // from (peaks as the pulse ignites, fades with the envelope).
+    float source = uSourceStrength * exp(-uSourceFalloff * dNorm * dNorm);
+
+    intensity += (network * reveal + source) * edge * fade;
   }
 
   intensity = min(intensity, 1.0);
@@ -184,9 +210,11 @@ const writeBurstUniforms = (
 
 /**
  * The living energy veins: sparse, one-shot vein pulses at randomised
- * positions on the visible planet surface — each a small vein network that
- * flares up, holds, and fades out on its own cycle, so the planet reads as
- * living without a continuous web. Purely view-side (no simulation) — one
+ * positions on the visible planet surface that rise from inside the planet —
+ * each a soft source glow at a point, then the short vein network revealed as
+ * a wave of light sweeps outward from the centre to the rim, then a fade-out,
+ * all on its own cycle, so the planet reads as living without a continuous
+ * web. Purely view-side (no simulation) — one
  * always-mounted additive sphere (the underside is back-face culled) whose
  * fragment shader draws the pulses, animated on the pause-aware simulation
  * clock (it freezes with the world on pause) and frozen to a still frame
@@ -240,7 +268,10 @@ export const PlanetVeins: FC = memo(() => {
           uHaloStrength: { value: VEIN_HALO_STRENGTH },
           uNoiseBound: { value: SHAPE_NOISE_BOUND },
           uRiseEnd: { value: RISE_FRACTION },
-          uHoldEnd: { value: RISE_FRACTION + HOLD_FRACTION },
+          uSweepEnd: { value: SWEEP_END },
+          uSweepBand: { value: SWEEP_BAND },
+          uSourceStrength: { value: SOURCE_STRENGTH },
+          uSourceFalloff: { value: SOURCE_FALLOFF },
           uPeak: { value: 0.3 },
         },
         vertexShader: VEIN_VERTEX_SHADER,

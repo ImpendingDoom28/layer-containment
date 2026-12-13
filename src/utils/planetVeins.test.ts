@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   computeBurstPhase,
+  computeBurstSweep,
   computeVeinBurstShape,
   getVeinBursts,
 } from "./planetVeins";
@@ -36,8 +37,10 @@ describe("getVeinBursts", () => {
       expect(b.radius).toBeLessThan(8);
       expect(b.cycle).toBeGreaterThanOrEqual(12);
       expect(b.cycle).toBeLessThan(28);
-      expect(b.duty).toBeGreaterThanOrEqual(0.25);
-      expect(b.duty).toBeLessThan(0.4);
+      // The lit window has a fixed real duration (3.5 s), so duty = lit /
+      // cycle, bounded by the cycle range.
+      expect(b.duty).toBeGreaterThanOrEqual(3.5 / 28);
+      expect(b.duty).toBeLessThan(3.5 / 12);
       expect(b.phase).toBeGreaterThanOrEqual(0);
       expect(b.phase).toBeLessThan(b.cycle);
     }
@@ -82,11 +85,11 @@ describe("computeVeinBurstShape", () => {
       // floor): the fraction of the disc the vein channels actually cover.
       if (value > 0.05) lit += 1;
     }
-    // The burst is a vein network: some points are dark, the bright filaments
-    // cover a sparse-but-substantial fraction (the rest is dim halo or dark),
-    // and the brightest veins are clearly brighter (structure, not a flat
-    // fill).
-    expect(min).toBe(0);
+    // The burst is a vein network: the dim floor is only the source glow
+    // (fading toward the rim), the bright filaments cover a
+    // sparse-but-substantial fraction, and the brightest veins are clearly
+    // brighter (structure, not a flat fill).
+    expect(min).toBeLessThan(0.01);
     expect(max).toBeGreaterThan(0.1);
     expect(lit / samples).toBeGreaterThan(0.05);
     expect(lit / samples).toBeLessThan(0.9);
@@ -111,6 +114,80 @@ describe("computeVeinBurstShape", () => {
     }
     expect(rimMax).toBeLessThan(0.05);
   });
+
+  it("reveals the channel outward from the centre (rising from a point inside)", () => {
+    // The max shape value out in the outer disc (beyond the source glow's
+    // reach), for a given sweep front.
+    const maxOuter = (front: number): number => {
+      let max = 0;
+      const samples = 2000;
+      for (let i = 0; i < samples; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const d = R * (0.6 + Math.random() * 0.35);
+        max = Math.max(max, computeVeinBurstShape(d * Math.cos(angle), d * Math.sin(angle), R, front));
+      }
+      return max;
+    };
+
+    // At ignition (front = 0) only the source glow is lit: the centre is
+    // bright while the outer disc is dark (no channel yet).
+    expect(computeVeinBurstShape(0, 0, R, 0)).toBeGreaterThan(0.4);
+    expect(maxOuter(0)).toBeLessThan(0.08);
+
+    // Once the front has passed the rim (fully revealed), the channel is
+    // present out near the rim again (the wave of light swept outward).
+    expect(maxOuter(1 + 2 * 0.18)).toBeGreaterThan(0.1);
+  });
+});
+
+describe("computeBurstSweep", () => {
+  const cycle = 20;
+  const duty = 0.4;
+  const phase = 5;
+
+  it("is zero outside the burst's lit window", () => {
+    expect(computeBurstSweep(phase, cycle, duty, phase)).toBe(0);
+    expect(computeBurstSweep(phase + 0.5 * cycle, cycle, duty, phase)).toBe(0);
+    expect(computeBurstSweep(0, cycle, duty, phase)).toBe(0);
+  });
+
+  it("sweeps outward: 0 at ignition, 1 when the front has passed the rim", () => {
+    const litDuration = cycle * duty;
+    // Just after ignition the front sits at the centre.
+    expect(computeBurstSweep(phase + 0.01, cycle, duty, phase)).toBeLessThan(0.05);
+    // It is monotonic over the lit window (the front only moves outward).
+    let prev = 0;
+    for (let i = 0; i <= 200; i += 1) {
+      const v = computeBurstSweep(phase + (i / 200) * litDuration * 0.999, cycle, duty, phase);
+      expect(v).toBeGreaterThanOrEqual(prev - 1e-9);
+      prev = v;
+    }
+    // The front reaches the rim exactly at the end of the sweep (lit 0.45)
+    // and stays there through the fade-out.
+    expect(computeBurstSweep(phase + 0.45 * litDuration, cycle, duty, phase)).toBe(1);
+    expect(computeBurstSweep(phase + 0.9 * litDuration, cycle, duty, phase)).toBe(1);
+    // And it is dark again after the lit window.
+    expect(computeBurstSweep(phase + litDuration + 0.01, cycle, duty, phase)).toBe(0);
+  });
+
+  it("wraps to the previous cycle for t before the phase (matches the shader's mod)", () => {
+    // A sample before the phase falls into the previous cycle's lit window:
+    // lit 0.8 is well past the sweep end, so the front is fully out.
+    expect(computeBurstSweep(6, 20, 0.5, 18)).toBe(1);
+    // A mid-sweep sample (lit 0.3) is neither at the centre nor fully out.
+    const mid = computeBurstSweep(1, 20, 0.5, 18);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(1);
+    // And a sample that wraps into the previous cycle's dark tail is dark.
+    expect(computeBurstSweep(8, 20, 0.5, 18)).toBe(0);
+  });
+
+  it("is periodic with the burst's cycle", () => {
+    const at = (t: number): number => computeBurstSweep(t, cycle, duty, phase);
+    for (let i = 1; i <= 3; i += 1) {
+      expect(at(phase + i * cycle + 2)).toBeCloseTo(at(phase + 2), 5);
+    }
+  });
 });
 
 describe("computeBurstPhase", () => {
@@ -126,7 +203,7 @@ describe("computeBurstPhase", () => {
     expect(computeBurstPhase(phase + 0.9 * cycle, cycle, duty, phase)).toBe(0);
   });
 
-  it("is a one-shot pulse: quick rise, brief hold, long fade", () => {
+  it("is a one-shot pulse: quick rise, full-brightness sweep, long fade", () => {
     // Scan the pulse over its lit window (the duty fraction of the cycle).
     const litDuration = cycle * duty;
     const N = 400;
@@ -134,7 +211,8 @@ describe("computeBurstPhase", () => {
     for (let i = 0; i <= N; i += 1) {
       samples.push(computeBurstPhase(phase + (i / N) * litDuration, cycle, duty, phase));
     }
-    // It holds at full brightness (a plateau at 1).
+    // It holds at full brightness (a plateau at 1 while the light sweeps
+    // outward).
     expect(Math.max(...samples)).toBe(1);
     // Quick rise: it reaches half brightness within the first quarter of the
     // lit window.

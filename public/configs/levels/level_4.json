@@ -402,9 +402,14 @@
           "type": "medic",
           "count": 2,
           "spawnInterval": 0.55
+        },
+        {
+          "type": "corrupter",
+          "count": 2,
+          "spawnInterval": 0.55
         }
       ],
-      "totalEnemies": 36
+      "totalEnemies": 38
     },
     {
       "enemies": [
@@ -427,9 +432,14 @@
           "type": "medic",
           "count": 2,
           "spawnInterval": 0.5
+        },
+        {
+          "type": "corrupter",
+          "count": 3,
+          "spawnInterval": 0.5
         }
       ],
-      "totalEnemies": 44
+      "totalEnemies": 47
     },
     {
       "enemies": [
@@ -452,9 +462,14 @@
           "type": "medic",
           "count": 3,
           "spawnInterval": 0.45
+        },
+        {
+          "type": "corrupter",
+          "count": 4,
+          "spawnInterval": 0.45
         }
       ],
-      "totalEnemies": 55
+      "totalEnemies": 59
     },
     {
       "enemies": [

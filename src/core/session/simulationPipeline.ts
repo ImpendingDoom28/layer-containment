@@ -9,6 +9,13 @@ export type SimulationPipelineSystems = {
   pathSwap: (simulationTimeSeconds: number) => void;
   moveEnemies: (frame: SimulationFrame) => void;
   healEnemies: (simulationTimeSeconds: number) => void;
+  /**
+   * Projects the Corrupters' fields onto the tower set (adds/removes
+   * `IsDisabled`). Runs after movement, so fields track the corrupters'
+   * updated positions, and before tower fire, so a tower entering or leaving
+   * a field is gated within the same frame.
+   */
+  corrupterAura: () => void;
   fireTowers: (frame: SimulationFrame) => void;
   updateProjectiles: (frame: SimulationFrame) => void;
   applyDamage: () => void;
@@ -57,6 +64,11 @@ export const runSimulationPipeline = (
   systems.splitEnemies();
   systems.pathSwap(frame.simulationTimeSeconds);
   systems.moveEnemies(frame);
+  // The aura tags track the corrupters' positions, so they reconcile on every
+  // moved frame — including the ~0.2s movement ease after a pause, when
+  // `canResolveGameplay` is already false but the field's boundary is still
+  // sweeping. Tower fire stays gated on the gameplay flag.
+  systems.corrupterAura();
   if (frame.canResolveGameplay) {
     systems.fireTowers(frame);
   }

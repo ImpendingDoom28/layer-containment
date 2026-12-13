@@ -21,6 +21,7 @@ const createSystems = (calls: string[]): SimulationPipelineSystems => ({
   pathSwap: () => calls.push("path-swap"),
   moveEnemies: () => calls.push("movement"),
   healEnemies: () => calls.push("heal"),
+  corrupterAura: () => calls.push("corrupter-aura"),
   fireTowers: () => calls.push("towers"),
   updateProjectiles: () => calls.push("projectiles"),
   applyDamage: () => calls.push("damage"),
@@ -47,6 +48,7 @@ describe("runSimulationPipeline", () => {
       "split",
       "path-swap",
       "movement",
+      "corrupter-aura",
       "towers",
       "projectiles",
       "waves",
@@ -67,12 +69,16 @@ describe("runSimulationPipeline", () => {
       createSystems(calls)
     );
 
+    // `corrupter-aura` still runs on the dilated-motion pass: the field's
+    // boundary keeps sweeping while movement eases out after a pause, so the
+    // tower tags must reconcile even though gameplay is paused.
     expect(calls).toEqual([
       "effects",
       "death",
       "split",
       "path-swap",
       "movement",
+      "corrupter-aura",
       "projectiles",
       "waves",
       "resolve-win",

@@ -11,6 +11,7 @@ import {
 import type { ThreeEvent } from "@react-three/fiber";
 import type { Group, Object3D } from "three";
 import {
+  Color,
   CylinderGeometry,
   MeshStandardMaterial,
   SphereGeometry,
@@ -24,6 +25,7 @@ import { GUIDebugInfo } from "../gui/GUIDebugInfo";
 import { DeadZoneDisc } from "./effects/DeadZoneDisc";
 import { RangeFadeWall } from "./effects/RangeFadeWall";
 import { RangeRing } from "./effects/RangeRing";
+import { TowerDischargeFX } from "./effects/TowerDischargeFX";
 import { TowerFireFX } from "./effects/TowerFireFX";
 import { registerTowerIdleAnimation } from "./effects/towerIdleRig";
 import { TowerPlacementFX } from "./effects/TowerPlacementFX";
@@ -114,6 +116,12 @@ type TowerProps = {
    * has no turret (relay / load-failure fallback).
    */
   onTurretNode?: (towerId: number, node: Object3D | null) => void;
+  /**
+   * True while the tower is inside a corrupter's field (the `IsDisabled` tag).
+   * A disabled tower neither fires nor tracks; the view dims the body and
+   * renders the blue discharge FX around it.
+   */
+  disabled?: boolean;
 };
 
 export const Tower: FC<TowerProps> = memo(
@@ -126,6 +134,7 @@ export const Tower: FC<TowerProps> = memo(
     playPlacementFX,
     effectiveRange,
     onTurretNode,
+    disabled = false,
   }) => {
     syncSharedMaterials();
     // Optional: scenes without a game session (the static testing-level
@@ -155,6 +164,10 @@ export const Tower: FC<TowerProps> = memo(
     // The barrel node inside the turret, kept locally for the firing feedback's
     // recoil punch (the barrel dips; the rest of the turret stays put).
     const barrelNodeRef = useRef<Object3D | null>(null);
+    // The turret node's yaw just before its model is replaced (a variant
+    // change, e.g. the tower entering a corrupter's field), so the rebuilt
+    // model can restore the pose instead of snapping back to the baked yaw.
+    const lastTurretYawRef = useRef<number | null>(null);
     // The preview tower follows the cursor and is always inside the view, so a
     // zero margin (no grace band) is safe and keeps it from being culled.
     useFrustumCulling(groupRef, isPreview ? 0 : FRUSTUM_CULLING_MARGIN);
@@ -225,6 +238,12 @@ export const Tower: FC<TowerProps> = memo(
         idleCleanupRef.current?.();
         idleCleanupRef.current = null;
         if (object == null) {
+          // Capture the turret's current yaw on replacement so a rebuilt model
+          // (e.g. the tower entering a corrupter's field) can restore the pose
+          // instead of snapping back to the baked yaw.
+          if (turretNodeRef.current) {
+            lastTurretYawRef.current = turretNodeRef.current.rotation.y;
+          }
           turretNodeRef.current = null;
           barrelNodeRef.current = null;
           onTurretNode?.(tower.id, null);
@@ -235,6 +254,14 @@ export const Tower: FC<TowerProps> = memo(
             ? object.getObjectByName(tower.muzzle.turretNode)
             : undefined;
         const node = turret ?? null;
+        // A rebuilt model starts at its baked yaw; if a previous model for
+        // this tower was aiming, restore the last yaw so the barrel does not
+        // snap sideways when the variant changes (and the sim / idle scan both
+        // key off this node's rotation, so the restored pose carries on).
+        if (node && lastTurretYawRef.current != null) {
+          node.rotation.y = lastTurretYawRef.current;
+        }
+        lastTurretYawRef.current = null;
         turretNodeRef.current = node;
         barrelNodeRef.current =
           node != null && tower.muzzle?.barrelNode != null
@@ -380,23 +407,51 @@ export const Tower: FC<TowerProps> = memo(
       };
     }, [mergedBodyTop]);
 
-    const bodyTopMaterial = useMemo(
-      () =>
-        new MeshStandardMaterial({
-          color: towerColor,
-          emissive: towerColor,
-          emissiveIntensity: previewEmissiveIntensity,
-          transparent: isPreview,
-          opacity: previewOpacity,
-        }),
-      [towerColor, previewEmissiveIntensity, isPreview, previewOpacity]
-    );
+    const bodyTopMaterial = useMemo(() => {
+      const material = new MeshStandardMaterial({
+        color: towerColor,
+        emissive: towerColor,
+        emissiveIntensity: previewEmissiveIntensity,
+        transparent: isPreview || disabled,
+        opacity: previewOpacity,
+      });
+      if (disabled) {
+        // The corrupter's field knocks the tower out of action: dim and
+        // desaturate the body so the discharge arcs read as its only active
+        // part.
+        material.color.lerp(new Color("#8a94a6"), 0.6);
+        material.opacity = 0.5;
+        material.emissiveIntensity = 0.05;
+      }
+      return material;
+    }, [towerColor, previewEmissiveIntensity, isPreview, previewOpacity, disabled]);
 
     useEffect(() => {
       return () => {
         bodyTopMaterial.dispose();
       };
     }, [bodyTopMaterial]);
+
+    // The base is shared across towers; a disabled tower gets its own dimmed
+    // copy (the shared material must stay untouched).
+    const baseMat = useMemo(() => {
+      if (!disabled) return isPreview ? basePreviewMaterial : baseMaterial;
+      const material = new MeshStandardMaterial({
+        color: baseMaterial.color.clone(),
+        transparent: true,
+        opacity: 0.5,
+      });
+      material.color.lerp(new Color("#8a94a6"), 0.5);
+      return material;
+    }, [disabled, isPreview]);
+
+    useEffect(() => {
+      return () => {
+        if (baseMat !== baseMaterial && baseMat !== basePreviewMaterial) {
+          baseMat.dispose();
+        }
+      };
+    }, [baseMat]);
 
     // The primitive base + merged body/top. The placement preview is the 3D
     // model itself (a translucent, colour-coded ghost — see TowerModel's
@@ -407,7 +462,7 @@ export const Tower: FC<TowerProps> = memo(
         <mesh
           position={towerBasePosition}
           geometry={sharedBaseGeometry}
-          material={isPreview ? basePreviewMaterial : baseMaterial}
+          material={baseMat}
           castShadow
           receiveShadow
         />
@@ -439,7 +494,15 @@ export const Tower: FC<TowerProps> = memo(
             type={tower.type}
             model={tower.model}
             size={tileSize * 0.9}
-            variant={isPreview ? (isInvalidPlacement ? "invalid" : "preview") : "solid"}
+            variant={
+              isPreview
+                ? isInvalidPlacement
+                  ? "invalid"
+                  : "preview"
+                : disabled
+                  ? "disabled"
+                  : "solid"
+            }
             fallback={towerBody}
             onModelReady={onModelReady}
           />
@@ -463,6 +526,12 @@ export const Tower: FC<TowerProps> = memo(
             dropHeight={getPlacementDropHeight(towerBaseRadius)}
             onDone={() => setIsDropping(false)}
           />
+        )}
+        {/* Disabled by the corrupter's field: blue discharge arcs crackle
+            from the tower body down to the ground (anchored to the tile, like
+            the selection indicators, so they do not ride the placement drop). */}
+        {!isPreview && disabled && (
+          <TowerDischargeFX baseRadius={towerBaseRadius} height={towerHeight} />
         )}
         {/* Selection indicator: the thin white max-radius stripe, with the
             randomized light wall (strips fading up) rising off the ring. The

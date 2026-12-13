@@ -7,6 +7,7 @@ import type {
   BossConfig,
   Building,
   CanyonConfig,
+  CorrupterAuraConfig,
   Enemy,
   EnemyUpgradeStack,
   PathWaypoint,
@@ -33,6 +34,7 @@ const enemyTypeSchema = z.enum([
   "medic",
   "splitter",
   "phantom",
+  "corrupter",
 ]);
 
 const healPulseConfigSchema = z.object({
@@ -48,6 +50,9 @@ const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
   solidSeconds: z.number().positive(),
   phaseSeconds: z.number().positive(),
   phaseSpeedMultiplier: z.number().positive(),
+});
+const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> = z.object({
+  radius: z.number().positive(),
 });
 const projectileTypeSchema = z.enum([
   "aoe",
@@ -282,6 +287,7 @@ const enemySchema: z.ZodType<Enemy> = z.object({
   nextHealPulseAt: z.number().optional(),
   split: splitConfigSchema.optional(),
   phase: phaseConfigSchema.optional(),
+  corrupterAura: corrupterAuraConfigSchema.optional(),
 });
 
 const projectileSchema: z.ZodType<Projectile> = z.object({

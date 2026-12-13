@@ -28,9 +28,8 @@ import { getCssColorValue } from "../ui/lib/cssUtils";
 
 type PlacementHoverKey = "idle" | "canPlace" | "cannotPlace";
 
-// The hover tints and the path-land material are identical on every tile that
-// shows them, so each is a single lazy shared instance (never disposed — the
-// scene's lifetime).
+// The hover tints are identical on every tile that shows them, so each is a
+// single lazy shared instance (never disposed — the scene's lifetime).
 const sharedTileMaterialCache = new Map<string, MeshStandardMaterial>();
 const getSharedTileMaterial = (
   key: string,
@@ -53,15 +52,6 @@ const getLandHoverMaterial = (key: "canPlace" | "cannotPlace") => {
     roughness: 0.75,
   });
 };
-
-const getSharedPathLandMaterial = () =>
-  getSharedTileMaterial("path-land", {
-    color: getCssColorValue("scene-gray-700"),
-    emissive: getCssColorValue("scene-black"),
-    emissiveIntensity: 0,
-    metalness: 0.05,
-    roughness: 0.88,
-  });
 
 // The land regolith is painted in world space, so every land tile on the
 // same slab height shows the identical surface: one material per slab height
@@ -90,7 +80,6 @@ const getSharedLandRegolithMaterial = (
 type TileProps = {
   gridX: number;
   gridZ: number;
-  isOnPath: boolean;
   canPlace: boolean;
   /** The board size; defaults to the published level. The editor passes its
       draft grid so the tile sits on the matching sphere. */
@@ -106,15 +95,16 @@ type TileProps = {
 };
 
 /**
- * The land (or path) half of a tile: the slab a non-water cell shows. Water
- * cells render through `WaterSurface` instead — the scenes dispatch the two
- * by occupancy, so `Tile` never sees water.
+ * The land half of a tile: the slab a non-water cell shows, including the
+ * tiles the path crosses — those read as ordinary regolith (the visible
+ * strip floats above them, see the material note). Water cells render
+ * through `WaterSurface` instead — the scenes dispatch the two by
+ * occupancy, so `Tile` never sees water.
  */
 export const Tile: FC<TileProps> = memo(
   ({
     gridX,
     gridZ,
-    isOnPath,
     canPlace,
     gridSize: gridSizeProp,
     isHovered: isHoveredProp,
@@ -162,9 +152,14 @@ export const Tile: FC<TileProps> = memo(
       if (meshRef.current) freezeSubtree(meshRef.current);
     }, [planetPose]);
 
-    // Every material here is a shared instance (the hover tints, the path
-    // body, and the world-space land regolith all outlive the tile), so none
-    // are disposed with the tile.
+    // Every material here is a shared instance (the hover tints and the
+    // world-space land regolith outlive the tile), so none are disposed with
+    // the tile. Tiles the path crosses also render the regolith: the
+    // onPath mask covers the whole tiles the path touches (placement stays
+    // blocked on every corner of a partial tile), while the visible strip
+    // only covers `pathWidth` of each — a flat slab would leave an
+    // untextured band around the path, and the strip floats a few cm above
+    // the tile top, so that band reads as a hard color edge at any angle.
     const material = useMemo(() => {
       if (placementHoverKey === "canPlace") {
         return getLandHoverMaterial("canPlace");
@@ -173,12 +168,8 @@ export const Tile: FC<TileProps> = memo(
         return getLandHoverMaterial("cannotPlace");
       }
 
-      if (!isOnPath) {
-        return getSharedLandRegolithMaterial(pathYOffset);
-      }
-
-      return getSharedPathLandMaterial();
-    }, [isOnPath, placementHoverKey, pathYOffset]);
+      return getSharedLandRegolithMaterial(pathYOffset);
+    }, [placementHoverKey, pathYOffset]);
 
     return (
       <mesh

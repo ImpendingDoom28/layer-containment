@@ -131,7 +131,6 @@ export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) 
               key={`${gridX}-${gridZ}`}
               gridX={gridX}
               gridZ={gridZ}
-              isOnPath={occupancy.onPath[index] === 1}
               canPlace={canPlace}
             />
           );

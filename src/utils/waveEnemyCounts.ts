@@ -2,6 +2,7 @@ import type {
   BossConfig,
   EnemyUpgradeConfig,
   EnemyUpgradeId,
+  SpeedBurstConfig,
   WaveConfig,
   WaveEnemyGroup,
 } from "../core/types/game";
@@ -104,6 +105,7 @@ export type BossSpawnStats = {
   healthLoss: number;
   reward: number;
   pathSwap?: { atProgress: number; targetPathIndex: number }[];
+  speedBurst?: SpeedBurstConfig;
 };
 
 export type WaveQueuePlanItem = {
@@ -230,7 +232,7 @@ export const buildWaveQueue = (
   }));
 
   if (boss && isBossWave(boss, wave)) {
-    const { baseStats, name, pathSwap } = boss;
+    const { baseStats, name, pathSwap, speedBurst } = boss;
     // A rule is active only from its `minAppearance`-th boss appearance
     // (1-based), so later appearances gain extra crosses without affecting
     // the earlier, simpler ones.
@@ -260,6 +262,7 @@ export const buildWaveQueue = (
         ...(activePathSwap && activePathSwap.length > 0
           ? { pathSwap: activePathSwap }
           : {}),
+        ...(speedBurst ? { speedBurst } : {}),
       },
     });
   }

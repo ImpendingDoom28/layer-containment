@@ -123,6 +123,7 @@ describe("enemyActions", () => {
       gridSize: 10,
       radius: 50,
       gridOffset: 0,
+      tileSize: 1,
       pathWaypoints: [
         [
           { x: 0, y: 0, z: 0 },
@@ -157,6 +158,7 @@ describe("enemyActions", () => {
       gridSize: 10,
       radius: 50,
       gridOffset: 0,
+      tileSize: 1,
       pathWaypoints: [
         [],
         [

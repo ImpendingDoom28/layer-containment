@@ -98,6 +98,24 @@ export type CorrupterAuraConfig = {
   radius: number;
 };
 
+/**
+ * Speed-burst rule set (the generic "accelerates as it goes" ability): every
+ * `tilesPerStep` path tiles the enemy covers it runs a short burst window at
+ * the current tier's speed multiplier, which compounds by `multiplierGrowth`
+ * per step until it hits `maxMultiplier`. See `src/core/ecs/traits/speedBurst`
+ * for the trait that carries this on an entity and the system that advances it.
+ */
+export type SpeedBurstConfig = {
+  /** Path tiles one burst step covers (the threshold scales with the level's `tileSize`). */
+  tilesPerStep: number;
+  /** First step's speed multiplier. */
+  baseMultiplier: number;
+  /** Compounding factor between steps (step N: `baseMultiplier * multiplierGrowth^N`). */
+  multiplierGrowth: number;
+  /** The multiplier a burst never exceeds. */
+  maxMultiplier: number;
+};
+
 // Enemy upgrade types
 export type EnemyUpgradeId =
   | "armored"
@@ -294,6 +312,8 @@ export type EnemyConfig = {
   phase?: PhaseConfig;
   /** Present on the Corrupter: disables every tower within the radius. */
   corrupterAura?: CorrupterAuraConfig;
+  /** Present on speed-burst enemies: bursts faster every N tiles of path covered. */
+  speedBurst?: SpeedBurstConfig;
 };
 
 // Enemy instance
@@ -394,6 +414,11 @@ export type BossPathSwapRule = {
  * `pathSwap` optionally grants the boss the generic front-crossing ability
  * (the "Ferryman" mechanic); see `BossPathSwapRule`. Absent = the boss walks
  * one front like a plain boss.
+ *
+ * `speedBurst` optionally grants the boss the generic speed-burst ability (the
+ * "Coil Runner" mechanic, Sector 3): the boss runs a short speed window every
+ * `tilesPerStep` path tiles it covers, with the multiplier compounding per
+ * step until `maxMultiplier`. Absent = the boss walks at its base speed.
  */
 export type BossConfig = {
   name: string;
@@ -418,6 +443,13 @@ export type BossConfig = {
    * The boss always spawns on path 0.
    */
   pathSwap?: BossPathSwapRule[];
+  /**
+   * Optional speed-burst ability for the boss (the "Coil Runner" mechanic):
+   * the boss bursts faster every `tilesPerStep` path tiles it covers (the
+   * multiplier compounds per step up to `maxMultiplier`). Absent = the boss
+   * walks at its base speed.
+   */
+  speedBurst?: SpeedBurstConfig;
 };
 
 // Wave configuration

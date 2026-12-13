@@ -111,6 +111,70 @@ describe("levelConfigSchema", () => {
       expect(result.success).toBe(false);
     }
   });
+
+  const validBurst = {
+    tilesPerStep: 5,
+    baseMultiplier: 1.5,
+    multiplierGrowth: 1.15,
+    maxMultiplier: 2.5,
+  };
+
+  it("accepts a boss speed-burst config", () => {
+    const result = parseLevelConfigData({
+      ...makeLevel([]),
+      boss: {
+        ...makeBoss(undefined),
+        speedBurst: validBurst,
+      },
+    });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.boss?.speedBurst).toEqual(validBurst);
+  });
+
+  it("accepts an enemy speed-burst config", () => {
+    const result = parseLevelConfigData(
+      makeLevel([
+        { ...splitterEnemy(), type: "basic", name: "Troop", speedBurst: validBurst },
+      ])
+    );
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.enemies[0].speedBurst).toEqual(validBurst);
+  });
+
+  it("parses enemies without a speed-burst config as speedBurst-undefined", () => {
+    const result = parseLevelConfigData(
+      makeLevel([{ ...splitterEnemy(), type: "basic", name: "Troop" }])
+    );
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.enemies[0].speedBurst).toBeUndefined();
+  });
+
+  it("rejects invalid speed-burst configs", () => {
+    const invalidBursts = [
+      { ...validBurst, tilesPerStep: 0 },
+      { ...validBurst, tilesPerStep: 1.5 },
+      { ...validBurst, baseMultiplier: 1 },
+      { ...validBurst, multiplierGrowth: 1 },
+      { ...validBurst, maxMultiplier: 1 },
+    ];
+    for (const speedBurst of invalidBursts) {
+      const bossResult = parseLevelConfigData({
+        ...makeLevel([]),
+        boss: { ...makeBoss(undefined), speedBurst },
+      });
+      expect(bossResult.success).toBe(false);
+
+      const enemyResult = parseLevelConfigData(
+        makeLevel([
+          { ...splitterEnemy(), type: "basic", name: "Troop", speedBurst },
+        ])
+      );
+      expect(enemyResult.success).toBe(false);
+    }
+  });
 });
 
 describe("levelConfigSchema quests", () => {

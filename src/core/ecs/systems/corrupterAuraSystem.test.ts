@@ -60,6 +60,7 @@ const spawnLevel = () =>
     gridSize: 8,
     radius: getPlanetRadius(8, 1),
     gridOffset: 0,
+    tileSize: 1,
     pathWaypoints: [],
     totalWaves: 0,
     waveConfigs: [],

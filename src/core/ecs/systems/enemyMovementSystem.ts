@@ -5,6 +5,10 @@ import { EnemyMotion, EnemyState } from "../traits/enemy";
 import { EnemyPhase } from "../traits/phase";
 import { EnemySlow } from "../traits/slow";
 import { PathSwap } from "../traits/pathSwap";
+import {
+  getSpeedBurstMultiplier,
+  SpeedBurst,
+} from "../traits/speedBurst";
 import { Position } from "../traits/position";
 import { FacingDirection } from "../traits/facing";
 import { effectActions } from "../actions/effectActions";
@@ -108,6 +112,17 @@ export const runEnemyMovementSystem = (
         const phase = entity.get(EnemyPhase);
         if (phase?.isPhased && state.phase) {
           effectiveSpeed *= state.phase.phaseSpeedMultiplier;
+        }
+        // A speed-burst window in flight (stamped by the SpeedBurstSystem a
+        // moment ago, on the same simulation clock) multiplies the enemy's
+        // speed by its current tier's multiplier; slow and phase multiply on
+        // top of it, exactly like the other two.
+        const burst = entity.get(SpeedBurst);
+        if (burst && burst.burstUntil > effectiveTime) {
+          // The system that stamps the windows runs one frame ahead in the
+          // pipeline, so `burst.steps` is always the tier of the window in
+          // flight (`steps` only moves when a new window opens).
+          effectiveSpeed *= getSpeedBurstMultiplier(burst.config, burst.steps);
         }
 
         const path = pathWaypoints[state.pathIndex];

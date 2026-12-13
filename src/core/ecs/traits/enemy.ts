@@ -8,6 +8,7 @@ import type {
   EnemyUpgradeStack,
   HealPulseConfig,
   PhaseConfig,
+  SpeedBurstConfig,
   SplitConfig,
 } from "../../types/game";
 import type { PositionData } from "./position";
@@ -66,6 +67,11 @@ export type EnemyStateData = {
    * inside it (the CorrupterAuraSystem owns the `IsDisabled` tags).
    */
   corrupterAura?: CorrupterAuraConfig;
+  /**
+   * Present on speed-burst enemies: the rule set the SpeedBurstSystem reads
+   * (bursts faster every N tiles of path covered).
+   */
+  speedBurst?: SpeedBurstConfig;
 };
 
 export const createDefaultEnemyState = (): EnemyStateData => ({
@@ -107,6 +113,14 @@ export const EnemyMotion = trait({
   lastRegenTick: -1,
   /** Guards the reach-end effect/callback against re-firing each frame. */
   hasReachedEnd: false,
+  /**
+   * Distance (world units) covered along the enemy's own path, accumulated
+   * per frame by the SpeedBurstSystem — the step counter's basis. Kept on
+   * this hot trait (not on the cold `SpeedBurst`) so per-frame writes never
+   * re-render its subscribers; only burst tiers and window stamps touch the
+   * cold trait.
+   */
+  speedBurstDistance: 0,
 });
 
 export type EnemyMotionData = TraitRecord<typeof EnemyMotion>;
@@ -115,6 +129,7 @@ export const createDefaultEnemyMotion = (): EnemyMotionData => ({
   pathProgress: 0,
   lastRegenTick: -1,
   hasReachedEnd: false,
+  speedBurstDistance: 0,
 });
 
 /** Pure mapping from the ECS state to the domain snapshot. */
@@ -148,4 +163,5 @@ export const toEnemySnapshot = (
   split: state.split,
   phase: state.phase,
   corrupterAura: state.corrupterAura,
+  speedBurst: state.speedBurst,
 });

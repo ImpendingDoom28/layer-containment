@@ -228,6 +228,7 @@ export const useLevelStore = create<LevelStore>((set) => ({
       gridSize,
       radius: getPlanetRadius(gridSize, tileSize),
       gridOffset,
+      tileSize,
       pathWaypoints,
       totalWaves: waveConfigs.length,
       waveConfigs,

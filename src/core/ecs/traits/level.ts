@@ -24,19 +24,23 @@ export const IsLevel = trait();
  * SoA: the level's grid geometry. `radius` is the planet surface radius
  * (`getPlanetRadius(gridSize, tileSize)`) — stored here so the movement and
  * combat systems do not need the game store's `tileSize` to map flat field
- * coordinates onto the sphere. `gridOffset` is the board's flat-field center
- * offset (the view's placement overlay reads the store's copy; kept here so
- * the whole level is one entity).
+ * coordinates onto the sphere. `tileSize` (world units per grid cell) is
+ * stored too so tile-based mechanics (the speed-burst step distance) read it
+ * from the level entity instead of the game store. `gridOffset` is the
+ * board's flat-field center offset (the view's placement overlay reads the
+ * store's copy; kept here so the whole level is one entity).
  */
 export const LevelGrid = trait({
   gridSize: 0,
   radius: 0,
   gridOffset: 0,
+  tileSize: 1,
 });
 export type LevelGridData = {
   gridSize: number;
   radius: number;
   gridOffset: number;
+  tileSize: number;
 };
 
 /**

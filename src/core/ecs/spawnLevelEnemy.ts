@@ -36,6 +36,7 @@ export type SpawnLevelEnemyOverrides = Partial<
     | "name"
     | "color"
     | "phase"
+    | "speedBurst"
   >
 > & {
   /** Tags the spawned entity with `IsBoss` (the HUD boss bar watches for it). */
@@ -150,6 +151,9 @@ export const spawnLevelEnemy = (
     // A boss can carry its own phase cycle (e.g. the Salt Colossus) even when
     // the base type does not define one; the type's config is the default.
     phase: overrides?.phase ?? enemyConfig.phase,
+    // Same for the speed burst: the boss (or any caller) can grant one the
+    // base type does not define (the Sector 3 "Coil Runner" boss).
+    speedBurst: overrides?.speedBurst ?? enemyConfig.speedBurst,
   };
 
   const entity = enemyActions(world).spawnEnemy(enemy);

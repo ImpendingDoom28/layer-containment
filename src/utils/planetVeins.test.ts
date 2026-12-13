@@ -151,7 +151,7 @@ describe("computeBurstSweep", () => {
     expect(computeBurstSweep(0, cycle, duty, phase)).toBe(0);
   });
 
-  it("sweeps outward: 0 at ignition, 1 when the front has passed the rim", () => {
+  it("sweeps outward: 0 at ignition, keeps growing past the rim during the fade", () => {
     const litDuration = cycle * duty;
     // Just after ignition the front sits at the centre.
     expect(computeBurstSweep(phase + 0.01, cycle, duty, phase)).toBeLessThan(0.05);
@@ -162,24 +162,70 @@ describe("computeBurstSweep", () => {
       expect(v).toBeGreaterThanOrEqual(prev - 1e-9);
       prev = v;
     }
-    // The front reaches the rim exactly at the end of the sweep (lit 0.45)
-    // and stays there through the fade-out.
-    expect(computeBurstSweep(phase + 0.45 * litDuration, cycle, duty, phase)).toBe(1);
-    expect(computeBurstSweep(phase + 0.9 * litDuration, cycle, duty, phase)).toBe(1);
+    // The sweep ends at SWEEP_END of the lit window: the front has grown to
+    // 1 + SWEEP_BAND (the soft edge just touching the rim), and it keeps
+    // growing through the fade — the same uncapped front the shader feeds
+    // to the reveal.
+    const sweepEnd = 1.5 / 3.5; // of the lit window
+    expect(
+      computeBurstSweep(phase + sweepEnd * litDuration, cycle, duty, phase)
+    ).toBeCloseTo(1 + 0.18, 5);
+    expect(computeBurstSweep(phase + 0.9 * litDuration, cycle, duty, phase)).toBeGreaterThan(1 + 0.18);
     // And it is dark again after the lit window.
     expect(computeBurstSweep(phase + litDuration + 0.01, cycle, duty, phase)).toBe(0);
   });
 
+  it("keeps the outer channel revealed during the fade (matches the shader's front)", () => {
+    // The shader computes front = (lit / SWEEP_END) * (1 + SWEEP_BAND) with
+    // no upper cap, and reveal over (front - band - dNorm). At a fading time
+    // the front keeps travelling past the rim, so the outer channel stays
+    // fully revealed while the whole disc fades. The JS port must give the
+    // same composed shape — a capped front (stopped at 1) would go dark out
+    // there.
+    const cycleT = 20;
+    const dutyT = 3.5 / cycleT; // a 3.5 s lit window
+    const phaseT = 5;
+    const t = 7; // local 2 s → lit 0.571, past the sweep end (0.4286): fading
+    const litDuration = cycleT * dutyT;
+    const lit = (t - phaseT) / litDuration;
+    expect(lit).toBeGreaterThan(1.5 / 3.5);
+    const front = computeBurstSweep(t, cycleT, dutyT, phaseT);
+    // The front is the shader's uncapped front (still past the rim).
+    expect(front).toBeCloseTo((lit / (1.5 / 3.5)) * (1 + 0.18), 10);
+    expect(front).toBeGreaterThan(1 + 0.18);
+
+    // The shape at a set of sample points out in the outer band (beyond the
+    // source glow's reach), for a given front.
+    const R = 6;
+    const points = Array.from({ length: 2000 }, () => {
+      const angle = Math.random() * Math.PI * 2;
+      const d = R * (0.9 + Math.random() * 0.08);
+      return [d * Math.cos(angle), d * Math.sin(angle)] as const;
+    });
+    const atFront = (f: number): number[] =>
+      points.map(([x, z]) => computeVeinBurstShape(x, z, R, f));
+    const maxOf = (v: number[]): number => Math.max(...v);
+    // At the fading front the outer channel is fully revealed — the same
+    // shape as the fully-revealed state, so the leading edge has travelled
+    // past the rim while the disc fades. An over-capped port (front stopped
+    // at 1) would not be fully revealed out there, and its max outer value
+    // would be dimmer too (only the dim source glow remains at the rim).
+    expect(atFront(front)).toEqual(atFront(Number.POSITIVE_INFINITY));
+    expect(maxOf(atFront(front))).toBeGreaterThan(maxOf(atFront(1)));
+  });
+
   it("wraps to the previous cycle for t before the phase (matches the shader's mod)", () => {
-    // A sample before the phase falls into the previous cycle's lit window:
-    // lit 0.8 is well past the sweep end, so the front is fully out.
-    expect(computeBurstSweep(6, 20, 0.5, 18)).toBe(1);
-    // A mid-sweep sample (lit 0.3) is neither at the centre nor fully out.
-    const mid = computeBurstSweep(1, 20, 0.5, 18);
+    // A sample before the phase wraps into the previous cycle's lit window:
+    // t = 1 → local 3 s → lit 0.857, well past the sweep end, so the front
+    // is fully out (past 1, still growing).
+    expect(computeBurstSweep(1, 20, 3.5 / 20, 18)).toBeGreaterThan(1 + 0.18);
+    // A mid-sweep sample that wraps too (t = -1 → local 1 s → lit 0.286,
+    // in the middle of the sweep) is neither at the centre nor fully out.
+    const mid = computeBurstSweep(-1, 20, 3.5 / 20, 18);
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(1);
     // And a sample that wraps into the previous cycle's dark tail is dark.
-    expect(computeBurstSweep(8, 20, 0.5, 18)).toBe(0);
+    expect(computeBurstSweep(8, 20, 3.5 / 20, 18)).toBe(0);
   });
 
   it("is periodic with the burst's cycle", () => {

@@ -171,8 +171,9 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
  * structure. Each filament is a bright thin core over a wide dim halo (the
  * light diffusing through the rock around the channel), which is what gives
  * the veins their depth. `front` is the outward-sweep position (in disc
- * radii, from `computeBurstSweep`): the channel network is only visible up to
- * the front (softened over `SWEEP_BAND`), while the source glow (the point
+ * radii, from `computeBurstSweep`): the channel network is revealed up to the
+ * leading edge (at `front - SWEEP_BAND`, softened over `SWEEP_BAND` — fully
+ * revealed below it, fully dark at `front`), while the source glow (the point
  * the energy rises from inside the rock) is already lit — the pulse reads as
  * rising from a point, not as a patch fading in.
  */
@@ -198,8 +199,14 @@ export const computeVeinBurstShape = (
   // Soft edge: the shape fades to zero at the disc rim so there is no hard
   // circle around the burst.
   const edge = 1 - smoothstep(radius * 0.7, radius, d);
-  // Outward reveal: visible up to the sweep front, softened over the band.
-  const reveal = smoothstep(0, 1, clamp((front - dNorm) / SWEEP_BAND, 0, 1));
+  // Outward reveal: the channel is visible up to the sweep front's leading
+  // edge (front - SWEEP_BAND), softened over the band — the exact reveal the
+  // shader computes from the same `front`, so the two ports never drift.
+  const reveal = smoothstep(
+    0,
+    1,
+    clamp((front - SWEEP_BAND - dNorm) / SWEEP_BAND, 0, 1)
+  );
   // The source glow: light through the rock at the origin point, decaying
   // radially (it peaks as the pulse ignites and fades with the envelope).
   const source = SOURCE_STRENGTH * Math.exp(-SOURCE_FALLOFF * dNorm * dNorm);
@@ -238,14 +245,17 @@ export const computeBurstPhase = (
 };
 
 /**
- * The outward-sweep progress (0..1) of a burst's channel at simulation time
- * `t`: the position of the wave of light travelling from the centre of the
- * burst's disc to its rim. It starts at 0 as the source glow ignites, reaches
- * 1 when the front has passed the rim (at the end of the sweep,
- * `SWEEP_END` of the lit window), and holds there while the pulse fades out.
- * It is 0 outside the lit window (dark). The front is smoothed over
- * `SWEEP_BAND` disc radii, so it reads as a soft travelling glow rather than
- * a hard ring.
+ * The outward-sweep position (in disc radii) of a burst's channel at
+ * simulation time `t`: the wave of light's position as the shader's `front`
+ * feeds the reveal (the leading edge is at `front - SWEEP_BAND`). It starts
+ * at 0 as the source glow ignites, reaches `1 + SWEEP_BAND` when the leading
+ * edge has passed the rim (at the end of the sweep, `SWEEP_END` of the lit
+ * window), and then keeps growing past it during the fade-out (the leading
+ * edge keeps travelling while the whole disc fades — the shader's front does
+ * the same, so the two ports stay identical during the fade). It is 0 outside
+ * the lit window (dark). The reveal is softened over `SWEEP_BAND` disc
+ * radii, so the front reads as a soft travelling glow rather than a hard
+ * ring.
  */
 export const computeBurstSweep = (
   t: number,
@@ -257,6 +267,13 @@ export const computeBurstSweep = (
   const local = (t - phase) - cycle * Math.floor((t - phase) / cycle);
   if (local <= 0 || local >= litDuration) return 0;
   const lit = local / litDuration;
-  const front = (lit / SWEEP_END) * (1 + SWEEP_BAND);
-  return clamp(front - SWEEP_BAND, 0, 1);
+  // The same `front` the shader feeds to the reveal (the leading edge is at
+  // `front - SWEEP_BAND`): it is 0 at the centre at ignition, reaches
+  // 1 + SWEEP_BAND when the leading edge has passed the rim (at the end of
+  // the sweep), and keeps growing past it during the fade-out (the shader's
+  // front does too — the leading edge travels beyond the rim while the whole
+  // disc fades). The reveal's lower clamp keeps the centre lit from
+  // ignition (the front is never negative); there is no upper cap, so the
+  // JS and shader paths stay identical during the fade.
+  return clamp((lit / SWEEP_END) * (1 + SWEEP_BAND), 0, Number.POSITIVE_INFINITY);
 };

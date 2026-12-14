@@ -84,8 +84,11 @@ jobs:
     # so the WebGL scene is slow per test, and the previous serial job's
     # 30-minute budget was not enough (the last few master runs were
     # cancelled by the timeout). The suite itself is faster now (preview
-    # build, sim fast-forward) but 45 minutes still leaves headroom.
-    timeout-minutes: 45
+    # build, sim fast-forward), but the planet's procedural regolith and its
+    # crack lines add fragment-shader work that the software renderer pays per
+    # fragment, which pushed the suite back past 45 minutes. 60 leaves headroom
+    # for the slowest runner.
+    timeout-minutes: 60
     needs: build
     steps:
       - name: Checkout

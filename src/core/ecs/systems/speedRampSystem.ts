@@ -18,9 +18,9 @@ import { SpeedRamp } from "../traits/speedRamp";
  * a long frame crosses several thresholds in one pass, and nothing advances
  * while the enemy's progress is frozen (a path-swap telegraph): the distance
  * stops growing, so no threshold is crossed — the pending step fires once
- * movement resumes. A path-swap re-assignment keeps the progress fraction, so
- * the path-swap system rescales the accumulator to the new path's distance
- * for that fraction instead of counting the re-assignment as travel.
+ * movement resumes. A path-swap re-assignment leaves the accumulator
+ * untouched (the movement system adds real travel, so a swap alone never
+ * grants or delays a tier).
  *
  * The tier is unbounded in steps: each step's multiplier compounds
  * (`base * growth^(steps-1)`) until it hits `maxMultiplier`, at which point

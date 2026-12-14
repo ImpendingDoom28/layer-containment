@@ -90,7 +90,9 @@ const tick = (delta: number): void => {
  */
 const spawnWithRamp = (coveredDistance = 0) => {
   const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
-  entity.get(EnemyMotion)!.speedRampDistance = coveredDistance;
+  // `entity.get` returns a copy, so the seed must go through `set` (a direct
+  // field assignment on the returned record would be silently dropped).
+  entity.set(EnemyMotion, { speedRampDistance: coveredDistance });
   entity.add(SpeedRamp({ ...rampData }));
   return entity;
 };
@@ -142,9 +144,10 @@ describe("speedRampSystem", () => {
 
   it("does not advance the tier while the enemy's progress is frozen", () => {
     // A pending cross (the jump fires at t = 5): the movement pass skips the
-    // frozen enemy, so its distance never grows and no threshold is crossed —
-    // even though the seed distance already sits past one step threshold.
-    const entity = spawnWithRamp(6);
+    // frozen enemy, so its distance never grows and no threshold is crossed.
+    // Seeded below the first threshold (0 units), so the ramp system does not
+    // fire a step before the freeze either.
+    const entity = spawnWithRamp(0);
     entity.add(
       PathSwap({
         swaps: [],
@@ -159,7 +162,9 @@ describe("speedRampSystem", () => {
     expect(entity.get(SpeedRamp)!.steps).toBe(0);
 
     // The telegraph elapses (t = 6 > 5): the movement pass resumes and the
-    // pending step fires on the next system pass.
+    // pending step fires on the next system pass. Resumed movement covers
+    // the distance needed for one step (speed 60 * delta 0.1 = 6 units > the
+    // 5-unit threshold).
     runEnemyMovementSystem(testWorld, 0.1, 6, opts);
     runSpeedRampSystem(testWorld);
     expect(entity.get(SpeedRamp)!.steps).toBe(1);

@@ -70,7 +70,9 @@ const RAMP_SPEC: DualRingBurstSpec = {
   },
   ring2: {
     scale: (p, b) => b * (1 + p * 0.8),
-    opacity: (p) => (1 - p * 0.85) * 0.4,
+    // Fades to fully transparent at p = 1 (a one-shot burst must not leave a
+    // faint ring behind for the rest of the walk).
+    opacity: (p) => Math.max(0, 1 - p * 1.15) * 0.4,
   },
 };
 
@@ -132,12 +134,17 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
       if (groupRef.current) groupRef.current.visible = true;
 
       // A new tier: fire the one-shot ring and roll one more random spot for
-      // the extra streak (the trail accumulates one line per step).
+      // the extra streak (the trail accumulates one line per step). The spawn
+      // state (steps = 0, base speed) is recorded as the baseline without
+      // firing — the ring is the per-tier signal, so it only plays for a step
+      // above zero.
       if (ramp.steps !== firedForStepRef.current) {
-        const firstFire = firedForStepRef.current < 0;
+        const firstStep = firedForStepRef.current < 0;
         firedForStepRef.current = ramp.steps;
-        ringStartedAtRef.current = now;
-        if (!firstFire) {
+        if (!firstStep || ramp.steps > 0) {
+          ringStartedAtRef.current = now;
+        }
+        if (!firstStep && ramp.steps > 0) {
           extraSpotsRef.current.push({
             tail:
               EXTRA_STREAK_TAIL_MIN +

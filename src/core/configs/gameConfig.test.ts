@@ -9,6 +9,14 @@ const freshLoadGameConfig = async () => {
   return loadGameConfig;
 };
 
+// A fresh instance of the raw schema (the module is reset per test, so the
+// schema identity must be re-imported too).
+const freshGameConfigSchema = async () => {
+  vi.resetModules();
+  const { gameConfigSchema } = await import("./gameConfig");
+  return gameConfigSchema;
+};
+
 // Serves the real config file, like the app serves /configs/game.json.
 const rawConfig = readFileSync("public/configs/game.json");
 
@@ -73,5 +81,31 @@ describe("loadGameConfig", () => {
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(retried.pathWidth).toBeGreaterThan(0);
+  });
+
+  it("preserves speedRamp on an enemyTypes entry", async () => {
+    // The schema must declare `speedRamp` on `enemyTypes`: Zod's default
+    // object parse strips undeclared keys, so without it a parsed entry would
+    // lose the ability (the spawn reads `enemyConfig.speedRamp`).
+    const gameConfigSchema = await freshGameConfigSchema();
+    const base = JSON.parse(rawConfig.toString());
+    const speedRamp = {
+      tilesPerStep: 5,
+      baseMultiplier: 1.5,
+      multiplierGrowth: 1.15,
+      maxMultiplier: 2.5,
+    };
+    const withRamp = {
+      ...base,
+      enemyTypes: {
+        ...base.enemyTypes,
+        basic: { ...base.enemyTypes.basic, speedRamp },
+      },
+    };
+
+    const result = gameConfigSchema.safeParse(withRamp);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.enemyTypes.basic?.speedRamp).toEqual(speedRamp);
   });
 });

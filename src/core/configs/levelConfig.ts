@@ -55,7 +55,7 @@ const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
 const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> = z.object({
   radius: z.number().positive(),
 });
-const speedRampConfigSchema: z.ZodType<SpeedRampConfig> = z.object({
+export const speedRampConfigSchema: z.ZodType<SpeedRampConfig> = z.object({
   tilesPerStep: z.number().int().min(1),
   baseMultiplier: z.number().gt(1),
   multiplierGrowth: z.number().gt(1),

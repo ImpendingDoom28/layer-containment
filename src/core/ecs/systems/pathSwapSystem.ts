@@ -3,7 +3,6 @@ import type { World } from "koota";
 import {
   getPositionAlongMultiplePaths,
   getPathDirection,
-  getPathLength,
 } from "../../../utils/pathUtils";
 import { getLevel } from "../selectors/level";
 import { EnemyMotion, EnemyState } from "../traits/enemy";
@@ -129,21 +128,6 @@ export const runPathSwapSystem = (
           // position.
           state.pathIndex = targetPathIndex;
           swap.lastCrossAt = simulationTimeSeconds;
-
-          // The speed-ramp accumulator counts traveled world distance, but a
-          // re-assignment keeps the progress *fraction* — the same fraction
-          // maps to a different distance on the new path. Rescale the
-          // accumulator to the new path's distance for that fraction so a
-          // swap alone never advances (or delays) a ramp tier; a shorter
-          // target path would otherwise make the accumulator "catch up" by
-          // counting the fraction change as travel.
-          const newPathLength = getPathLength(
-            pathWaypoints[targetPathIndex]
-          );
-          if (newPathLength > 0) {
-            motion.speedRampDistance =
-              motion.pathProgress * newPathLength;
-          }
 
           // Place the enemy at the new location right away (position + facing).
           // If the next rule is already due, its telegraph starts on this very

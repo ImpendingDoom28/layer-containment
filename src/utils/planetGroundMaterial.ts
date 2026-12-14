@@ -123,9 +123,10 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 	reg *= 1.0 - seam * 0.18;
 	// The cracks gather into soft patches (the low-frequency tone field,
 	// already computed above, stands in for a second crack sample), carved
-	// as recesses on top of the ring's board-matched color.
+	// as recesses on top of the ring's board-matched color: a zero mask
+	// keeps the regolith, a full mask darkens toward the crack tint.
 	float crackMask = smoothstep( 0.0, uCrackWidth, crackField ) * smoothstep( -0.1, 0.35, tone );
-	reg = mix( reg * ( 1.0 - uCrackDarkness ) + uCrackColor * 0.08, reg, crackMask );
+	reg = mix( reg, reg * ( 1.0 - uCrackDarkness ) + uCrackColor * 0.08, crackMask );
 	diffuseColor.rgb = reg;
 }`
     );

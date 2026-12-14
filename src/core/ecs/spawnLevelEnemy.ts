@@ -8,7 +8,10 @@ import {
   getTotalRewardMultiplierFromStack,
   getUniqueUpgradeIdsInStackOrder,
 } from "../../utils/enemyUpgradeTierEffects";
-import { useGameStore } from "../stores/useGameStore";
+import {
+  GameConfigEnemyTypes,
+  GameConfigEnemyUpgrades,
+} from "./traits/gameConfig";
 import { getLevel } from "./selectors/level";
 import type {
   Enemy,
@@ -59,10 +62,11 @@ export const spawnLevelEnemy = (
   forcedPathIndex?: number,
   overrides?: SpawnLevelEnemyOverrides
 ): Enemy | null => {
-  const { enemyTypes, enemyUpgrades } = useGameStore.getState();
-  // The level's paths come from the `IsLevel` entity (the simulation no longer
-  // reads the level store); the enemy type/upgrade config is still the game
-  // config (loaded once per session, not per level).
+  // The level's paths come from the `IsLevel` entity; the enemy type/upgrade
+  // config is the game config, published on the world (the simulation reads
+  // it from there instead of the game store).
+  const enemyTypes = world.get(GameConfigEnemyTypes) ?? null;
+  const enemyUpgrades = world.get(GameConfigEnemyUpgrades) ?? null;
   const level = getLevel(world);
   if (!level) return null;
   const pathWaypoints = level.pathWaypoints;

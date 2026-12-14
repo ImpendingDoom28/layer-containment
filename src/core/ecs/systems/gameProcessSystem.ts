@@ -11,6 +11,11 @@ export const runWinSystem = (world: World) => {
   if (!run) return;
 
   const gameStore = useGameStore.getState();
+  // The gate reads the store's live status, not the frame's: the frame is
+  // stamped at the pass start, so a terminal outcome raised earlier in the
+  // same pass (the win resolver above) must still be seen — otherwise a
+  // same-pass defeat request would re-resolve "playing" and emit a second
+  // terminal receipt.
   if (gameStore.gameStatus === "playing") {
     gameStore.setGameStatus("won");
     // Signal the run ended; the stats system flushes the receipts raised in
@@ -29,6 +34,8 @@ export const runBaseDefeatSystem = (world: World) => {
   if (pendingRequests.length === 0) return;
 
   const gameStore = useGameStore.getState();
+  // See `runWinSystem`: the live status gate keeps a same-pass win from
+  // being overwritten by a defeat resolution.
   if (gameStore.gameStatus === "playing") {
     gameStore.setGameStatus("gameOver");
     // Signal the run ended; the stats system flushes the receipts raised in

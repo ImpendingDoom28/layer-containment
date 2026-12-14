@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Entity } from "koota";
 
 import { useGameStore } from "../../stores/useGameStore";
-import { useWaveStore } from "../../stores/useWaveStore";
+import { publishGameConfigToWorld } from "../publishGameConfig";
 import { levelActions } from "../actions/levelActions";
 import type {
   EnemyConfig,
@@ -14,7 +14,9 @@ import type { BossSpawnStats } from "../../../utils/waveEnemyCounts";
 import {
   IsPendingSpawn,
   IsPortal,
+  IsWaveState,
   PendingSpawn,
+  PortalNextEnemySize,
   PortalPath,
   SpawnQueue,
   SpawnsFrom,
@@ -23,7 +25,8 @@ import { testWorld } from "../world";
 import { runPortalNextEnemySizeSystem } from "./portalNextEnemySizeSystem";
 
 // Body radii for the enemy types used below (the system reads `size` off the
-// game store's `enemyTypes`, so each is a full config with only `size` varied).
+// game config published on the world, so each is a full config with only
+// `size` varied).
 const enemyType = (id: EnemyType, size: number): EnemyConfig => ({
   id,
   name: id,
@@ -78,7 +81,12 @@ describe("runPortalNextEnemySizeSystem", () => {
     // left by the previous test, and reset the store the system publishes to.
     for (const entity of testWorld.query(IsPendingSpawn)) entity.destroy();
     for (const entity of testWorld.query(IsPortal)) entity.destroy();
-    useWaveStore.getState().setPortalNextEnemySize({});
+    for (const entity of testWorld.query(IsWaveState)) entity.destroy();
+    // The system publishes onto the wave-state entity (spawned by the wave
+    // system on its first tick); the fixture spawns it so the system has a
+    // target to write. The preview record is an AoS trait: spawn it with the
+    // entity (a tag-only spawn leaves the store unallocated).
+    testWorld.spawn(IsWaveState, PortalNextEnemySize());
     // The system reads the level's paths from the `IsLevel` entity (no store
     // in the sim).
     levelActions(testWorld).spawnLevelEntity({
@@ -102,14 +110,21 @@ describe("runPortalNextEnemySizeSystem", () => {
       } as Record<EnemyType, EnemyConfig>,
       enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
     });
+    // The simulation reads the enemy catalog from the world, so the fixture
+    // publishes it like the level load does.
+    publishGameConfigToWorld(testWorld);
   });
+
+  /** The published per-portal previews (the wave-state entity's trait). */
+  const readSizes = (): Record<number, number | null> =>
+    testWorld.queryFirst(IsWaveState)!.get(PortalNextEnemySize)!;
 
   it("returns null for every portal with an empty queue", () => {
     spawnPortal(0);
     spawnPortal(1);
     spawnPortal(2);
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({
+    expect(readSizes()).toEqual({
       0: null,
       1: null,
       2: null,
@@ -124,7 +139,7 @@ describe("runPortalNextEnemySizeSystem", () => {
     spawnPending(2, "basic", portal);
     spawnPending(3, "tank", portal);
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({ 0: 0.3 });
+    expect(readSizes()).toEqual({ 0: 0.3 });
   });
 
   it("advances to the next enemy as the queue drains", () => {
@@ -133,16 +148,16 @@ describe("runPortalNextEnemySizeSystem", () => {
     const tank = spawnPending(1, "tank", portal);
     const basic = spawnPending(2, "basic", portal);
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({ 0: 0.3 });
+    expect(readSizes()).toEqual({ 0: 0.3 });
     fast.destroy();
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({ 0: 0.55 });
+    expect(readSizes()).toEqual({ 0: 0.55 });
     tank.destroy();
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({ 0: 0.4 });
+    expect(readSizes()).toEqual({ 0: 0.4 });
     basic.destroy();
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({ 0: null });
+    expect(readSizes()).toEqual({ 0: null });
   });
 
   it("resolves per-portal next enemies across multiple portals", () => {
@@ -153,7 +168,7 @@ describe("runPortalNextEnemySizeSystem", () => {
     spawnPending(2, "basic", p0);
     spawnPending(3, "medic", p1);
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({
+    expect(readSizes()).toEqual({
       0: 0.3,
       1: 0.55,
     });
@@ -162,7 +177,7 @@ describe("runPortalNextEnemySizeSystem", () => {
     fast0.destroy();
     tank1.destroy();
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({
+    expect(readSizes()).toEqual({
       0: 0.4,
       1: 0.35,
     });
@@ -174,11 +189,11 @@ describe("runPortalNextEnemySizeSystem", () => {
     const fast = spawnPending(1, "fast", portal);
     // The boss (order 0) is skipped; portal 0 sizes to the fast.
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({ 0: 0.3 });
+    expect(readSizes()).toEqual({ 0: 0.3 });
     // Once the fast emits too, the portal emits nothing more.
     fast.destroy();
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({ 0: null });
+    expect(readSizes()).toEqual({ 0: null });
     // The boss is still queued, but it never sizes its portal.
     expect(boss).toBeDefined();
   });
@@ -191,7 +206,7 @@ describe("runPortalNextEnemySizeSystem", () => {
     spawnPending(0, "tank", null);
     spawnPending(1, "fast", p0);
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({
+    expect(readSizes()).toEqual({
       0: 0.3,
       1: null,
     });
@@ -203,6 +218,6 @@ describe("runPortalNextEnemySizeSystem", () => {
     spawnPending(0, "wraith" as EnemyType, portal);
     spawnPending(1, "basic", portal);
     runPortalNextEnemySizeSystem(testWorld);
-    expect(useWaveStore.getState().portalNextEnemySize).toEqual({ 0: 0.4 });
+    expect(readSizes()).toEqual({ 0: 0.4 });
   });
 });

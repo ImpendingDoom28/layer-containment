@@ -14,6 +14,7 @@ import {
   towerFireReceipt,
   towerPlacedReceipt,
   towerSoldReceipt,
+  waveClearedPulseReceipt,
   waveStartedReceipt,
 } from "../traits/event";
 
@@ -128,6 +129,16 @@ export const runEventSink = (world: World): void => {
       gameEvents.emit(GameEvent.WAVE_STARTED, {
         waveNumber: d.waveNumber,
         worldPosition: d.worldPosition,
+      });
+    }
+    entity.destroy();
+  }
+
+  for (const entity of world.query(waveClearedPulseReceipt)) {
+    const d = entity.get(waveClearedPulseReceipt);
+    if (d) {
+      gameEvents.emit(GameEvent.WAVE_CLEARED, {
+        clearedAt: d.clearedAt,
       });
     }
     entity.destroy();

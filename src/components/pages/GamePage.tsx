@@ -122,7 +122,6 @@ export const GamePage: FC<GamePageProps> = ({
     enemiesKilled,
     placeTower,
     sellTower,
-    currentWave,
     isLevelConfigLoaded,
     levelLoadError,
     retryLevelLoad,
@@ -385,7 +384,6 @@ export const GamePage: FC<GamePageProps> = ({
 
                 <HUDGameStats
                   health={baseHealth}
-                  currentWave={currentWave}
                   remainingEnemies={remainingEnemies}
                   gameStatus={gameStatus}
                   onStartWave={startWave}
@@ -434,7 +432,6 @@ export const GamePage: FC<GamePageProps> = ({
       */}
       <HUDGameOver
         gameStatus={gameStatus}
-        currentWave={currentWave}
         money={money}
         enemiesKilled={enemiesKilled}
         stats={getRunStats(world)}

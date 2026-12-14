@@ -7,7 +7,7 @@ import {
   toTowerSnapshot,
 } from "../traits/tower";
 import { Position } from "../traits/position";
-import { useGameStore } from "../../stores/useGameStore";
+import { GameConfigTowerTypes } from "../traits/gameConfig";
 import type { Tower } from "../../types/game";
 
 /**
@@ -21,7 +21,9 @@ import type { Tower } from "../../types/game";
  * `toTowerSnapshot` performs per entity).
  */
 export const getTowersFromWorld = (world: World): Tower[] => {
-  const towerTypes = useGameStore.getState().towerTypes;
+  // The tower catalog is the game config, published on the world (the sim
+  // reads it from there instead of the game store).
+  const towerTypes = world.get(GameConfigTowerTypes) ?? null;
   const towers: Tower[] = [];
   world
     .query(IsTower, TowerGrid, Position, TowerFireState)

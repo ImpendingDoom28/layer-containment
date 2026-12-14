@@ -93,6 +93,12 @@ export const SOUND_CONFIGS = defineSoundConfigs(
     [GameEvent.WAVE_STARTED]: {
       category: "sfx",
     },
+    // The last-enemy slow-mo beat drives the clock engine's dilation, not a
+    // sound; registered so the `GameEvent` map stays complete.
+    [GameEvent.WAVE_CLEARED]: {
+      category: "sfx",
+      spatial: false,
+    },
     [GameEvent.GAME_OVER]: {
       category: "sfx",
       spatial: false,
@@ -195,6 +201,12 @@ export type AudioEventDataMap = {
   wave_started: {
     waveNumber: number;
     worldPosition: WorldPosition;
+  };
+  // The last-enemy slow-mo beat: the field just cleared. Carries the
+  // simulation time of the clear (the pause-clock engine consumes it to
+  // open its slow-mo segment).
+  wave_cleared: {
+    clearedAt: number;
   };
   game_over: {
     gameOverType: "loss" | "win";

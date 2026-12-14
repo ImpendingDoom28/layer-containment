@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { enemyActions } from "../actions/enemyActions";
 import { levelActions } from "../actions/levelActions";
+import { publishGameConfigToWorld } from "../publishGameConfig";
 import { testWorld } from "../world";
 import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
@@ -53,6 +54,9 @@ describe("runMainMenuAmbientSpawnSystem", () => {
       } as Record<EnemyType, EnemyConfig>,
       enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
     });
+    // The simulation reads the enemy catalog from the world, so the fixture
+    // publishes it after the store change (like the level load does).
+    publishGameConfigToWorld(testWorld);
     // A single path so the ambient enemies have somewhere to walk, and a
     // weighted table (all basic) so the type pick is deterministic. Both are
     // the level's static data, read by the system from the `IsLevel` entity

@@ -28,7 +28,16 @@ import {
 } from "../ecs/traits/tower";
 import { Position } from "../ecs/traits/position";
 import { useGameStore } from "../stores/useGameStore";
-import type { Enemy, Projectile } from "../types/game";
+import {
+  GameConfigScalars,
+  GameConfigTowerTypes,
+} from "../ecs/traits/gameConfig";
+import type {
+  Enemy,
+  Projectile,
+  TowerConfig,
+  TowerType,
+} from "../types/game";
 import { towerFireReceipt } from "../ecs/traits/event";
 import {
   findEnemiesInLine,
@@ -128,8 +137,11 @@ export const createTowerCombatSystem = (
   // per-tick stale-map sweeps are needed.
   const _muzzleLocal = new Vector3();
   const _muzzleWorld = new Vector3();
-  let cachedTowerTypes: ReturnType<typeof useGameStore.getState>["towerTypes"] =
-    null;
+  // The tower catalog is the game config, published on the world; the cache
+  // keeps the per-tick reads out of the trait store (the config is loaded once
+  // per session, so the reference changes only on a config reload).
+  let cachedTowerTypes: Record<TowerType, TowerConfig> | null = null;
+  let cachedTowerHeight = 0;
   // The level's static data (LOS buildings + the path end footprints) is
   // cached per `IsLevel` entity: it changes only on level load, so the
   // obstacles list is rebuilt only when the entity changes.
@@ -144,6 +156,7 @@ export const createTowerCombatSystem = (
     // entity with the same id first).
     towerActions(world).resetTowerCombatState();
     cachedTowerTypes = null;
+    cachedTowerHeight = 0;
     cachedLevelEntity = null;
   };
 
@@ -156,11 +169,17 @@ export const createTowerCombatSystem = (
   const tick = (frame: SimulationFrame) => {
     if (!frame.canResolveGameplay) return;
 
-    const { gameStatus, towerTypes, towerHeight } = useGameStore.getState();
+    // The run status is the game store's live status (the same read as
+    // master); the tower catalog and height are the game config, published on
+    // the world (the simulation reads it from there instead of the game
+    // store).
+    const { gameStatus } = useGameStore.getState();
     if (gameStatus !== "playing" && gameStatus !== "menu") return;
+    const towerTypes = world.get(GameConfigTowerTypes) ?? null;
     if (cachedTowerTypes !== towerTypes) {
       cachedTowerTypes = towerTypes;
     }
+    cachedTowerHeight = world.get(GameConfigScalars)?.towerHeight ?? 0;
 
     const levelEntity = world.queryFirst(IsLevel);
     if (!levelEntity) return;
@@ -447,7 +466,9 @@ export const createTowerCombatSystem = (
             startWorld.copy(_muzzleLocal);
           } else {
             const emitterAlongNormal =
-              grid.type === "laser" ? towerHeight * 0.5 : towerHeight * 0.7;
+              grid.type === "laser"
+                ? cachedTowerHeight * 0.5
+                : cachedTowerHeight * 0.7;
             flatCombatPointToWorldPosition(
               position.x,
               position.z,

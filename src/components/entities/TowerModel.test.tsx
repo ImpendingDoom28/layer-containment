@@ -135,7 +135,7 @@ describe("prepareTowerModel", () => {
 describe("buildGhostMaterials", () => {
   it("returns one translucent clone per mesh, in traverse order", () => {
     const source = buildSource(); // two meshes (base + overhang)
-    const ghost = buildGhostMaterials(source, false);
+    const ghost = buildGhostMaterials(source, "preview");
     expect(ghost.length).toBe(2);
     for (const entry of ghost) {
       const mat = Array.isArray(entry) ? entry[0] : entry;
@@ -154,7 +154,7 @@ describe("buildGhostMaterials", () => {
         before.push(mesh.material as MeshStandardMaterial);
       }
     });
-    buildGhostMaterials(source, false);
+    buildGhostMaterials(source, "preview");
     // The original materials must be untouched (the ghost uses clones).
     for (const mat of before) {
       expect(mat.transparent).toBe(false);
@@ -167,14 +167,14 @@ describe("buildGhostMaterials", () => {
     const red = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: "#ff0000" }));
     source.add(red);
     source.updateWorldMatrix(true, true);
-    const ghost = buildGhostMaterials(source, false);
+    const ghost = buildGhostMaterials(source, "preview");
     const mat = (Array.isArray(ghost[0]) ? ghost[0][0] : ghost[0]) as MeshStandardMaterial;
     expect(mat.color.getHex()).toBe(0xff0000);
   });
 
   it("tints every mesh the destructive colour when invalid", () => {
     const source = buildSource();
-    const ghost = buildGhostMaterials(source, true);
+    const ghost = buildGhostMaterials(source, "invalid");
     for (const entry of ghost) {
       const mat = (Array.isArray(entry) ? entry[0] : entry) as MeshStandardMaterial;
       expect(mat.color.getHex()).toBe(0xff0000);
@@ -189,7 +189,7 @@ describe("buildGhostMaterials", () => {
     const c = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial());
     source.add(a, b, c);
     source.updateWorldMatrix(true, true);
-    const ghost = buildGhostMaterials(source, false);
+    const ghost = buildGhostMaterials(source, "preview");
     expect(ghost.length).toBe(3);
     expect(ghost[0]).toBe(ghost[1]);
     expect(ghost[0]).not.toBe(ghost[2]);
@@ -202,7 +202,7 @@ describe("buildGhostMaterials", () => {
     const multi = new Mesh(new BoxGeometry(1, 1, 1), [matA, matB]);
     source.add(multi);
     source.updateWorldMatrix(true, true);
-    const ghost = buildGhostMaterials(source, false);
+    const ghost = buildGhostMaterials(source, "preview");
     expect(ghost.length).toBe(1);
     const pair = ghost[0] as MeshStandardMaterial[];
     expect(pair.length).toBe(2);

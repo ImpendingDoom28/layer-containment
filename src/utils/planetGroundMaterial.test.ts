@@ -24,8 +24,8 @@ const minimalShaderForHook: ShaderStub = {
 
 const sampleParams = {
   baseColor: "#374151",
-  metalness: 0.08,
-  roughness: 0.9,
+  metalness: 0.05,
+  roughness: 0.88,
   regolithHighlight: "#6b7280",
   regolithShadow: "#1f2937",
 };
@@ -76,13 +76,14 @@ describe("createPlanetGroundMaterial", () => {
     expect(shader.uniforms["uRegolithHighlight"]).toBeDefined();
     expect(shader.uniforms["uRegolithShadow"]).toBeDefined();
 
-    // Color terms: mottling, grain, tonal patches, specks, grit, seams, and
-    // the darkening that reads as terrain under the slabs.
+    // Color terms: mottling, grain, tonal patches, specks, grit and seams —
+    // the same regolith treatment as the tile tops, so the exposed ring and
+    // the board are one color (no extra darkening).
     expect(shader.fragmentShader).toContain("terrainFbm( gp * 0.9 )");
     expect(shader.fragmentShader).toContain("terrainFbm( gp * 5.0 )");
     expect(shader.fragmentShader).toContain("uRegolithHighlight, speckle * 0.16");
     expect(shader.fragmentShader).toContain("uRegolithShadow, grit * 0.22");
-    expect(shader.fragmentShader).toContain("diffuseColor.rgb = reg * 0.86;");
+    expect(shader.fragmentShader).toContain("diffuseColor.rgb = reg;");
 
     // Roughness: a matte ground whose grain breathes the specular slightly.
     expect(shader.fragmentShader).toContain(

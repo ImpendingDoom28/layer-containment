@@ -44,6 +44,10 @@ export const ENEMY_MODELS = {
     url: "assets/models/phantom.glb?v=6",
     node: "Enemy_Phantom_ROOT",
   },
+  corrupter: {
+    url: "assets/models/corrupter.glb?v=1",
+    node: "Enemy_Corrupter_ROOT",
+  },
 } as const satisfies Record<EnemyType, EnemyModelSpec>;
 
 // Every enemy model faces the same way: the nose points along the model's

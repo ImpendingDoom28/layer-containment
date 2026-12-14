@@ -96,7 +96,6 @@ const advance = async (frames = 1) => {
         deltaSeconds: 1,
         simulationTimeSeconds: index + 1,
         canResolveGameplay: true,
-        gameStatus: "playing",
       });
     }
   });

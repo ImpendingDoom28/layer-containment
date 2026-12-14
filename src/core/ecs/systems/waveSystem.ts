@@ -4,10 +4,9 @@ import { SLOW_MO_BEAT_SECONDS, SLOW_MO_RATE } from "../../../constants/slowMo";
 import type { EnemyUpgradeId } from "../../types/game";
 import { isRevealSettled } from "../../utils/revealSettle";
 import { getLevel } from "../selectors/level";
+import { useGameStore } from "../../stores/useGameStore";
 import { useUpgradeStore } from "../../stores/useUpgradeStore";
-import {
-  GameConfigEnemyUpgrades,
-} from "../traits/gameConfig";
+import { GameConfigEnemyUpgrades } from "../traits/gameConfig";
 import { WaveCounter } from "../traits/runProgress";
 import type { SimulationFrame } from "../../session/types";
 import { enemyActions } from "../actions/enemyActions";
@@ -70,7 +69,7 @@ export const runWaveSystem = (
   getNextEnemyId: () => number
 ): void => {
   if (!frame.canResolveGameplay) return;
-  if (frame.gameStatus !== "playing") return;
+  if (useGameStore.getState().gameStatus !== "playing") return;
 
   // `totalWaves` is the level's static data (the `IsLevel` entity);
   // `currentWave` is the run's progress (the `IsRun` entity's `WaveCounter`).
@@ -166,8 +165,12 @@ export const runWaveSystem = (
       waveEntity.add(IsWaveCleared);
       // The last-enemy slow-mo beat is an event receipt: the pause-clock
       // engine listens for it on the event bus and opens its slow-mo segment
-      // (the event sink drains the receipt at the end of this frame).
-      world.spawn(waveClearedPulseReceipt());
+      // (the event sink drains the receipt at the end of this frame). The
+      // receipt carries the clear time so the event payload matches its
+      // documented simulation-time contract.
+      world.spawn(
+        waveClearedPulseReceipt({ clearedAt: frame.simulationTimeSeconds })
+      );
     }
     // The 0.3s completion delay plus the slow-mo beat's simulation-time
     // budget, measured from the clear: the beat eases the world to

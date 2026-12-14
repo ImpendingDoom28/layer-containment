@@ -4,7 +4,7 @@ export type SimulationPipelineSystems = {
   applySlow: (simulationTimeSeconds: number) => void;
   applyPhase: (simulationTimeSeconds: number) => void;
   applyEffects: () => void;
-  settleEnemyDeaths: (frame: SimulationFrame) => void;
+  settleEnemyDeaths: (simulationTimeSeconds: number) => void;
   splitEnemies: () => void;
   pathSwap: (simulationTimeSeconds: number) => void;
   moveEnemies: (frame: SimulationFrame) => void;
@@ -20,7 +20,7 @@ export type SimulationPipelineSystems = {
   updateProjectiles: (frame: SimulationFrame) => void;
   applyDamage: () => void;
   requestBaseDefeat: () => void;
-  resolveBaseDefeat: (frame: SimulationFrame) => void;
+  resolveBaseDefeat: () => void;
   updateWaves: (frame: SimulationFrame) => void;
   /**
    * Resolves the wave system's `requestWin` on the IsRun entity. Runs in the
@@ -29,7 +29,7 @@ export type SimulationPipelineSystems = {
    * elapses (unlike base defeat, which is raised late in the pass and
    * resolved on the next).
    */
-  resolveWin: (frame: SimulationFrame) => void;
+  resolveWin: () => void;
   foldStats: () => void;
   /**
    * Folds the per-run quest counters (derived kills/gold from the just-folded
@@ -60,7 +60,7 @@ export const runSimulationPipeline = (
     systems.healEnemies(frame.simulationTimeSeconds);
   }
   systems.applyEffects();
-  systems.settleEnemyDeaths(frame);
+  systems.settleEnemyDeaths(frame.simulationTimeSeconds);
   systems.splitEnemies();
   systems.pathSwap(frame.simulationTimeSeconds);
   systems.moveEnemies(frame);
@@ -74,8 +74,8 @@ export const runSimulationPipeline = (
   }
   systems.updateProjectiles(frame);
   systems.updateWaves(frame);
-  systems.resolveWin(frame);
-  systems.resolveBaseDefeat(frame);
+  systems.resolveWin();
+  systems.resolveBaseDefeat();
   systems.applyDamage();
   systems.requestBaseDefeat();
   systems.foldStats();

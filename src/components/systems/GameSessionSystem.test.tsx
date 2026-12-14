@@ -94,7 +94,6 @@ describe("GameSessionSystem", () => {
         deltaSeconds: 0.25,
         simulationTimeSeconds: expect.any(Number),
         canResolveGameplay: true,
-        gameStatus: "playing",
       });
       expect(session.connectRuntime).toHaveBeenCalledTimes(1);
     } finally {
@@ -179,7 +178,6 @@ describe("GameSessionSystem", () => {
         deltaSeconds: expect.closeTo(0.016, 3),
         simulationTimeSeconds: expect.closeTo(10, 3),
         canResolveGameplay: true,
-        gameStatus: "playing",
       });
     } finally {
       await ReactThreeTestRenderer.act(async () => {
@@ -227,7 +225,6 @@ describe("GameSessionSystem", () => {
         simulationTimeSeconds: expect.closeTo(2, 6),
         viewTimeSeconds: expect.closeTo(0, 6),
         canResolveGameplay: true,
-        gameStatus: "playing",
       });
     } finally {
       await ReactThreeTestRenderer.act(async () => {

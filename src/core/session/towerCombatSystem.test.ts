@@ -93,7 +93,6 @@ const tick = (simulationTimeSeconds: number, canResolveGameplay = true) =>
     deltaSeconds: 1,
     simulationTimeSeconds,
     canResolveGameplay,
-    gameStatus: useGameStore.getState().gameStatus,
   });
 
 // The combat system reads the level's static data (the planet radius, the LOS
@@ -296,7 +295,6 @@ describe("createTowerCombatSystem turret aim", () => {
       deltaSeconds,
       simulationTimeSeconds,
       canResolveGameplay: true,
-      gameStatus: "playing",
     });
 
   // Registers a bare turret node (at the given world position, identity

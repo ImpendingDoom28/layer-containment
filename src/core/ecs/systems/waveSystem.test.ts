@@ -648,6 +648,10 @@ describe("runWaveSystem", () => {
       // The completion branch re-runs every frame until the budget elapses,
       // so the pulse must fire once per clear, not per frame.
       expect(countPulseReceipts()).toBe(1);
+      // The receipt carries the clear's simulation time (the event payload's
+      // documented contract).
+      const receipt = testWorld.queryFirst(waveClearedPulseReceipt)!;
+      expect(receipt.get(waveClearedPulseReceipt)!.clearedAt).toBeGreaterThan(0);
 
       // The second wave gets its own beat when it clears.
       startWave();

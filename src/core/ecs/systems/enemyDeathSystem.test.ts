@@ -54,7 +54,7 @@ describe("runEnemyDeathSystem", () => {
     actions.spawnEnemy(baseEnemy(1));
     actions.damageEnemy(1, 10);
 
-    runEnemyDeathSystem(testWorld, 5, "playing");
+    runEnemyDeathSystem(testWorld, 5);
 
     expect(testWorld.query(IsEnemy).length).toBe(0);
     expect(testWorld.query(splitRequest).length).toBe(0);
@@ -110,7 +110,7 @@ describe("runEnemyDeathSystem", () => {
     actions.damageEnemy(1, 10);
 
     // The killing blow stamps the request; the dead splitter lingers.
-    runEnemyDeathSystem(testWorld, 10, "playing");
+    runEnemyDeathSystem(testWorld, 10);
     expect(testWorld.query(IsEnemy, requestEnemyDeath).length).toBe(1);
     expect(testWorld.query(splitRequest).length).toBe(0);
     const stamped = testWorld
@@ -119,12 +119,12 @@ describe("runEnemyDeathSystem", () => {
     expect(stamped?.requestedAt).toBe(10);
 
     // Still inside the window: nothing settles.
-    runEnemyDeathSystem(testWorld, 10 + SPLITTER_DEATH_PREBURST_SECONDS / 2, "playing");
+    runEnemyDeathSystem(testWorld, 10 + SPLITTER_DEATH_PREBURST_SECONDS / 2);
     expect(testWorld.query(IsEnemy, requestEnemyDeath).length).toBe(1);
     expect(testWorld.query(splitRequest).length).toBe(0);
 
     // The window elapses: the split is raised and the parent removed.
-    runEnemyDeathSystem(testWorld, 10 + SPLITTER_DEATH_PREBURST_SECONDS + 0.05, "playing");
+    runEnemyDeathSystem(testWorld, 10 + SPLITTER_DEATH_PREBURST_SECONDS + 0.05);
     expect(testWorld.query(IsEnemy).length).toBe(0);
     expect(testWorld.query(splitRequest).length).toBe(1);
     const request = testWorld.queryFirst(splitRequest)?.get(splitRequest);
@@ -137,8 +137,8 @@ describe("runEnemyDeathSystem", () => {
     actions.spawnEnemy(splitterEnemy(1));
     actions.damageEnemy(1, 10);
 
-    runEnemyDeathSystem(testWorld, 3, "playing");
-    runEnemyDeathSystem(testWorld, 3 + SPLITTER_DEATH_PREBURST_SECONDS / 2, "playing");
+    runEnemyDeathSystem(testWorld, 3);
+    runEnemyDeathSystem(testWorld, 3 + SPLITTER_DEATH_PREBURST_SECONDS / 2);
     const stamped = testWorld
       .queryFirst(IsEnemy, requestEnemyDeath)
       ?.get(requestEnemyDeath);

@@ -111,7 +111,6 @@ const frame: SimulationFrame = {
   deltaSeconds: 0.05,
   simulationTimeSeconds: 1,
   canResolveGameplay: true,
-  gameStatus: "playing",
 };
 
 const makeSession = (

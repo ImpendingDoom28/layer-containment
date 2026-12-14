@@ -27,6 +27,7 @@ import {
   toTowerSnapshot,
 } from "../ecs/traits/tower";
 import { Position } from "../ecs/traits/position";
+import { useGameStore } from "../stores/useGameStore";
 import {
   GameConfigScalars,
   GameConfigTowerTypes,
@@ -168,10 +169,12 @@ export const createTowerCombatSystem = (
   const tick = (frame: SimulationFrame) => {
     if (!frame.canResolveGameplay) return;
 
-    // The run status comes from the frame (the sim clock stamps it each tick);
-    // the tower catalog and height are the game config, published on the world
-    // (the simulation reads it from there instead of the game store).
-    if (frame.gameStatus !== "playing" && frame.gameStatus !== "menu") return;
+    // The run status is the game store's live status (the same read as
+    // master); the tower catalog and height are the game config, published on
+    // the world (the simulation reads it from there instead of the game
+    // store).
+    const { gameStatus } = useGameStore.getState();
+    if (gameStatus !== "playing" && gameStatus !== "menu") return;
     const towerTypes = world.get(GameConfigTowerTypes) ?? null;
     if (cachedTowerTypes !== towerTypes) {
       cachedTowerTypes = towerTypes;

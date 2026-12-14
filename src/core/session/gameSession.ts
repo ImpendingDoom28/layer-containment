@@ -257,8 +257,7 @@ export const createGameSession = ({
     applySlow: (time: number) => runSlowSystem(world, time),
     applyPhase: (time: number) => runPhaseSystem(world, time),
     applyEffects: () => runApplyEffectSystem(world),
-    settleEnemyDeaths: (frame: SimulationFrame) =>
-      runEnemyDeathSystem(world, frame.simulationTimeSeconds, frame.gameStatus),
+    settleEnemyDeaths: (time: number) => runEnemyDeathSystem(world, time),
     splitEnemies: () => runEnemySplitSystem(world, getNextEnemyId),
     pathSwap: (time: number) =>
       runPathSwapSystem(world, { simulationTimeSeconds: time }),
@@ -269,7 +268,7 @@ export const createGameSession = ({
         frame.simulationTimeSeconds,
         {
           onEnemyReachEnd: (enemyId) =>
-            enemyActions(world).removeEnemy(enemyId, true, frame.gameStatus),
+            enemyActions(world).removeEnemy(enemyId, true),
           canFinish: frame.canResolveGameplay,
         }
       ),
@@ -281,14 +280,11 @@ export const createGameSession = ({
     updateWaves: (frame: SimulationFrame) =>
       runWaveSystem(world, frame, getNextEnemyId),
     // Resolves the win the wave system requested this pass (same tick the
-    // completion budget elapses — see `resolveWin` in the pipeline).
-    // The run status is the session's app-state input (the view's game
-    // store): each pipeline pass stamps the frame with it, and the win /
-    // defeat resolvers gate on it.
-    resolveWin: (frame: SimulationFrame) =>
-      runWinSystem(world, frame.gameStatus),
-    resolveBaseDefeat: (frame: SimulationFrame) =>
-      runBaseDefeatSystem(world, frame.gameStatus),
+    // completion budget elapses — see `resolveWin` in the pipeline). The
+    // resolvers gate on the game store's live status (not the frame's), so a
+    // same-pass win still blocks a same-pass defeat resolution.
+    resolveWin: () => runWinSystem(world),
+    resolveBaseDefeat: () => runBaseDefeatSystem(world),
     applyDamage: () => runDamageSystem(world),
     requestBaseDefeat: () => {
       const base = world.queryFirst(isBase, isDead);

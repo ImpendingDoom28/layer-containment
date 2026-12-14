@@ -63,6 +63,17 @@ const projectileTypeSchema = z.enum([
 ]);
 const buildingShapeSchema = z.enum(["box", "cylinder"]);
 
+// A building's optional 3D model override (`{ url, node }`, like the tower and
+// boss models); absent = the default kit model for the building's shape.
+const buildingModelSchema = z.object({
+  url: z.string(),
+  node: z.string(),
+});
+
+// The building's render style: the shared game-kit GLB model ("kit", default)
+// or the old plain colored primitive ("primitive"). Render-only.
+const buildingStyleSchema = z.enum(["kit", "primitive"]);
+
 const pathWaypointSchema: z.ZodType<PathWaypoint> = z.object({
   x: z.number(),
   y: z.number(),
@@ -238,6 +249,8 @@ const buildingSchema: z.ZodType<Building> = z.object({
   depth: z.number(),
   height: z.number(),
   color: z.string(),
+  style: buildingStyleSchema.optional(),
+  model: buildingModelSchema.optional(),
 });
 
 const towerSchema = z.object({

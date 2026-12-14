@@ -226,6 +226,7 @@ const createBuildingDefaults = (
       depth: 0.8,
       height: 1.8,
       color: getCssColorValue("editor-default-building"),
+      style: "kit",
     },
     level.gridSize,
     tileSize

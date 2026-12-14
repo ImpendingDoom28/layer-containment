@@ -1,62 +1,91 @@
-import { FC, memo } from "react";
-
+import { FC, memo, useCallback } from "react";
 import {
-  type BufferGeometry,
-  BoxGeometry,
-  CylinderGeometry,
-  MeshStandardMaterial,
+  Box3,
+  Group,
+  Mesh,
+  Vector3,
+  type Object3D,
 } from "three";
 
+import { BUILDING_MODELS } from "../../constants/models";
 import type { Building as BuildingInstance } from "../../core/types/game";
+import { bakeStaticModel } from "../../utils/bakeStaticModel";
 import { GUIDebugInfo } from "../gui/GUIDebugInfo";
+import { ModelLoader } from "./ModelLoader";
+import { PrimitiveBuilding } from "./PrimitiveBuilding";
 
 type BuildingProps = {
   building: BuildingInstance;
 };
 
-// One material per building colour and one geometry per (shape, dimension)
-// set, shared across all buildings of a level instead of one pair per mesh
-// (same lifetime as the tower body material cache; never disposed).
-const buildingMaterialCache = new Map<string, MeshStandardMaterial>();
-const getBuildingMaterial = (color: string): MeshStandardMaterial => {
-  const entry = buildingMaterialCache.get(color);
-  if (entry) return entry;
-  const material = new MeshStandardMaterial({ color });
-  buildingMaterialCache.set(color, material);
-  return material;
-};
+// Shared scratch for the one-time fit math (buildings are placed a handful at
+// a time; the box is reused and is not per-frame).
+const _box = new Box3();
 
-const buildingGeometryCache = new Map<string, BufferGeometry>();
-const getBuildingGeometry = (building: BuildingInstance): BufferGeometry => {
-  const key = `${building.shape}|${building.width}x${building.depth}x${building.height}`;
-  const entry = buildingGeometryCache.get(key);
-  if (entry) return entry;
-  const geometry =
-    building.shape === "box"
-      ? new BoxGeometry(building.width, building.height, building.depth)
-      : new CylinderGeometry(
-          building.width / 2,
-          building.width / 2,
-          building.height,
-          16
-        );
-  buildingGeometryCache.set(key, geometry);
-  return geometry;
+// The kit models are authored at a 0.93 × 0.93 footprint and 1.0 tall,
+// grounded at y = 0 and centered on x/z. The renderer scales each model by the
+// building's height (so a building reads as a structure of the configured
+// height) and fits its horizontal span to the building's `width` / `depth`, so
+// a wide or deep building stretches its footprint instead of overflowing the
+// tile. The model is fully static (no animation), so its same-material meshes
+// are baked into one mesh per material.
+const prepareBuildingModel = (source: Object3D, width: number, depth: number, height: number): Group => {
+  source.updateWorldMatrix(true, true);
+  _box.setFromObject(source);
+  const size = _box.getSize(new Vector3());
+  const spanX = Math.max(size.x, 1e-6);
+  const spanZ = Math.max(size.z, 1e-6);
+  const spanY = Math.max(size.y, 1e-6);
+
+  const group = new Group();
+  // Non-uniform scale: x/z fit the building's footprint, y its height. The
+  // model is grounded at y = 0 and centered on x/z, so the scale grows it in
+  // place from the tile center.
+  group.scale.set(width / spanX, height / spanY, depth / spanZ);
+
+  const clone = bakeStaticModel(source, () => false);
+  clone.traverse((child) => {
+    if ((child as Partial<Mesh>).isMesh) {
+      (child as Mesh).castShadow = true;
+      (child as Mesh).receiveShadow = true;
+    }
+  });
+  group.add(clone);
+  return group;
 };
 
 export const Building: FC<BuildingProps> = memo(({ building }) => {
-  const yPosition = building.height / 2;
+  const { x, z, width, depth, height, shape, style, model } = building;
+
+  // The building's own `model` override when it carries one, otherwise the
+  // default kit model for its shape. Both are grounded at y = 0 and centered
+  // on x/z, so the group only carries the position.
+  const spec = model ?? BUILDING_MODELS[shape];
+  const prepare = useCallback(
+    (source: Object3D) => prepareBuildingModel(source, width, depth, height),
+    [width, depth, height]
+  );
+
+  // `"primitive"` renders the old plain colored box/cylinder (the pre-model
+  // look); absent or `"kit"` renders the game-kit GLB model.
+  if (style === "primitive") {
+    return (
+      <group position={[x, 0, z]}>
+        <PrimitiveBuilding building={building} />
+        <GUIDebugInfo entity={building} offsetY={height + 0.3} />
+      </group>
+    );
+  }
 
   return (
-    <group position={[building.x, 0, building.z]}>
-      <mesh
-        position={[0, yPosition, 0]}
-        geometry={getBuildingGeometry(building)}
-        material={getBuildingMaterial(building.color)}
-        castShadow
-        receiveShadow
+    <group position={[x, 0, z]}>
+      <ModelLoader
+        url={spec.url}
+        node={spec.node}
+        prepare={prepare}
+        fallback={null}
       />
-      <GUIDebugInfo entity={building} offsetY={building.height + 0.3} />
+      <GUIDebugInfo entity={building} offsetY={height + 0.3} />
     </group>
   );
 });

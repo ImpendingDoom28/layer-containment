@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { PLAYABLE_LEVEL_IDS } from "../../constants/playableLevels";
+import { BUILDING_MODELS } from "../../constants/models";
 import {
   computeWaveTotalEnemies,
   waypointToTileUnclamped,
@@ -263,6 +264,21 @@ describe("3D asset showcase level", () => {
     expect(level.projectiles.length).toBeGreaterThan(0);
     expect(level.pathWaypoints.length).toBeGreaterThan(0);
     expect(level.pathWaypoints.every((path) => path.length > 1)).toBe(true);
+  });
+
+  it("shows both building models (the box and the cylinder kit GLB)", () => {
+    // The showcase must carry one building of each shape, so both default kit
+    // models are visible in the same frame.
+    const shapes = new Set(level.buildings.map((b) => b.shape));
+    for (const shape of ["box", "cylinder"] as const) {
+      expect(shapes.has(shape), `building shape ${shape} missing`).toBe(true);
+    }
+    // Every shape's default model resolves to a shipped GLB with a root node.
+    for (const shape of ["box", "cylinder"] as const) {
+      const spec = BUILDING_MODELS[shape];
+      expect(spec.url, `building ${shape} model url`).toBeTruthy();
+      expect(spec.node, `building ${shape} model node`).toBeTruthy();
+    }
   });
 
   it("covers every enemy and tower type once each", () => {

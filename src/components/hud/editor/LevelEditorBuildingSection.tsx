@@ -62,6 +62,21 @@ export const LevelEditorBuildingSection = () => {
               </UISelect>
             </EditorField>
 
+            <EditorField label={t("editor.style")}>
+              <UISelect
+                value={selectedBuilding.style ?? "kit"}
+                onChange={(event) =>
+                  updateSelectedBuilding(
+                    { style: event.target.value as "kit" | "primitive" },
+                    tileSize
+                  )
+                }
+              >
+                <option value="kit">{t("editor.styleKit")}</option>
+                <option value="primitive">{t("editor.stylePrimitive")}</option>
+              </UISelect>
+            </EditorField>
+
             <div className="grid grid-cols-3 gap-2">
               <EditorField label={t("editor.width")}>
                 <UIInput

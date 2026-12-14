@@ -247,7 +247,6 @@ export const en = {
     },
     speed: {
       current: "Speed ×{{multiplier}}",
-      bursting: "Bursting",
     },
   },
   editor: {

@@ -6,9 +6,9 @@ import { EnemyPhase } from "../traits/phase";
 import { EnemySlow } from "../traits/slow";
 import { PathSwap } from "../traits/pathSwap";
 import {
-  getSpeedBurstMultiplier,
-  SpeedBurst,
-} from "../traits/speedBurst";
+  getSpeedRampMultiplier,
+  SpeedRamp,
+} from "../traits/speedRamp";
 import { Position } from "../traits/position";
 import { FacingDirection } from "../traits/facing";
 import { effectActions } from "../actions/effectActions";
@@ -113,16 +113,13 @@ export const runEnemyMovementSystem = (
         if (phase?.isPhased && state.phase) {
           effectiveSpeed *= state.phase.phaseSpeedMultiplier;
         }
-        // A speed-burst window in flight (stamped by the SpeedBurstSystem a
-        // moment ago, on the same simulation clock) multiplies the enemy's
-        // speed by its current tier's multiplier; slow and phase multiply on
-        // top of it, exactly like the other two.
-        const burst = entity.get(SpeedBurst);
-        if (burst && burst.burstUntil > effectiveTime) {
-          // The system that stamps the windows runs one frame ahead in the
-          // pipeline, so `burst.steps` is always the tier of the window in
-          // flight (`steps` only moves when a new window opens).
-          effectiveSpeed *= getSpeedBurstMultiplier(burst.config, burst.steps);
+        // A speed-ramp tier (the SpeedRampSystem advances it from the covered
+        // distance) multiplies the enemy's speed permanently — the increase
+        // never decays, so the enemy keeps moving with the new speed for the
+        // rest of the round. Slow and phase multiply on top of it.
+        const ramp = entity.get(SpeedRamp);
+        if (ramp) {
+          effectiveSpeed *= getSpeedRampMultiplier(ramp.config, ramp.steps);
         }
 
         const path = pathWaypoints[state.pathIndex];
@@ -130,9 +127,9 @@ export const runEnemyMovementSystem = (
         if (pathLength > 0) {
           // The movement pass is the only thing that moves enemies, so this
           // is the exact distance traveled this frame — the accumulator the
-          // SpeedBurstSystem reads (a frozen enemy never reaches this line, so
+          // SpeedRampSystem reads (a frozen enemy never reaches this line, so
           // a telegraph holds its distance too).
-          motion.speedBurstDistance += effectiveSpeed * delta;
+          motion.speedRampDistance += effectiveSpeed * delta;
           motion.pathProgress += (effectiveSpeed * delta) / pathLength;
         }
 

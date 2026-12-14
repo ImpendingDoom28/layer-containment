@@ -130,18 +130,18 @@ export const runPathSwapSystem = (
           state.pathIndex = targetPathIndex;
           swap.lastCrossAt = simulationTimeSeconds;
 
-          // The speed-burst accumulator counts traveled world distance, but a
+          // The speed-ramp accumulator counts traveled world distance, but a
           // re-assignment keeps the progress *fraction* — the same fraction
           // maps to a different distance on the new path. Rescale the
           // accumulator to the new path's distance for that fraction so a
-          // swap alone never advances (or delays) a burst tier; a shorter
+          // swap alone never advances (or delays) a ramp tier; a shorter
           // target path would otherwise make the accumulator "catch up" by
           // counting the fraction change as travel.
           const newPathLength = getPathLength(
             pathWaypoints[targetPathIndex]
           );
           if (newPathLength > 0) {
-            motion.speedBurstDistance =
+            motion.speedRampDistance =
               motion.pathProgress * newPathLength;
           }
 

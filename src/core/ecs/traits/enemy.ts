@@ -8,7 +8,7 @@ import type {
   EnemyUpgradeStack,
   HealPulseConfig,
   PhaseConfig,
-  SpeedBurstConfig,
+  SpeedRampConfig,
   SplitConfig,
 } from "../../types/game";
 import type { PositionData } from "./position";
@@ -68,10 +68,10 @@ export type EnemyStateData = {
    */
   corrupterAura?: CorrupterAuraConfig;
   /**
-   * Present on speed-burst enemies: the rule set the SpeedBurstSystem reads
-   * (bursts faster every N tiles of path covered).
+   * Present on speed-ramp enemies: the rule set the SpeedRampSystem reads
+   * (the speed tier permanently rises every N tiles of path covered).
    */
-  speedBurst?: SpeedBurstConfig;
+  speedRamp?: SpeedRampConfig;
 };
 
 export const createDefaultEnemyState = (): EnemyStateData => ({
@@ -119,12 +119,11 @@ export const EnemyMotion = trait({
    * that moves enemies, so the accumulator is exact: a frozen enemy advances
    * it not at all, and a path-swap rescales it to the new path's distance
    * for the same progress fraction instead of counting the re-assignment as
-   * travel). The SpeedBurstSystem reads it as the basis of its step counter.
-   * Kept on this hot trait (not on the cold `SpeedBurst`) so per-frame
-   * writes never re-render its subscribers; only burst tiers and window
-   * stamps touch the cold trait.
+   * travel). The SpeedRampSystem reads it as the basis of its step counter.
+   * Kept on this hot trait (not on the cold `SpeedRamp`) so per-frame writes
+   * never re-render its subscribers; only ramp tiers touch the cold trait.
    */
-  speedBurstDistance: 0,
+  speedRampDistance: 0,
 });
 
 export type EnemyMotionData = TraitRecord<typeof EnemyMotion>;
@@ -133,7 +132,7 @@ export const createDefaultEnemyMotion = (): EnemyMotionData => ({
   pathProgress: 0,
   lastRegenTick: -1,
   hasReachedEnd: false,
-  speedBurstDistance: 0,
+  speedRampDistance: 0,
 });
 
 /** Pure mapping from the ECS state to the domain snapshot. */
@@ -167,5 +166,5 @@ export const toEnemySnapshot = (
   split: state.split,
   phase: state.phase,
   corrupterAura: state.corrupterAura,
-  speedBurst: state.speedBurst,
+  speedRamp: state.speedRamp,
 });

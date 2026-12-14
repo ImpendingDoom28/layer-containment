@@ -173,7 +173,7 @@
       "x": 1.5,
       "z": -6.5,
       "upgrades": [],
-      "speedBurst": {
+      "speedRamp": {
         "tilesPerStep": 5,
         "baseMultiplier": 1.5,
         "multiplierGrowth": 1.15,

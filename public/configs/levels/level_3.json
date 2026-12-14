@@ -661,7 +661,7 @@
       "reward": 350
     },
     "hpGrowthPerAppearance": 1.6,
-    "speedBurst": {
+    "speedRamp": {
       "tilesPerStep": 5,
       "baseMultiplier": 1.5,
       "multiplierGrowth": 1.15,

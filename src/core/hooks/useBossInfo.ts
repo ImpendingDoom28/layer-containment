@@ -3,9 +3,9 @@ import { useQueryFirst, useTrait } from "koota/react";
 import { EnemyState, IsBoss } from "../ecs/traits/enemy";
 import { EnemyPhase } from "../ecs/traits/phase";
 import {
-  SpeedBurst,
-  getSpeedBurstMultiplier,
-} from "../ecs/traits/speedBurst";
+  SpeedRamp,
+  getSpeedRampMultiplier,
+} from "../ecs/traits/speedRamp";
 
 export type BossInfo = {
   name: string;
@@ -23,17 +23,15 @@ export type BossInfo = {
     nextTransitionAt: number;
   };
   /**
-   * Present while the boss carries the speed-burst behavior (`SpeedBurst`).
-   * `steps` is the current tier (each covered section of path), `multiplier`
-   * the speed factor the boss runs at while its burst window is in flight,
-   * and `burstUntil` the pause-adjusted simulation timestamp the current
-   * window ends at (`0` = no window in flight). The trait updates only when a
-   * new step fires, so `useTrait` re-renders only on tier changes.
+   * Present while the boss carries the speed-ramp behavior (`SpeedRamp`).
+   * `steps` is the current tier (each covered section of path permanently
+   * raised the boss's speed) and `multiplier` the speed factor the boss now
+   * runs at — permanently, for the rest of the round. The trait updates only
+   * when a new step fires, so `useTrait` re-renders only on tier changes.
    */
-  speedBurst?: {
+  speedRamp?: {
     steps: number;
     multiplier: number;
-    burstUntil: number;
   };
 };
 
@@ -48,7 +46,7 @@ export const useBossInfo = (): BossInfo | null => {
   const boss = useQueryFirst(IsBoss);
   const state = useTrait(boss, EnemyState);
   const phase = useTrait(boss, EnemyPhase);
-  const speedBurst = useTrait(boss, SpeedBurst);
+  const speedRamp = useTrait(boss, SpeedRamp);
   if (!boss || !state) return null;
   return {
     name: state.name,
@@ -62,15 +60,14 @@ export const useBossInfo = (): BossInfo | null => {
           },
         }
       : {}),
-    ...(speedBurst
+    ...(speedRamp
       ? {
-          speedBurst: {
-            steps: speedBurst.steps,
-            multiplier: getSpeedBurstMultiplier(
-              speedBurst.config,
-              speedBurst.steps
+          speedRamp: {
+            steps: speedRamp.steps,
+            multiplier: getSpeedRampMultiplier(
+              speedRamp.config,
+              speedRamp.steps
             ),
-            burstUntil: speedBurst.burstUntil,
           },
         }
       : {}),

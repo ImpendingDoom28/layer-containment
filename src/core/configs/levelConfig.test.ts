@@ -112,64 +112,64 @@ describe("levelConfigSchema", () => {
     }
   });
 
-  const validBurst = {
+  const validRamp = {
     tilesPerStep: 5,
     baseMultiplier: 1.5,
     multiplierGrowth: 1.15,
     maxMultiplier: 2.5,
   };
 
-  it("accepts a boss speed-burst config", () => {
+  it("accepts a boss speed-ramp config", () => {
     const result = parseLevelConfigData({
       ...makeLevel([]),
       boss: {
         ...makeBoss(undefined),
-        speedBurst: validBurst,
+        speedRamp: validRamp,
       },
     });
     expect(result.success).toBe(true);
     if (!result.success) return;
-    expect(result.data.boss?.speedBurst).toEqual(validBurst);
+    expect(result.data.boss?.speedRamp).toEqual(validRamp);
   });
 
-  it("accepts an enemy speed-burst config", () => {
+  it("accepts an enemy speed-ramp config", () => {
     const result = parseLevelConfigData(
       makeLevel([
-        { ...splitterEnemy(), type: "basic", name: "Troop", speedBurst: validBurst },
+        { ...splitterEnemy(), type: "basic", name: "Troop", speedRamp: validRamp },
       ])
     );
     expect(result.success).toBe(true);
     if (!result.success) return;
-    expect(result.data.enemies[0].speedBurst).toEqual(validBurst);
+    expect(result.data.enemies[0].speedRamp).toEqual(validRamp);
   });
 
-  it("parses enemies without a speed-burst config as speedBurst-undefined", () => {
+  it("parses enemies without a speed-ramp config as speedRamp-undefined", () => {
     const result = parseLevelConfigData(
       makeLevel([{ ...splitterEnemy(), type: "basic", name: "Troop" }])
     );
     expect(result.success).toBe(true);
     if (!result.success) return;
-    expect(result.data.enemies[0].speedBurst).toBeUndefined();
+    expect(result.data.enemies[0].speedRamp).toBeUndefined();
   });
 
-  it("rejects invalid speed-burst configs", () => {
-    const invalidBursts = [
-      { ...validBurst, tilesPerStep: 0 },
-      { ...validBurst, tilesPerStep: 1.5 },
-      { ...validBurst, baseMultiplier: 1 },
-      { ...validBurst, multiplierGrowth: 1 },
-      { ...validBurst, maxMultiplier: 1 },
+  it("rejects invalid speed-ramp configs", () => {
+    const invalidRamps = [
+      { ...validRamp, tilesPerStep: 0 },
+      { ...validRamp, tilesPerStep: 1.5 },
+      { ...validRamp, baseMultiplier: 1 },
+      { ...validRamp, multiplierGrowth: 1 },
+      { ...validRamp, maxMultiplier: 1 },
     ];
-    for (const speedBurst of invalidBursts) {
+    for (const speedRamp of invalidRamps) {
       const bossResult = parseLevelConfigData({
         ...makeLevel([]),
-        boss: { ...makeBoss(undefined), speedBurst },
+        boss: { ...makeBoss(undefined), speedRamp },
       });
       expect(bossResult.success).toBe(false);
 
       const enemyResult = parseLevelConfigData(
         makeLevel([
-          { ...splitterEnemy(), type: "basic", name: "Troop", speedBurst },
+          { ...splitterEnemy(), type: "basic", name: "Troop", speedRamp },
         ])
       );
       expect(enemyResult.success).toBe(false);

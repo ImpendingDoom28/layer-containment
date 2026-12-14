@@ -22,9 +22,10 @@ import { HUDWrapper } from "./HUDWrapper";
  * pause-aware simulation time (via the `useSimTimeRaf` bridge, since the HUD
  * lives outside the Canvas). The countdown freezes on pause with the game.
  *
- * A boss carrying the speed-burst behavior (`SpeedBurst`, the Coil Runner)
- * gets a third line: the current burst tier's speed multiplier, highlighted
- * with a "Bursting" badge while the 0.8s burst window is in flight.
+ * A boss carrying the speed-ramp behavior (`SpeedRamp`, the Coil Runner)
+ * gets a third line: the current speed-ramp tier's multiplier (the boss's
+ * speed rises permanently with each covered section of path — the line shows
+ * the factor it now runs at, highlighted amber while it is above the base).
  */
 export const HUDBossBar: FC = () => {
   const { t } = useTranslation();
@@ -32,10 +33,9 @@ export const HUDBossBar: FC = () => {
   const boss = useBossInfo();
 
   const hasPhase = !!boss?.phase;
-  const hasBurst = !!boss?.speedBurst;
-  // The sim-time poll runs only while a phased or speed-burst boss is on the
-  // field; other bosses render no countdown (and no rAF loop).
-  const simTime = useSimTimeRaf(hasPhase || hasBurst);
+  // The sim-time poll runs only while a phased boss is on the field; other
+  // bosses render no countdown (and no rAF loop).
+  const simTime = useSimTimeRaf(hasPhase);
 
   if (!boss || boss.maxHealth <= 0) return null;
 
@@ -111,30 +111,21 @@ export const HUDBossBar: FC = () => {
             )}
           </div>
         )}
-        {hasBurst && boss.speedBurst && (
+        {boss?.speedRamp && (
           <div className="flex items-center justify-between gap-3">
             <UITypography
               variant="small"
               data-testid="boss-bar-speed-multiplier"
               className={
-                boss.speedBurst.burstUntil > simTime
+                boss.speedRamp.multiplier > 1
                   ? "font-semibold uppercase tracking-[0.14em] text-amber-400"
                   : "text-muted-foreground uppercase tracking-[0.14em]"
               }
             >
               {t("bossBar.speed.current", {
-                multiplier: boss.speedBurst.multiplier.toFixed(2),
+                multiplier: boss.speedRamp.multiplier.toFixed(2),
               })}
             </UITypography>
-            {boss.speedBurst.burstUntil > simTime && (
-              <UITypography
-                variant="small"
-                data-testid="boss-bar-speed-bursting"
-                className="font-semibold uppercase tracking-[0.14em] text-amber-400"
-              >
-                {t("bossBar.speed.bursting")}
-              </UITypography>
-            )}
           </div>
         )}
       </UICardContent>

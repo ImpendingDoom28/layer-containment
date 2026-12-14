@@ -319,13 +319,13 @@ describe("pathSwapSystem", () => {
     expect(entity.has(PathSwap)).toBe(false);
   });
 
-  it("rescales the speed-burst distance on a jump (a swap is not travel)", () => {
+  it("rescales the speed-ramp distance on a jump (a swap is not travel)", () => {
     // The accumulator counts traveled world distance, but a re-assignment
     // keeps the progress fraction — the same fraction maps to a different
     // distance on the other path. The jump must rescale the accumulator to
     // the new path's distance for that fraction instead of counting the
     // fraction change as travel (otherwise a longer target path would grant
-    // burst tiers the enemy never walked).
+    // ramp tiers the enemy never walked).
     //
     // A custom level: a short 10-unit path A and a long 100-unit path B, so
     // the same progress fraction maps to very different distances and the
@@ -352,7 +352,7 @@ describe("pathSwapSystem", () => {
     const entity = spawnWithSwap(0.37, 0, swaps);
     // Seed the accumulator with the distance covered on path A so far.
     const lengthA = getPathLength(pathA);
-    entity.get(EnemyMotion)!.speedBurstDistance = 0.37 * lengthA;
+    entity.get(EnemyMotion)!.speedRampDistance = 0.37 * lengthA;
 
     // Telegraph, then jump: the enemy is re-assigned to path B at the same
     // progress fraction, and the accumulator is rescaled to path B's length
@@ -361,7 +361,7 @@ describe("pathSwapSystem", () => {
     run(TELEGRAPH);
     expect(entity.get(EnemyState)!.pathIndex).toBe(1);
     const lengthB = getPathLength(longPath);
-    expect(entity.get(EnemyMotion)!.speedBurstDistance).toBeCloseTo(
+    expect(entity.get(EnemyMotion)!.speedRampDistance).toBeCloseTo(
       0.37 * lengthB
     );
   });

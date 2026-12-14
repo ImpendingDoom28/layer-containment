@@ -9,10 +9,9 @@ import {
 import type { Entity } from "koota";
 
 import {
-  SPEED_BURST_WINDOW_SECONDS,
-  SpeedBurst,
-  getSpeedBurstMultiplier,
-} from "../../../core/ecs/traits/speedBurst";
+  SpeedRamp,
+  getSpeedRampMultiplier,
+} from "../../../core/ecs/traits/speedRamp";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 
@@ -22,15 +21,15 @@ import {
   type DualRingBurstSpec,
 } from "./utils/dualRingBurst";
 
-type SpeedBurstFXProps = {
+type SpeedRampFXProps = {
   entity: Entity;
   enemySize: number;
   color: string;
 };
 
-// The burst is rendered in the enemy's own color (a white-hot ring + streaks
-// trailing behind it), so a speed-up reads as the body "igniting" and rushing
-// forward instead of as a separate generic flash.
+// The ramp is rendered in the enemy's own color (a white-hot ring + streaks
+// trailing behind it), so each speed-up reads as the body "igniting" and
+// rushing forward instead of as a separate generic flash.
 const RING_RADIUS = 1.2;
 // Unit torus geometry (major radius 1); the mesh is scaled to
 // RING_RADIUS * enemySize so the ring is proportional to the body.
@@ -38,8 +37,8 @@ const TORUS_ARGS: [number, number, number, number] = [1, 0.07, 8, 32];
 const sharedUnitBox = new BoxGeometry(1, 1, 1);
 
 // Streaks trail behind the body (the enemy group's local +x points along the
-// path): length and fade track the burst progress and the current tier, so a
-// higher tier visibly throws longer, faster trails.
+// path): length and fade track the current tier, so a higher tier visibly
+// throws longer, faster trails for as long as the speed-up lasts.
 const STREAK_COUNT = 3;
 const STREAK_TAILS: number[] = [0.8, 1.15, 0.6];
 const STREAK_HEIGHTS: number[] = [0.35, 0.85, 1.35];
@@ -47,8 +46,13 @@ const STREAK_THICKNESS = 0.08;
 const STREAK_MIN_LENGTH = 0.4;
 const STREAK_MAX_LENGTH = 1.9;
 
-const BURST_SPEC: DualRingBurstSpec = {
-  baseScale: 1, // overridden per-enemy below (see burstSpec)
+// The one-shot ring that plays when a tier fires (a fresh step), and the
+// steady opacity the streaks settle at while the ramp is active.
+const RING_PLAY_SECONDS = 0.8;
+const STREAK_OPACITY = 0.7;
+
+const RAMP_SPEC: DualRingBurstSpec = {
+  baseScale: 1, // overridden per-enemy below (see rampSpec)
   ring1: {
     scale: (p, b) => b * (1 + p * 1.4),
     opacity: (p) => (1 - p) * 0.6,
@@ -65,21 +69,21 @@ const setStreakOpacity = (mesh: Mesh | null, opacity: number): void => {
 };
 
 /**
- * Enemy-anchored visuals for a speed-burst window: while `burstUntil` is
- * ahead of the simulation clock an expanding double ring fires around the
- * body and streaks trail behind it (the group's local +x is the travel
- * direction, so -x is "behind"). The ring plays over the whole
- * `SPEED_BURST_WINDOW_SECONDS` window; the streak length and fade follow the
- * current tier's multiplier. Everything is driven imperatively in
- * `useFrame` (no per-frame re-renders) and runs on the simulation clock, so
- * the effect freezes with the game. Under reduced motion the window still
- * shows (the burst is a gameplay state the player must see) but the rings and
- * streaks hold a fixed readable frame instead of expanding and fading. The
- * component is mounted while the `SpeedBurst` trait is present (until the
- * enemy dies or reaches the path end) and draws only while a burst window is
- * in flight.
+ * Enemy-anchored visuals for the permanent speed ramp: each time the enemy
+ * crosses a ramp step (`steps` grows) a one-shot expanding double ring fires
+ * around the body and speed streaks trail behind it (the group's local +x is
+ * the travel direction, so -x is "behind"). The streaks then stay visible
+ * for the rest of the walk — length and fade follow the current tier's
+ * multiplier, so a higher tier visibly throws longer, faster trails — until
+ * the trait goes away (death / path end). Everything is driven imperatively
+ * in `useFrame` (no per-frame re-renders) and runs on the simulation clock,
+ * so the effect freezes with the game. Under reduced motion the ring and
+ * streaks hold a fixed readable frame instead of expanding and fading (the
+ * ramp is a gameplay state the player must see). The component is mounted
+ * while the `SpeedRamp` trait is present (until the enemy dies or reaches
+ * the path end).
  */
-export const SpeedBurstFX: FC<SpeedBurstFXProps> = memo(
+export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
   ({ entity, enemySize, color }) => {
     const { getSimulationTime } = useSimulationClock();
     const reducedMotion = useReducedMotion();
@@ -88,43 +92,56 @@ export const SpeedBurstFX: FC<SpeedBurstFXProps> = memo(
     const ring1Ref = useRef<Mesh>(null);
     const ring2Ref = useRef<Mesh>(null);
     const streakRefs = useRef<(Mesh | null)[]>([]);
+    // The tier the ring was last fired for and the sim time it fired at
+    // (`-1` = not fired yet); a `steps` change re-arms the one-shot.
+    const firedForStepRef = useRef(-1);
+    const ringStartedAtRef = useRef(-1);
 
-    const burstSpec: DualRingBurstSpec = {
-      ...BURST_SPEC,
+    const rampSpec: DualRingBurstSpec = {
+      ...RAMP_SPEC,
       baseScale: RING_RADIUS * enemySize,
     };
 
     useFrame((state) => {
       const now = getSimulationTime(state.clock.elapsedTime);
-      const burst = entity.get(SpeedBurst);
-      const active = !!burst && burst.burstUntil > now;
-      if (!active) {
-        // No window in flight: hide the whole group (no draw calls) and leave
-        // it fully faded.
+      const ramp = entity.get(SpeedRamp);
+      if (!ramp) {
+        // The trait is gone (dead or reached the path end): hide the whole
+        // group (no draw calls) and leave it fully faded.
         if (groupRef.current) groupRef.current.visible = false;
-        applyDualRingBurst(ring1Ref.current, ring2Ref.current, 1, burstSpec);
+        applyDualRingBurst(ring1Ref.current, ring2Ref.current, 1, rampSpec);
         for (const streak of streakRefs.current) setStreakOpacity(streak, 0);
         return;
       }
       if (groupRef.current) groupRef.current.visible = true;
 
-      const remaining = burst.burstUntil - now;
-      const progress = reducedMotion
-        ? 0.45
-        : Math.min(1, 1 - remaining / SPEED_BURST_WINDOW_SECONDS);
+      // A new tier: fire the one-shot ring.
+      if (ramp.steps !== firedForStepRef.current) {
+        firedForStepRef.current = ramp.steps;
+        ringStartedAtRef.current = now;
+      }
 
+      const multiplier = getSpeedRampMultiplier(ramp.config, ramp.steps);
+      const tierT = Math.min(
+        1,
+        Math.max(0, (multiplier - 1) / (ramp.config.maxMultiplier - 1))
+      );
+
+      const ringElapsed = now - ringStartedAtRef.current;
+      const ringProgress = reducedMotion
+        ? 0.45
+        : Math.min(1, Math.max(0, ringElapsed / RING_PLAY_SECONDS));
       applyDualRingBurst(
         ring1Ref.current,
         ring2Ref.current,
-        progress,
-        burstSpec
+        ringProgress,
+        rampSpec
       );
 
-      const multiplier = getSpeedBurstMultiplier(burst.config, burst.steps);
-      const tierT = Math.min(
-        1,
-        Math.max(0, (multiplier - 1) / (burst.config.maxMultiplier - 1))
-      );
+      // While the ring plays the streaks share its fade; once it is done they
+      // settle at the steady opacity (the speed-up is permanent, so the
+      // trails are too — they only scale with the tier).
+      const streakFade = reducedMotion ? 1 : Math.min(1, ringProgress * 4);
       const length =
         (STREAK_MIN_LENGTH +
           tierT * (STREAK_MAX_LENGTH - STREAK_MIN_LENGTH)) *
@@ -140,7 +157,7 @@ export const SpeedBurstFX: FC<SpeedBurstFXProps> = memo(
           0
         );
         streak.scale.set(length, STREAK_THICKNESS * enemySize, STREAK_THICKNESS * enemySize);
-        setStreakOpacity(streak, (1 - progress) * 0.7);
+        setStreakOpacity(streak, STREAK_OPACITY * streakFade);
       }
     });
 
@@ -166,7 +183,7 @@ export const SpeedBurstFX: FC<SpeedBurstFXProps> = memo(
         />
         {Array.from({ length: STREAK_COUNT }, (_, index) => (
           <mesh
-            key={`burst-streak-${index}`}
+            key={`ramp-streak-${index}`}
             ref={(el) => {
               if (el) streakRefs.current[index] = el;
             }}
@@ -186,4 +203,4 @@ export const SpeedBurstFX: FC<SpeedBurstFXProps> = memo(
   }
 );
 
-SpeedBurstFX.displayName = "SpeedBurstFX";
+SpeedRampFX.displayName = "SpeedRampFX";

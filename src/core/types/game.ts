@@ -99,20 +99,20 @@ export type CorrupterAuraConfig = {
 };
 
 /**
- * Speed-burst rule set (the generic "accelerates as it goes" ability): every
- * `tilesPerStep` path tiles the enemy covers it runs a short burst window at
+ * Speed-ramp rule set (the generic "accelerates as it goes" ability): every
+ * `tilesPerStep` path tiles the enemy covers permanently raises its speed to
  * the current tier's speed multiplier, which compounds by `multiplierGrowth`
- * per step until it hits `maxMultiplier`. See `src/core/ecs/traits/speedBurst`
+ * per step until it hits `maxMultiplier`. See `src/core/ecs/traits/speedRamp`
  * for the trait that carries this on an entity and the system that advances it.
  */
-export type SpeedBurstConfig = {
-  /** Path tiles one burst step covers (the threshold scales with the level's `tileSize`). */
+export type SpeedRampConfig = {
+  /** Path tiles one ramp step covers (the threshold scales with the level's `tileSize`). */
   tilesPerStep: number;
   /** First step's speed multiplier. */
   baseMultiplier: number;
   /** Compounding factor between steps (step N: `baseMultiplier * multiplierGrowth^N`). */
   multiplierGrowth: number;
-  /** The multiplier a burst never exceeds. */
+  /** The multiplier a ramp never exceeds. */
   maxMultiplier: number;
 };
 
@@ -312,8 +312,8 @@ export type EnemyConfig = {
   phase?: PhaseConfig;
   /** Present on the Corrupter: disables every tower within the radius. */
   corrupterAura?: CorrupterAuraConfig;
-  /** Present on speed-burst enemies: bursts faster every N tiles of path covered. */
-  speedBurst?: SpeedBurstConfig;
+  /** Present on speed-ramp enemies: permanently faster every N tiles of path covered. */
+  speedRamp?: SpeedRampConfig;
 };
 
 // Enemy instance
@@ -415,9 +415,9 @@ export type BossPathSwapRule = {
  * (the "Ferryman" mechanic); see `BossPathSwapRule`. Absent = the boss walks
  * one front like a plain boss.
  *
- * `speedBurst` optionally grants the boss the generic speed-burst ability (the
- * "Coil Runner" mechanic, Sector 3): the boss runs a short speed window every
- * `tilesPerStep` path tiles it covers, with the multiplier compounding per
+ * `speedRamp` optionally grants the boss the generic speed-ramp ability (the
+ * "Coil Runner" mechanic, Sector 3): every `tilesPerStep` path tiles the boss
+ * covers permanently raises its speed, with the multiplier compounding per
  * step until `maxMultiplier`. Absent = the boss walks at its base speed.
  */
 export type BossConfig = {
@@ -444,12 +444,12 @@ export type BossConfig = {
    */
   pathSwap?: BossPathSwapRule[];
   /**
-   * Optional speed-burst ability for the boss (the "Coil Runner" mechanic):
-   * the boss bursts faster every `tilesPerStep` path tiles it covers (the
+   * Optional speed-ramp ability for the boss (the "Coil Runner" mechanic):
+   * the boss permanently speeds up every `tilesPerStep` path tiles it covers (the
    * multiplier compounds per step up to `maxMultiplier`). Absent = the boss
    * walks at its base speed.
    */
-  speedBurst?: SpeedBurstConfig;
+  speedRamp?: SpeedRampConfig;
 };
 
 // Wave configuration

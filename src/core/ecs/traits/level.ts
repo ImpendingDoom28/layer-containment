@@ -25,7 +25,7 @@ export const IsLevel = trait();
  * (`getPlanetRadius(gridSize, tileSize)`) — stored here so the movement and
  * combat systems do not need the game store's `tileSize` to map flat field
  * coordinates onto the sphere. `tileSize` (world units per grid cell) is
- * stored too so tile-based mechanics (the speed-burst step distance) read it
+ * stored too so tile-based mechanics (the speed-ramp step distance) read it
  * from the level entity instead of the game store. `gridOffset` is the
  * board's flat-field center offset (the view's placement overlay reads the
  * store's copy; kept here so the whole level is one entity).

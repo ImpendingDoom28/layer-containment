@@ -344,15 +344,15 @@ describe("3D asset showcase level", () => {
     expect(distance).toBeLessThanOrEqual(corrupter!.corrupterAura!.radius);
   });
 
-  it("shows the speed-burst enemy with its acceleration config", () => {
-    // The showcase stands the speed-burst enemy in the enemy row (grid 11,3),
+  it("shows the speed-ramp enemy with its acceleration config", () => {
+    // The showcase stands the speed-ramp enemy in the enemy row (grid 11,3),
     // to the right of the splitter, so the frozen snapshot shows the same
     // "Sprinter" body the Coil Runner boss uses its ability on.
-    const sprinter = level.enemies.find((e) => e.speedBurst);
+    const sprinter = level.enemies.find((e) => e.speedRamp);
     expect(sprinter).toBeTruthy();
     expect(sprinter!.id).toBe(23);
     expect(sprinter!.type).toBe("tank");
-    expect(sprinter!.speedBurst).toEqual({
+    expect(sprinter!.speedRamp).toEqual({
       tilesPerStep: 5,
       baseMultiplier: 1.5,
       multiplierGrowth: 1.15,

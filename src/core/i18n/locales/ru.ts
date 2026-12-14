@@ -268,7 +268,6 @@ const ruValues = {
     },
     speed: {
       current: "Скорость ×{{multiplier}}",
-      bursting: "Рывок",
     },
   },
   editor: {

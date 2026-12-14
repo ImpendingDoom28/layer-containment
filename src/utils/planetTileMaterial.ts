@@ -11,6 +11,9 @@ export type PlanetTileMaterialParams = {
   tileHalfHeight: number;
   regolithHighlight: string;
   regolithShadow: string;
+  crackColor?: string;
+  crackWidth?: number;
+  crackDarkness?: number;
   transparent?: boolean;
   opacity?: number;
 };
@@ -37,6 +40,12 @@ export type PlanetTileMaterialParams = {
  * tile in the scene shares one GLSL program (`customProgramCacheKey`); the
  * slabs share one material per slab height (land regolith is painted in
  * world space, so no per-tile instance is needed at all).
+ *
+ * The shared field also carries the planet's crack lines (`planetCrackField`
+ * in `terrainNoise`): thin recessed lines (a dark color mix, a roughness
+ * lift, and a normal tilt away from each line's slope) carved into the slab
+ * tops with the same world-space sample as the exposed ring, so a crack runs
+ * continuously from a tile top across the board rim into the planet.
  */
 export const createPlanetTileMaterial = (
   params: PlanetTileMaterialParams
@@ -60,6 +69,15 @@ export const createPlanetTileMaterial = (
     };
     shader.uniforms["uRegolithShadow"] = {
       value: new Color(params.regolithShadow),
+    };
+    shader.uniforms["uCrackColor"] = {
+      value: new Color(params.crackColor ?? "#0b0f14"),
+    };
+    shader.uniforms["uCrackWidth"] = {
+      value: params.crackWidth ?? 0.055,
+    };
+    shader.uniforms["uCrackDarkness"] = {
+      value: params.crackDarkness ?? 0.82,
     };
 
     shader.vertexShader = shader.vertexShader.replace(
@@ -85,6 +103,9 @@ vPlanetLocalY = transformed.y;`
 uniform float uTileHalfHeight;
 uniform vec3 uRegolithHighlight;
 uniform vec3 uRegolithShadow;
+uniform vec3 uCrackColor;
+uniform float uCrackWidth;
+uniform float uCrackDarkness;
 varying float vPlanetTop;
 varying vec3 vPlanetWorldPos;
 varying float vPlanetLocalY;
@@ -95,7 +116,9 @@ ${TERRAIN_NOISE_GLSL}`
     // and the ground sphere form one continuous surface. The top face gets
     // the full treatment; the side faces (the slab's edges, visible at the
     // board rim / canyon edges / editor) darken toward the base along the
-    // slab's local Y.
+    // slab's local Y. The crack lines carve recessed cuts into the top face
+    // (the same world-space field the ring samples, so a crack runs
+    // continuously across the board rim).
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>
@@ -113,6 +136,9 @@ ${TERRAIN_NOISE_GLSL}`
 	reg = mix( reg, uRegolithHighlight, speckle * 0.16 );
 	reg = mix( reg, uRegolithShadow, grit * 0.22 );
 	reg *= 1.0 - seam * 0.18;
+	float crack = planetCrackField( tp * 1.6 ) * smoothstep( 0.35, 0.7, planetCrackField( tp * 0.4 ) );
+	float crackMask = smoothstep( 0.0, uCrackWidth, crack );
+	reg = mix( reg * ( 1.0 - uCrackDarkness ) + uCrackColor * 0.08, reg, crackMask );
 	float side = 1.0 - vPlanetTop;
 	float sideGrad = 1.0 - smoothstep( -uTileHalfHeight, uTileHalfHeight, vPlanetLocalY );
 	float sideGrain = 0.82 + 0.18 * ( 0.5 + grain * 0.5 );
@@ -121,19 +147,25 @@ ${TERRAIN_NOISE_GLSL}`
 }`
     );
 
-    // Roughness: matte regolith whose grain breathes the specular slightly.
+    // Roughness: matte regolith whose grain breathes the specular slightly;
+    // the cracks read rougher still (the recesses scatter light, not
+    // reflect it).
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <roughnessmap_fragment>",
       `#include <roughnessmap_fragment>
 {
 	float rGrain = terrainFbm( vPlanetWorldPos.xz * 5.0 );
 	roughnessFactor *= 0.92 + 0.08 * ( 0.5 + rGrain * 0.5 );
+	float crack = planetCrackField( vPlanetWorldPos.xz * 1.6 );
+	roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crack ) * 0.06 );
 }`
     );
 
     // Bump: tilt the fragment normal against the grain's slope (the minus is
     // what makes light travel across the surface) along the closed-form FBM
-    // gradient — the same technique as the path material.
+    // gradient — the same technique as the path material. The crack lines
+    // tilt the normal harder (the recess walls), away from each line's slope,
+    // so the lines read as cuts in the rock rather than painted lines.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
       `#include <normal_fragment_maps>
@@ -142,6 +174,11 @@ ${TERRAIN_NOISE_GLSL}`
 	vec3 tileWorldGrad = terrainFbmGradient( bp * 5.0 ) * 5.0;
 	vec3 tileViewGrad = ( viewMatrix * vec4( tileWorldGrad, 0.0 ) ).xyz;
 	normal = normalize( normal - 0.06 * tileViewGrad );
+	vec2 crackP = bp * 1.6;
+	float crackDx = planetCrackField( crackP + vec2( 0.02, 0.0 ) ) - planetCrackField( crackP - vec2( 0.02, 0.0 ) );
+	float crackDz = planetCrackField( crackP + vec2( 0.0, 0.02 ) ) - planetCrackField( crackP - vec2( 0.0, 0.02 ) );
+	vec3 crackViewGrad = ( viewMatrix * vec4( crackDx * 25.0, 0.0, crackDz * 25.0, 0.0 ) ).xyz;
+	normal = normalize( normal + 0.09 * crackViewGrad );
 }`
     );
   };

@@ -13,6 +13,11 @@
  * gradient is the exact derivative of `terrainFbm` (each value-noise octave
  * differentiates as `a_i * 2.13^i * u'(f)` with `u' = 6f(1 - f)`), so bump
  * shading can tilt the normal against the real grain.
+ *
+ * The same field carries the planet's crack lines (`planetCrackField`): a
+ * domain-warped, thresholded FBM whose zero-crossings are thin branching
+ * lines, shared by the tile tops, the exposed ring and the vein pulses, so
+ * the cracks read as one continuous network across the whole surface.
  */
 export const TERRAIN_NOISE_GLSL = `
 float terrainHash( vec2 p ) {
@@ -61,4 +66,10 @@ vec3 terrainFbmGradient( vec2 p ) {
 		s *= 2.13;
 	}
 	return vec3( g.x, 0.0, g.y );
+}
+float planetCrackField( vec2 p ) {
+	vec2 w = vec2( terrainFbm( p + vec2( 3.1, 7.7 ) ), terrainFbm( p + vec2( 8.3, 1.9 ) ) );
+	float f = terrainFbm( p + w * 0.8 );
+	float line = clamp( 1.0 - abs( f ) * 64.0, 0.0, 1.0 );
+	return line * line;
 }`;

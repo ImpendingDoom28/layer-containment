@@ -98,4 +98,42 @@ describe("createPlanetGroundMaterial", () => {
       "normal = normalize( normal - 0.06 * groundViewGrad );"
     );
   });
+
+  it("carves recessed crack lines (dark mix, roughness lift, normal tilt)", () => {
+    const mat = createPlanetGroundMaterial(sampleParams);
+    const shader: ShaderStub = {
+      uniforms: { ...minimalShaderForHook.uniforms },
+      vertexShader: minimalShaderForHook.vertexShader,
+      fragmentShader: minimalShaderForHook.fragmentShader,
+    };
+
+    const onBeforeCompile = mat.onBeforeCompile;
+    if (onBeforeCompile == null) {
+      throw new Error("expected onBeforeCompile");
+    }
+    onBeforeCompile(
+      shader as WebGLProgramParametersWithUniforms,
+      {} as WebGLRenderer
+    );
+
+    // The crack tint/width/darkness ride uniforms (one program for the scene).
+    expect(shader.uniforms["uCrackColor"]).toBeDefined();
+    expect(shader.uniforms["uCrackWidth"]).toBeDefined();
+    expect(shader.uniforms["uCrackDarkness"]).toBeDefined();
+
+    // Color: the crack field carves a recessed dark line into the regolith.
+    expect(shader.fragmentShader).toContain("planetCrackField( gp * 1.6 )");
+    expect(shader.fragmentShader).toContain("uCrackDarkness");
+    // Roughness: the recesses read rougher still.
+    expect(shader.fragmentShader).toContain(
+      "roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crack ) * 0.06 );"
+    );
+    // Bump: the crack lines tilt the normal (the recess walls), so they read
+    // as cuts in the rock rather than painted lines.
+    expect(shader.fragmentShader).toContain("crackDx");
+    expect(shader.fragmentShader).toContain("crackDz");
+    expect(shader.fragmentShader).toContain(
+      "normal = normalize( normal + 0.09 * crackViewGrad );"
+    );
+  });
 });

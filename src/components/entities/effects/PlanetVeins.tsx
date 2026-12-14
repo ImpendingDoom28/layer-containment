@@ -39,18 +39,18 @@ const VEIN_LIFT = 0.03;
 const MAX_BURSTS = 30;
 
 // Field tuning — kept in one place; the fragment shader receives these as
-// uniforms so the GLSL and the JS port (see `planetVeins`) can't drift. Each
-// filament is a bright thin core over a wide dim halo (light diffusing
-// through the rock), which gives the veins their depth.
-const VEIN_SHARP = 3.2;
-const VEIN_CORE_POWER = 8.0;
-const VEIN_HALO_POWER = 2.5;
+// uniforms so the GLSL and the JS port (see `planetVeins`) can't drift. The
+// network is the planet's crack field (`planetCrackField`), sampled in the
+// same world-space scale as the regolith shaders (world XZ * CRACK_SCALE),
+// so the pulses glow exactly through the recesses the surface carved. The
+// field is softened over CRACK_SOFTNESS (the same units as the regolith's
+// crack width) so the glow reads as light diffusing through the rock around
+// the channel; the core is a thin bright line, the halo a wide dim spread.
+const CRACK_SCALE = 1.6;
+const CRACK_SOFTNESS = 0.055;
+const VEIN_CORE_POWER = 3.0;
+const VEIN_HALO_POWER = 1.5;
 const VEIN_HALO_STRENGTH = 0.25;
-// The noise is sampled in bounded flat coordinates (a unit square scaled by
-// the burst radius), so the pattern never drifts into a large-scale
-// structure (the "concentric circles" artifact of sampling far-field
-// coordinates).
-const SHAPE_NOISE_BOUND = 1.5;
 // The one-shot pulse envelope (fractions of the lit part of a burst's cycle):
 // a quick rise, then the light sweeps outward from the centre to the rim
 // (the energy leaving the core), then a long fade-out (the longest part, so
@@ -70,12 +70,14 @@ const SOURCE_FALLOFF = 6.0;
 
 const VEIN_VERTEX_SHADER = /* glsl */ `
 varying vec3 vDir;
+varying vec3 vWorldPos;
 
 void main() {
   // The mesh is a sphere centred on the planet, so the normalised local
   // position is the surface direction (1 at the north pole, 0 at the
   // horizon's up component).
   vDir = normalize(position);
+  vWorldPos = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
@@ -91,19 +93,20 @@ uniform float uCycle[${MAX_BURSTS}];
 uniform float uDuty[${MAX_BURSTS}];
 uniform float uPhase[${MAX_BURSTS}];
 uniform float uPlanetRadius;
-uniform float uSharp;
 uniform float uCorePower;
 uniform float uHaloPower;
 uniform float uHaloStrength;
-uniform float uNoiseBound;
 uniform float uRiseEnd;
 uniform float uSweepEnd;
 uniform float uSweepBand;
 uniform float uSourceStrength;
 uniform float uSourceFalloff;
+uniform float uCrackScale;
+uniform float uCrackSoftness;
 uniform float uPeak;
 
 varying vec3 vDir;
+varying vec3 vWorldPos;
 
 ${TERRAIN_NOISE_GLSL}
 
@@ -112,9 +115,10 @@ void main() {
   float intensity = 0.0;
 
   // Each burst: a one-shot pulse that rises from inside the planet on its own
-  // per-load cycle — a soft source glow at a point, then the short vein
-  // network (the channel) revealed as a wave of light sweeps outward from the
-  // centre to the rim, then the whole thing fades out.
+  // per-load cycle — a soft source glow at a point, then the planet's crack
+  // network (the same recessed cuts the regolith shaders carve) revealed as a
+  // wave of light sweeps outward from the centre to the rim, then the whole
+  // thing fades out.
   for (int i = 0; i < ${MAX_BURSTS}; i++) {
     if (i >= uBurstCount) break;
 
@@ -133,17 +137,17 @@ void main() {
     if (localR >= uRadius[i]) continue;
 
     float dNorm = localR / uRadius[i];
-    float nx = (dx / uRadius[i]) * uNoiseBound;
-    float nz = (dz / uRadius[i]) * uNoiseBound;
-    float f = terrainFbm(vec2(nx, nz));
-    // A bright thin core (the channel itself) over a wide dim halo (light
-    // diffusing through the rock around it) — the core+halo split is what
-    // gives the veins their depth.
-    float veins = clamp(1.0 - abs(f) * uSharp, 0.0, 1.0);
-    float core = pow(veins, uCorePower);
-    float halo = pow(veins, uHaloPower) * uHaloStrength;
-    float cluster = 0.5 + 0.5 * terrainFbm(vec2(nx, nz) * 0.5);
-    float network = (core + halo) * cluster;
+    // The planet's crack field, sampled in world XZ at the same scale as the
+    // regolith shaders, so the pulse lights exactly the cracks the surface
+    // carved — the glow rides through the recesses, not on top of them. The
+    // field is softened over uCrackSoftness so it reads as light diffusing
+    // through the rock around the channel; the core is a thin bright line,
+    // the halo a wide dim spread.
+    float field = planetCrackField( vWorldPos.xz * uCrackScale );
+    float soft = smoothstep( 0.0, uCrackSoftness, field );
+    float core = pow( soft, uCorePower );
+    float halo = pow( soft, uHaloPower ) * uHaloStrength;
+    float network = core + halo;
     // Soft edge: the shape fades to zero at the disc rim (no hard circle).
     float edge = 1.0 - smoothstep(uRadius[i] * 0.7, uRadius[i], localR);
 
@@ -262,17 +266,17 @@ export const PlanetVeins: FC = memo(() => {
           uDuty: { value: new Float32Array(MAX_BURSTS) },
           uPhase: { value: new Float32Array(MAX_BURSTS) },
           uPlanetRadius: { value: radius },
-          uSharp: { value: VEIN_SHARP },
           uCorePower: { value: VEIN_CORE_POWER },
           uHaloPower: { value: VEIN_HALO_POWER },
           uHaloStrength: { value: VEIN_HALO_STRENGTH },
-          uNoiseBound: { value: SHAPE_NOISE_BOUND },
+          uCrackScale: { value: CRACK_SCALE },
+          uCrackSoftness: { value: CRACK_SOFTNESS },
           uRiseEnd: { value: RISE_FRACTION },
           uSweepEnd: { value: SWEEP_END },
           uSweepBand: { value: SWEEP_BAND },
           uSourceStrength: { value: SOURCE_STRENGTH },
           uSourceFalloff: { value: SOURCE_FALLOFF },
-          uPeak: { value: 0.3 },
+          uPeak: { value: 0.55 },
         },
         vertexShader: VEIN_VERTEX_SHADER,
         fragmentShader: VEIN_FRAGMENT_SHADER,

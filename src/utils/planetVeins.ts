@@ -1,11 +1,13 @@
 /**
  * The "living energy veins" effect: small one-shot vein pulses at randomised
  * positions on the visible planet surface. Each pulse rises from inside the
- * planet: a soft source glow at a point, then the short vein network (the
- * channel the energy travels through) is revealed as a wave of light sweeps
- * outward from the centre to the rim, and the whole thing fades out on a
- * per-burst cycle — sparse, scattered, one-shot pulses instead of a
- * continuous crawling web.
+ * planet: a soft source glow at a point, then the short vein network — the
+ * planet's own crack lines (`planetCrackField`, the same recessed cuts the
+ * regolith shaders carve) — is revealed as a wave of light sweeps outward
+ * from the centre to the rim, and the whole thing fades out on a per-burst
+ * cycle — sparse, scattered, one-shot pulses instead of a continuous
+ * crawling web. The pulses glow *through* the crack field, so the energy
+ * reads as coming from inside the rock, not painted on top of it.
  *
  * This is the single source of truth for the field's shape and timing. The
  * component's fragment shader inlines the same math (the shared
@@ -49,19 +51,6 @@ const LIT_SECONDS = 3.5;
 const RISE_FRACTION = 0.1;
 const SWEEP_END = 1.5 / LIT_SECONDS;
 
-// Field tuning. `VEIN_SHARP` carves the noise's zero-crossings into
-// filaments (only the near-zero isolines glow); the noise is sampled in
-// bounded local coordinates (the unit square scaled by the burst radius), so
-// the pattern is a self-contained patch. Each filament has two layers: a
-// thin, bright `core` (high power) and a wide, dim `halo` (low power) — the
-// light diffusing through the regolith around the channel, which is what
-// gives the veins their depth (a glowing channel in the rock, not a flat
-// painted line). A fixed low-frequency patchiness (half the vein frequency)
-// keeps the filaments gathered into organic clusters.
-const VEIN_SHARP = 3.2;
-const VEIN_CORE_POWER = 8.0;
-const VEIN_HALO_POWER = 2.5;
-const VEIN_HALO_STRENGTH = 0.25;
 // The pulse rises from inside the planet: a soft source glow at the centre
 // (light through the rock at the origin point), and the channel network is
 // revealed as a wave of light sweeps outward from the centre to the disc rim
@@ -71,11 +60,23 @@ const SWEEP_BAND = 0.18;
 const SOURCE_STRENGTH = 0.5;
 const SOURCE_FALLOFF = 6.0;
 
-// The noise is sampled in bounded flat coordinates (a unit square scaled by
-// the burst radius), so the pattern never drifts into a large-scale
-// structure (the "concentric circles" artifact of sampling far-field
-// coordinates).
-const SHAPE_NOISE_BOUND = 1.5;
+// The network is the planet's crack field (`planetCrackField` in
+// `terrainNoise`), sampled in the same world-space scale as the regolith
+// shaders (world XZ * CRACK_SCALE), so the pulse lights exactly the cracks
+// the surface carved. The field is softened over CRACK_SOFTNESS (in world
+// units, the same units as the regolith's `uCrackWidth`) so the glow reads
+// as light diffusing through the regolith around the channel, not a hard
+// line.
+const CRACK_SCALE = 1.6;
+const CRACK_SOFTNESS = 0.055;
+
+// The network's brightness layers: the `core` is the channel itself (a high
+// power keeps it thin and bright), the `halo` the light diffusing through the
+// rock around it (a low power, dim). The core+halo split is what gives the
+// pulses their depth.
+const VEIN_CORE_POWER = 3.0;
+const VEIN_HALO_POWER = 1.5;
+const VEIN_HALO_STRENGTH = 0.25;
 
 // Per-load randomness: every level load rolls a fresh burst set (positions,
 // sizes, timings), so the veins read as randomised locations, not a fixed
@@ -163,19 +164,32 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+// The crack field, ported from `planetCrackField` (in `TERRAIN_NOISE_GLSL`):
+// a domain-warped, thresholded FBM whose zero-crossings are thin branching
+// lines — the line mask (1 on a line, 0 away).
+const planetCrackField = (x: number, y: number): number => {
+  const wx = terrainFbm(x + 3.1, y + 7.7);
+  const wy = terrainFbm(x + 8.3, y + 1.9);
+  const f = terrainFbm(x + wx * 0.8, y + wy * 0.8);
+  const line = clamp(1 - Math.abs(f) * 64, 0, 1);
+  return line * line;
+};
+
 /**
- * The vein shape (0..1) at a local flat coordinate of a burst: a short vein
- * network (thresholded noise filaments, clustered) plus the source glow, both
- * confined to the disc (scaled by `radius`). The coordinates are bounded (the
- * unit square), so the pattern is a self-contained patch, not a far-field
- * structure. Each filament is a bright thin core over a wide dim halo (the
- * light diffusing through the rock around the channel), which is what gives
- * the veins their depth. `front` is the outward-sweep position (in disc
- * radii, from `computeBurstSweep`): the channel network is revealed up to the
- * leading edge (at `front - SWEEP_BAND`, softened over `SWEEP_BAND` — fully
- * revealed below it, fully dark at `front`), while the source glow (the point
- * the energy rises from inside the rock) is already lit — the pulse reads as
- * rising from a point, not as a patch fading in.
+ * The vein shape (0..1) at a local flat coordinate of a burst: the planet's
+ * crack network (`planetCrackField`, sampled in the same world-space scale as
+ * the regolith shaders — `worldX`, `worldZ` are the burst-local coordinates
+ * in the surface's own units) plus the source glow, both confined to the disc
+ * (scaled by `radius`). The network is a bright thin core over a wide dim
+ * halo (the light diffusing through the rock around the channel), which is
+ * what gives the pulses their depth — and because it *is* the carved crack
+ * field, the glow rides exactly through the surface's recesses. `front` is
+ * the outward-sweep position (in disc radii, from `computeBurstSweep`): the
+ * channel network is revealed up to the leading edge (at `front - SWEEP_BAND`,
+ * softened over `SWEEP_BAND` — fully revealed below it, fully dark at
+ * `front`), while the source glow (the point the energy rises from inside the
+ * rock) is already lit — the pulse reads as rising from a point, not as a
+ * patch fading in.
  */
 export const computeVeinBurstShape = (
   localX: number,
@@ -188,14 +202,15 @@ export const computeVeinBurstShape = (
   const d = Math.hypot(localX, localZ);
   if (d > radius) return 0;
   const dNorm = d / radius;
-  const nx = (localX / radius) * SHAPE_NOISE_BOUND;
-  const nz = (localZ / radius) * SHAPE_NOISE_BOUND;
-  const f = terrainFbm(nx, nz);
-  const veins = clamp(1 - Math.abs(f) * VEIN_SHARP, 0, 1);
-  const cluster = 0.5 + 0.5 * terrainFbm(nx * 0.5, nz * 0.5);
-  const core = Math.pow(veins, VEIN_CORE_POWER);
-  const halo = Math.pow(veins, VEIN_HALO_POWER) * VEIN_HALO_STRENGTH;
-  const network = (core + halo) * cluster;
+  // The crack field, softened over CRACK_SOFTNESS (in the surface's units) so
+  // the glow reads as light diffusing through the regolith around the
+  // channel: the raw line mask is a hard 1 on a line; squaring the soft mask
+  // keeps the channel thin while the halo power spreads the light around it.
+  const field = planetCrackField(localX * CRACK_SCALE, localZ * CRACK_SCALE);
+  const soft = smoothstep(0, CRACK_SOFTNESS, field);
+  const core = Math.pow(soft, VEIN_CORE_POWER);
+  const halo = Math.pow(soft, VEIN_HALO_POWER) * VEIN_HALO_STRENGTH;
+  const network = core + halo;
   // Soft edge: the shape fades to zero at the disc rim so there is no hard
   // circle around the burst.
   const edge = 1 - smoothstep(radius * 0.7, radius, d);

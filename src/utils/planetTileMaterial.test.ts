@@ -131,16 +131,15 @@ describe("createPlanetTileMaterial", () => {
 
     // The tile tops carry the same crack field as the ground sphere, sampled
     // in world XZ, so the cracks run continuously across the board rim. The
-    // field is computed once at main() scope and reused by the roughness and
-    // normal chunks (the expensive crack evaluation is not paid per chunk).
-    expect(shader.fragmentShader).toContain("vec2 crackP = vPlanetWorldPos.xz * 1.6;");
-    expect(shader.fragmentShader).toContain("float crackField = planetCrackField( crackP );");
+    // field is computed once at main() scope and reused by the roughness chunk
+    // (the expensive crack evaluation is not paid per chunk; a finite-difference
+    // normal tilt was too costly to keep under software GL).
     expect(shader.fragmentShader).toContain(
-      "float crackDx = planetCrackField( crackP + vec2( 0.02, 0.0 ) ) - crackField;"
+      "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );"
     );
-    expect(shader.fragmentShader).toContain("crackDx");
     expect(shader.fragmentShader).toContain(
-      "normal = normalize( normal + 0.09 * crackViewGrad );"
+      "roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );"
     );
+    expect(shader.fragmentShader).not.toContain("crackViewGrad");
   });
 });

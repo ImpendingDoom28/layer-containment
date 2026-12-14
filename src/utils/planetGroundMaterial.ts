@@ -99,14 +99,12 @@ ${TERRAIN_NOISE_GLSL}`
       `#include <color_fragment>
 // The crack field is expensive under software GL (each planetCrackField
 // evaluates three FBM octaves), so it is computed once here at main() scope
-// and reused by the roughness and normal chunks below — re-evaluating it per
-// chunk multiplied the fragment cost and stalled the WebGL scene on the
-// GPU-less CI runners. The forward-difference gradient reuses the centre
-// sample, so the whole crack treatment costs three field evaluations.
-vec2 crackP = vPlanetWorldPos.xz * 1.6;
-float crackField = planetCrackField( crackP );
-float crackDx = planetCrackField( crackP + vec2( 0.02, 0.0 ) ) - crackField;
-float crackDz = planetCrackField( crackP + vec2( 0.0, 0.02 ) ) - crackField;
+// and reused by the roughness chunk below — re-evaluating it per chunk
+// multiplied the fragment cost and stalled the WebGL scene on the GPU-less CI
+// runners (the Playwright suite ran past its job budget). The recesses read
+// through the colour and roughness alone; a finite-difference normal tilt was
+// too costly to keep.
+float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 {
 	vec2 gp = vPlanetWorldPos.xz;
 	float mottle = terrainFbm( gp * 0.9 );
@@ -143,9 +141,7 @@ float crackDz = planetCrackField( crackP + vec2( 0.0, 0.02 ) ) - crackField;
 
     // Bump: tilt the fragment normal against the grain's slope along the
     // closed-form FBM gradient (the minus makes light travel across the
-    // surface) — the same technique as the path material. The crack lines
-    // tilt the normal harder (the recess walls), away from each line's slope,
-    // so the lines read as cuts in the rock rather than painted lines.
+    // surface) — the same technique as the path material.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
       `#include <normal_fragment_maps>
@@ -154,8 +150,6 @@ float crackDz = planetCrackField( crackP + vec2( 0.0, 0.02 ) ) - crackField;
 	vec3 groundWorldGrad = terrainFbmGradient( bp * 5.0 ) * 5.0;
 	vec3 groundViewGrad = ( viewMatrix * vec4( groundWorldGrad, 0.0 ) ).xyz;
 	normal = normalize( normal - 0.06 * groundViewGrad );
-	vec3 crackViewGrad = ( viewMatrix * vec4( crackDx * 25.0, 0.0, crackDz * 25.0, 0.0 ) ).xyz;
-	normal = normalize( normal + 0.09 * crackViewGrad );
 }`
     );
   };

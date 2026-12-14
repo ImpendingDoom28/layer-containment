@@ -11,7 +11,8 @@ import {
 } from "../utils/pauseClock";
 import { useGameStore } from "./stores/useGameStore";
 import { useSettingsStore } from "./stores/useSettingsStore";
-import { useWaveStore } from "./stores/useWaveStore";
+import { gameEvents } from "../utils/eventEmitter";
+import { GameEvent } from "./types/enums/events";
 
 /**
  * The pause-aware simulation clock engine in pure TypeScript (no React, no
@@ -44,7 +45,8 @@ import { useWaveStore } from "./stores/useWaveStore";
  * double-invoke must not leak a second set of subscriptions.
  *
  * The last-enemy slow-mo beat reuses the same machinery: when the wave store
- * bumps `waveClearedPulse` (the field just cleared) while the world is running,
+ * receives the wave system's `WAVE_CLEARED` event (the field just cleared)
+ * while the world is running,
  * the engine marks a beat pending and the next running frame opens a slow-mo
  * segment — the world eases down to `SLOW_MO_RATE` for `SLOW_MO_BEAT_SECONDS`
  * of wall time and back, and effective game time advances at that rate for the
@@ -85,9 +87,9 @@ export const createPauseClockEngine = (): PauseClockEngine => {
   let transitionFrom = 1;
   let transitionElapsed = DILATION_DURATION;
   let reducedMotion = false;
-  // Last observed wave-cleared pulse: a bump while the world is running
-  // requests the slow-mo beat.
-  let lastClearedPulse = useWaveStore.getState().waveClearedPulse;
+  // The last-enemy slow-mo beat arrives as the wave system's `WAVE_CLEARED`
+  // event receipt (drained onto the bus by the event sink): the event while
+  // the world is running requests the beat.
   let pendingSlowMo = false;
   // Raw-clock end of the current slow-mo beat, or null while it is not open.
   let slowMoEnd: number | null = null;
@@ -132,9 +134,7 @@ export const createPauseClockEngine = (): PauseClockEngine => {
     }
   };
 
-  const onWaveCleared = (state: { waveClearedPulse: number }) => {
-    if (state.waveClearedPulse === lastClearedPulse) return;
-    lastClearedPulse = state.waveClearedPulse;
+  const onWaveCleared = () => {
     if (!isStopped()) pendingSlowMo = true;
   };
 
@@ -201,7 +201,7 @@ export const createPauseClockEngine = (): PauseClockEngine => {
       subscribed = true;
       unsubscribeState = useGameStore.subscribe(onStateChange);
       unsubscribeSettings = useSettingsStore.subscribe(onStateChange);
-      unsubscribeWave = useWaveStore.subscribe(onWaveCleared);
+      unsubscribeWave = gameEvents.on(GameEvent.WAVE_CLEARED, onWaveCleared);
     },
     dispose: () => {
       if (!subscribed) return;

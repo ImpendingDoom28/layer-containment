@@ -7,7 +7,7 @@ import {
   TowerGrid,
   type RelayBuffSourceData,
 } from "../traits/tower";
-import { useGameStore } from "../../stores/useGameStore";
+import { GameConfigTowerTypes } from "../traits/gameConfig";
 import { isAdjacent4 } from "../../../utils/mathUtils";
 import type { TowerConfig } from "../../types/game";
 
@@ -29,7 +29,9 @@ import type { TowerConfig } from "../../types/game";
  */
 
 const recomputeTowerStats = (world: World): void => {
-  const towerTypes = useGameStore.getState().towerTypes;
+  // The tower catalog is the game config, published on the world (the sim
+  // reads it from there instead of the game store).
+  const towerTypes = world.get(GameConfigTowerTypes) ?? null;
 
   // Gather the relay buff sources (SoA relay config) — relays are the only
   // buff sources, so this is a small list.

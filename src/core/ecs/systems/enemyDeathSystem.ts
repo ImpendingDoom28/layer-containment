@@ -2,6 +2,7 @@ import type { World } from "koota";
 
 import { enemyActions } from "../actions/enemyActions";
 import { EnemyState, IsEnemy, requestEnemyDeath } from "../traits/enemy";
+import type { GameStatus } from "../../types/game";
 import { EnemyLocomotion } from "../traits/locomotion";
 import { Position } from "../traits/position";
 import { EnemyMotion } from "../traits/enemy";
@@ -21,7 +22,8 @@ import { splitRequest } from "../traits/split";
  */
 export const runEnemyDeathSystem = (
   world: World,
-  simulationTimeSeconds: number
+  simulationTimeSeconds: number,
+  gameStatus: GameStatus
 ): void => {
   const pending = world.query(IsEnemy, EnemyState, requestEnemyDeath);
   if (pending.length === 0) return;
@@ -68,6 +70,6 @@ export const runEnemyDeathSystem = (
       );
     }
 
-    actions.removeEnemy(state.id, false);
+    actions.removeEnemy(state.id, false, gameStatus);
   }
 };

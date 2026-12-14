@@ -30,9 +30,11 @@ import {
 } from "../../utils/tilePlacement";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { levelActions } from "../ecs/actions/levelActions";
+import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
 import { towerActions } from "../ecs/actions/towerActions";
 import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { splitRequest } from "../ecs/traits/split";
+import { IsWaveState } from "../ecs/traits/wave";
 import { world } from "../ecs/world";
 import type { TileData } from "../types/utils";
 import { useGameStore } from "./useGameStore";
@@ -65,7 +67,6 @@ type LevelStoreState = {
   money: number;
 
   enemiesKilled: number;
-  currentWave: number;
   gridOffset: number;
   projectiles: Projectile[];
   isLevelConfigLoaded: boolean;
@@ -112,7 +113,6 @@ type LevelStoreActions = {
   incrementEnemiesKilled: () => void;
   setGridSize: (gridSize: number, tileSize: number) => void;
   setPathWaypoints: (pathWaypoints: PathWaypoint[][]) => void;
-  setCurrentWave: (wave: number | ((prev: number) => number)) => void;
   setTotalWaves: (totalWaves: number) => void;
   setWaveConfigs: (waveConfigs: WaveConfig[]) => void;
   setBuildings: (buildings: Building[]) => void;
@@ -135,7 +135,6 @@ type LevelStore = LevelStoreState & LevelStoreActions;
 const DEFAULT_STATE: LevelStoreState = {
   money: 0,
   enemiesKilled: 0,
-  currentWave: 0,
   gridOffset: 0,
   gridSize: 0,
   waters: [],
@@ -236,6 +235,12 @@ export const useLevelStore = create<LevelStore>((set) => ({
       enemyWeights: enemyWeights as Record<EnemyType, number> | null,
       quests: quests ?? [],
     });
+    // The game config's runtime-facing data (tower/enemy catalogs, tile size,
+    // sell multiplier) is published onto the world here too, so the sim reads
+    // it from there (the wave system's catalog gate, the portal-preview sizes,
+    // the enemy spawner, the combat system). Must run before anything reads
+    // the config traits.
+    publishGameConfigToWorld(world);
 
     const levelEnemies = enemies.map((enemy) => ({
       ...enemyTypes[enemy.type],
@@ -382,12 +387,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
     set({ buildings });
   },
 
-  setCurrentWave: (wave) => {
-    set((state) => ({
-      currentWave: typeof wave === "function" ? wave(state.currentWave) : wave,
-    }));
-  },
-
   setHoveredTile: (tile) => {
     set({ hoveredTile: tile });
   },
@@ -446,6 +445,12 @@ export const useLevelStore = create<LevelStore>((set) => ({
     // fresh one): leaving it would let the pipeline read stale paths / waves
     // for a level that is no longer loaded.
     levelActions(world).removeLevelEntity();
+    // The wave system's derived view state (the readiness flags, the portal
+    // previews) is world state now: the wave-state entity is destroyed with
+    // the level, and the next run's first wave-system tick reseeds it.
+    for (const entity of world.query(IsWaveState)) {
+      entity.destroy();
+    }
     set((state) => ({
       ...DEFAULT_STATE,
       // Keep the load id monotonic across resets so every (re)load gets a
@@ -477,9 +482,6 @@ export const setWaveConfigsSelector = (state: LevelStore) =>
   state.setWaveConfigs;
 export const setBuildingsSelector = (state: LevelStore) => state.setBuildings;
 export const projectilesSelector = (state: LevelStore) => state.projectiles;
-export const setCurrentWaveSelector = (state: LevelStore) =>
-  state.setCurrentWave;
-export const currentWaveSelector = (state: LevelStore) => state.currentWave;
 export const moneySelector = (state: LevelStore) => state.money;
 export const enemiesKilledSelector = (state: LevelStore) => state.enemiesKilled;
 export const isLevelConfigLoadedSelector = (state: LevelStore) =>

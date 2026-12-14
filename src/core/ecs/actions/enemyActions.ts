@@ -4,7 +4,7 @@ import { useAlmanacStore } from "../../stores/useAlmanacStore";
 import { useLevelStore } from "../../stores/useLevelStore";
 import { useGameStore } from "../../stores/useGameStore";
 import { getLevel } from "../selectors/level";
-import type { Enemy, TowerType } from "../../types/game";
+import type { Enemy, GameStatus, TowerType } from "../../types/game";
 import {
   enemyDodgedReceipt,
   enemyKilledReceipt,
@@ -133,10 +133,15 @@ const enemyToLocomotion = (enemyData: Enemy): EnemyLocomotionData => {
 
 /**
  * Settle a kill: reward, kill count, and the `ENEMY_KILLED` receipt (the event
- * sink emits it for the view). Private to the enemy domain.
+ * sink emits it for the view). Private to the enemy domain. The run status is
+ * a parameter (the pipeline stamps the frame with it), not a store read: the
+ * menu's ambient kills must not count toward the run's stats.
  */
-const handleEnemyDeath = (world: World, enemy: Enemy): void => {
-  const gameStatus = useGameStore.getState().gameStatus;
+const handleEnemyDeath = (
+  world: World,
+  enemy: Enemy,
+  gameStatus: GameStatus
+): void => {
   useLevelStore.getState().addMoney(enemy.reward);
   if (gameStatus !== "menu") {
     useLevelStore.getState().incrementEnemiesKilled();
@@ -301,7 +306,11 @@ export const enemyActions = createActions((world) => ({
     return true;
   },
 
-  removeEnemy: (enemyId: number, reachedEnd = false): boolean => {
+  removeEnemy: (
+    enemyId: number,
+    reachedEnd = false,
+    gameStatus: GameStatus = useGameStore.getState().gameStatus
+  ): boolean => {
     const entity = enemyEntitiesById.get(enemyId);
     if (!entity) return false;
 
@@ -342,7 +351,7 @@ export const enemyActions = createActions((world) => ({
         })
       );
     } else {
-      handleEnemyDeath(world, enemy);
+      handleEnemyDeath(world, enemy, gameStatus);
     }
 
     enemyEntitiesById.delete(enemyId);

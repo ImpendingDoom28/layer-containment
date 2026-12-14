@@ -1,14 +1,15 @@
 import { createActions, type Entity, type World } from "koota";
 
-import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
 import { useUpgradeStore } from "../../stores/useUpgradeStore";
-import { useWaveStore } from "../../stores/useWaveStore";
 import { buildWaveQueue } from "../../../utils/waveEnemyCounts";
 import { waveStartedReceipt } from "../traits/event";
 import { enemyActions } from "./enemyActions";
 import { getLevel } from "../selectors/level";
 import { runPortalNextEnemySizeSystem } from "../systems/portalNextEnemySizeSystem";
+import { GameConfigEnemyUpgrades } from "../traits/gameConfig";
+import { IsRun } from "../traits/gameRun";
+import { WaveCounter } from "../traits/runProgress";
 import { IsTower, PlacedBetweenWaves } from "../traits/tower";
 import {
   IsBuildPhase,
@@ -16,11 +17,13 @@ import {
   IsPortal,
   IsWave,
   IsWaveCleared,
+  IsWaveState,
   PendingSpawn,
   PortalPath,
   SpawnQueue,
   SpawnsFrom,
   WaveProgress,
+  WaveReadiness,
 } from "../traits/wave";
 
 const stackKey = (stack: readonly string[]) => stack.join("|");
@@ -71,7 +74,9 @@ export const buildNextWaveQueue = (world: World, targetWave: number): void => {
     totalWaves,
     pathWaypoints.length,
     boss,
-    useGameStore.getState().enemyUpgrades
+    // The upgrade catalog is the game config, published on the world (the
+    // simulation reads it from there instead of the game store).
+    world.get(GameConfigEnemyUpgrades) ?? null
   );
   if (!queue) return;
 
@@ -116,12 +121,13 @@ export const waveActions = createActions((world) => ({
    */
   startWave: (): void => {
     // `totalWaves` / `pathWaypoints` are the level's static data (the `IsLevel`
-    // entity); `currentWave` is the run's progress (the level store, until the
-    // GameRun entity in #5).
+    // entity); `currentWave` is the run's progress (the `IsRun` entity's
+    // wave counter).
     const level = getLevel(world);
     if (!level) return;
     const { totalWaves, pathWaypoints } = level;
-    const { currentWave } = useLevelStore.getState();
+    const runEntity = world.queryFirst(IsRun);
+    const currentWave = runEntity?.get(WaveCounter)?.currentWave ?? 0;
     if (currentWave >= totalWaves) return;
     // Hold wave 1 until the comet reveal has settled on the ground. The HUD
     // button is the only start path and it is withheld while `revealSettled`
@@ -131,14 +137,17 @@ export const waveActions = createActions((world) => ({
       const { cometReveal, levelEnterRun } = useLevelStore.getState();
       const currentReveal =
         cometReveal && cometReveal.run === levelEnterRun ? cometReveal : null;
+      const readiness = world.queryFirst(IsWaveState)?.get(WaveReadiness);
       // `armed` (comet in flight) is always blocked; after the impact, only
       // start once the portals have settled (`revealSettled`, maintained by
       // `runWaveSystem`). The explicit `armed` check also closes the single
-      // frame before the first tick in which `revealSettled` is still `true`.
+      // frame before the first tick in which `revealSettled` is still `true`
+      // (a missing wave-state entity means no tick ran yet: treat it as
+      // settled, the same default the wave system seeds).
       if (
         currentReveal &&
         (currentReveal.phase === "armed" ||
-          !useWaveStore.getState().revealSettled)
+          (readiness ? !readiness.revealSettled : false))
       ) {
         return;
       }
@@ -156,8 +165,20 @@ export const waveActions = createActions((world) => ({
     }
 
     const nextWave = currentWave + 1;
-    useWaveStore.getState().setNextWaveReady(false);
-    useLevelStore.getState().setCurrentWave(nextWave);
+    // The run's wave counter and the readiness flags are world state now:
+    // the wave system republishes readiness on the next frame; clearing it
+    // here closes the start-to-next-tick window (the HUD button hides at
+    // once).
+    const readinessEntity = world.queryFirst(IsWaveState);
+    if (readinessEntity) {
+      readinessEntity.set(WaveReadiness, {
+        nextWaveReady: false,
+        revealSettled: readinessEntity.get(WaveReadiness)!.revealSettled,
+      });
+    }
+    if (runEntity) {
+      runEntity.set(WaveCounter, { currentWave: nextWave });
+    }
     // The build phase the towers were placed in is over: clear the
     // `PlacedBetweenWaves` tag from every tower entity (the full-price
     // refund flag), so they (and anything placed mid-wave) sell at the
@@ -208,7 +229,8 @@ export const waveActions = createActions((world) => ({
     const level = getLevel(world);
     if (!level) return 0;
     const { totalWaves } = level;
-    const { currentWave } = useLevelStore.getState();
+    const currentWave =
+      world.queryFirst(IsRun)?.get(WaveCounter)?.currentWave ?? 0;
     if (currentWave === 0 || currentWave > totalWaves) return 0;
     const activeQueueLength = world.queryFirst(IsWave)
       ? world.query(IsPendingSpawn).length

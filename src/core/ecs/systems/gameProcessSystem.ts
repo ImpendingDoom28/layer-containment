@@ -5,13 +5,14 @@ import { requestBaseDefeat } from "../traits/base";
 import { IsRun, requestWin } from "../traits/gameRun";
 import { gameOverReceipt, gameWonReceipt } from "../traits/event";
 import { useGameStore } from "../../stores/useGameStore";
+import type { GameStatus } from "../../types/game";
 
-export const runWinSystem = (world: World) => {
+export const runWinSystem = (world: World, gameStatus: GameStatus) => {
   const run = world.queryFirst(IsRun, requestWin);
   if (!run) return;
 
   const gameStore = useGameStore.getState();
-  if (gameStore.gameStatus === "playing") {
+  if (gameStatus === "playing") {
     gameStore.setGameStatus("won");
     // Signal the run ended; the stats system flushes the receipts raised in
     // this same frame so the end screen freezes a complete snapshot.
@@ -24,12 +25,15 @@ export const runWinSystem = (world: World) => {
   run.remove(requestWin);
 };
 
-export const runBaseDefeatSystem = (world: World) => {
+export const runBaseDefeatSystem = (
+  world: World,
+  gameStatus: GameStatus
+) => {
   const pendingRequests = world.query(requestBaseDefeat);
   if (pendingRequests.length === 0) return;
 
   const gameStore = useGameStore.getState();
-  if (gameStore.gameStatus === "playing") {
+  if (gameStatus === "playing") {
     gameStore.setGameStatus("gameOver");
     // Signal the run ended; the stats system flushes the receipts raised in
     // this same frame so the end screen freezes a complete snapshot.

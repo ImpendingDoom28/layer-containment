@@ -14,6 +14,7 @@ import { isBase } from "../ecs/traits/base";
 import { damageRequest } from "../ecs/traits/damage";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { IsRun, requestWin } from "../ecs/traits/gameRun";
+import { WaveCounter } from "../ecs/traits/runProgress";
 import { HealthInfo } from "../ecs/traits/health";
 import { IsTower } from "../ecs/traits/tower";
 import {
@@ -110,6 +111,7 @@ const frame: SimulationFrame = {
   deltaSeconds: 0.05,
   simulationTimeSeconds: 1,
   canResolveGameplay: true,
+  gameStatus: "playing",
 };
 
 const makeSession = (
@@ -233,7 +235,11 @@ describe("createGameSession lifecycle", () => {
     expect(testWorld.query(moneyEarnedRequest)).toHaveLength(0);
     expect(useUpgradeStore.getState().levelEnemyUpgradeStack).toEqual([]);
     expect(useUpgradeStore.getState().pendingEnemyUpgradeGate).toBe(false);
-    expect(useLevelStore.getState().currentWave).toBe(0);
+    // The run's wave counter lives on the `IsRun` entity now (the wave
+    // system and the wave actions read/write it from the world).
+    expect(
+      testWorld.queryFirst(IsRun)?.get(WaveCounter)?.currentWave ?? 0
+    ).toBe(0);
     expect(testWorld.queryFirst(isBase)?.get(HealthInfo)).toMatchObject({
       currentHealth: 37,
     });

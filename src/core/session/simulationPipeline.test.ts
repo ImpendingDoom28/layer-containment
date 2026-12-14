@@ -10,6 +10,7 @@ const frame: SimulationFrame = {
   deltaSeconds: 0.25,
   simulationTimeSeconds: 12,
   canResolveGameplay: true,
+  gameStatus: "playing",
 };
 
 const createSystems = (calls: string[]): SimulationPipelineSystems => ({

@@ -34,6 +34,10 @@ import {
 import { Position } from "../traits/position";
 import type { TowerTargeting, TowerType } from "../../types/game";
 import { GameEvent } from "../../types/enums/events";
+import {
+  GameConfigScalars,
+  GameConfigTowerTypes,
+} from "../traits/gameConfig";
 import { towerPlacedReceipt, towerSoldReceipt } from "../traits/event";
 import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
@@ -57,7 +61,9 @@ const spawnTowerEntity = (
   z: number,
   placedBetweenWaves: boolean
 ): Entity => {
-  const cfg = useGameStore.getState().towerTypes?.[type];
+  // The tower catalog is the game config, published on the world (the sim
+  // reads it from there instead of the game store).
+  const cfg = (world.get(GameConfigTowerTypes) ?? null)?.[type] ?? null;
   const existing = towerEntitiesById.get(id);
   if (existing && existing.isAlive()) existing.destroy();
 
@@ -162,11 +168,13 @@ export const towerActions = createActions((world) => ({
     gridZ: number,
     placedBetweenWaves: boolean
   ): Entity | undefined => {
-    const gameStore = useGameStore.getState();
-    const levelStore = useLevelStore.getState();
-    const cfg = gameStore.towerTypes?.[type];
-    if (!cfg) return undefined;
+    // The tower catalog and the config scalars are the game config, published
+    // on the world (the sim reads it from there instead of the game store).
+    const scalars = world.get(GameConfigScalars);
+    const cfg = (world.get(GameConfigTowerTypes) ?? null)?.[type] ?? null;
+    if (!cfg || !scalars) return undefined;
 
+    const levelStore = useLevelStore.getState();
     const placementState = levelStore.getTilePlacementState(gridX, gridZ);
     const denyReason = getTowerPlacementDenyReason(
       levelStore.money >= cfg.cost,
@@ -176,12 +184,12 @@ export const towerActions = createActions((world) => ({
       const x = tileToWorldCoordinate(
         gridX,
         levelStore.gridSize,
-        gameStore.tileSize
+        scalars.tileSize
       );
       const z = tileToWorldCoordinate(
         gridZ,
         levelStore.gridSize,
-        gameStore.tileSize
+        scalars.tileSize
       );
       gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
         reason: denyReason,
@@ -197,12 +205,12 @@ export const towerActions = createActions((world) => ({
     const x = tileToWorldCoordinate(
       gridX,
       levelStore.gridSize,
-      gameStore.tileSize
+      scalars.tileSize
     );
     const z = tileToWorldCoordinate(
       gridZ,
       levelStore.gridSize,
-      gameStore.tileSize
+      scalars.tileSize
     );
     const entity = spawnTowerEntity(
       world,
@@ -221,7 +229,7 @@ export const towerActions = createActions((world) => ({
     statsActions(world).recordTowerPurchase(type, cfg.cost);
     // The placement flow clears the pending shop selection (the view-layer
     // part of the original `placeTower` hook).
-    gameStore.setSelectedTowerTypeToPlace(null);
+    useGameStore.getState().setSelectedTowerTypeToPlace(null);
 
     world.spawn(
       towerPlacedReceipt({
@@ -231,7 +239,7 @@ export const towerActions = createActions((world) => ({
         gridZ,
         worldPosition: {
           x,
-          y: getEmitterAlongNormal(type, gameStore.towerHeight),
+          y: getEmitterAlongNormal(type, scalars.towerHeight),
           z,
         },
       })
@@ -248,11 +256,18 @@ export const towerActions = createActions((world) => ({
     const entity = towerEntitiesById.get(towerId);
     if (!entity) return false;
 
-    const gameStore = useGameStore.getState();
-    const snapshot = toTowerSnapshot(entity, gameStore.towerTypes);
+    // The tower catalog and the sell multiplier are the game config,
+    // published on the world (the sim reads it from there instead of the
+    // game store).
+    const scalars = world.get(GameConfigScalars);
+    const snapshot = toTowerSnapshot(
+      entity,
+      world.get(GameConfigTowerTypes) ?? null
+    );
+    if (!scalars) return false;
     const sellPrice = getTowerSellPrice(
       snapshot,
-      gameStore.towerSellPriceMultiplier
+      scalars.towerSellPriceMultiplier
     );
     useLevelStore.getState().addMoney(sellPrice);
 
@@ -264,7 +279,7 @@ export const towerActions = createActions((world) => ({
         sellPrice,
         worldPosition: {
           x: position?.x ?? 0,
-          y: getEmitterAlongNormal(snapshot.type, gameStore.towerHeight),
+          y: getEmitterAlongNormal(snapshot.type, scalars.towerHeight),
           z: position?.z ?? 0,
         },
       })

@@ -175,8 +175,8 @@ describe("enemyActions", () => {
     let nextChildId = 100;
     actions.spawnEnemy(splitterEnemy(1, 100));
     actions.damageEnemy(1, 100);
-    runEnemyDeathSystem(testWorld, 0);
-    runEnemyDeathSystem(testWorld, SPLITTER_DEATH_PREBURST_SECONDS);
+    runEnemyDeathSystem(testWorld, 0, "playing");
+    runEnemyDeathSystem(testWorld, SPLITTER_DEATH_PREBURST_SECONDS, "playing");
     runEnemySplitSystem(testWorld, () => nextChildId++);
 
     // The parent is gone; every remaining enemy is a split child, and all of
@@ -523,13 +523,13 @@ describe("enemyActions.getRemainingEnemyCount (wave-end clarity)", () => {
 
     // The first pass stamps the pre-burst window: the dead splitter lingers
     // (still counted) while the squash-stretch anticipation plays.
-    runEnemyDeathSystem(testWorld, 0);
+    runEnemyDeathSystem(testWorld, 0, "playing");
     expect(actions.getLivingEnemyCount()).toBe(0);
     expect(actions.getRemainingEnemyCount()).toBe(1);
 
     // The window elapses; the death system settles the kill: parent
     // destroyed, split pending.
-    runEnemyDeathSystem(testWorld, SPLITTER_DEATH_PREBURST_SECONDS);
+    runEnemyDeathSystem(testWorld, SPLITTER_DEATH_PREBURST_SECONDS, "playing");
     expect(actions.getLivingEnemyCount()).toBe(0);
     expect(actions.getRemainingEnemyCount()).toBe(1);
 
@@ -548,9 +548,9 @@ describe("enemyActions.getRemainingEnemyCount (wave-end clarity)", () => {
     expect(actions.getLivingEnemyCount()).toBe(0);
     expect(actions.getRemainingEnemyCount()).toBe(children.length);
 
-    runEnemyDeathSystem(testWorld, 0);
+    runEnemyDeathSystem(testWorld, 0, "playing");
     expect(actions.getRemainingEnemyCount()).toBe(children.length);
-    runEnemyDeathSystem(testWorld, SPLITTER_DEATH_PREBURST_SECONDS + 0.05);
+    runEnemyDeathSystem(testWorld, SPLITTER_DEATH_PREBURST_SECONDS + 0.05, "playing");
     // Only now is the field actually cleared up.
     expect(actions.getRemainingEnemyCount()).toBe(0);
     expect(actions.getLivingEnemyCount()).toBe(0);
@@ -563,7 +563,7 @@ describe("enemyActions.getRemainingEnemyCount (wave-end clarity)", () => {
     actions.damageEnemy(20, 100);
     expect(actions.getRemainingEnemyCount()).toBe(1);
 
-    runEnemyDeathSystem(testWorld, 0);
+    runEnemyDeathSystem(testWorld, 0, "playing");
     expect(actions.getRemainingEnemyCount()).toBe(0);
   });
 });

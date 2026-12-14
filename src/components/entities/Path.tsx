@@ -1,4 +1,5 @@
 import { FC, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useQueryFirst, useTrait } from "koota/react";
 
 import {
   BoxGeometry,
@@ -30,9 +31,9 @@ import {
   useGameStore,
 } from "../../core/stores/useGameStore";
 import {
-  portalNextEnemySizeSelector,
-  useWaveStore,
-} from "../../core/stores/useWaveStore";
+  IsWaveState,
+  PortalNextEnemySize,
+} from "../../core/ecs/traits/wave";
 import {
   levelEnemyUpgradeStackSelector,
   useUpgradeStore,
@@ -100,13 +101,16 @@ export const Path: FC<PathProps> = memo(
     const upgradeStack = useUpgradeStore(levelEnemyUpgradeStackSelector);
 
     // The size the portal adjusts to: the *next* enemy this portal will
-    // actually spawn, published by the wave system. It pre-builds the next
-    // wave's spawn queue during the build phase (so the portal already knows
-    // the true randomized order before the wave starts) and re-publishes it as
-    // the queue drains — each portal thus readsjusts right before its next
-    // enemy emerges. Bosses are excluded from the sizing.
-    const portalNextSizes = useWaveStore(portalNextEnemySizeSelector);
-    const portalEnemySize = portalNextSizes[pathIndex] ?? null;
+    // actually spawn, published on the world by the portal-preview system.
+    // It pre-builds the next wave's spawn queue during the build phase (so the
+    // portal already knows the true randomized order before the wave starts)
+    // and re-publishes it as the queue drains — each portal thus readjusts
+    // right before its next enemy emerges. Bosses are excluded from the
+    // sizing. The world is the source of truth (no store mirror); reading the
+    // published record re-renders only when it changes.
+    const waveStateEntity = useQueryFirst(IsWaveState);
+    const portalNextSizes = useTrait(waveStateEntity, PortalNextEnemySize);
+    const portalEnemySize = portalNextSizes?.[pathIndex] ?? null;
 
     const [path, segments] = useMemo(() => {
       const path = pathWaypoints[pathIndex];

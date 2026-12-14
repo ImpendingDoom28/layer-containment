@@ -23,7 +23,9 @@ import {
   pauseWhenTabHiddenSelector,
   useSettingsStore,
 } from "../stores/useSettingsStore";
-import { nextWaveReadySelector, useWaveStore } from "../stores/useWaveStore";
+import { useQueryFirst, useTrait } from "koota/react";
+
+import { IsWaveState, WaveReadiness } from "../ecs/traits/wave";
 import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 
@@ -41,7 +43,12 @@ export const useGameSystem = () => {
   const setShowSettings = useGameStore(setShowSettingsSelector);
 
   const pauseWhenTabHidden = useSettingsStore(pauseWhenTabHiddenSelector);
-  const nextWaveReady = useWaveStore(nextWaveReadySelector);
+
+  // The pause gate reads the wave system's published readiness flag straight
+  // from the world (the wave-state entity), not the old wave store.
+  const waveStateEntity = useQueryFirst(IsWaveState);
+  const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
+  const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
 
   useLayoutEffect(() => {
     const onVisibilityChange = () => {

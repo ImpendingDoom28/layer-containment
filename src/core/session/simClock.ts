@@ -1,6 +1,7 @@
 import { SIM_SPEED } from "../flags/simSpeed";
 import { createPauseClockEngine } from "../clock";
 import { clampFrameDelta, MAX_FRAME_DELTA } from "../../utils/gameDelta";
+import { useGameStore } from "../stores/useGameStore";
 import { useSettingsStore } from "../stores/useSettingsStore";
 import type { SimulationFrame } from "./types";
 
@@ -71,6 +72,7 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
           deltaSeconds: 0,
           simulationTimeSeconds: 0,
           canResolveGameplay: false,
+          gameStatus: useGameStore.getState().gameStatus,
         }),
       dispose: () => undefined,
     };
@@ -157,6 +159,7 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
         deltaSeconds: frameDelta,
         simulationTimeSeconds: viewTime,
         canResolveGameplay,
+        gameStatus: useGameStore.getState().gameStatus,
       });
       return;
     }
@@ -175,6 +178,7 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
         simulationTimeSeconds: simTime,
         viewTimeSeconds: viewTime,
         canResolveGameplay,
+        gameStatus: useGameStore.getState().gameStatus,
       });
     }
   };

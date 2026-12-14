@@ -3,11 +3,19 @@ import type { Object3D } from "three";
 
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import type { LevelConfigData } from "../configs/levelConfig";
+import type { GameStatus } from "../types/game";
 import type { Projectile } from "../types/game";
 import type { SimClock } from "./simClock";
 
 export type SimulationFrame = {
   deltaSeconds: number;
+  /**
+   * The app's game status at the frame's start: the simulation's single
+   * app-state input (the wave system gates on it, the session resolves the
+   * win/loss transitions). The pipeline passes it through so the systems never
+   * read the game store themselves.
+   */
+  gameStatus: GameStatus;
   /**
    * The session's own simulation clock. Normally identical to the scene's
    * (view) clock; under the e2e fast-forward (`SIM_SPEED` > 1) it advances

@@ -1,8 +1,8 @@
 import type { World } from "koota";
 
 import { enemyActions } from "../actions/enemyActions";
+import { GameConfigEnemyTypes } from "../traits/gameConfig";
 import { splitRequest, type SplitRequestData } from "../traits/split";
-import { useGameStore } from "../../stores/useGameStore";
 import type { Enemy } from "../../types/game";
 
 /** Children keep the parent's speed but are visibly weaker: less HP, smaller. */
@@ -37,9 +37,10 @@ const clampChildProgress = (value: number) =>
  */
 const buildSplitChild = (
   id: number,
-  request: SplitRequestData
+  request: SplitRequestData,
+  enemyTypes: Record<string, { name: string }> | null
 ): Enemy => {
-  const config = useGameStore.getState().enemyTypes?.[request.type];
+  const config = enemyTypes?.[request.type];
   const name = config?.name ?? request.type;
 
   const health = Math.max(1, Math.round(request.health * CHILD_HEALTH_FRACTION));
@@ -80,12 +81,17 @@ export const runEnemySplitSystem = (
   if (pending.length === 0) return;
 
   const actions = enemyActions(world);
+  // The enemy catalog is the game config, published on the world (the sim
+  // reads it from there instead of the game store).
+  const enemyTypes = world.get(GameConfigEnemyTypes) ?? null;
   for (const entity of pending) {
     const request = entity.get(splitRequest);
     if (request) {
       const count = randomIntInRange(request.minChildren, request.maxChildren);
       for (let i = 0; i < count; i += 1) {
-        actions.spawnEnemy(buildSplitChild(getNextEnemyId(), request));
+        actions.spawnEnemy(
+          buildSplitChild(getNextEnemyId(), request, enemyTypes)
+        );
       }
     }
     entity.destroy();

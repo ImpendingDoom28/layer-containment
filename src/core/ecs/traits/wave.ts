@@ -51,6 +51,38 @@ export const IsWaveCleared = trait();
  */
 export const IsBuildPhase = trait();
 
+/**
+ * Tags the world's single wave-state entity: the wave system's derived view
+ * state that outlives the active `IsWave` (the readiness flags). Spawned on
+ * the wave system's first tick, torn down with the level on reset.
+ */
+export const IsWaveState = trait();
+
+/**
+ * SoA: the wave system's derived view state — whether the next wave may be
+ * started (`nextWaveReady`) and whether the level's comet reveal has settled
+ * on the ground (`revealSettled`, the wave-1 gate). The HUD's start-wave
+ * button, the pause gate, and the in-canvas preview read it through
+ * `useTrait` instead of the old wave store. Written only on change so
+ * subscribers do not re-render on idle ticks.
+ */
+export const WaveReadiness = trait({ nextWaveReady: true, revealSettled: true });
+export type WaveReadinessData = TraitRecord<typeof WaveReadiness>;
+
+/**
+ * AoS: the per-portal "next enemy" sizes the portals ease toward — keyed by
+ * the portal's path index, values the enemy size (or `null` for no preview).
+ * Published by the portal-preview system (it reads the pending queue and the
+ * enemy config from the world) and consumed by the `Portal` render component
+ * through `useTrait` — the old wave store's `portalNextEnemySize` mirror is
+ * gone with it. A fresh empty record per world (AoS callback trait).
+ */
+export type PortalNextEnemySizes = Record<number, number | null>;
+
+export const PortalNextEnemySize = trait(
+  (): PortalNextEnemySizes => ({})
+);
+
 /** Tags a spawn-portal entity — one per level path, per run. */
 export const IsPortal = trait();
 

@@ -3,25 +3,29 @@ import type { Entity, World } from "koota";
 import { SLOW_MO_BEAT_SECONDS, SLOW_MO_RATE } from "../../../constants/slowMo";
 import type { EnemyUpgradeId } from "../../types/game";
 import { isRevealSettled } from "../../utils/revealSettle";
-import { useGameStore } from "../../stores/useGameStore";
-import { useLevelStore } from "../../stores/useLevelStore";
-import { useUpgradeStore } from "../../stores/useUpgradeStore";
 import { getLevel } from "../selectors/level";
-import { useWaveStore } from "../../stores/useWaveStore";
+import { useGameStore } from "../../stores/useGameStore";
+import { useUpgradeStore } from "../../stores/useUpgradeStore";
+import { GameConfigEnemyUpgrades } from "../traits/gameConfig";
+import { WaveCounter } from "../traits/runProgress";
 import type { SimulationFrame } from "../../session/types";
 import { enemyActions } from "../actions/enemyActions";
 import { buildNextWaveQueue } from "../actions/waveActions";
 import { spawnLevelEnemy } from "../spawnLevelEnemy";
 import { IsRun, requestWin } from "../traits/gameRun";
 import { IsTower, TowerGrid } from "../traits/tower";
+import { waveClearedPulseReceipt } from "../traits/event";
 import {
   IsBuildPhase,
   IsPendingSpawn,
   IsWave,
   IsWaveCleared,
+  IsWaveState,
   PendingSpawn,
+  PortalNextEnemySize,
   SpawnQueue,
   WaveProgress,
+  WaveReadiness,
 } from "../traits/wave";
 import { runPortalNextEnemySizeSystem } from "./portalNextEnemySizeSystem";
 
@@ -35,10 +39,30 @@ const SLOW_MO_COMPLETION_BUDGET_SECONDS = SLOW_MO_BEAT_SECONDS * SLOW_MO_RATE;
 /**
  * The wave system, stateless: all of its state lives on world entities — the
  * active `IsWave` (its `WaveProgress`), the pending spawn entities (the active
- * / prebuilt queue), the `IsRun` (win requests), plus the wave store for the
- * derived view state (`nextWaveReady`, `revealSettled`, the slow-mo pulse,
- * the portal previews).
+ * / prebuilt queue), the `IsRun` (the wave counter, the win request), the
+ * build-phase tag. The app status arrives on the frame (the session's single
+ * app-state input) and the wave-cleared beat is an event receipt the clock
+ * engine listens for — no store reads on the simulation's hot path.
  */
+/**
+ * The wave-state entity: the wave system's derived view state (the
+ * readiness flags) and, in the future, the portal previews. Spawned on the
+ * first tick (the level store's `resetLevelState` tears it down with the
+ * level) and kept for the world's lifetime otherwise.
+ */
+const ensureWaveStateEntity = (world: World): Entity | undefined => {
+  const existing = world.queryFirst(IsWaveState);
+  if (existing) return existing;
+  // The readiness and portal-preview records are AoS traits: spawn them with
+  // the entity (a tag-only spawn leaves their stores unallocated, so a later
+  // `set` on them would crash).
+  return world.spawn(
+    IsWaveState,
+    WaveReadiness({ nextWaveReady: true, revealSettled: true }),
+    PortalNextEnemySize()
+  );
+};
+
 export const runWaveSystem = (
   world: World,
   frame: SimulationFrame,
@@ -47,10 +71,11 @@ export const runWaveSystem = (
   if (!frame.canResolveGameplay) return;
   if (useGameStore.getState().gameStatus !== "playing") return;
 
-  // `totalWaves` is the level's static data (the `IsLevel` entity); `currentWave`
-  // is the run's progress (the level store, until the GameRun entity in #5).
+  // `totalWaves` is the level's static data (the `IsLevel` entity);
+  // `currentWave` is the run's progress (the `IsRun` entity's `WaveCounter`).
   const level = getLevel(world);
-  const { currentWave } = useLevelStore.getState();
+  const runEntity = world.queryFirst(IsRun);
+  const currentWave = runEntity?.get(WaveCounter)?.currentWave ?? 0;
   const totalWaves = level?.totalWaves ?? 0;
 
   const waveEntity = world.queryFirst(IsWave);
@@ -76,13 +101,11 @@ export const runWaveSystem = (
   // that runs when the delay elapses.
   const nextWaveReady =
     currentWave === 0 || (currentWave < totalWaves && waveCleared);
-  if (useWaveStore.getState().nextWaveReady !== nextWaveReady) {
-    useWaveStore.getState().setNextWaveReady(nextWaveReady);
-  }
   // Wave 1 must not start until the comet reveal has settled on the ground
-  // (the portals have finished rising out of the scorch). Tracked in the
-  // wave store (not folded into `nextWaveReady`) so the "waiting for the
-  // next wave" pause-blocking is unchanged while the comet is in flight.
+  // (the portals have finished rising out of the scorch). The readiness flags
+  // are published on the wave-state entity (see below) — not folded into
+  // `nextWaveReady` — so the "waiting for the next wave" pause-blocking is
+  // unchanged while the comet is in flight.
   //
   // `revealedAt` is stamped on the scene's *view* clock (the FX runs at wall
   // time), so the gate compares against `viewTimeSeconds` — under the e2e
@@ -93,8 +116,20 @@ export const runWaveSystem = (
     currentWave === 0
       ? isRevealSettled(frame.viewTimeSeconds ?? frame.simulationTimeSeconds)
       : true;
-  if (useWaveStore.getState().revealSettled !== revealSettled) {
-    useWaveStore.getState().setRevealSettled(revealSettled);
+  // The derived view state (the readiness flags) is published on a dedicated
+  // wave-state entity (the `IsWaveState` tag + the `WaveReadiness` SoA); the
+  // HUD/GUI read it through `useTrait` and the pause gate through
+  // `waveActions`. Written only on change so `useTrait` subscribers do not
+  // re-render on idle ticks.
+  const readyEntity = ensureWaveStateEntity(world);
+  const readyState = readyEntity?.get(WaveReadiness);
+  if (
+    readyEntity &&
+    readyState &&
+    (readyState.nextWaveReady !== nextWaveReady ||
+      readyState.revealSettled !== revealSettled)
+  ) {
+    readyEntity.set(WaveReadiness, { nextWaveReady, revealSettled });
   }
 
   // Keep the build-phase tag in sync: on at wave 0 (the initial build phase)
@@ -128,7 +163,14 @@ export const runWaveSystem = (
         clearedAt: frame.simulationTimeSeconds,
       });
       waveEntity.add(IsWaveCleared);
-      useWaveStore.getState().bumpWaveClearedPulse();
+      // The last-enemy slow-mo beat is an event receipt: the pause-clock
+      // engine listens for it on the event bus and opens its slow-mo segment
+      // (the event sink drains the receipt at the end of this frame). The
+      // receipt carries the clear time so the event payload matches its
+      // documented simulation-time contract.
+      world.spawn(
+        waveClearedPulseReceipt({ clearedAt: frame.simulationTimeSeconds })
+      );
     }
     // The 0.3s completion delay plus the slow-mo beat's simulation-time
     // budget, measured from the clear: the beat eases the world to
@@ -140,7 +182,10 @@ export const runWaveSystem = (
         0.3 + SLOW_MO_COMPLETION_BUDGET_SECONDS
     ) {
       if (currentWave < totalWaves) {
-        const enemyUpgrades = useGameStore.getState().enemyUpgrades;
+        // The upgrade catalog is the game config, published on the world
+        // (the simulation reads it from there instead of the game store).
+        const enemyUpgrades =
+          world.get(GameConfigEnemyUpgrades) ?? null;
         if (enemyUpgrades && Object.keys(enemyUpgrades).length > 0) {
           // The Unstoppable (slow-resistance) upgrade only counters a slow
           // tower: offer it in the choice only when the player has placed at

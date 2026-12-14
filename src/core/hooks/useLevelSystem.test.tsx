@@ -5,6 +5,7 @@ import { WorldProvider } from "koota/react";
 
 import { testWorld, world } from "../ecs/world";
 import { statsActions } from "../ecs/actions/statsActions";
+import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
 import { towerActions } from "../ecs/actions/towerActions";
 import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { moneySpentRequest } from "../ecs/traits/stats";
@@ -82,6 +83,11 @@ beforeEach(() => {
     pathWidth: 1,
     towerHeight: 1,
   });
+  // The simulation reads the tower catalog from the world, so the fixture
+  // publishes it after the store change (like the level load does). Both
+  // worlds: the hook acts on `testWorld`, the fixture towers live on `world`.
+  publishGameConfigToWorld(testWorld);
+  publishGameConfigToWorld(world);
 
   gameEvents.on(GameEvent.UI_ACTION_DENIED, (data) => deniedSpy(data));
 });

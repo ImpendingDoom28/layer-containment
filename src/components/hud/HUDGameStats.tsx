@@ -12,11 +12,14 @@ import {
   totalWavesSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
+import { useQueryFirst, useTrait } from "koota/react";
+
+import { IsRun } from "../../core/ecs/traits/gameRun";
+import { WaveCounter } from "../../core/ecs/traits/runProgress";
 import {
-  nextWaveReadySelector,
-  revealSettledSelector,
-  useWaveStore,
-} from "../../core/stores/useWaveStore";
+  IsWaveState,
+  WaveReadiness,
+} from "../../core/ecs/traits/wave";
 import { HUDWrapper } from "./HUDWrapper";
 import { HUDEnemyUpgrades } from "./HUDEnemyUpgrades";
 import { HUDMoneyCard } from "./HUDMoneyCard";
@@ -24,7 +27,6 @@ import { HUDQuests } from "./HUDQuests";
 
 type HUDGameStatsProps = {
   health: number;
-  currentWave: number;
   remainingEnemies: number;
   gameStatus: GameStatus;
   onStartWave: () => void;
@@ -33,7 +35,6 @@ type HUDGameStatsProps = {
 
 export const HUDGameStats: FC<HUDGameStatsProps> = ({
   health,
-  currentWave,
   remainingEnemies,
   gameStatus,
   onStartWave,
@@ -41,8 +42,18 @@ export const HUDGameStats: FC<HUDGameStatsProps> = ({
 }) => {
   const { t } = useTranslation();
   const totalWaves = useLevelStore(totalWavesSelector);
-  const nextWaveReady = useWaveStore(nextWaveReadySelector);
-  const revealSettled = useWaveStore(revealSettledSelector);
+  // The run's wave counter lives on the `IsRun` entity now (the wave system
+  // and the wave actions read/write it from the world).
+  const runEntity = useQueryFirst(IsRun);
+  const waveCounter = useTrait(runEntity, WaveCounter);
+  const currentWave = waveCounter?.currentWave ?? 0;
+  // The wave system's derived view state lives on the world now (the wave
+  // system publishes it on the wave-state entity); reading it through
+  // `useTrait` re-renders only when a flag actually changes.
+  const waveStateEntity = useQueryFirst(IsWaveState);
+  const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
+  const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
+  const revealSettled = waveReadiness?.revealSettled ?? true;
 
   const isMobile = useIsMobile();
 

@@ -6,7 +6,6 @@ import { UITypography } from "../ui/UITypography";
 import { GUIWrapper } from "./GUIWrapper";
 import {
   bossSelector,
-  currentWaveSelector,
   pathWaypointsSelector,
   totalWavesSelector,
   useLevelStore,
@@ -29,11 +28,14 @@ import { EnemyConfig, EnemyType } from "../../core/types/game";
 import { useTranslationInCanvas } from "../../core/i18n/useTranslationInCanvas";
 import { bossHealthWithUpgrades, isBossWave } from "../../utils/bossHp";
 import { applyEnemyUpgradeCounts } from "../../utils/waveEnemyCounts";
+import { useQueryFirst, useTrait } from "koota/react";
+
+import { IsRun } from "../../core/ecs/traits/gameRun";
+import { WaveCounter } from "../../core/ecs/traits/runProgress";
 import {
-  nextWaveReadySelector,
-  revealSettledSelector,
-  useWaveStore,
-} from "../../core/stores/useWaveStore";
+  IsWaveState,
+  WaveReadiness,
+} from "../../core/ecs/traits/wave";
 
 type EnemyPreviewModelProps = {
   enemyConfig: EnemyConfig;
@@ -111,12 +113,20 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
   pathIndex,
 }) => {
   const t = useTranslationInCanvas();
-  const nextWaveReady = useWaveStore(nextWaveReadySelector);
-  const revealSettled = useWaveStore(revealSettledSelector);
+  // The wave system's derived view state lives on the world now (the wave
+  // system publishes it on the wave-state entity).
+  const waveStateEntity = useQueryFirst(IsWaveState);
+  const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
+  const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
+  const revealSettled = waveReadiness?.revealSettled ?? true;
   const pathWaypoints = useLevelStore(pathWaypointsSelector);
   const totalWaves = useLevelStore(totalWavesSelector);
   const waveConfigs = useLevelStore(waveConfigsSelector);
-  const currentWave = useLevelStore(currentWaveSelector);
+  // The run's wave counter lives on the `IsRun` entity now (the wave system
+  // and the wave actions read/write it from the world).
+  const runEntity = useQueryFirst(IsRun);
+  const waveCounter = useTrait(runEntity, WaveCounter);
+  const currentWave = waveCounter?.currentWave ?? 0;
   const boss = useLevelStore(bossSelector);
 
   const enemyTypes = useGameStore(enemyTypesSelector);

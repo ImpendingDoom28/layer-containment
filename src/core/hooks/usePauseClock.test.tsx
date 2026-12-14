@@ -10,7 +10,8 @@ import {
 } from "../contexts/SimulationClockContext";
 import { useGameStore } from "../stores/useGameStore";
 import { useSettingsStore } from "../stores/useSettingsStore";
-import { useWaveStore } from "../stores/useWaveStore";
+import { gameEvents } from "../../utils/eventEmitter";
+import { GameEvent } from "../types/enums/events";
 import { SLOW_MO_BEAT_SECONDS, SLOW_MO_RATE } from "../../constants/slowMo";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -54,7 +55,6 @@ describe("usePauseClock slow-mo beat", () => {
     useGameStore.getState().setGameStatus("playing");
     useGameStore.getState().setIsPageVisible(true);
     useSettingsStore.getState().setPauseWhenTabHidden(false);
-    useWaveStore.setState({ waveClearedPulse: 0 });
   });
 
   const mount = async () => {
@@ -78,7 +78,10 @@ describe("usePauseClock slow-mo beat", () => {
       await step(0);
       expect(holder.timeScale!()).toBe(1);
 
-      useWaveStore.getState().bumpWaveClearedPulse();
+      // The wave system raises the last-enemy beat as an event receipt; the
+      // event sink projects it onto the bus, and the clock engine listens
+      // there (the test emits the bus event directly — the same contract).
+      gameEvents.emit(GameEvent.WAVE_CLEARED, { clearedAt: 0 });
 
       // The beat opens on the next frame (t=0.05) and runs
       // SLOW_MO_BEAT_SECONDS of wall time; the scale eases 1 → SLOW_MO_RATE
@@ -121,7 +124,10 @@ describe("usePauseClock slow-mo beat", () => {
     const step = makeStepper(renderer);
     try {
       await step(0);
-      useWaveStore.getState().bumpWaveClearedPulse();
+      // The wave system raises the last-enemy beat as an event receipt; the
+      // event sink projects it onto the bus, and the clock engine listens
+      // there (the test emits the bus event directly — the same contract).
+      gameEvents.emit(GameEvent.WAVE_CLEARED, { clearedAt: 0 });
       await step(0.05); // beat opens at t=0.05
 
       // Pausing mid-beat folds the beat up and freezes simulation time at
@@ -151,7 +157,10 @@ describe("usePauseClock slow-mo beat", () => {
       await ReactThreeTestRenderer.act(async () => {
         useGameStore.getState().setGameStatus("paused");
       });
-      useWaveStore.getState().bumpWaveClearedPulse();
+      // The wave system raises the last-enemy beat as an event receipt; the
+      // event sink projects it onto the bus, and the clock engine listens
+      // there (the test emits the bus event directly — the same contract).
+      gameEvents.emit(GameEvent.WAVE_CLEARED, { clearedAt: 0 });
       for (const t of [0.05, 0.1, 0.15, 0.2]) await step(t);
       expect(holder.timeScale!()).toBe(0);
 

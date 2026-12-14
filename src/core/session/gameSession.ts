@@ -46,12 +46,12 @@ import {
 } from "../ecs/traits/event";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { isDead } from "../ecs/traits/health";
+import { IsWaveState } from "../ecs/traits/wave";
 import { IsStats, RunEnded } from "../ecs/traits/stats";
 import { getLevel } from "../ecs/selectors/level";
 import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
 import { useUpgradeStore } from "../stores/useUpgradeStore";
-import { useWaveStore } from "../stores/useWaveStore";
 import { runSimulationPipeline } from "./simulationPipeline";
 import { createSimClock } from "./simClock";
 import { createTowerCombatSystem } from "./towerCombatSystem";
@@ -135,12 +135,12 @@ export const createGameSession = ({
     getNextEnemyId(true);
     getNextProjectileId(true);
     useUpgradeStore.getState().resetLevelEnemyUpgrades();
-    useWaveStore.getState().setNextWaveReady(true);
-    useWaveStore.getState().setRevealSettled(true);
-    // A new run has no upcoming enemy yet: clear the previous run's per-portal
-    // sizes so no portal eases toward a stale enemy before the first tick
-    // publishes the new run's wave-1 preview.
-    useWaveStore.getState().setPortalNextEnemySize({});
+    // The wave system's derived view state (readiness, portal previews) lives
+    // on the world now: the wave-state entity is torn down with the run, and
+    // the next run's first tick reseeds it (readiness true, previews empty).
+    for (const entity of world.query(IsWaveState)) {
+      entity.destroy();
+    }
     worldBaseActions(world).removeBase();
 
     for (const entity of world.query(IsEffect)) {
@@ -280,7 +280,9 @@ export const createGameSession = ({
     updateWaves: (frame: SimulationFrame) =>
       runWaveSystem(world, frame, getNextEnemyId),
     // Resolves the win the wave system requested this pass (same tick the
-    // completion budget elapses — see `resolveWin` in the pipeline).
+    // completion budget elapses — see `resolveWin` in the pipeline). The
+    // resolvers gate on the game store's live status (not the frame's), so a
+    // same-pass win still blocks a same-pass defeat resolution.
     resolveWin: () => runWinSystem(world),
     resolveBaseDefeat: () => runBaseDefeatSystem(world),
     applyDamage: () => runDamageSystem(world),

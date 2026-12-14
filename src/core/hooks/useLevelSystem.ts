@@ -6,7 +6,6 @@ import {
   useGameStore,
 } from "../stores/useGameStore";
 import {
-  currentWaveSelector,
   enemiesKilledSelector,
   isLevelConfigLoadedSelector,
   levelLoadErrorSelector,
@@ -19,12 +18,12 @@ import {
   resetLevelEnemyUpgradesSelector,
   useUpgradeStore,
 } from "../stores/useUpgradeStore";
+import { useQueryFirst, useTrait } from "koota/react";
+
 import {
-  nextWaveReadySelector,
-  setNextWaveReadySelector,
-  setRevealSettledSelector,
-  useWaveStore,
-} from "../stores/useWaveStore";
+  IsWaveState,
+  WaveReadiness,
+} from "../ecs/traits/wave";
 import {
   Enemy,
   EnemyType,
@@ -36,12 +35,14 @@ import { towerActions } from "../ecs/actions/towerActions";
 import { spawnLevelEnemy } from "../ecs/spawnLevelEnemy";
 
 export const useLevelSystem = () => {
-  const setNextWaveReady = useWaveStore(setNextWaveReadySelector);
-  const setRevealSettled = useWaveStore(setRevealSettledSelector);
-  const nextWaveReady = useWaveStore(nextWaveReadySelector);
+  // The wave system's derived view state lives on the world now (the wave
+  // system publishes it on the wave-state entity); the pause gate reads the
+  // readiness flag through `useTrait` instead of the old wave store.
+  const waveStateEntity = useQueryFirst(IsWaveState);
+  const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
+  const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
 
   const resetLevelState = useLevelStore(resetLevelStateSelector);
-  const currentWave = useLevelStore(currentWaveSelector);
   const money = useLevelStore(moneySelector);
   const enemiesKilled = useLevelStore(enemiesKilledSelector);
   const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
@@ -143,16 +144,15 @@ export const useLevelSystem = () => {
     getNextEnemyId(true);
     getNextProjectileId(true);
     resetLevelEnemyUpgrades();
-    setNextWaveReady(true);
-    setRevealSettled(true);
+    // The wave system's derived view state (readiness) is world state now:
+    // the wave-state entity is destroyed here (the level store's reset does
+    // it) and the next run's first wave-system tick reseeds it ready.
   }, [
     resetLevelState,
     getNextTowerId,
     getNextEnemyId,
     getNextProjectileId,
     resetLevelEnemyUpgrades,
-    setNextWaveReady,
-    setRevealSettled,
   ]);
 
   return {
@@ -166,7 +166,6 @@ export const useLevelSystem = () => {
 
     money,
     enemiesKilled,
-    currentWave,
     isLevelConfigLoaded,
     levelLoadError,
     retryLevelLoad,

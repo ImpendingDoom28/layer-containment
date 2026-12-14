@@ -133,12 +133,12 @@ const enemyToLocomotion = (enemyData: Enemy): EnemyLocomotionData => {
 
 /**
  * Settle a kill: reward, kill count, and the `ENEMY_KILLED` receipt (the event
- * sink emits it for the view). Private to the enemy domain.
+ * sink emits it for the view). Private to the enemy domain. The menu's
+ * ambient kills must not count toward the run's stats.
  */
 const handleEnemyDeath = (world: World, enemy: Enemy): void => {
-  const gameStatus = useGameStore.getState().gameStatus;
   useLevelStore.getState().addMoney(enemy.reward);
-  if (gameStatus !== "menu") {
+  if (useGameStore.getState().gameStatus !== "menu") {
     useLevelStore.getState().incrementEnemiesKilled();
     // Guarded so the main menu (no stats entity) collects nothing.
     if (world.queryFirst(IsStats)) {

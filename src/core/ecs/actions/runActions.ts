@@ -1,6 +1,7 @@
 import { createActions } from "koota";
 
 import { IsRun } from "../traits/gameRun";
+import { WaveCounter } from "../traits/runProgress";
 
 /**
  * Owns the per-run `IsRun` entity: a fresh one on run start, destroyed on run
@@ -13,7 +14,9 @@ export const runActions = createActions((world) => ({
     if (existing) {
       existing.destroy();
     }
-    world.spawn(IsRun);
+    // The run's wave progress (the wave counter) rides the run entity: a
+    // fresh run starts at wave 0 (the initial build phase).
+    world.spawn(IsRun, WaveCounter({ currentWave: 0 }));
   },
 
   endRun: (): void => {

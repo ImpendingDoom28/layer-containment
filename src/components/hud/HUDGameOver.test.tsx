@@ -21,6 +21,8 @@ import type {
 } from "../../core/types/game";
 import type { RunStatsSnapshot } from "../../core/ecs/selectors/runStats";
 import { IsLevel } from "../../core/ecs/traits/level";
+import { IsRun } from "../../core/ecs/traits/gameRun";
+import { WaveCounter } from "../../core/ecs/traits/runProgress";
 import {
   IsQuests,
   LevelQuests,
@@ -146,6 +148,18 @@ const setCounters = (counters: QuestCountersData): void => {
 const clearWorld = (): void => {
   for (const entity of testWorld.query(IsLevel)) entity.destroy();
   for (const entity of testWorld.query(IsQuests)) entity.destroy();
+  for (const entity of testWorld.query(IsRun)) entity.destroy();
+};
+
+// The run's wave counter lives on the `IsRun` entity now (the wave system
+// and the wave actions read/write it from the world), so the test seeds it
+// the way `runActions.startRun` does.
+const setRunWave = (wave: number): void => {
+  let run = testWorld.queryFirst(IsRun);
+  // The wave counter is an AoS trait: spawn it with the entity (a tag-only
+  // spawn leaves the store unallocated, so it cannot be set afterwards).
+  if (!run) run = testWorld.spawn(IsRun, WaveCounter());
+  run.set(WaveCounter, { currentWave: wave });
 };
 
 describe("HUDGameOver", () => {
@@ -192,11 +206,11 @@ describe("HUDGameOver", () => {
     status: "won" | "gameOver",
     onNextLevel?: () => void
   ) => {
+    setRunWave(7);
     const element: ReactNode = (
       <WorldProvider world={testWorld}>
         <HUDGameOver
           gameStatus={status}
-          currentWave={7}
           money={500}
           enemiesKilled={9}
           stats={stats}
@@ -214,11 +228,11 @@ describe("HUDGameOver", () => {
 
   it("renders nothing until the run ends", () => {
     root = createRoot(container);
+    setRunWave(3);
     const element: ReactNode = (
       <WorldProvider world={testWorld}>
         <HUDGameOver
           gameStatus="playing"
-          currentWave={3}
           money={100}
           enemiesKilled={2}
           stats={emptyStats()}

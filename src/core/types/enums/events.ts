@@ -51,6 +51,13 @@ export const GameEvent = {
    */
   COMET_IMPACT: "comet_impact",
   WAVE_STARTED: "wave_started",
+  /**
+   * The field just cleared (the last enemy of the active wave is gone): the
+   * last-enemy slow-mo beat. Raised by the wave system as an event receipt;
+   * the pause-clock engine opens its slow-mo segment on it. Carries the
+   * simulation time of the clear.
+   */
+  WAVE_CLEARED: "wave_cleared",
   GAME_OVER: "game_over",
   GAME_WON: "game_won",
   GAME_PAUSED: "game_paused",

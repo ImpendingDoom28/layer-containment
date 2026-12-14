@@ -190,3 +190,16 @@ export type GameOverData = { gameOverType: "loss" };
 export const gameOverReceipt = trait((): GameOverData => ({
   gameOverType: "loss",
 }));
+
+/**
+ * The field just cleared (the last enemy of the active wave is gone): the
+ * last-enemy slow-mo beat. Raised by the wave system at the moment of the
+ * clear; the pause-clock engine listens for it on the event bus (it opens its
+ * slow-mo segment on the beat) and the event sink drains the receipt. The
+ * old wave store's `waveClearedPulse` counter is gone with it.
+ */
+export type WaveClearedPulseData = { clearedAt: number };
+
+export const waveClearedPulseReceipt = trait((): WaveClearedPulseData => ({
+  clearedAt: 0,
+}));

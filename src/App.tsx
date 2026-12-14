@@ -60,18 +60,20 @@ const AppRoutes: FC = () => {
       <Route
         path="/editor"
         element={
-          <EntityIdProvider>
-            <Suspense
-              fallback={
-                <HUDLoading
-                  className="fixed inset-0"
-                  message={t("common.loadingEditor")}
-                />
-              }
-            >
-              <LevelEditorPage onBackToGame={onOpenMainMenu} />
-            </Suspense>
-          </EntityIdProvider>
+          <WorldProvider world={world}>
+            <EntityIdProvider>
+              <Suspense
+                fallback={
+                  <HUDLoading
+                    className="fixed inset-0"
+                    message={t("common.loadingEditor")}
+                  />
+                }
+              >
+                <LevelEditorPage onBackToGame={onOpenMainMenu} />
+              </Suspense>
+            </EntityIdProvider>
+          </WorldProvider>
         }
       />
       <Route

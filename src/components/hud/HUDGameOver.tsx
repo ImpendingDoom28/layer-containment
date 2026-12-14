@@ -13,6 +13,10 @@ import {
   useLevelStore,
 } from "../../core/stores/useLevelStore";
 import { useQuests } from "../../core/hooks/useQuests";
+import { useQueryFirst, useTrait } from "koota/react";
+
+import { IsRun } from "../../core/ecs/traits/gameRun";
+import { WaveCounter } from "../../core/ecs/traits/runProgress";
 import { UIButton } from "../ui/buttons/UIButton";
 import {
   UICard,
@@ -38,7 +42,6 @@ const formatDamage = (damage: number): string => {
 
 type HUDGameOverProps = {
   gameStatus: GameStatus;
-  currentWave: number;
   money: number;
   enemiesKilled: number;
   stats: RunStatsSnapshot;
@@ -53,7 +56,6 @@ type HUDGameOverProps = {
 
 export const HUDGameOver: FC<HUDGameOverProps> = ({
   gameStatus,
-  currentWave,
   money,
   enemiesKilled,
   stats,
@@ -62,6 +64,12 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
   onNextLevel,
 }) => {
   const { t } = useTranslation();
+
+  // The run's wave counter lives on the `IsRun` entity now (the wave system
+  // and the wave actions read/write it from the world).
+  const runEntity = useQueryFirst(IsRun);
+  const waveCounter = useTrait(runEntity, WaveCounter);
+  const currentWave = waveCounter?.currentWave ?? 0;
 
   // Tower/enemy types come from the game config, so new types added there
   // show up in the stats table automatically.

@@ -8,6 +8,7 @@ import {
 } from "../../utils/planetSurfaceMapping";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { levelActions } from "../ecs/actions/levelActions";
+import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
 import { towerActions } from "../ecs/actions/towerActions";
 import { towerFireReceipt } from "../ecs/traits/event";
 import {
@@ -125,6 +126,9 @@ beforeEach(() => {
     pathWidth: 1,
     towerHeight: 1,
   });
+  // The simulation reads the tower catalog from the world, so the fixture
+  // publishes it after the store change (like the level load does).
+  publishGameConfigToWorld(testWorld);
   // The tower is an ECS entity now: spawn it through the tower actions
   // (the spawn recomputes the relay-adjusted effective stats).
   towerActions(testWorld).spawnTower(

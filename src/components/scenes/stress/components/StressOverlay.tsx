@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 import { enemyActions } from "../../../../core/ecs/actions/enemyActions";
 import { useGameStore } from "../../../../core/stores/useGameStore";
 import { useLevelStore } from "../../../../core/stores/useLevelStore";
+import { IsRun } from "../../../../core/ecs/traits/gameRun";
+import { WaveCounter } from "../../../../core/ecs/traits/runProgress";
 import { useUpgradeStore } from "../../../../core/stores/useUpgradeStore";
 import { world } from "../../../../core/ecs/world";
 import { isBase } from "../../../../core/ecs/traits/base";
@@ -51,6 +53,10 @@ export const StressOverlay = ({
       const gameStatus = useGameStore.getState().gameStatus;
       const level = useLevelStore.getState();
       const upgrade = useUpgradeStore.getState();
+      // The run's wave counter lives on the `IsRun` entity now (the wave
+      // system and the wave actions read/write it from the world).
+      const currentWave = world.queryFirst(IsRun)?.get(WaveCounter)
+        ?.currentWave ?? 0;
       const enemiesAlive = getLivingEnemyCount();
       const base = world.queryFirst(isBase);
       const baseHealth = base ? base.get(HealthInfo) : undefined;
@@ -61,7 +67,7 @@ export const StressOverlay = ({
       const lines = [
         `STATUS       ${gameStatus}`,
         `RUN          ${runCount + 1}`,
-        `WAVE         ${level.currentWave}/${level.totalWaves}`,
+        `WAVE         ${currentWave}/${level.totalWaves}`,
         `ENEMIES      ${enemiesAlive} alive`,
         `KILLED       ${level.enemiesKilled}`,
         `TOWERS       ${towersAlive}`,

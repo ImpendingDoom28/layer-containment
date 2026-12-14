@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
-# Generates the two static building GLBs — `building_box.glb` and
-# `building_cylinder.glb` — the machined structures the level "buildings"
-# render as (they used to be plain colored boxes/cylinders). The style is the
-# shared game kit the towers, the base and the enemies already use: graphite
-# machinery, machined edges, near-black primary armor, and one glowing energy
-# accent (green, like the player base's health core).
+# Generates the three static building GLBs — `building_box.glb`,
+# `building_cylinder.glb` and `building_rubble.glb` — the machined structures
+# the level "buildings" render as (they used to be plain colored
+# boxes/cylinders). The style is the shared game kit the towers, the base and
+# the enemies already use: graphite machinery, machined edges, near-black
+# primary armor, and one dim green energy accent (deliberately well below the
+# player base's health core, so the buildings read as background scenery).
 #
-# Both models share one authoring space: glTF Y-up, 1 unit = 1 grid cell,
+# All three models share one authoring space: glTF Y-up, 1 unit = 1 grid cell,
 # footprint 0.9 x 0.9, grounded at y = 0 and centered on x/z — the same rest
 # transform the rubble props and the base use, so the renderer places them
-# as-is (no fit math). The box is 1.0 tall and the cylinder 0.8 tall at
-# authoring; the app scales each by its building height (so a building reads
-# as a structure of the right height at any configured dimension).
+# as-is (no fit math). The box is 1.0 tall, the cylinder 0.8 and the rubble
+# 0.5 at authoring; the app scales each by its building height (so a building
+# reads as a structure of the right height at any configured dimension).
 #
 # Each GLB holds a single static mesh (one primitive per material) under a
-# named root node — `Building_Box_ROOT` / `Building_Cylinder_ROOT`, the exact
-# names the app's `Building` renderer extracts (see `BUILDING_MODELS` in
-# `src/constants/models.ts`).
+# named root node — `Building_Box_ROOT` / `Building_Cylinder_ROOT` /
+# `Building_Rubble_ROOT`, the exact names the app's `Building` renderer
+# extracts (see `BUILDING_MODELS` in `src/constants/models.ts`).
 #
 # The GLBs are assembled byte-by-byte in pure Python (math + struct),
 # re-parsed in-place as a self-check — the same pipeline as
@@ -54,12 +55,14 @@ MATS = [
      "pbrMetallicRoughness": {"baseColorFactor": [0.009, 0.009, 0.009, 1],
                               "metallicFactor": 0.12, "roughnessFactor": 0.70},
      "doubleSided": True},
-    # 3 energy accent (green, like the player base's health core)
+    # 3 energy accent — dim on purpose: the buildings are background scenery,
+    # so the glow sits far below the player base's health core (strength 2.0)
+    # and only breathes gently (see the building idle rig in the app).
     {"name": "building \u2022 energy",
      "pbrMetallicRoughness": {"baseColorFactor": [0.034, 0.651, 0.319, 1],
-                              "metallicFactor": 0.15, "roughnessFactor": 0.28},
+                               "metallicFactor": 0.15, "roughnessFactor": 0.28},
      "emissiveFactor": [0.053, 1.0, 0.489],
-     "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 2.0}},
+     "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 0.6}},
      "doubleSided": True},
 ]
 MI = {m["name"]: i for i, m in enumerate(MATS)}
@@ -118,6 +121,27 @@ def quad(node, mat, p0, p1, p2, p3):
     cen = [sum(p[k] for p in (p0,p1,p2,p3))/4 for k in range(3)]
     add_face(node, mat, [p0, p1, p2, p3], cen)
 
+def rot_box(node, mat, x0, x1, y0, y1, z0, z1, axis, angle, pivot=(0, 0, 0)):
+    """An axis-aligned box rotated by `angle` radians around `axis`
+    ('x' | 'y' | 'z') through `pivot` — the tilted, fallen slabs of the ruin."""
+    ca, sa = math.cos(angle), math.sin(angle)
+    def rot(p):
+        x, y, z = p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]
+        if axis == "x":
+            y, z = y * ca - z * sa, y * sa + z * ca
+        elif axis == "y":
+            x, z = x * ca + z * sa, -x * sa + z * ca
+        else:
+            x, y = x * ca - y * sa, x * sa + y * ca
+        return (x + pivot[0], y + pivot[1], z + pivot[2])
+    bot = [rot(p) for p in [(x0,y0,z0),(x1,y0,z0),(x1,y0,z1),(x0,y0,z1)]]
+    top = [rot(p) for p in [(x0,y1,z0),(x1,y1,z0),(x1,y1,z1),(x0,y1,z1)]]
+    cen = [sum(p[k] for p in bot + top) / 8 for k in range(3)]
+    add_face(node, mat, list(reversed(bot)), cen); add_face(node, mat, list(top), cen)
+    for i in range(4):
+        j = (i + 1) % 4
+        add_face(node, mat, [bot[i], bot[j], top[j], top[i]], cen)
+
 # ============================================================================
 # BOX building (authored 0.9 x 0.9 footprint, 1.0 tall, grounded at y = 0)
 # ============================================================================
@@ -143,10 +167,10 @@ for sx in (1, -1):
 tube("beacon", EDGES, 0.07, 0.07, 0.90, 0.93, seg=8)
 pyramid("beacon_crystal", ENERGY, 0.05, 0.93, 1.0)
 
-# The two models share node names (`foundation`, `trim`, `collar`, `beacon`,
-# `beacon_crystal`), so snapshot the box parts before the cylinder block
-# appends to a fresh dict — otherwise `assemble` would read the union of both
-# models' faces for the shared keys.
+# The models share node names (`foundation`, `trim`, `collar`, `beacon`,
+# `beacon_crystal`), so each block snapshots its parts into its own dict
+# before the next block appends to a fresh one — otherwise `assemble` would
+# read the union of every model's faces for the shared keys.
 BOX_PARTS = PARTS
 PARTS = {}
 
@@ -169,6 +193,31 @@ tube("collar", EDGES, 0.335, 0.335, 0.66, 0.70)
 tube("cap", GRAPHITE, 0.30, 0.26, 0.70, 0.76)
 tube("beacon", EDGES, 0.06, 0.06, 0.76, 0.785, seg=8)
 pyramid("beacon_crystal", ENERGY, 0.045, 0.785, 0.8)
+
+CYL_PARTS = PARTS
+PARTS = {}
+
+# ============================================================================
+# RUBBLE building (authored 0.9 footprint, ~0.5 tall, grounded at y = 0)
+# ============================================================================
+# A collapsed ruin: a broken foundation slab with a gap, two tilted wall
+# fragments leaning into the breach, a drum knocked on its side beside the
+# breach, a few scattered machined chunks, and a small energy crystal leaking
+# from the crack. The quietest of the three — low, broken, and mostly unlit
+# machinery.
+box("slab", GRAPHITE, -0.45, -0.06, 0.00, 0.10, -0.45, 0.45)
+box("slab", GRAPHITE, 0.10, 0.45, 0.00, 0.10, -0.45, 0.45)
+# Tilted wall fragments: armor slabs leaning into the breach from two sides.
+rot_box("wall_a", ARMOR, -0.34, -0.16, 0.10, 0.46, -0.30, 0.30,
+        "z", -0.30, pivot=(-0.25, 0.10, 0))
+rot_box("wall_b", ARMOR, 0.14, 0.32, 0.10, 0.40, -0.26, 0.26,
+        "x", 0.34, pivot=(0.23, 0.10, 0))
+# Scattered machined chunks around the base.
+box("chunks", EDGES, -0.42, -0.30, 0.00, 0.06, 0.30, 0.42)
+box("chunks", EDGES, 0.34, 0.44, 0.00, 0.05, -0.40, -0.32)
+box("chunks", EDGES, 0.02, 0.10, 0.10, 0.16, -0.42, -0.34)
+# Energy leak: a small crystal in the breach between the slabs.
+pyramid("leak", ENERGY, 0.035, 0.10, 0.17)
 
 # ============================================================================
 # GLB assembly
@@ -222,7 +271,7 @@ def build_glb(root_name, out_name, nodes_order):
     glb += struct.pack("<II", len(bb), 0x004E4942) + bb
     return glb, tri_total
 
-# Each model is assembled from its own parts dict (the two models share node
+# Each model is assembled from its own parts dict (the models share node
 # names, so they must not share a dict). The accessor/buffer state is shared
 # and must be fresh per file — rebuild it per model instead.
 def assemble(root_name, out_name, part_nodes, parts):
@@ -278,6 +327,8 @@ BOX_NODES = ["foundation", "trim", "shaft", "collar", "crown", "windows",
              "vents", "vent_lights", "beacon", "beacon_crystal"]
 CYL_NODES = ["foundation", "trim", "drum", "band_lo", "band_hi", "window",
              "collar", "cap", "beacon", "beacon_crystal"]
+RUBBLE_NODES = ["slab", "wall_a", "wall_b", "chunks", "leak"]
 
 assemble("Building_Box_ROOT", "building_box.glb", BOX_NODES, BOX_PARTS)
-assemble("Building_Cylinder_ROOT", "building_cylinder.glb", CYL_NODES, PARTS)
+assemble("Building_Cylinder_ROOT", "building_cylinder.glb", CYL_NODES, CYL_PARTS)
+assemble("Building_Rubble_ROOT", "building_rubble.glb", RUBBLE_NODES, PARTS)

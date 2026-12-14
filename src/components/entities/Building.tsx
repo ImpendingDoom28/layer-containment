@@ -1,4 +1,4 @@
-import { FC, memo, useCallback } from "react";
+import { FC, memo, useCallback, useEffect, useRef } from "react";
 import {
   Box3,
   Group,
@@ -13,6 +13,7 @@ import { bakeStaticModel } from "../../utils/bakeStaticModel";
 import { GUIDebugInfo } from "../gui/GUIDebugInfo";
 import { ModelLoader } from "./ModelLoader";
 import { PrimitiveBuilding } from "./PrimitiveBuilding";
+import { registerBuildingIdleAnimation } from "./effects/buildingIdleRig";
 
 type BuildingProps = {
   building: BuildingInstance;
@@ -21,6 +22,14 @@ type BuildingProps = {
 // Shared scratch for the one-time fit math (buildings are placed a handful at
 // a time; the box is reused and is not per-frame).
 const _box = new Box3();
+
+// Deterministic per-building yaw: a few degrees of rotation hashed from the
+// building id, so neighbouring buildings on a level do not all face the same
+// way. Purely presentational (the footprint is square-ish and the occupancy
+// logic is tile-based), and stable across renders. The amplitude is capped so
+// the rotated trim ring stays inside the tile even at full footprint width.
+const yawForBuilding = (buildingId: number): number =>
+  ((buildingId * 1.618033988749895) % 1) * 0.3 - 0.15;
 
 // The kit models are authored at a 0.93 × 0.93 footprint and 1.0 tall,
 // grounded at y = 0 and centered on x/z. The renderer centers and grounds the
@@ -80,6 +89,25 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
     [width, depth, height]
   );
 
+  // Register the loaded model with the shared idle-animation driver so its
+  // emissive accents breathe on a per-building phase; unregister on unmount
+  // (or model replacement). The cleanup also disposes the per-building
+  // material clones.
+  const idleCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      idleCleanupRef.current?.();
+      idleCleanupRef.current = null;
+    },
+    []
+  );
+  const onModelReady = useCallback((object: Object3D | null) => {
+    idleCleanupRef.current?.();
+    idleCleanupRef.current = null;
+    if (object == null) return;
+    idleCleanupRef.current = registerBuildingIdleAnimation(building, object);
+  }, [building]);
+
   // `"primitive"` renders the old plain colored box/cylinder (the pre-model
   // look); absent or `"kit"` renders the game-kit GLB model.
   if (style === "primitive") {
@@ -92,11 +120,12 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
   }
 
   return (
-    <group position={[x, 0, z]}>
+    <group position={[x, 0, z]} rotation={[0, yawForBuilding(building.id), 0]}>
       <ModelLoader
         url={spec.url}
         node={spec.node}
         prepare={prepare}
+        onObjectReady={onModelReady}
         fallback={<PrimitiveBuilding building={building} />}
       />
       <GUIDebugInfo entity={building} offsetY={height + 0.3} />

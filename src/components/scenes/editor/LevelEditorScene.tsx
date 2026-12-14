@@ -468,32 +468,7 @@ export const LevelEditorScene = () => {
                 selectBuilding(building.id);
               }}
             >
-              {building.shape === "box" ? (
-                <>
-                  <mesh
-                    position={[0, yPosition, 0]}
-                    material={buildingBaseMaterial(building.color)}
-                  >
-                    <boxGeometry
-                      args={[building.width, building.height, building.depth]}
-                    />
-                  </mesh>
-                  {isSelectedBuilding ? (
-                    <mesh
-                      position={[0, yPosition, 0]}
-                      material={buildingOutlineMaterial}
-                    >
-                      <boxGeometry
-                        args={[
-                          building.width * BUILDING_OUTLINE_SCALE,
-                          building.height * BUILDING_OUTLINE_SCALE,
-                          building.depth * BUILDING_OUTLINE_SCALE,
-                        ]}
-                      />
-                    </mesh>
-                  ) : null}
-                </>
-              ) : (
+              {building.shape === "cylinder" ? (
                 <>
                   <mesh
                     position={[0, yPosition, 0]}
@@ -519,6 +494,33 @@ export const LevelEditorScene = () => {
                           (building.width / 2) * BUILDING_OUTLINE_SCALE,
                           building.height * BUILDING_OUTLINE_SCALE,
                           16,
+                        ]}
+                      />
+                    </mesh>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  {/* Box and rubble both preview as a plain box here (the
+                      editor is a layout tool; the kit model renders in-game). */}
+                  <mesh
+                    position={[0, yPosition, 0]}
+                    material={buildingBaseMaterial(building.color)}
+                  >
+                    <boxGeometry
+                      args={[building.width, building.height, building.depth]}
+                    />
+                  </mesh>
+                  {isSelectedBuilding ? (
+                    <mesh
+                      position={[0, yPosition, 0]}
+                      material={buildingOutlineMaterial}
+                    >
+                      <boxGeometry
+                        args={[
+                          building.width * BUILDING_OUTLINE_SCALE,
+                          building.height * BUILDING_OUTLINE_SCALE,
+                          building.depth * BUILDING_OUTLINE_SCALE,
                         ]}
                       />
                     </mesh>

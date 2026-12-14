@@ -31,14 +31,14 @@ const getBuildingGeometry = (building: BuildingInstance): BufferGeometry => {
   const entry = buildingGeometryCache.get(key);
   if (entry) return entry;
   const geometry =
-    building.shape === "box"
-      ? new BoxGeometry(building.width, building.height, building.depth)
-      : new CylinderGeometry(
+    building.shape === "cylinder"
+      ? new CylinderGeometry(
           building.width / 2,
           building.width / 2,
           building.height,
           16
-        );
+        )
+      : new BoxGeometry(building.width, building.height, building.depth);
   buildingGeometryCache.set(key, geometry);
   return geometry;
 };

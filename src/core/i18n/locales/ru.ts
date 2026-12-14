@@ -313,6 +313,7 @@ const ruValues = {
     shape: "Форма",
     box: "Куб",
     cylinder: "Цилиндр",
+    rubble: "Обломки",
     style: "Стиль",
     styleKit: "Модель KIT",
     stylePrimitive: "Примитив",

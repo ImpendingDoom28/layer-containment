@@ -426,13 +426,20 @@ export type WaveConfig = {
   enemies: WaveEnemyGroup[];
 };
 
+/**
+ * The building silhouette shapes. `box` and `cylinder` also describe water
+ * bodies (which only ever use these two); buildings additionally support
+ * `rubble` (a collapsed ruin kit model).
+ */
+export type BuildingShape = "box" | "cylinder" | "rubble";
+
 export type Building = {
   id: number;
   gridX: number;
   gridZ: number;
   x: number;
   z: number;
-  shape: "box" | "cylinder";
+  shape: BuildingShape;
   width: number;
   depth: number;
   height: number;

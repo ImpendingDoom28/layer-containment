@@ -152,7 +152,11 @@ export const LevelPreviewSvg: FC<LevelPreviewSvgProps> = ({
             width={rw}
             height={rh}
             rx={building.shape === "cylinder" ? rw / 2 : rw * 0.08}
-            className="fill-muted-foreground/35 stroke-muted-foreground/50"
+            className={
+              building.shape === "rubble"
+                ? "fill-muted-foreground/25 stroke-muted-foreground/40"
+                : "fill-muted-foreground/35 stroke-muted-foreground/50"
+            }
             strokeWidth={Math.max(vbW, vbH) * 0.003}
             vectorEffect="non-scaling-stroke"
           />

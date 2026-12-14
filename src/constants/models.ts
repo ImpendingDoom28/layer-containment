@@ -1,6 +1,6 @@
 import { useGLTF } from "@react-three/drei";
 
-import type { EnemyType } from "../core/types/game";
+import type { BuildingShape, EnemyType } from "../core/types/game";
 
 // Served from `public/` at the app root (relative, matching the audio assets in
 // `core/audio/gameSoundConfig.ts`). Vite's `base: "./"` keeps this correct under
@@ -97,11 +97,15 @@ export type BuildingModelSpec = {
   node: string;
 };
 
-export const BUILDING_MODELS: Record<"box" | "cylinder", BuildingModelSpec> = {
-  box: { url: "assets/models/building_box.glb?v=2", node: "Building_Box_ROOT" },
+export const BUILDING_MODELS: Record<BuildingShape, BuildingModelSpec> = {
+  box: { url: "assets/models/building_box.glb?v=3", node: "Building_Box_ROOT" },
   cylinder: {
-    url: "assets/models/building_cylinder.glb?v=2",
+    url: "assets/models/building_cylinder.glb?v=3",
     node: "Building_Cylinder_ROOT",
+  },
+  rubble: {
+    url: "assets/models/building_rubble.glb?v=3",
+    node: "Building_Rubble_ROOT",
   },
 };
 

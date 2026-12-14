@@ -443,6 +443,18 @@
       "depth": 0.8,
       "height": 1.9,
       "color": "#a78bfa"
+    },
+    {
+      "id": 3,
+      "gridX": 6,
+      "gridZ": 9,
+      "x": -3.5,
+      "z": -0.5,
+      "shape": "rubble",
+      "width": 0.84,
+      "depth": 0.84,
+      "height": 1.4,
+      "color": "#78716c"
     }
   ],
   "waters": [

@@ -52,13 +52,14 @@ export const LevelEditorBuildingSection = () => {
                 value={selectedBuilding.shape}
                 onChange={(event) =>
                   updateSelectedBuilding(
-                    { shape: event.target.value as "box" | "cylinder" },
+                    { shape: event.target.value as "box" | "cylinder" | "rubble" },
                     tileSize
                   )
                 }
               >
                 <option value="box">{t("editor.box")}</option>
                 <option value="cylinder">{t("editor.cylinder")}</option>
+                <option value="rubble">{t("editor.rubble")}</option>
               </UISelect>
             </EditorField>
 

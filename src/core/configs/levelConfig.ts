@@ -61,7 +61,10 @@ const projectileTypeSchema = z.enum([
   "chain",
   "rocket",
 ]);
-const buildingShapeSchema = z.enum(["box", "cylinder"]);
+// Water bodies only ever use the two simple shapes; buildings additionally
+// support `"rubble"` (a collapsed ruin kit model), so they get their own enum.
+const waterShapeSchema = z.enum(["box", "cylinder"]);
+const buildingShapeSchema = z.enum(["box", "cylinder", "rubble"]);
 
 // A building's optional 3D model override (`{ url, node }`, like the tower and
 // boss models); absent = the default kit model for the building's shape.
@@ -97,7 +100,7 @@ const waterBodyConfigFields = z.object({
   id: z.number(),
   gridX: z.number(),
   gridZ: z.number(),
-  shape: buildingShapeSchema,
+  shape: waterShapeSchema,
   color: z.string(),
   variant: waterVariantSchema.default("full"),
   width: z.number().optional(),
@@ -125,7 +128,7 @@ export const waterBodySchema: z.ZodType<WaterBody> = z.object({
   id: z.number(),
   gridX: z.number(),
   gridZ: z.number(),
-  shape: buildingShapeSchema,
+  shape: waterShapeSchema,
   color: z.string(),
   variant: waterVariantSchema,
   width: z.number(),

@@ -289,6 +289,7 @@ export const en = {
     shape: "Shape",
     box: "Box",
     cylinder: "Cylinder",
+    rubble: "Rubble",
     style: "Style",
     styleKit: "Kit model",
     stylePrimitive: "Plain primitive",

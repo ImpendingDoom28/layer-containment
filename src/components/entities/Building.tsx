@@ -51,7 +51,13 @@ const prepareBuildingModel = (source: Object3D, width: number, depth: number, he
   const spanX = Math.max(size.x, 1e-6);
   const spanZ = Math.max(size.z, 1e-6);
   const spanY = Math.max(size.y, 1e-6);
-  clone.position.set(-center.x, -_box.min.y, -center.z);
+  // The measured bounds already include the clone's current translation, so
+  // shift by the measured offsets rather than replacing the position — a model
+  // override whose root carries its own translation stays centered instead of
+  // being snapped to the tile by its old offset.
+  clone.position.x -= center.x;
+  clone.position.y -= _box.min.y;
+  clone.position.z -= center.z;
 
   // Non-uniform scale: x/z fit the building's footprint, y its height. The
   // clone is now grounded and centered, so the scale grows it in place from the

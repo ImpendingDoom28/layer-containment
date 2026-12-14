@@ -25,9 +25,12 @@ const _box = new Box3();
 
 // Deterministic per-building yaw: a few degrees of rotation hashed from the
 // building id, so neighbouring buildings on a level do not all face the same
-// way. Purely presentational (the footprint is square-ish and the occupancy
-// logic is tile-based), and stable across renders. The amplitude is capped so
-// the rotated trim ring stays inside the tile even at full footprint width.
+// way. Purely presentational (the occupancy logic is tile-based), and stable
+// across renders. The yaw is applied inside `prepareBuildingModel` *before*
+// the model is measured and fitted, so the fit shrinks the rotated model to
+// stay within the configured `width`/`depth` footprint — a rotated square is
+// wider than an axis-aligned one, and line of sight still uses the
+// un-rotated rectangle, so the model must not spill into neighbouring tiles.
 const yawForBuilding = (buildingId: number): number =>
   ((buildingId * 1.618033988749895) % 1) * 0.3 - 0.15;
 
@@ -41,7 +44,13 @@ const yawForBuilding = (buildingId: number): number =>
 // carries its own translation) on the tile instead of offset from it. The
 // model is fully static (no animation), so its same-material meshes are baked
 // into one mesh per material.
-const prepareBuildingModel = (source: Object3D, width: number, depth: number, height: number): Group => {
+const prepareBuildingModel = (
+  source: Object3D,
+  width: number,
+  depth: number,
+  height: number,
+  yaw: number
+): Group => {
   const clone = bakeStaticModel(source, () => false);
   clone.traverse((child) => {
     if ((child as Partial<Mesh>).isMesh) {
@@ -49,6 +58,10 @@ const prepareBuildingModel = (source: Object3D, width: number, depth: number, he
       (child as Mesh).receiveShadow = true;
     }
   });
+
+  // Apply the per-building yaw before measuring, so the bounds below are the
+  // rotated ones and the fit keeps the model inside its footprint.
+  clone.rotation.y = yaw;
 
   // Measure the baked clone in its own local space: center its x/z bounds and
   // lift its minimum y onto the ground before scaling, so the model always sits
@@ -85,8 +98,15 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
   // on x/z, so the group only carries the position.
   const spec = model ?? BUILDING_MODELS[shape];
   const prepare = useCallback(
-    (source: Object3D) => prepareBuildingModel(source, width, depth, height),
-    [width, depth, height]
+    (source: Object3D) =>
+      prepareBuildingModel(
+        source,
+        width,
+        depth,
+        height,
+        yawForBuilding(building.id)
+      ),
+    [width, depth, height, building.id]
   );
 
   // Register the loaded model with the shared idle-animation driver so its
@@ -120,7 +140,7 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
   }
 
   return (
-    <group position={[x, 0, z]} rotation={[0, yawForBuilding(building.id), 0]}>
+    <group position={[x, 0, z]}>
       <ModelLoader
         url={spec.url}
         node={spec.node}

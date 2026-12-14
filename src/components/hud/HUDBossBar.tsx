@@ -21,11 +21,6 @@ import { HUDWrapper } from "./HUDWrapper";
  * phased = invulnerable) and a countdown to the next flip, driven by the
  * pause-aware simulation time (via the `useSimTimeRaf` bridge, since the HUD
  * lives outside the Canvas). The countdown freezes on pause with the game.
- *
- * A boss carrying the speed-ramp behavior (`SpeedRamp`, the Coil Runner)
- * gets a third line: the current speed-ramp tier's multiplier (the boss's
- * speed rises permanently with each covered section of path — the line shows
- * the factor it now runs at, highlighted amber while it is above the base).
  */
 export const HUDBossBar: FC = () => {
   const { t } = useTranslation();
@@ -109,23 +104,6 @@ export const HUDBossBar: FC = () => {
                     })}
               </UITypography>
             )}
-          </div>
-        )}
-        {boss?.speedRamp && (
-          <div className="flex items-center justify-between gap-3">
-            <UITypography
-              variant="small"
-              data-testid="boss-bar-speed-multiplier"
-              className={
-                boss.speedRamp.multiplier > 1
-                  ? "font-semibold uppercase tracking-[0.14em] text-amber-400"
-                  : "text-muted-foreground uppercase tracking-[0.14em]"
-              }
-            >
-              {t("bossBar.speed.current", {
-                multiplier: boss.speedRamp.multiplier.toFixed(2),
-              })}
-            </UITypography>
           </div>
         )}
       </UICardContent>

@@ -266,9 +266,6 @@ const ruValues = {
       countdownPhased: "Твердый через {{seconds}} сек",
       countdownSolid: "В фазе через {{seconds}} сек",
     },
-    speed: {
-      current: "Скорость ×{{multiplier}}",
-    },
   },
   editor: {
     backToGame: "Назад в игру",

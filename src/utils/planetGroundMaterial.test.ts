@@ -122,14 +122,22 @@ describe("createPlanetGroundMaterial", () => {
     expect(shader.uniforms["uCrackDarkness"]).toBeDefined();
 
     // Color: the crack field carves a recessed dark line into the regolith.
-    expect(shader.fragmentShader).toContain("planetCrackField( gp * 1.6 )");
+    // The field is computed once at main() scope (`crackP`/`crackField`) and
+    // reused by the roughness and normal chunks, so the expensive crack
+    // evaluation is not paid per chunk.
+    expect(shader.fragmentShader).toContain("vec2 crackP = vPlanetWorldPos.xz * 1.6;");
+    expect(shader.fragmentShader).toContain("float crackField = planetCrackField( crackP );");
     expect(shader.fragmentShader).toContain("uCrackDarkness");
     // Roughness: the recesses read rougher still.
     expect(shader.fragmentShader).toContain(
-      "roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crack ) * 0.06 );"
+      "roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );"
     );
     // Bump: the crack lines tilt the normal (the recess walls), so they read
-    // as cuts in the rock rather than painted lines.
+    // as cuts in the rock rather than painted lines. The gradient is a
+    // forward difference that reuses the centre sample.
+    expect(shader.fragmentShader).toContain(
+      "float crackDx = planetCrackField( crackP + vec2( 0.02, 0.0 ) ) - crackField;"
+    );
     expect(shader.fragmentShader).toContain("crackDx");
     expect(shader.fragmentShader).toContain("crackDz");
     expect(shader.fragmentShader).toContain(

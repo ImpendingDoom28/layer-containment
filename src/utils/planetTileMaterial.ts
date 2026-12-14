@@ -122,6 +122,16 @@ ${TERRAIN_NOISE_GLSL}`
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>
+// The crack field is expensive under software GL (each planetCrackField
+// evaluates three FBM octaves), so it is computed once here at main() scope
+// and reused by the roughness and normal chunks below — re-evaluating it per
+// chunk multiplied the fragment cost and stalled the WebGL scene on the
+// GPU-less CI runners. The forward-difference gradient reuses the centre
+// sample, so the whole crack treatment costs three field evaluations.
+vec2 crackP = vPlanetWorldPos.xz * 1.6;
+float crackField = planetCrackField( crackP );
+float crackDx = planetCrackField( crackP + vec2( 0.02, 0.0 ) ) - crackField;
+float crackDz = planetCrackField( crackP + vec2( 0.0, 0.02 ) ) - crackField;
 {
 	vec2 tp = vPlanetWorldPos.xz;
 	float mottle = terrainFbm( tp * 0.9 );
@@ -136,8 +146,9 @@ ${TERRAIN_NOISE_GLSL}`
 	reg = mix( reg, uRegolithHighlight, speckle * 0.16 );
 	reg = mix( reg, uRegolithShadow, grit * 0.22 );
 	reg *= 1.0 - seam * 0.18;
-	float crack = planetCrackField( tp * 1.6 ) * smoothstep( 0.35, 0.7, planetCrackField( tp * 0.4 ) );
-	float crackMask = smoothstep( 0.0, uCrackWidth, crack );
+	// The cracks gather into soft patches (the low-frequency tone field,
+	// already computed above, stands in for a second crack sample).
+	float crackMask = smoothstep( 0.0, uCrackWidth, crackField ) * smoothstep( -0.1, 0.35, tone );
 	reg = mix( reg * ( 1.0 - uCrackDarkness ) + uCrackColor * 0.08, reg, crackMask );
 	float side = 1.0 - vPlanetTop;
 	float sideGrad = 1.0 - smoothstep( -uTileHalfHeight, uTileHalfHeight, vPlanetLocalY );
@@ -156,8 +167,7 @@ ${TERRAIN_NOISE_GLSL}`
 {
 	float rGrain = terrainFbm( vPlanetWorldPos.xz * 5.0 );
 	roughnessFactor *= 0.92 + 0.08 * ( 0.5 + rGrain * 0.5 );
-	float crack = planetCrackField( vPlanetWorldPos.xz * 1.6 );
-	roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crack ) * 0.06 );
+	roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );
 }`
     );
 
@@ -174,9 +184,6 @@ ${TERRAIN_NOISE_GLSL}`
 	vec3 tileWorldGrad = terrainFbmGradient( bp * 5.0 ) * 5.0;
 	vec3 tileViewGrad = ( viewMatrix * vec4( tileWorldGrad, 0.0 ) ).xyz;
 	normal = normalize( normal - 0.06 * tileViewGrad );
-	vec2 crackP = bp * 1.6;
-	float crackDx = planetCrackField( crackP + vec2( 0.02, 0.0 ) ) - planetCrackField( crackP - vec2( 0.02, 0.0 ) );
-	float crackDz = planetCrackField( crackP + vec2( 0.0, 0.02 ) ) - planetCrackField( crackP - vec2( 0.0, 0.02 ) );
 	vec3 crackViewGrad = ( viewMatrix * vec4( crackDx * 25.0, 0.0, crackDz * 25.0, 0.0 ) ).xyz;
 	normal = normalize( normal + 0.09 * crackViewGrad );
 }`

@@ -143,6 +143,13 @@ for sx in (1, -1):
 tube("beacon", EDGES, 0.07, 0.07, 0.90, 0.93, seg=8)
 pyramid("beacon_crystal", ENERGY, 0.05, 0.93, 1.0)
 
+# The two models share node names (`foundation`, `trim`, `collar`, `beacon`,
+# `beacon_crystal`), so snapshot the box parts before the cylinder block
+# appends to a fresh dict — otherwise `assemble` would read the union of both
+# models' faces for the shared keys.
+BOX_PARTS = PARTS
+PARTS = {}
+
 # ============================================================================
 # CYLINDER building (authored 0.9 footprint, 0.8 tall, grounded at y = 0)
 # ============================================================================
@@ -215,15 +222,15 @@ def build_glb(root_name, out_name, nodes_order):
     glb += struct.pack("<II", len(bb), 0x004E4942) + bb
     return glb, tri_total
 
-# Each model is assembled from its own PARTS dict, so snapshot the parts per
-# model before assembling (the accessor/buffer state is shared and must be
-# fresh per file — rebuild it per model instead).
-def assemble(root_name, out_name, part_nodes):
+# Each model is assembled from its own parts dict (the two models share node
+# names, so they must not share a dict). The accessor/buffer state is shared
+# and must be fresh per file — rebuild it per model instead.
+def assemble(root_name, out_name, part_nodes, parts):
     global bin_data, bufferViews, accessors, pos_accessors
     bin_data = bytearray(); bufferViews = []; accessors = []; pos_accessors = set()
     PARTS_ALL.clear()
     for node_name in part_nodes:
-        for mat, faces in PARTS[node_name].items():
+        for mat, faces in parts[node_name].items():
             PARTS_ALL.setdefault(mat, []).extend(faces)
     order = [GRAPHITE, EDGES, ARMOR, ENERGY]
     glb, tri_total = build_glb(root_name, out_name, order)
@@ -272,5 +279,5 @@ BOX_NODES = ["foundation", "trim", "shaft", "collar", "crown", "windows",
 CYL_NODES = ["foundation", "trim", "drum", "band_lo", "band_hi", "window",
              "collar", "cap", "beacon", "beacon_crystal"]
 
-assemble("Building_Box_ROOT", "building_box.glb", BOX_NODES)
-assemble("Building_Cylinder_ROOT", "building_cylinder.glb", CYL_NODES)
+assemble("Building_Box_ROOT", "building_box.glb", BOX_NODES, BOX_PARTS)
+assemble("Building_Cylinder_ROOT", "building_cylinder.glb", CYL_NODES, PARTS)

@@ -267,11 +267,19 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows both building models (the box and the cylinder kit GLB)", () => {
-    // The showcase must carry one building of each shape, so both default kit
-    // models are visible in the same frame.
-    const shapes = new Set(level.buildings.map((b) => b.shape));
+    // The showcase must carry one building of each shape rendered as the kit
+    // model (no `model` override, style not `"primitive"`), so both default
+    // kit GLBs are actually visible in the same frame — a shape present only
+    // as a primitive or an overridden model would not exercise the kit asset.
     for (const shape of ["box", "cylinder"] as const) {
-      expect(shapes.has(shape), `building shape ${shape} missing`).toBe(true);
+      const kitBuilding = level.buildings.find(
+        (b) =>
+          b.shape === shape && b.style !== "primitive" && b.model === undefined
+      );
+      expect(
+        kitBuilding,
+        `no kit-style ${shape} building without a model override`
+      ).toBeTruthy();
     }
     // Every shape's default model resolves to a shipped GLB with a root node.
     for (const shape of ["box", "cylinder"] as const) {

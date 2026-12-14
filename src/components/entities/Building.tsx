@@ -23,26 +23,16 @@ type BuildingProps = {
 const _box = new Box3();
 
 // The kit models are authored at a 0.93 × 0.93 footprint and 1.0 tall,
-// grounded at y = 0 and centered on x/z. The renderer scales each model by the
-// building's height (so a building reads as a structure of the configured
-// height) and fits its horizontal span to the building's `width` / `depth`, so
-// a wide or deep building stretches its footprint instead of overflowing the
-// tile. The model is fully static (no animation), so its same-material meshes
-// are baked into one mesh per material.
+// grounded at y = 0 and centered on x/z. The renderer centers and grounds the
+// baked clone, then scales it: y by the building's height (so a building reads
+// as a structure of the configured height) and x/z to the building's `width` /
+// `depth`, so a wide or deep building stretches its footprint instead of
+// overflowing the tile. The centering/grounding also keeps a `model` override
+// that points at a differently-authored GLB (e.g. a tower model whose root
+// carries its own translation) on the tile instead of offset from it. The
+// model is fully static (no animation), so its same-material meshes are baked
+// into one mesh per material.
 const prepareBuildingModel = (source: Object3D, width: number, depth: number, height: number): Group => {
-  source.updateWorldMatrix(true, true);
-  _box.setFromObject(source);
-  const size = _box.getSize(new Vector3());
-  const spanX = Math.max(size.x, 1e-6);
-  const spanZ = Math.max(size.z, 1e-6);
-  const spanY = Math.max(size.y, 1e-6);
-
-  const group = new Group();
-  // Non-uniform scale: x/z fit the building's footprint, y its height. The
-  // model is grounded at y = 0 and centered on x/z, so the scale grows it in
-  // place from the tile center.
-  group.scale.set(width / spanX, height / spanY, depth / spanZ);
-
   const clone = bakeStaticModel(source, () => false);
   clone.traverse((child) => {
     if ((child as Partial<Mesh>).isMesh) {
@@ -50,6 +40,24 @@ const prepareBuildingModel = (source: Object3D, width: number, depth: number, he
       (child as Mesh).receiveShadow = true;
     }
   });
+
+  // Measure the baked clone in its own local space: center its x/z bounds and
+  // lift its minimum y onto the ground before scaling, so the model always sits
+  // on the tile centered on it regardless of how its root was authored.
+  clone.updateWorldMatrix(true, true);
+  _box.setFromObject(clone);
+  const center = _box.getCenter(new Vector3());
+  const size = _box.getSize(new Vector3());
+  const spanX = Math.max(size.x, 1e-6);
+  const spanZ = Math.max(size.z, 1e-6);
+  const spanY = Math.max(size.y, 1e-6);
+  clone.position.set(-center.x, -_box.min.y, -center.z);
+
+  // Non-uniform scale: x/z fit the building's footprint, y its height. The
+  // clone is now grounded and centered, so the scale grows it in place from the
+  // tile center.
+  const group = new Group();
+  group.scale.set(width / spanX, height / spanY, depth / spanZ);
   group.add(clone);
   return group;
 };
@@ -83,7 +91,7 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
         url={spec.url}
         node={spec.node}
         prepare={prepare}
-        fallback={null}
+        fallback={<PrimitiveBuilding building={building} />}
       />
       <GUIDebugInfo entity={building} offsetY={height + 0.3} />
     </group>

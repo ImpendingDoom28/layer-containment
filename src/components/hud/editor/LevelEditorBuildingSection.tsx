@@ -62,8 +62,10 @@ export const LevelEditorBuildingSection = () => {
               </UISelect>
             </EditorField>
 
-            <EditorField label={t("editor.style")}>
+            <EditorField label={t("editor.style")} htmlFor="building-style">
               <UISelect
+                id="building-style"
+                aria-label={t("editor.style")}
                 value={selectedBuilding.style ?? "kit"}
                 onChange={(event) =>
                   updateSelectedBuilding(

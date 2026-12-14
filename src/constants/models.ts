@@ -98,9 +98,9 @@ export type BuildingModelSpec = {
 };
 
 export const BUILDING_MODELS: Record<"box" | "cylinder", BuildingModelSpec> = {
-  box: { url: "assets/models/building_box.glb?v=1", node: "Building_Box_ROOT" },
+  box: { url: "assets/models/building_box.glb?v=2", node: "Building_Box_ROOT" },
   cylinder: {
-    url: "assets/models/building_cylinder.glb?v=1",
+    url: "assets/models/building_cylinder.glb?v=2",
     node: "Building_Cylinder_ROOT",
   },
 };

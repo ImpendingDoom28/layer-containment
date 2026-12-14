@@ -42,10 +42,12 @@ export type PlanetTileMaterialParams = {
  * world space, so no per-tile instance is needed at all).
  *
  * The shared field also carries the planet's crack lines (`planetCrackField`
- * in `terrainNoise`): thin recessed lines (a dark color mix, a roughness
- * lift, and a normal tilt away from each line's slope) carved into the slab
- * tops with the same world-space sample as the exposed ring, so a crack runs
- * continuously from a tile top across the board rim into the planet.
+ * in `terrainNoise`): thin recessed lines (a dark color mix and a roughness
+ * lift) carved into the slab tops with the same world-space sample as the
+ * exposed ring, so a crack runs continuously from a tile top across the board
+ * rim into the planet. The field is evaluated once per fragment and kept to a
+ * single FBM octave stack (no domain warp, no normal tilt) so the fragment
+ * shader stays cheap under software GL.
  */
 export const createPlanetTileMaterial = (
   params: PlanetTileMaterialParams

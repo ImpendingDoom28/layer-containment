@@ -72,12 +72,11 @@ const terrainFbmGradient = (x: number, y: number) => {
   return { x: gx, y: gy };
 };
 // The crack field, ported from `planetCrackField` (in `TERRAIN_NOISE_GLSL`):
-// a domain-warped, thresholded FBM whose zero-crossings are thin branching
-// lines — the line mask (1 on a line, 0 away).
+// a thresholded FBM whose zero-crossings are thin branching lines — the line
+// mask (1 on a line, 0 away). Kept to a single FBM octave stack (no domain
+// warp) so the fragment shader stays cheap under software GL.
 const planetCrackField = (x: number, y: number) => {
-  const wx = terrainFbm(x + 3.1, y + 7.7);
-  const wy = terrainFbm(x + 8.3, y + 1.9);
-  const f = terrainFbm(x + wx * 0.8, y + wy * 0.8);
+  const f = terrainFbm(x, y);
   const line = Math.min(1, Math.max(0, 1 - Math.abs(f) * 64));
   return line * line;
 };

@@ -30,11 +30,12 @@ export type PlanetGroundMaterialParams = {
  * kept small so the planet reads as weathered stone, not relief.
  *
  * The shared field carries the planet's crack lines (`planetCrackField` in
- * `terrainNoise`): thin recessed lines (a dark color mix, a roughness lift,
- * and a normal tilt away from each line's slope) so the planet reads as
- * weathered stone with real depth, not a flat painted surface. The tint,
- * width and darkness ride uniforms, so every sphere in the scene shares one
- * program.
+ * `terrainNoise`): thin recessed lines (a dark color mix and a roughness
+ * lift) so the planet reads as weathered stone with real depth, not a flat
+ * painted surface. The field is evaluated once per fragment and kept to a
+ * single FBM octave stack (no domain warp, no normal tilt) so the fragment
+ * shader stays cheap under software GL. The tint, width and darkness ride
+ * uniforms, so every sphere in the scene shares one program.
  *
  * One shared material per scene: tints ride uniforms and there is no
  * per-tile state, so a single GLSL program serves the whole sphere

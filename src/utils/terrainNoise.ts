@@ -15,9 +15,10 @@
  * shading can tilt the normal against the real grain.
  *
  * The same field carries the planet's crack lines (`planetCrackField`): a
- * domain-warped, thresholded FBM whose zero-crossings are thin branching
- * lines, shared by the tile tops, the exposed ring and the vein pulses, so
- * the cracks read as one continuous network across the whole surface.
+ * thresholded FBM whose zero-crossings are thin branching lines, shared by the
+ * tile tops, the exposed ring and the vein pulses, so the cracks read as one
+ * continuous network across the whole surface. Kept to a single FBM octave
+ * stack (no domain warp) so the fragment shader stays cheap under software GL.
  */
 export const TERRAIN_NOISE_GLSL = `
 float terrainHash( vec2 p ) {
@@ -68,8 +69,7 @@ vec3 terrainFbmGradient( vec2 p ) {
 	return vec3( g.x, 0.0, g.y );
 }
 float planetCrackField( vec2 p ) {
-	vec2 w = vec2( terrainFbm( p + vec2( 3.1, 7.7 ) ), terrainFbm( p + vec2( 8.3, 1.9 ) ) );
-	float f = terrainFbm( p + w * 0.8 );
+	float f = terrainFbm( p );
 	float line = clamp( 1.0 - abs( f ) * 64.0, 0.0, 1.0 );
 	return line * line;
 }`;

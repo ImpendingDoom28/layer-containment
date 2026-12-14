@@ -175,24 +175,31 @@ const planetCrackField = (x: number, y: number): number => {
 };
 
 /**
- * The vein shape (0..1) at a local flat coordinate of a burst: the planet's
- * crack network (`planetCrackField`, sampled in the same world-space scale as
- * the regolith shaders — `worldX`, `worldZ` are the burst-local coordinates
- * in the surface's own units) plus the source glow, both confined to the disc
- * (scaled by `radius`). The network is a bright thin core over a wide dim
- * halo (the light diffusing through the rock around the channel), which is
- * what gives the pulses their depth — and because it *is* the carved crack
- * field, the glow rides exactly through the surface's recesses. `front` is
- * the outward-sweep position (in disc radii, from `computeBurstSweep`): the
- * channel network is revealed up to the leading edge (at `front - SWEEP_BAND`,
- * softened over `SWEEP_BAND` — fully revealed below it, fully dark at
- * `front`), while the source glow (the point the energy rises from inside the
- * rock) is already lit — the pulse reads as rising from a point, not as a
- * patch fading in.
+ * The vein shape (0..1) at a point of a burst: the planet's crack network
+ * (`planetCrackField`, sampled at the world-space point `worldX`, `worldZ` in
+ * the surface's own units — the same world-space sample the regolith and vein
+ * shaders read, so the oracle reproduces the shader's field) plus the source
+ * glow, both confined to the disc (scaled by `radius`, measured from the
+ * burst-local coordinates `localX`, `localZ`). The network is a bright thin
+ * core over a wide dim halo (the light diffusing through the rock around the
+ * channel), which is what gives the pulses their depth — and because it *is*
+ * the carved crack field, the glow rides exactly through the surface's
+ * recesses. `front` is the outward-sweep position (in disc radii, from
+ * `computeBurstSweep`): the channel network is revealed up to the leading
+ * edge (at `front - SWEEP_BAND`, softened over `SWEEP_BAND` — fully revealed
+ * below it, fully dark at `front`), while the source glow (the point the
+ * energy rises from inside the rock) is already lit — the pulse reads as
+ * rising from a point, not as a patch fading in.
  */
 export const computeVeinBurstShape = (
   localX: number,
   localZ: number,
+  // The world-space sample point for the crack field (the shader samples
+  // `vWorldPos.xz`, so the oracle takes the world position explicitly — the
+  // burst-local coordinates above only drive the radial distance and the
+  // reveal, not where the crack network is read from).
+  worldX: number,
+  worldZ: number,
   radius: number,
   // The fully-revealed state (the sweep's leading edge has passed the rim):
   // the front plus one more band of softness.
@@ -205,7 +212,7 @@ export const computeVeinBurstShape = (
   // the glow reads as light diffusing through the regolith around the
   // channel: the raw line mask is a hard 1 on a line; squaring the soft mask
   // keeps the channel thin while the halo power spreads the light around it.
-  const field = planetCrackField(localX * CRACK_SCALE, localZ * CRACK_SCALE);
+  const field = planetCrackField(worldX * CRACK_SCALE, worldZ * CRACK_SCALE);
   const soft = smoothstep(0, CRACK_SOFTNESS, field);
   const core = Math.pow(soft, VEIN_CORE_POWER);
   const halo = Math.pow(soft, VEIN_HALO_POWER) * VEIN_HALO_STRENGTH;
@@ -224,7 +231,11 @@ export const computeVeinBurstShape = (
   // The source glow: light through the rock at the origin point, decaying
   // radially (it peaks as the pulse ignites and fades with the envelope).
   const source = SOURCE_STRENGTH * Math.exp(-SOURCE_FALLOFF * dNorm * dNorm);
-  return Math.min(network * reveal + source, 1) * edge;
+  // Compose first, cap last: the network (core + halo) can exceed 1, and the
+  // shader only clamps the composed intensity (after the edge attenuation and
+  // the fade), so the edge is applied before the clamp here too — clamping the
+  // raw network first would discard brightness the edge would have scaled.
+  return Math.min((network * reveal + source) * edge, 1);
 };
 
 /**

@@ -64,7 +64,9 @@ describe("computeVeinBurstShape", () => {
     for (let i = 0; i < 500; i += 1) {
       const angle = Math.random() * Math.PI * 2;
       const d = R * (1.01 + Math.random());
-      expect(computeVeinBurstShape(d * Math.cos(angle), d * Math.sin(angle), R)).toBe(0);
+      const lx = d * Math.cos(angle);
+      const lz = d * Math.sin(angle);
+      expect(computeVeinBurstShape(lx, lz, lx, lz, R)).toBe(0);
     }
   });
 
@@ -76,7 +78,9 @@ describe("computeVeinBurstShape", () => {
     for (let i = 0; i < samples; i += 1) {
       const angle = Math.random() * Math.PI * 2;
       const d = Math.random() * R * 0.95;
-      const value = computeVeinBurstShape(d * Math.cos(angle), d * Math.sin(angle), R);
+      const lx = d * Math.cos(angle);
+      const lz = d * Math.sin(angle);
+      const value = computeVeinBurstShape(lx, lz, lx, lz, R);
       expect(value).toBeGreaterThanOrEqual(0);
       expect(value).toBeLessThanOrEqual(1);
       min = Math.min(min, value);
@@ -102,7 +106,9 @@ describe("computeVeinBurstShape", () => {
     for (let i = 0; i < 2000; i += 1) {
       const angle = Math.random() * Math.PI * 2;
       const d = Math.random() * R * 0.3;
-      centreMax = Math.max(centreMax, computeVeinBurstShape(d * Math.cos(angle), d * Math.sin(angle), R));
+      const lx = d * Math.cos(angle);
+      const lz = d * Math.sin(angle);
+      centreMax = Math.max(centreMax, computeVeinBurstShape(lx, lz, lx, lz, R));
     }
     expect(centreMax).toBeGreaterThan(0);
 
@@ -110,7 +116,9 @@ describe("computeVeinBurstShape", () => {
     for (let i = 0; i < 2000; i += 1) {
       const angle = Math.random() * Math.PI * 2;
       const d = R * (0.98 + Math.random() * 0.019);
-      rimMax = Math.max(rimMax, computeVeinBurstShape(d * Math.cos(angle), d * Math.sin(angle), R));
+      const lx = d * Math.cos(angle);
+      const lz = d * Math.sin(angle);
+      rimMax = Math.max(rimMax, computeVeinBurstShape(lx, lz, lx, lz, R));
     }
     expect(rimMax).toBeLessThan(0.05);
   });
@@ -124,14 +132,16 @@ describe("computeVeinBurstShape", () => {
       for (let i = 0; i < samples; i += 1) {
         const angle = Math.random() * Math.PI * 2;
         const d = R * (0.6 + Math.random() * 0.35);
-        max = Math.max(max, computeVeinBurstShape(d * Math.cos(angle), d * Math.sin(angle), R, front));
+        const lx = d * Math.cos(angle);
+        const lz = d * Math.sin(angle);
+        max = Math.max(max, computeVeinBurstShape(lx, lz, lx, lz, R, front));
       }
       return max;
     };
 
     // At ignition (front = 0) only the source glow is lit: the centre is
     // bright while the outer disc is dark (no channel yet).
-    expect(computeVeinBurstShape(0, 0, R, 0)).toBeGreaterThan(0.4);
+    expect(computeVeinBurstShape(0, 0, 0, 0, R, 0)).toBeGreaterThan(0.4);
     expect(maxOuter(0)).toBeLessThan(0.08);
 
     // Once the front has passed the rim (fully revealed), the channel is
@@ -203,7 +213,7 @@ describe("computeBurstSweep", () => {
       return [d * Math.cos(angle), d * Math.sin(angle)] as const;
     });
     const atFront = (f: number): number[] =>
-      points.map(([x, z]) => computeVeinBurstShape(x, z, R, f));
+      points.map(([x, z]) => computeVeinBurstShape(x, z, x, z, R, f));
     const maxOf = (v: number[]): number => Math.max(...v);
     // At the fading front the outer channel is fully revealed — the same
     // shape as the fully-revealed state, so the leading edge has travelled

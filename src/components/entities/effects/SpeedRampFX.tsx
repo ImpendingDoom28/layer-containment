@@ -36,15 +36,26 @@ const RING_RADIUS = 1.2;
 const TORUS_ARGS: [number, number, number, number] = [1, 0.07, 8, 32];
 const sharedUnitBox = new BoxGeometry(1, 1, 1);
 
-// Streaks trail behind the body (the enemy group's local +x points along the
-// path): length and fade track the current tier, so a higher tier visibly
-// throws longer, faster trails for as long as the speed-up lasts.
-const STREAK_COUNT = 3;
+// The base streaks trail behind the body (the enemy group's local +x points
+// along the path): length and fade track the current tier, so a higher tier
+// visibly throws longer, faster trails for as long as the speed-up lasts.
+const BASE_STREAK_COUNT = 3;
 const STREAK_TAILS: number[] = [0.8, 1.15, 0.6];
 const STREAK_HEIGHTS: number[] = [0.35, 0.85, 1.35];
 const STREAK_THICKNESS = 0.08;
 const STREAK_MIN_LENGTH = 0.4;
 const STREAK_MAX_LENGTH = 1.9;
+
+// Every ramp step adds one more streak at a random spot (a random tail/height
+// behind the body), so the trail visibly grows with each speed-up — the
+// effect keeps accumulating lines the more of the path the enemy covers.
+const EXTRA_STREAKS_MAX = 24;
+// The random spot's bounds, in enemy sizes: tails sit behind the body,
+// heights span the body's lower half up to just above its top.
+const EXTRA_STREAK_TAIL_MIN = 0.4;
+const EXTRA_STREAK_TAIL_MAX = 1.6;
+const EXTRA_STREAK_HEIGHT_MIN = -0.1;
+const EXTRA_STREAK_HEIGHT_MAX = 1.1;
 
 // The one-shot ring that plays when a tier fires (a fresh step), and the
 // steady opacity the streaks settle at while the ramp is active.
@@ -71,13 +82,14 @@ const setStreakOpacity = (mesh: Mesh | null, opacity: number): void => {
 /**
  * Enemy-anchored visuals for the permanent speed ramp: each time the enemy
  * crosses a ramp step (`steps` grows) a one-shot expanding double ring fires
- * around the body and speed streaks trail behind it (the group's local +x is
- * the travel direction, so -x is "behind"). The streaks then stay visible
- * for the rest of the walk — length and fade follow the current tier's
- * multiplier, so a higher tier visibly throws longer, faster trails — until
- * the trait goes away (death / path end). Everything is driven imperatively
- * in `useFrame` (no per-frame re-renders) and runs on the simulation clock,
- * so the effect freezes with the game. Under reduced motion the ring and
+ * around the body, one more speed streak is added at a random spot behind it,
+ * and the streaks then stay visible for the rest of the walk — length and
+ * fade follow the current tier's multiplier, so a higher tier visibly throws
+ * longer, faster trails — until the trait goes away (death / path end). The
+ * trail therefore accumulates one line per step, growing more and more the
+ * deeper the enemy gets into its path. Everything is driven imperatively in
+ * `useFrame` (no per-frame re-renders) and runs on the simulation clock, so
+ * the effect freezes with the game. Under reduced motion the ring and
  * streaks hold a fixed readable frame instead of expanding and fading (the
  * ramp is a gameplay state the player must see). The component is mounted
  * while the `SpeedRamp` trait is present (until the enemy dies or reaches
@@ -96,6 +108,10 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
     // (`-1` = not fired yet); a `steps` change re-arms the one-shot.
     const firedForStepRef = useRef(-1);
     const ringStartedAtRef = useRef(-1);
+    // The random spots of the extra (one-per-step) streaks, drawn in random
+    // order so the trail grows organically instead of filling a fixed row.
+    const extraSpotsRef = useRef<{ tail: number; height: number }[]>([]);
+    const extraOrderRef = useRef<number[]>([]);
 
     const rampSpec: DualRingBurstSpec = {
       ...RAMP_SPEC,
@@ -115,10 +131,26 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
       }
       if (groupRef.current) groupRef.current.visible = true;
 
-      // A new tier: fire the one-shot ring.
+      // A new tier: fire the one-shot ring and roll one more random spot for
+      // the extra streak (the trail accumulates one line per step).
       if (ramp.steps !== firedForStepRef.current) {
+        const firstFire = firedForStepRef.current < 0;
         firedForStepRef.current = ramp.steps;
         ringStartedAtRef.current = now;
+        if (!firstFire) {
+          extraSpotsRef.current.push({
+            tail:
+              EXTRA_STREAK_TAIL_MIN +
+              Math.random() * (EXTRA_STREAK_TAIL_MAX - EXTRA_STREAK_TAIL_MIN),
+            height:
+              EXTRA_STREAK_HEIGHT_MIN +
+              Math.random() *
+                (EXTRA_STREAK_HEIGHT_MAX - EXTRA_STREAK_HEIGHT_MIN),
+          });
+          extraOrderRef.current = extraSpotsRef.current
+            .map((_, index) => index)
+            .sort(() => Math.random() - 0.5);
+        }
       }
 
       const multiplier = getSpeedRampMultiplier(ramp.config, ramp.steps);
@@ -147,13 +179,34 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
           tierT * (STREAK_MAX_LENGTH - STREAK_MIN_LENGTH)) *
         enemySize;
 
-      for (let i = 0; i < STREAK_COUNT; i++) {
+      for (let i = 0; i < BASE_STREAK_COUNT; i++) {
         const streak = streakRefs.current[i];
         if (!streak) continue;
         const tail = STREAK_TAILS[i] * enemySize;
         streak.position.set(
           -(tail + length / 2),
           STREAK_HEIGHTS[i] * enemySize,
+          0
+        );
+        streak.scale.set(length, STREAK_THICKNESS * enemySize, STREAK_THICKNESS * enemySize);
+        setStreakOpacity(streak, STREAK_OPACITY * streakFade);
+      }
+
+      // The extra (one-per-step) streaks: laid out in random draw order, so
+      // the trail fills in organically as the steps accumulate.
+      const extraCount = Math.min(
+        extraOrderRef.current.length,
+        EXTRA_STREAKS_MAX
+      );
+      for (let i = 0; i < extraCount; i++) {
+        const streak = streakRefs.current[BASE_STREAK_COUNT + i];
+        if (!streak) continue;
+        const spot = extraSpotsRef.current[extraOrderRef.current[i]];
+        if (!spot) continue;
+        const tail = spot.tail * enemySize;
+        streak.position.set(
+          -(tail + length / 2),
+          spot.height * enemySize,
           0
         );
         streak.scale.set(length, STREAK_THICKNESS * enemySize, STREAK_THICKNESS * enemySize);
@@ -181,23 +234,26 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
           emissiveIntensity={1.2}
           opacity={0}
         />
-        {Array.from({ length: STREAK_COUNT }, (_, index) => (
-          <mesh
-            key={`ramp-streak-${index}`}
-            ref={(el) => {
-              if (el) streakRefs.current[index] = el;
-            }}
-            geometry={sharedUnitBox}
-          >
-            <meshStandardMaterial
-              color={color}
-              emissive={color}
-              emissiveIntensity={1.4}
-              transparent
-              opacity={0}
-            />
-          </mesh>
-        ))}
+        {Array.from(
+          { length: BASE_STREAK_COUNT + EXTRA_STREAKS_MAX },
+          (_, index) => (
+            <mesh
+              key={`ramp-streak-${index}`}
+              ref={(el) => {
+                if (el) streakRefs.current[index] = el;
+              }}
+              geometry={sharedUnitBox}
+            >
+              <meshStandardMaterial
+                color={color}
+                emissive={color}
+                emissiveIntensity={1.4}
+                transparent
+                opacity={0}
+              />
+            </mesh>
+          )
+        )}
       </group>
     );
   }

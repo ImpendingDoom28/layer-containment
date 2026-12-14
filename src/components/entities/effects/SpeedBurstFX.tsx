@@ -14,6 +14,7 @@ import {
   getSpeedBurstMultiplier,
 } from "../../../core/ecs/traits/speedBurst";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
+import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 
 import { EmissiveTorus } from "./primitives/EmissiveTorus";
 import {
@@ -71,13 +72,17 @@ const setStreakOpacity = (mesh: Mesh | null, opacity: number): void => {
  * `SPEED_BURST_WINDOW_SECONDS` window; the streak length and fade follow the
  * current tier's multiplier. Everything is driven imperatively in
  * `useFrame` (no per-frame re-renders) and runs on the simulation clock, so
- * the effect freezes with the game. The component is mounted while the
- * `SpeedBurst` trait is present (until the enemy dies or reaches the path
- * end) and draws only while a burst window is in flight.
+ * the effect freezes with the game. Under reduced motion the window still
+ * shows (the burst is a gameplay state the player must see) but the rings and
+ * streaks hold a fixed readable frame instead of expanding and fading. The
+ * component is mounted while the `SpeedBurst` trait is present (until the
+ * enemy dies or reaches the path end) and draws only while a burst window is
+ * in flight.
  */
 export const SpeedBurstFX: FC<SpeedBurstFXProps> = memo(
   ({ entity, enemySize, color }) => {
     const { getSimulationTime } = useSimulationClock();
+    const reducedMotion = useReducedMotion();
 
     const groupRef = useRef<Group>(null);
     const ring1Ref = useRef<Mesh>(null);
@@ -104,10 +109,9 @@ export const SpeedBurstFX: FC<SpeedBurstFXProps> = memo(
       if (groupRef.current) groupRef.current.visible = true;
 
       const remaining = burst.burstUntil - now;
-      const progress = Math.min(
-        1,
-        1 - remaining / SPEED_BURST_WINDOW_SECONDS
-      );
+      const progress = reducedMotion
+        ? 0.45
+        : Math.min(1, 1 - remaining / SPEED_BURST_WINDOW_SECONDS);
 
       applyDualRingBurst(
         ring1Ref.current,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { getPositionAlongMultiplePaths } from "../../../utils/pathUtils";
+import { getPositionAlongMultiplePaths, getPathLength } from "../../../utils/pathUtils";
 import { runPathSwapSystem } from "./pathSwapSystem";
 import { enemyActions } from "../actions/enemyActions";
 import { levelActions } from "../actions/levelActions";
@@ -317,6 +317,53 @@ describe("pathSwapSystem", () => {
     run(2 * TELEGRAPH + ARRIVAL);
     run(2 * TELEGRAPH + ARRIVAL + 0.1);
     expect(entity.has(PathSwap)).toBe(false);
+  });
+
+  it("rescales the speed-burst distance on a jump (a swap is not travel)", () => {
+    // The accumulator counts traveled world distance, but a re-assignment
+    // keeps the progress fraction — the same fraction maps to a different
+    // distance on the other path. The jump must rescale the accumulator to
+    // the new path's distance for that fraction instead of counting the
+    // fraction change as travel (otherwise a longer target path would grant
+    // burst tiers the enemy never walked).
+    //
+    // A custom level: a short 10-unit path A and a long 100-unit path B, so
+    // the same progress fraction maps to very different distances and the
+    // rescale is observable.
+    const longPath: PathWaypoint[] = [
+      { x: -6.5, y: 0, z: -9.5 },
+      { x: 93.5, y: 0, z: -9.5 },
+    ];
+    levelActions(testWorld).spawnLevelEntity({
+      gridSize: 10,
+      radius: 50,
+      gridOffset: 0,
+      tileSize: 1,
+      pathWaypoints: [pathA, longPath],
+      totalWaves: 0,
+      waveConfigs: [],
+      boss: null,
+      buildings: [],
+      enemyWeights: null,
+      quests: [],
+    });
+
+    const swaps = [{ atProgress: 0.36, targetPathIndex: 1 }];
+    const entity = spawnWithSwap(0.37, 0, swaps);
+    // Seed the accumulator with the distance covered on path A so far.
+    const lengthA = getPathLength(pathA);
+    entity.get(EnemyMotion)!.speedBurstDistance = 0.37 * lengthA;
+
+    // Telegraph, then jump: the enemy is re-assigned to path B at the same
+    // progress fraction, and the accumulator is rescaled to path B's length
+    // (0.37 of 100 units — NOT the 12.2 units it held on the short path).
+    run(0);
+    run(TELEGRAPH);
+    expect(entity.get(EnemyState)!.pathIndex).toBe(1);
+    const lengthB = getPathLength(longPath);
+    expect(entity.get(EnemyMotion)!.speedBurstDistance).toBeCloseTo(
+      0.37 * lengthB
+    );
   });
 
   it("leaves enemies without the trait alone", () => {

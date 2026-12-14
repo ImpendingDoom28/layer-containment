@@ -128,6 +128,11 @@ export const runEnemyMovementSystem = (
         const path = pathWaypoints[state.pathIndex];
         const pathLength = path ? getPathLength(path) : 0;
         if (pathLength > 0) {
+          // The movement pass is the only thing that moves enemies, so this
+          // is the exact distance traveled this frame — the accumulator the
+          // SpeedBurstSystem reads (a frozen enemy never reaches this line, so
+          // a telegraph holds its distance too).
+          motion.speedBurstDistance += effectiveSpeed * delta;
           motion.pathProgress += (effectiveSpeed * delta) / pathLength;
         }
 

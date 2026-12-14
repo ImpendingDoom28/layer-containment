@@ -114,11 +114,15 @@ export const EnemyMotion = trait({
   /** Guards the reach-end effect/callback against re-firing each frame. */
   hasReachedEnd: false,
   /**
-   * Distance (world units) covered along the enemy's own path, accumulated
-   * per frame by the SpeedBurstSystem — the step counter's basis. Kept on
-   * this hot trait (not on the cold `SpeedBurst`) so per-frame writes never
-   * re-render its subscribers; only burst tiers and window stamps touch the
-   * cold trait.
+   * Distance (world units) traveled along the enemy's own path since it
+   * spawned, accumulated per frame by the movement system (the only system
+   * that moves enemies, so the accumulator is exact: a frozen enemy advances
+   * it not at all, and a path-swap rescales it to the new path's distance
+   * for the same progress fraction instead of counting the re-assignment as
+   * travel). The SpeedBurstSystem reads it as the basis of its step counter.
+   * Kept on this hot trait (not on the cold `SpeedBurst`) so per-frame
+   * writes never re-render its subscribers; only burst tiers and window
+   * stamps touch the cold trait.
    */
   speedBurstDistance: 0,
 });

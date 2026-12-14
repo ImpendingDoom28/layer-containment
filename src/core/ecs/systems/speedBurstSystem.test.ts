@@ -75,16 +75,23 @@ const opts = { onEnemyReachEnd: null, canFinish: true };
 
 /**
  * One pipeline frame: the speed-burst system stamps the tier from last
- * frame's distance, then movement advances (applying the in-flight window's
- * multiplier). Mirrors `runSimulationPipeline`'s order.
+ * frame's accumulated distance, then movement advances (applying the
+ * in-flight window's multiplier and accumulating the distance it covers).
+ * Mirrors `runSimulationPipeline`'s order.
  */
 const tick = (t: number, delta: number): void => {
   runSpeedBurstSystem(testWorld, { simulationTimeSeconds: t });
   runEnemyMovementSystem(testWorld, delta, t, opts);
 };
 
-const spawnWithBurst = () => {
+/**
+ * Spawns an enemy with the ability, seeded at a covered distance (the
+ * accumulator the movement system maintains — tests that need a specific
+ * starting position set it here rather than only `pathProgress`).
+ */
+const spawnWithBurst = (coveredDistance = 0) => {
   const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
+  entity.get(EnemyMotion)!.speedBurstDistance = coveredDistance;
   entity.add(SpeedBurst({ ...burstData }));
   return entity;
 };
@@ -99,8 +106,7 @@ describe("speedBurstSystem", () => {
     const entity = spawnWithBurst();
     expect(entity.get(SpeedBurst)!.steps).toBe(0);
 
-    // First frame: nothing covered yet (the system reads last frame's motion),
-    // so no step fires.
+    // First frame: nothing covered yet, so no step fires.
     tick(0, 0.1);
     expect(entity.get(SpeedBurst)!.steps).toBe(0);
 
@@ -144,8 +150,9 @@ describe("speedBurstSystem", () => {
   it("does not fire while the enemy's progress is frozen", () => {
     const entity = spawnWithBurst();
 
-    // Cover one step so a window is in flight, then stop moving (freeze).
-    runEnemyMovementSystem(testWorld, 0.1, 0, opts); // progress 0.06 (6 units)
+    // Cover one step so a window is in flight, then stop moving (freeze):
+    // the movement pass skips the frozen enemy, so its distance never grows.
+    runEnemyMovementSystem(testWorld, 0.1, 0, opts); // 6 units covered
     runSpeedBurstSystem(testWorld, { simulationTimeSeconds: 0.1 });
     expect(entity.get(SpeedBurst)!.steps).toBe(1);
     const frozenUntil = entity.get(SpeedBurst)!.burstUntil;

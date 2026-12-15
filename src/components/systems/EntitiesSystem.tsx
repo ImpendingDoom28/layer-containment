@@ -3,6 +3,7 @@ import { useActions } from "koota/react";
 
 import { TowerSystem } from "./TowerSystem";
 import { Building } from "../entities/Building";
+import { BuildingIdleAnimation } from "../entities/effects/BuildingIdleAnimation";
 import {
   buildingsSelector,
   hoveredTileSelector,
@@ -83,6 +84,10 @@ export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
 
     return (
       <>
+        {/* One shared frame loop for every placed building's idle breathing
+            (a gentle pulse on the emissive accents); each Building registers
+            its rig with the driver on model load. */}
+        <BuildingIdleAnimation />
         {buildings.map((building) => (
           <Building key={building.id} building={building} />
         ))}

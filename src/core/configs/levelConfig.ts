@@ -61,7 +61,21 @@ const projectileTypeSchema = z.enum([
   "chain",
   "rocket",
 ]);
-const buildingShapeSchema = z.enum(["box", "cylinder"]);
+// Water bodies only ever use the two simple shapes; buildings additionally
+// support `"rubble"` (a collapsed ruin kit model), so they get their own enum.
+const waterShapeSchema = z.enum(["box", "cylinder"]);
+const buildingShapeSchema = z.enum(["box", "cylinder", "rubble"]);
+
+// A building's optional 3D model override (`{ url, node }`, like the tower and
+// boss models); absent = the default kit model for the building's shape.
+const buildingModelSchema = z.object({
+  url: z.string(),
+  node: z.string(),
+});
+
+// The building's render style: the shared game-kit GLB model ("kit", default)
+// or the old plain colored primitive ("primitive"). Render-only.
+const buildingStyleSchema = z.enum(["kit", "primitive"]);
 
 const pathWaypointSchema: z.ZodType<PathWaypoint> = z.object({
   x: z.number(),
@@ -86,7 +100,7 @@ const waterBodyConfigFields = z.object({
   id: z.number(),
   gridX: z.number(),
   gridZ: z.number(),
-  shape: buildingShapeSchema,
+  shape: waterShapeSchema,
   color: z.string(),
   variant: waterVariantSchema.default("full"),
   width: z.number().optional(),
@@ -114,7 +128,7 @@ export const waterBodySchema: z.ZodType<WaterBody> = z.object({
   id: z.number(),
   gridX: z.number(),
   gridZ: z.number(),
-  shape: buildingShapeSchema,
+  shape: waterShapeSchema,
   color: z.string(),
   variant: waterVariantSchema,
   width: z.number(),
@@ -238,6 +252,8 @@ const buildingSchema: z.ZodType<Building> = z.object({
   depth: z.number(),
   height: z.number(),
   color: z.string(),
+  style: buildingStyleSchema.optional(),
+  model: buildingModelSchema.optional(),
 });
 
 const towerSchema = z.object({

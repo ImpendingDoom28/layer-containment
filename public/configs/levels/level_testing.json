@@ -427,10 +427,10 @@
       "x": -5.5,
       "z": -0.5,
       "shape": "box",
-      "width": 0.8,
-      "depth": 0.8,
-      "height": 1.2,
-      "color": "#9ca3af"
+      "width": 0.86,
+      "depth": 0.86,
+      "height": 1.5,
+      "color": "#8a7152"
     },
     {
       "id": 2,
@@ -441,8 +441,20 @@
       "shape": "cylinder",
       "width": 0.8,
       "depth": 0.8,
-      "height": 1.0,
-      "color": "#a78bfa"
+      "height": 1.9,
+      "color": "#a184f2"
+    },
+    {
+      "id": 3,
+      "gridX": 6,
+      "gridZ": 9,
+      "x": -3.5,
+      "z": -0.5,
+      "shape": "rubble",
+      "width": 0.84,
+      "depth": 0.84,
+      "height": 2.3,
+      "color": "#7d766f"
     }
   ],
   "waters": [

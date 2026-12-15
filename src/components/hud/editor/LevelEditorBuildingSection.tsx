@@ -52,13 +52,31 @@ export const LevelEditorBuildingSection = () => {
                 value={selectedBuilding.shape}
                 onChange={(event) =>
                   updateSelectedBuilding(
-                    { shape: event.target.value as "box" | "cylinder" },
+                    { shape: event.target.value as "box" | "cylinder" | "rubble" },
                     tileSize
                   )
                 }
               >
                 <option value="box">{t("editor.box")}</option>
                 <option value="cylinder">{t("editor.cylinder")}</option>
+                <option value="rubble">{t("editor.rubble")}</option>
+              </UISelect>
+            </EditorField>
+
+            <EditorField label={t("editor.style")} htmlFor="building-style">
+              <UISelect
+                id="building-style"
+                aria-label={t("editor.style")}
+                value={selectedBuilding.style ?? "kit"}
+                onChange={(event) =>
+                  updateSelectedBuilding(
+                    { style: event.target.value as "kit" | "primitive" },
+                    tileSize
+                  )
+                }
+              >
+                <option value="kit">{t("editor.styleKit")}</option>
+                <option value="primitive">{t("editor.stylePrimitive")}</option>
               </UISelect>
             </EditorField>
 

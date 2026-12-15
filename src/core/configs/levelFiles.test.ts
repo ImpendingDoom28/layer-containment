@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { PLAYABLE_LEVEL_IDS } from "../../constants/playableLevels";
+import { BUILDING_MODELS } from "../../constants/models";
 import {
   computeWaveTotalEnemies,
   waypointToTileUnclamped,
@@ -263,6 +264,30 @@ describe("3D asset showcase level", () => {
     expect(level.projectiles.length).toBeGreaterThan(0);
     expect(level.pathWaypoints.length).toBeGreaterThan(0);
     expect(level.pathWaypoints.every((path) => path.length > 1)).toBe(true);
+  });
+
+  it("shows every building model (the box, cylinder and rubble kit GLBs)", () => {
+    // The showcase must carry one building of each shape rendered as the kit
+    // model (no `model` override, style not `"primitive"`), so all three
+    // default kit GLBs are actually visible in the same frame — a shape
+    // present only as a primitive or an overridden model would not exercise
+    // the kit asset.
+    for (const shape of ["box", "cylinder", "rubble"] as const) {
+      const kitBuilding = level.buildings.find(
+        (b) =>
+          b.shape === shape && b.style !== "primitive" && b.model === undefined
+      );
+      expect(
+        kitBuilding,
+        `no kit-style ${shape} building without a model override`
+      ).toBeTruthy();
+    }
+    // Every shape's default model resolves to a shipped GLB with a root node.
+    for (const shape of ["box", "cylinder", "rubble"] as const) {
+      const spec = BUILDING_MODELS[shape];
+      expect(spec.url, `building ${shape} model url`).toBeTruthy();
+      expect(spec.node, `building ${shape} model node`).toBeTruthy();
+    }
   });
 
   it("covers every enemy and tower type once each", () => {

@@ -426,17 +426,38 @@ export type WaveConfig = {
   enemies: WaveEnemyGroup[];
 };
 
+/**
+ * The building silhouette shapes. `box` and `cylinder` also describe water
+ * bodies (which only ever use these two); buildings additionally support
+ * `rubble` (a collapsed ruin kit model).
+ */
+export type BuildingShape = "box" | "cylinder" | "rubble";
+
 export type Building = {
   id: number;
   gridX: number;
   gridZ: number;
   x: number;
   z: number;
-  shape: "box" | "cylinder";
+  shape: BuildingShape;
   width: number;
   depth: number;
   height: number;
   color: string;
+  /**
+   * Render style: `"kit"` (default) renders the shared game-kit GLB model for
+   * the building's `shape`; `"primitive"` renders the old plain colored
+   * box/cylinder. Absent = `"kit"`. Only the renderer reads it — occupancy,
+   * line of sight and placement are unaffected.
+   */
+  style?: "kit" | "primitive";
+  /**
+   * Optional 3D model override (a `{ url, node }` pair, like the tower and
+   * boss models). When present the building renders this GLB instead of the
+   * default kit model for its `shape`; when absent it renders the default
+   * `BUILDING_MODELS[shape]`.
+   */
+  model?: TowerModelSpec;
 };
 
 export const DEFAULT_WATER_BODY_WIDTH = 1;

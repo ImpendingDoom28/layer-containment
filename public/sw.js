@@ -76,6 +76,10 @@ const STATIC_ASSETS = [
   "assets/models/rubble_6.glb",
   // Player base.
   "assets/models/player_base.glb?v=2",
+  // Level buildings (procedurally generated kit models).
+  "assets/models/building_box.glb?v=3",
+  "assets/models/building_cylinder.glb?v=3",
+  "assets/models/building_rubble.glb?v=3",
   // Towers (URLs live in public/configs/game.json, towerTypes.<type>.model).
   "assets/models/tower_basic.glb?v=2",
   "assets/models/tower_aoe.glb?v=2",

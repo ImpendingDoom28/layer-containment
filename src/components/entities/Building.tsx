@@ -65,15 +65,20 @@ const prepareBuildingModel = (
     }
   });
 
-  // Apply the per-building yaw before measuring, so the bounds below are the
-  // rotated ones and the fit keeps the model inside its footprint.
-  clone.rotation.y = yaw;
+  // Apply the per-building yaw on an intermediate wrapper (not the clone's own
+  // rotation) so a `model` override whose root carries an authored Y rotation
+  // keeps it — the yaw is added on top, not a replacement. Measuring the wrapper
+  // gives the rotated bounds, so the fit below still keeps the model inside its
+  // footprint.
+  const yawGroup = new Group();
+  yawGroup.rotation.y = yaw;
+  yawGroup.add(clone);
 
   // Measure the baked clone in its own local space: center its x/z bounds and
   // lift its minimum y onto the ground before scaling, so the model always sits
   // on the tile centered on it regardless of how its root was authored.
-  clone.updateWorldMatrix(true, true);
-  _box.setFromObject(clone);
+  yawGroup.updateWorldMatrix(true, true);
+  _box.setFromObject(yawGroup);
   const center = _box.getCenter(new Vector3());
   const size = _box.getSize(new Vector3());
   const spanX = Math.max(size.x, 1e-6);
@@ -89,10 +94,12 @@ const prepareBuildingModel = (
 
   // Non-uniform scale: x/z fit the building's footprint, y its height. The
   // clone is now grounded and centered, so the scale grows it in place from the
-  // tile center.
+  // tile center. The scale lives on the outer group (above the yaw wrapper) so
+  // the yaw is applied in the clone's unscaled space and the footprint fit is
+  // unaffected by it.
   const group = new Group();
   group.scale.set(width / spanX, height / spanY, depth / spanZ);
-  group.add(clone);
+  group.add(yawGroup);
   return group;
 };
 
@@ -135,10 +142,14 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
   }, [building]);
 
   // `"primitive"` renders the old plain colored box/cylinder (the pre-model
-  // look); absent or `"kit"` renders the game-kit GLB model.
+  // look); absent or `"kit"` renders the game-kit GLB model. The primitive is
+  // left un-yawed: it is drawn at its configured `width`/`depth` with no
+  // post-rotation fit, so rotating it would push its corners past the tile
+  // (line of sight still uses the un-rotated rectangle). Only the kit model —
+  // which is measured and fitted after its yaw — gets the per-building turn.
   if (style === "primitive") {
     return (
-      <group position={[x, 0, z]} rotation={[0, yawForBuilding(building.id), 0]}>
+      <group position={[x, 0, z]}>
         <PrimitiveBuilding building={building} />
         <GUIDebugInfo entity={building} offsetY={height + 0.3} />
       </group>

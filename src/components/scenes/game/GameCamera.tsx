@@ -18,7 +18,10 @@ import {
 } from "../../../core/stores/useGameStore";
 import { gameEvents } from "../../../utils/eventEmitter";
 import { isPointerOverGameCameraBlock } from "../../../utils/isPointerOverGameCameraBlock";
-import { suppressNextBoardClick } from "../../../utils/pinchClickSuppression";
+import {
+  resetBoardClickSuppression,
+  suppressNextBoardClick,
+} from "../../../utils/pinchClickSuppression";
 import { isBase } from "../../../core/ecs/traits/base";
 import { GameEvent } from "../../../core/types/enums/events";
 import type { UiActionDeniedData } from "../../../core/types/game";
@@ -388,15 +391,18 @@ export const GameCamera = ({
         ? CAMERA_ZOOM_PINCH_PAGE_UNITS
         : CAMERA_ZOOM_WHEEL_PAGE_UNITS;
 
-      // Scrolling up (negative deltaY) zooms in — the camera rises toward the
-      // board — so the delta is negated before it lands on the target.
+      // The zoom axis is the camera's height above the board, so a lower height
+      // is closer in (zoomed in). Scrolling up (negative deltaY) zooms in, so
+      // the raw delta (negative up) lowers the target — no negation. The macOS
+      // trackpad pinch arrives here as a ctrlKey wheel event and shares this
+      // expression, so it zooms the same way.
       let units = 0;
       if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) {
-        units = -e.deltaY * lineUnits;
+        units = e.deltaY * lineUnits;
       } else if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
-        units = -e.deltaY * pageUnits;
+        units = e.deltaY * pageUnits;
       } else {
-        units = -e.deltaY * pixelFactor;
+        units = e.deltaY * pixelFactor;
       }
 
       zoomTargetRef.current = Math.max(
@@ -426,6 +432,12 @@ export const GameCamera = ({
       if (e.pointerType !== "touch" || shouldStopCamera) {
         return;
       }
+      // A fresh touch gesture begins here; clear any pinch-release suppression
+      // left over from a pinch whose release click never reached the board, so
+      // the next deliberate tap places instead of being swallowed.
+      if (!isPinchingRef.current) {
+        resetBoardClickSuppression();
+      }
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
@@ -451,14 +463,15 @@ export const GameCamera = ({
         return;
       }
       const ratio = distance / pinchStartDistanceRef.current;
-      // Pinching out (fingers apart, ratio > 1) zooms in — the camera rises
-      // toward the board — so the height scales up with the ratio.
+      // The zoom axis is the camera's height above the board, so a lower height
+      // is closer in (zoomed in). Pinching out (fingers apart, ratio > 1) zooms
+      // in, so the height divides by the scale.
       const scale = Math.pow(ratio, CAMERA_ZOOM_TOUCH_STRENGTH);
       zoomTargetRef.current = Math.max(
         CAMERA_ZOOM_MIN_HEIGHT,
         Math.min(
           CAMERA_ZOOM_MAX_HEIGHT,
-          pinchStartHeightRef.current * scale
+          pinchStartHeightRef.current / scale
         )
       );
     };
@@ -611,7 +624,23 @@ export const GameCamera = ({
     const viewportWidth = state.size.width;
     const viewportHeight = state.size.height;
     const { x: pointerX, y: pointerY } = pointerRef.current;
-    const edgeRampX = !pointerActiveRef.current
+
+    // A full-screen camera block (an open upgrade panel, a menu) can mount while
+    // the pointer sits still, so the cached `pointerActiveRef` can be stale. When
+    // the pointer rides a border — the only place edge panning engages — recheck
+    // the live block state so panning stops behind the overlay instead of waiting
+    // for the next pointermove. The recheck is skipped outside the border zones,
+    // so the per-frame `elementFromPoint` is only paid while panning could occur.
+    const inEdgeZone =
+      pointerX < CAMERA_EDGE_PAN_ZONE_PX ||
+      pointerX > viewportWidth - CAMERA_EDGE_PAN_ZONE_PX ||
+      pointerY < CAMERA_EDGE_PAN_ZONE_PX ||
+      pointerY > viewportHeight - CAMERA_EDGE_PAN_ZONE_PX;
+    const pointerOverField = pointerActiveRef.current
+      ? !inEdgeZone || !isPointerOverGameCameraBlock(pointerX, pointerY)
+      : false;
+
+    const edgeRampX = !pointerOverField
       ? 0
       : pointerX < CAMERA_EDGE_PAN_ZONE_PX
         ? -(CAMERA_EDGE_PAN_ZONE_PX - pointerX) / CAMERA_EDGE_PAN_ZONE_PX
@@ -619,7 +648,7 @@ export const GameCamera = ({
           ? (pointerX - (viewportWidth - CAMERA_EDGE_PAN_ZONE_PX)) /
             CAMERA_EDGE_PAN_ZONE_PX
           : 0;
-    const edgeRampZ = !pointerActiveRef.current
+    const edgeRampZ = !pointerOverField
       ? 0
       : pointerY < CAMERA_EDGE_PAN_ZONE_PX
         ? -(CAMERA_EDGE_PAN_ZONE_PX - pointerY) / CAMERA_EDGE_PAN_ZONE_PX
@@ -634,8 +663,14 @@ export const GameCamera = ({
     }
     moveVector.add(edgePanVector);
 
-    if (moveVector.lengthSq() > 0) {
+    // Clamp (not normalize) so the edge ramp's sub-unit magnitude survives: a
+    // pointer 10px into the 40px border zone pans at a quarter speed, while a
+    // keyboard diagonal or a held key plus an edge hover still caps at full
+    // speed. Normalizing here would flatten every partial edge input to full.
+    if (moveVector.lengthSq() > 1) {
       moveVector.normalize();
+    }
+    if (moveVector.lengthSq() > 0) {
       moveVector.multiplyScalar(movementSpeed * delta);
       panTargetRef.current.add(moveVector);
     }

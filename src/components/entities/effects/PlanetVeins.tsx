@@ -62,11 +62,6 @@ const LIT_SECONDS = 3.5;
 const RISE_FRACTION = 0.1;
 const SWEEP_END = 1.5 / LIT_SECONDS;
 const SWEEP_BAND = 0.18;
-// The source glow at the burst centre: light through the rock at the point
-// the energy rises from (peaks as the pulse ignites, fades with the
-// envelope).
-const SOURCE_STRENGTH = 0.5;
-const SOURCE_FALLOFF = 6.0;
 
 const VEIN_VERTEX_SHADER = /* glsl */ `
 varying vec3 vDir;
@@ -99,8 +94,6 @@ uniform float uHaloStrength;
 uniform float uRiseEnd;
 uniform float uSweepEnd;
 uniform float uSweepBand;
-uniform float uSourceStrength;
-uniform float uSourceFalloff;
 uniform float uCrackScale;
 uniform float uCrackSoftness;
 uniform float uPeak;
@@ -114,11 +107,11 @@ void main() {
   vec3 dir = normalize(vDir);
   float intensity = 0.0;
 
-  // Each burst: a one-shot pulse that rises from inside the planet on its own
-  // per-load cycle — a soft source glow at a point, then the planet's crack
-  // network (the same recessed cuts the regolith shaders carve) revealed as a
+  // Each burst: a one-shot pulse on its own per-load cycle — the planet's
+  // crack network (the same recessed cuts the regolith shaders carve) lit as a
   // wave of light sweeps outward from the centre to the rim, then the whole
-  // thing fades out.
+  // thing fades out. The light appears only on and around the cracks (no
+  // separate glow at a centre point).
   for (int i = 0; i < ${MAX_BURSTS}; i++) {
     if (i >= uBurstCount) break;
 
@@ -172,11 +165,13 @@ void main() {
     // it reads as a travelling glow, not a hard ring.
     float front = (lit / uSweepEnd) * (1.0 + uSweepBand);
     float reveal = smoothstep(0.0, 1.0, clamp((front - uSweepBand - dNorm) / uSweepBand, 0.0, 1.0));
-    // The source glow: light through the rock at the point the energy rises
-    // from (peaks as the pulse ignites, fades with the envelope).
-    float source = uSourceStrength * exp(-uSourceFalloff * dNorm * dNorm);
 
-    intensity += (network * reveal + source) * edge * fade;
+    // Only the crack network lights up: the light appears on and just around
+    // the cracks (the network's core + halo), revealed by the outward sweep.
+    // There is no separate source glow at the burst centre — the pulse reads
+    // as light following the crack lines, not as a point radiating from the
+    // core.
+    intensity += network * reveal * edge * fade;
   }
 
   intensity = min(intensity, 1.0);
@@ -214,11 +209,11 @@ const writeBurstUniforms = (
 
 /**
  * The living energy veins: sparse, one-shot vein pulses at randomised
- * positions on the visible planet surface that rise from inside the planet —
- * each a soft source glow at a point, then the short vein network revealed as
+ * positions on the visible planet surface — each the short vein network lit as
  * a wave of light sweeps outward from the centre to the rim, then a fade-out,
  * all on its own cycle, so the planet reads as living without a continuous
- * web. Purely view-side (no simulation) — one
+ * web. The light appears only on and around the cracks (no separate glow at a
+ * centre point). Purely view-side (no simulation) — one
  * always-mounted additive sphere (the underside is back-face culled) whose
  * fragment shader draws the pulses, animated on the pause-aware simulation
  * clock (it freezes with the world on pause) and frozen to a still frame
@@ -274,8 +269,6 @@ export const PlanetVeins: FC = memo(() => {
           uRiseEnd: { value: RISE_FRACTION },
           uSweepEnd: { value: SWEEP_END },
           uSweepBand: { value: SWEEP_BAND },
-          uSourceStrength: { value: SOURCE_STRENGTH },
-          uSourceFalloff: { value: SOURCE_FALLOFF },
           uPeak: { value: 0.55 },
         },
         vertexShader: VEIN_VERTEX_SHADER,

@@ -1,13 +1,13 @@
 /**
  * The "living energy veins" effect: small one-shot vein pulses at randomised
- * positions on the visible planet surface. Each pulse rises from inside the
- * planet: a soft source glow at a point, then the short vein network — the
- * planet's own crack lines (`planetCrackField`, the same recessed cuts the
- * regolith shaders carve) — is revealed as a wave of light sweeps outward
- * from the centre to the rim, and the whole thing fades out on a per-burst
- * cycle — sparse, scattered, one-shot pulses instead of a continuous
- * crawling web. The pulses glow *through* the crack field, so the energy
- * reads as coming from inside the rock, not painted on top of it.
+ * positions on the visible planet surface. Each pulse is the short vein
+ * network — the planet's own crack lines (`planetCrackField`, the same recessed
+ * cuts the regolith shaders carve) — lit as a wave of light sweeps outward from
+ * the centre to the rim, and the whole thing fades out on a per-burst cycle —
+ * sparse, scattered, one-shot pulses instead of a continuous crawling web. The
+ * light appears only on and around the cracks (there is no separate glow at a
+ * centre point), so the energy reads as following the rock's fractures, not
+ * painted on top of it.
  *
  * This is the single source of truth for the field's shape and timing. The
  * component's fragment shader inlines the same math (the shared
@@ -51,14 +51,12 @@ const LIT_SECONDS = 3.5;
 const RISE_FRACTION = 0.1;
 const SWEEP_END = 1.5 / LIT_SECONDS;
 
-// The pulse rises from inside the planet: a soft source glow at the centre
-// (light through the rock at the origin point), and the channel network is
-// revealed as a wave of light sweeps outward from the centre to the disc rim
-// over the sweep part of the lit window (the front is softened by the band,
-// in fractions of the disc radius).
+// The pulse rises from inside the planet: the channel network is revealed as
+// a wave of light sweeps outward from the centre to the disc rim over the
+// sweep part of the lit window (the front is softened by the band, in
+// fractions of the disc radius). There is no separate source glow at the
+// centre — the light appears only on and around the cracks.
 const SWEEP_BAND = 0.18;
-const SOURCE_STRENGTH = 0.5;
-const SOURCE_FALLOFF = 6.0;
 
 // The network is the planet's crack field (`planetCrackField` in
 // `terrainNoise`), sampled in the same world-space scale as the regolith
@@ -178,18 +176,18 @@ const planetCrackField = (x: number, y: number): number => {
  * The vein shape (0..1) at a point of a burst: the planet's crack network
  * (`planetCrackField`, sampled at the world-space point `worldX`, `worldZ` in
  * the surface's own units — the same world-space sample the regolith and vein
- * shaders read, so the oracle reproduces the shader's field) plus the source
- * glow, both confined to the disc (scaled by `radius`, measured from the
- * burst-local coordinates `localX`, `localZ`). The network is a bright thin
- * core over a wide dim halo (the light diffusing through the rock around the
- * channel), which is what gives the pulses their depth — and because it *is*
- * the carved crack field, the glow rides exactly through the surface's
- * recesses. `front` is the outward-sweep position (in disc radii, from
- * `computeBurstSweep`): the channel network is revealed up to the leading
- * edge (at `front - SWEEP_BAND`, softened over `SWEEP_BAND` — fully revealed
- * below it, fully dark at `front`), while the source glow (the point the
- * energy rises from inside the rock) is already lit — the pulse reads as
- * rising from a point, not as a patch fading in.
+ * shaders read, so the oracle reproduces the shader's field), confined to the
+ * disc (scaled by `radius`, measured from the burst-local coordinates
+ * `localX`, `localZ`). The network is a bright thin core over a wide dim halo
+ * (the light diffusing through the rock around the channel), which is what
+ * gives the pulses their depth — and because it *is* the carved crack field,
+ * the glow rides exactly through the surface's recesses. There is no separate
+ * source glow at the centre: the light appears only on and around the cracks.
+ * `front` is the outward-sweep position (in disc radii, from
+ * `computeBurstSweep`): the channel network is revealed up to the leading edge
+ * (at `front - SWEEP_BAND`, softened over `SWEEP_BAND` — fully revealed below
+ * it, fully dark at `front`), so the pulse reads as a wave of light travelling
+ * out along the crack lines, not as a patch fading in.
  */
 export const computeVeinBurstShape = (
   localX: number,
@@ -228,14 +226,13 @@ export const computeVeinBurstShape = (
     1,
     clamp((front - SWEEP_BAND - dNorm) / SWEEP_BAND, 0, 1)
   );
-  // The source glow: light through the rock at the origin point, decaying
-  // radially (it peaks as the pulse ignites and fades with the envelope).
-  const source = SOURCE_STRENGTH * Math.exp(-SOURCE_FALLOFF * dNorm * dNorm);
+  // The reveal is softened over the band; there is no source glow at the
+  // centre, so the shape is just the revealed crack network.
   // Compose first, cap last: the network (core + halo) can exceed 1, and the
   // shader only clamps the composed intensity (after the edge attenuation and
   // the fade), so the edge is applied before the clamp here too — clamping the
   // raw network first would discard brightness the edge would have scaled.
-  return Math.min((network * reveal + source) * edge, 1);
+  return Math.min(network * reveal * edge, 1);
 };
 
 /**
@@ -273,9 +270,9 @@ export const computeBurstPhase = (
  * The outward-sweep position (in disc radii) of a burst's channel at
  * simulation time `t`: the wave of light's position as the shader's `front`
  * feeds the reveal (the leading edge is at `front - SWEEP_BAND`). It starts
- * at 0 as the source glow ignites, reaches `1 + SWEEP_BAND` when the leading
- * edge has passed the rim (at the end of the sweep, `SWEEP_END` of the lit
- * window), and then keeps growing past it during the fade-out (the leading
+ * at 0 at the centre as the pulse ignites, reaches `1 + SWEEP_BAND` when the
+ * leading edge has passed the rim (at the end of the sweep, `SWEEP_END` of the
+ * lit window), and then keeps growing past it during the fade-out (the leading
  * edge keeps travelling while the whole disc fades — the shader's front does
  * the same, so the two ports stay identical during the fade). It is 0 outside
  * the lit window (dark). The reveal is softened over `SWEEP_BAND` disc

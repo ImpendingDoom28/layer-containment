@@ -89,8 +89,8 @@ describe("computeVeinBurstShape", () => {
       // floor): the fraction of the disc the vein channels actually cover.
       if (value > 0.05) lit += 1;
     }
-    // The burst is a vein network: the dim floor is only the source glow
-    // (fading toward the rim), the bright filaments cover a
+    // The burst is a vein network: away from the cracks the shape falls to
+    // ~0 (no centre glow to prop up a floor), the bright filaments cover a
     // sparse-but-substantial fraction, and the brightest veins are clearly
     // brighter (structure, not a flat fill).
     expect(min).toBeLessThan(0.01);
@@ -123,9 +123,8 @@ describe("computeVeinBurstShape", () => {
     expect(rimMax).toBeLessThan(0.05);
   });
 
-  it("reveals the channel outward from the centre (rising from a point inside)", () => {
-    // The max shape value out in the outer disc (beyond the source glow's
-    // reach), for a given sweep front.
+  it("reveals the channel outward from the centre (the light follows the cracks)", () => {
+    // The max shape value out in the outer disc, for a given sweep front.
     const maxOuter = (front: number): number => {
       let max = 0;
       const samples = 2000;
@@ -139,13 +138,15 @@ describe("computeVeinBurstShape", () => {
       return max;
     };
 
-    // At ignition (front = 0) only the source glow is lit: the centre is
-    // bright while the outer disc is dark (no channel yet).
-    expect(computeVeinBurstShape(0, 0, 0, 0, R, 0)).toBeGreaterThan(0.4);
-    expect(maxOuter(0)).toBeLessThan(0.08);
+    // At ignition (front = 0) nothing is revealed yet and there is no centre
+    // glow: the whole disc is dark (the light has not swept out along the
+    // cracks). This is the behaviour the old centre source glow used to mask.
+    expect(computeVeinBurstShape(0, 0, 0, 0, R, 0)).toBe(0);
+    expect(maxOuter(0)).toBe(0);
 
     // Once the front has passed the rim (fully revealed), the channel is
-    // present out near the rim again (the wave of light swept outward).
+    // present out near the rim again (the wave of light swept outward along
+    // the cracks).
     expect(maxOuter(1 + 2 * 0.18)).toBeGreaterThan(0.1);
   });
 });
@@ -204,8 +205,8 @@ describe("computeBurstSweep", () => {
     expect(front).toBeCloseTo((lit / (1.5 / 3.5)) * (1 + 0.18), 10);
     expect(front).toBeGreaterThan(1 + 0.18);
 
-    // The shape at a set of sample points out in the outer band (beyond the
-    // source glow's reach), for a given front.
+    // The shape at a set of sample points out in the outer band, for a given
+    // front.
     const R = 6;
     const points = Array.from({ length: 2000 }, () => {
       const angle = Math.random() * Math.PI * 2;
@@ -218,8 +219,8 @@ describe("computeBurstSweep", () => {
     // At the fading front the outer channel is fully revealed — the same
     // shape as the fully-revealed state, so the leading edge has travelled
     // past the rim while the disc fades. An over-capped port (front stopped
-    // at 1) would not be fully revealed out there, and its max outer value
-    // would be dimmer too (only the dim source glow remains at the rim).
+    // at 1) would not be fully revealed out there, so its max outer value
+    // would be dimmer.
     expect(atFront(front)).toEqual(atFront(Number.POSITIVE_INFINITY));
     expect(maxOf(atFront(front))).toBeGreaterThan(maxOf(atFront(1)));
   });

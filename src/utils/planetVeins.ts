@@ -41,13 +41,14 @@ const POLAR_MAX_DEG = 14;
 // are lit at any moment — the surface mostly glows in the dark.
 const CYCLE_MIN = 12;
 const CYCLE_MAX = 28;
-const LIT_SECONDS = 3.5;
+const LIT_SECONDS = 4.5;
 // The pulse is one-shot: it rises quickly, the light then sweeps outward
-// from the centre (the energy leaving the core), and finally it fades out
-// (the longest part, so each flash reads as a single event rather than a
-// steady glow). The LIT_SECONDS window splits into the rise
-// (RISE_FRACTION of it), the sweep (1.5 s, ending at SWEEP_END of it), and
-// the rest — the fade.
+// from the centre (the energy leaving the core), and finally it drains away —
+// the darkness starts at the centre and travels outward to the rim, so the
+// outermost cracks hold the light the longest and each flash reads as a
+// single event losing its power rather than a steady glow. The LIT_SECONDS
+// window splits into the rise (RISE_FRACTION of it), the sweep (1.5 s, ending
+// at SWEEP_END of it), and the rest — the drain.
 const RISE_FRACTION = 0.1;
 const SWEEP_END = 1.5 / LIT_SECONDS;
 
@@ -57,6 +58,13 @@ const SWEEP_END = 1.5 / LIT_SECONDS;
 // fractions of the disc radius). There is no separate source glow at the
 // centre — the light appears only on and around the cracks.
 const SWEEP_BAND = 0.18;
+
+// The fade-out drains radially: a dark front starts at the centre at the end
+// of the sweep and travels outward to the rim (softened over FADE_BAND disc
+// radii), so a point keeps its light until the front reaches it — the centre
+// goes dark first, the edges last. The front reaches the rim at the end of the
+// lit window.
+const FADE_BAND = 0.35;
 
 // The network is the planet's crack field (`planetCrackField` in
 // `terrainNoise`), sampled in the same world-space scale as the regolith
@@ -187,7 +195,12 @@ const planetCrackField = (x: number, y: number): number => {
  * `computeBurstSweep`): the channel network is revealed up to the leading edge
  * (at `front - SWEEP_BAND`, softened over `SWEEP_BAND` — fully revealed below
  * it, fully dark at `front`), so the pulse reads as a wave of light travelling
- * out along the crack lines, not as a patch fading in.
+ * out along the crack lines, not as a patch fading in. `drainFront` is the
+ * fade-out's radial position (in disc radii, from `computeBurstDrain`): the
+ * light drains from the centre outward, so a point keeps its light until the
+ * drain front reaches it (softened over `FADE_BAND` — fully lit below
+ * `drainFront`, fully dark at `drainFront + FADE_BAND`). The centre
+ * goes dark first, the edges last.
  */
 export const computeVeinBurstShape = (
   localX: number,
@@ -201,7 +214,12 @@ export const computeVeinBurstShape = (
   radius: number,
   // The fully-revealed state (the sweep's leading edge has passed the rim):
   // the front plus one more band of softness.
-  front: number = 1 + 2 * SWEEP_BAND
+  front: number = 1 + 2 * SWEEP_BAND,
+  // The drain position: 0 before the fade starts (nothing has drained yet, so
+  // the whole revealed network is lit — the same value the shader feeds during
+  // the sweep); it grows to 1 + FADE_BAND by the end of the lit window, when
+  // even the rim has drained.
+  drainFront: number = 0
 ): number => {
   const d = Math.hypot(localX, localZ);
   if (d > radius) return 0;
@@ -226,23 +244,32 @@ export const computeVeinBurstShape = (
     1,
     clamp((front - SWEEP_BAND - dNorm) / SWEEP_BAND, 0, 1)
   );
-  // The reveal is softened over the band; there is no source glow at the
-  // centre, so the shape is just the revealed crack network.
+  // The radial drain: the light leaves from the centre outward. A point is
+  // fully lit while the drain front is still short of it, and drains to zero
+  // once the front has passed (softened over FADE_BAND) — the exact drain the
+  // shader computes from the same `drainFront`. Before the fade starts
+  // (drainFront 0) nothing has drained, so the whole revealed network is lit.
+  const drain = 1 - smoothstep(
+    0,
+    1,
+    clamp((drainFront - dNorm) / FADE_BAND, 0, 1)
+  );
   // Compose first, cap last: the network (core + halo) can exceed 1, and the
   // shader only clamps the composed intensity (after the edge attenuation and
-  // the fade), so the edge is applied before the clamp here too — clamping the
+  // the drain), so the edge is applied before the clamp here too — clamping the
   // raw network first would discard brightness the edge would have scaled.
-  return Math.min(network * reveal * edge, 1);
+  return Math.min(network * reveal * drain * edge, 1);
 };
 
 /**
  * The lit progress (0..1) of a burst at simulation time `t`: zero most of the
  * cycle, then within the lit window (a `duty` fraction of the cycle) a quick
- * rise to 1 and a long fade-out (the longest part, so the pulse reads as a
- * single flash). This is the brightness envelope — the outward sweep
- * (see `computeBurstSweep`) is derived from the same progress, so the two
- * ports stay in sync. The cycle length and phase are per-burst
- * (randomised), so the pulses are scattered in time as well as space.
+ * rise to 1 that holds for the rest of the window. The fade-out is no longer a
+ * uniform brightness envelope — it is the radial drain (see
+ * `computeBurstDrain`), so this is just the ignition ramp. The outward sweep
+ * and the drain are derived from the same lit progress, so the ports stay in
+ * sync. The cycle length and phase are per-burst (randomised), so the pulses
+ * are scattered in time as well as space.
  */
 export const computeBurstPhase = (
   t: number,
@@ -260,10 +287,7 @@ export const computeBurstPhase = (
   if (lit < riseEnd) {
     return smoothstep(0, riseEnd, lit);
   }
-  if (lit < SWEEP_END) {
-    return 1;
-  }
-  return 1 - smoothstep(SWEEP_END, 1, lit);
+  return 1;
 };
 
 /**
@@ -298,4 +322,31 @@ export const computeBurstSweep = (
   // ignition (the front is never negative); there is no upper cap, so the
   // JS and shader paths stay identical during the fade.
   return clamp((lit / SWEEP_END) * (1 + SWEEP_BAND), 0, Number.POSITIVE_INFINITY);
+};
+
+/**
+ * The radial fade position (in disc radii) of a burst's drain at simulation
+ * time `t`: the darkness that eats the pulse from the centre outward. It is 0
+ * until the sweep has finished (the front reaches the rim at `SWEEP_END` of the
+ * lit window), then grows from the centre to `1 + FADE_BAND` by the end of the
+ * lit window, when even the rim has drained (the shader feeds the same value
+ * to the drain, softened over `FADE_BAND`, so a point keeps its light until the
+ * front reaches it — the centre goes dark first, the edges last). It is 0
+ * outside the lit window (dark).
+ */
+export const computeBurstDrain = (
+  t: number,
+  cycle: number,
+  duty: number,
+  phase: number
+): number => {
+  const litDuration = cycle * duty;
+  const local = (t - phase) - cycle * Math.floor((t - phase) / cycle);
+  if (local <= 0 || local >= litDuration) return 0;
+  const lit = local / litDuration;
+  if (lit <= SWEEP_END) return 0;
+  // The drain front travels from the centre (at the sweep's end) to past the
+  // rim (at the end of the lit window), softened over FADE_BAND so the leading
+  // edge reads as a soft travelling darkness rather than a hard ring.
+  return ((lit - SWEEP_END) / (1 - SWEEP_END)) * (1 + FADE_BAND);
 };

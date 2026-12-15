@@ -52,16 +52,19 @@ const VEIN_CORE_POWER = 3.0;
 const VEIN_HALO_POWER = 1.5;
 const VEIN_HALO_STRENGTH = 0.25;
 // The one-shot pulse envelope (fractions of the lit part of a burst's cycle):
-// a quick rise, then the light sweeps outward from the centre to the rim
-// (the energy leaving the core), then a long fade-out (the longest part, so
-// each flash reads as a single event rather than a steady glow). The lit
-// window has a fixed real duration (LIT_SECONDS) on every burst — the cycle
-// is only the spacing — so the sweep always takes the same ~1.5 s. The
-// sweep front is softened over SWEEP_BAND disc radii.
-const LIT_SECONDS = 3.5;
+// a quick rise, then the light sweeps outward from the centre to the rim (the
+// energy leaving the core), then it drains away — the darkness starts at the
+// centre and travels outward to the rim, so the outermost cracks hold the
+// light the longest and each flash reads as a single event losing its power
+// rather than a steady glow. The lit window has a fixed real duration
+// (LIT_SECONDS) on every burst — the cycle is only the spacing — so the sweep
+// always takes the same ~1.5 s. The sweep front is softened over SWEEP_BAND
+// disc radii, the drain front over FADE_BAND.
+const LIT_SECONDS = 4.5;
 const RISE_FRACTION = 0.1;
 const SWEEP_END = 1.5 / LIT_SECONDS;
 const SWEEP_BAND = 0.18;
+const FADE_BAND = 0.35;
 
 const VEIN_VERTEX_SHADER = /* glsl */ `
 varying vec3 vDir;
@@ -94,6 +97,7 @@ uniform float uHaloStrength;
 uniform float uRiseEnd;
 uniform float uSweepEnd;
 uniform float uSweepBand;
+uniform float uFadeBand;
 uniform float uCrackScale;
 uniform float uCrackSoftness;
 uniform float uPeak;
@@ -109,9 +113,10 @@ void main() {
 
   // Each burst: a one-shot pulse on its own per-load cycle — the planet's
   // crack network (the same recessed cuts the regolith shaders carve) lit as a
-  // wave of light sweeps outward from the centre to the rim, then the whole
-  // thing fades out. The light appears only on and around the cracks (no
-  // separate glow at a centre point).
+  // wave of light sweeps outward from the centre to the rim, then it drains
+  // away from the centre outward (the centre goes dark first, the rim last).
+  // The light appears only on and around the cracks (no separate glow at a
+  // centre point).
   for (int i = 0; i < ${MAX_BURSTS}; i++) {
     if (i >= uBurstCount) break;
 
@@ -144,19 +149,14 @@ void main() {
     // Soft edge: the shape fades to zero at the disc rim (no hard circle).
     float edge = 1.0 - smoothstep(uRadius[i] * 0.7, uRadius[i], localR);
 
-    // The one-shot envelope (brightness): zero most of the cycle, a quick
-    // rise, then a long fade-out that completes exactly at the lit window's
-    // end (the fractions are of the lit window).
+    // The one-shot envelope (ignition): zero most of the cycle, a quick rise to
+    // full brightness that holds for the rest of the lit window — the fade-out
+    // is not a uniform brightness envelope but the radial drain below, so the
+    // fractions are of the lit window.
     float lit = mod(uTime - uPhase[i], uCycle[i]) / (uCycle[i] * uDuty[i]);
-    float fade = 0.0;
+    float ignite = 0.0;
     if (lit < 1.0) {
-      if (lit < uRiseEnd) {
-        fade = smoothstep(0.0, uRiseEnd, lit);
-      } else if (lit < uSweepEnd) {
-        fade = 1.0;
-      } else {
-        fade = 1.0 - smoothstep(uSweepEnd, 1.0, lit);
-      }
+      ignite = lit < uRiseEnd ? smoothstep(0.0, uRiseEnd, lit) : 1.0;
     }
 
     // The outward sweep: the wave of light travels from the centre to the rim
@@ -166,12 +166,22 @@ void main() {
     float front = (lit / uSweepEnd) * (1.0 + uSweepBand);
     float reveal = smoothstep(0.0, 1.0, clamp((front - uSweepBand - dNorm) / uSweepBand, 0.0, 1.0));
 
+    // The radial drain: once the sweep has reached the rim, the darkness starts
+    // at the centre and travels outward to the rim, so a point keeps its light
+    // until the front reaches it — the centre goes dark first, the edges last,
+    // and the whole disc is dark exactly at the lit window's end. The front is
+    // softened over uFadeBand so it reads as a travelling darkness, not a hard
+    // ring. Before the drain (drainFront 0) nothing has drained, so the whole
+    // revealed network is lit.
+    float drainFront = lit <= uSweepEnd ? 0.0 : ((lit - uSweepEnd) / (1.0 - uSweepEnd)) * (1.0 + uFadeBand);
+    float drain = 1.0 - smoothstep(0.0, 1.0, clamp((drainFront - dNorm) / uFadeBand, 0.0, 1.0));
+
     // Only the crack network lights up: the light appears on and just around
-    // the cracks (the network's core + halo), revealed by the outward sweep.
-    // There is no separate source glow at the burst centre — the pulse reads
-    // as light following the crack lines, not as a point radiating from the
-    // core.
-    intensity += network * reveal * edge * fade;
+    // the cracks (the network's core + halo), revealed by the outward sweep and
+    // drained from the centre outward. There is no separate source glow at the
+    // burst centre — the pulse reads as light following the crack lines, not as
+    // a point radiating from the core.
+    intensity += network * reveal * drain * edge * ignite;
   }
 
   intensity = min(intensity, 1.0);
@@ -210,10 +220,11 @@ const writeBurstUniforms = (
 /**
  * The living energy veins: sparse, one-shot vein pulses at randomised
  * positions on the visible planet surface — each the short vein network lit as
- * a wave of light sweeps outward from the centre to the rim, then a fade-out,
- * all on its own cycle, so the planet reads as living without a continuous
- * web. The light appears only on and around the cracks (no separate glow at a
- * centre point). Purely view-side (no simulation) — one
+ * a wave of light sweeps outward from the centre to the rim, then the light
+ * drains away from the centre outward (the centre goes dark first, the rim
+ * last), all on its own cycle, so the planet reads as living without a
+ * continuous web. The light appears only on and around the cracks (no
+ * separate glow at a centre point). Purely view-side (no simulation) — one
  * always-mounted additive sphere (the underside is back-face culled) whose
  * fragment shader draws the pulses, animated on the pause-aware simulation
  * clock (it freezes with the world on pause) and frozen to a still frame
@@ -269,6 +280,7 @@ export const PlanetVeins: FC = memo(() => {
           uRiseEnd: { value: RISE_FRACTION },
           uSweepEnd: { value: SWEEP_END },
           uSweepBand: { value: SWEEP_BAND },
+          uFadeBand: { value: FADE_BAND },
           uPeak: { value: 0.55 },
         },
         vertexShader: VEIN_VERTEX_SHADER,

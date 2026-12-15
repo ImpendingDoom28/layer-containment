@@ -106,4 +106,40 @@ describe("createPlanetTileMaterial", () => {
       "normal = normalize( normal - 0.06 * tileViewGrad );"
     );
   });
+
+  it("carves the same recessed crack lines as the ground sphere", () => {
+    const mat = createPlanetTileMaterial(sampleParams);
+    const shader: ShaderStub = {
+      uniforms: { ...minimalShaderForHook.uniforms },
+      vertexShader: minimalShaderForHook.vertexShader,
+      fragmentShader: minimalShaderForHook.fragmentShader,
+    };
+
+    const onBeforeCompile = mat.onBeforeCompile;
+    if (onBeforeCompile == null) {
+      throw new Error("expected onBeforeCompile");
+    }
+    onBeforeCompile(
+      shader as WebGLProgramParametersWithUniforms,
+      {} as WebGLRenderer
+    );
+
+    // The crack tint/width/darkness ride uniforms (one program for every tile).
+    expect(shader.uniforms["uCrackColor"]).toBeDefined();
+    expect(shader.uniforms["uCrackWidth"]).toBeDefined();
+    expect(shader.uniforms["uCrackDarkness"]).toBeDefined();
+
+    // The tile tops carry the same crack field as the ground sphere, sampled
+    // in world XZ, so the cracks run continuously across the board rim. The
+    // field is computed once at main() scope and reused by the roughness chunk
+    // (the expensive crack evaluation is not paid per chunk; a finite-difference
+    // normal tilt was too costly to keep under software GL).
+    expect(shader.fragmentShader).toContain(
+      "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );"
+    );
+    expect(shader.fragmentShader).toContain(
+      "roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );"
+    );
+    expect(shader.fragmentShader).not.toContain("crackViewGrad");
+  });
 });

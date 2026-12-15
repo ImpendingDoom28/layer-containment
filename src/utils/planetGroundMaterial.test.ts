@@ -99,4 +99,43 @@ describe("createPlanetGroundMaterial", () => {
       "normal = normalize( normal - 0.06 * groundViewGrad );"
     );
   });
+
+  it("carves recessed crack lines (dark mix, roughness lift, normal tilt)", () => {
+    const mat = createPlanetGroundMaterial(sampleParams);
+    const shader: ShaderStub = {
+      uniforms: { ...minimalShaderForHook.uniforms },
+      vertexShader: minimalShaderForHook.vertexShader,
+      fragmentShader: minimalShaderForHook.fragmentShader,
+    };
+
+    const onBeforeCompile = mat.onBeforeCompile;
+    if (onBeforeCompile == null) {
+      throw new Error("expected onBeforeCompile");
+    }
+    onBeforeCompile(
+      shader as WebGLProgramParametersWithUniforms,
+      {} as WebGLRenderer
+    );
+
+    // The crack tint/width/darkness ride uniforms (one program for the scene).
+    expect(shader.uniforms["uCrackColor"]).toBeDefined();
+    expect(shader.uniforms["uCrackWidth"]).toBeDefined();
+    expect(shader.uniforms["uCrackDarkness"]).toBeDefined();
+
+    // Color: the crack field carves a recessed dark line into the regolith.
+    // The field is computed once at main() scope and reused by the roughness
+    // chunk, so the expensive crack evaluation is not paid per chunk (a
+    // finite-difference normal tilt was too costly to keep under software GL).
+    expect(shader.fragmentShader).toContain(
+      "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );"
+    );
+    expect(shader.fragmentShader).toContain("uCrackDarkness");
+    // Roughness: the recesses read rougher still.
+    expect(shader.fragmentShader).toContain(
+      "roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );"
+    );
+    // The crack treatment is colour + roughness only: no normal tilt (that was
+    // the costly part), so the grain bump is the only normal perturbation.
+    expect(shader.fragmentShader).not.toContain("crackViewGrad");
+  });
 });

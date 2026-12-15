@@ -71,6 +71,15 @@ const terrainFbmGradient = (x: number, y: number) => {
   }
   return { x: gx, y: gy };
 };
+// The crack field, ported from `planetCrackField` (in `TERRAIN_NOISE_GLSL`):
+// a thresholded FBM whose zero-crossings are thin branching lines — the line
+// mask (1 on a line, 0 away). Kept to a single FBM octave stack (no domain
+// warp) so the fragment shader stays cheap under software GL.
+const planetCrackField = (x: number, y: number) => {
+  const f = terrainFbm(x, y);
+  const line = Math.min(1, Math.max(0, 1 - Math.abs(f) * 64));
+  return line * line;
+};
 
 describe("terrain noise field", () => {
   it("keeps the FBM grain bounded in [-1, 1] (the color and roughness mixes rely on it)", () => {
@@ -143,7 +152,31 @@ describe("terrain noise field", () => {
     expect(TERRAIN_NOISE_GLSL).toContain("float terrainValueNoise( vec2 p )");
     expect(TERRAIN_NOISE_GLSL).toContain("float terrainFbm( vec2 p )");
     expect(TERRAIN_NOISE_GLSL).toContain("vec3 terrainFbmGradient( vec2 p )");
+    expect(TERRAIN_NOISE_GLSL).toContain("float planetCrackField( vec2 p )");
     expect(TERRAIN_NOISE_GLSL).toContain("p = p * 2.13 + 11.7;");
     expect(TERRAIN_NOISE_GLSL).toContain("43758.5453123");
+  });
+
+  it("keeps the crack lines thin and sparse (branching cuts, not a wash)", () => {
+    // The crack field must read as thin recessed LINES, not a broad dark wash:
+    // only a small fraction of the surface may carry a visible crack, and the
+    // field must reach full strength on a line (so the recesses and the vein
+    // glow have something to ride).
+    let count = 0;
+    let lit = 0;
+    let maxVal = 0;
+    for (let x = -20; x <= 20; x += 0.25) {
+      for (let y = -20; y <= 20; y += 0.25) {
+        const v = planetCrackField(x * 1.6, y * 1.6);
+        maxVal = Math.max(maxVal, v);
+        if (v > 0.02) lit += 1;
+        count += 1;
+      }
+    }
+    expect(maxVal).toBeGreaterThan(0.9);
+    // A thin minority of the surface carries a crack — present, but sparse
+    // enough to read as cuts in the rock rather than a mottled stain.
+    expect(lit / count).toBeGreaterThan(0.02);
+    expect(lit / count).toBeLessThan(0.2);
   });
 });

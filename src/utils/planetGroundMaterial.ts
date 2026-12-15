@@ -8,6 +8,9 @@ export type PlanetGroundMaterialParams = {
   roughness: number;
   regolithHighlight: string;
   regolithShadow: string;
+  crackColor?: string;
+  crackWidth?: number;
+  crackDarkness?: number;
 };
 
 /**
@@ -25,6 +28,14 @@ export type PlanetGroundMaterialParams = {
  * also modulates the roughness and the fragment normal (tilted against the
  * analytic gradient, the same closed-form derivative the path material uses),
  * kept small so the planet reads as weathered stone, not relief.
+ *
+ * The shared field carries the planet's crack lines (`planetCrackField` in
+ * `terrainNoise`): thin recessed lines (a dark color mix and a roughness
+ * lift) so the planet reads as weathered stone with real depth, not a flat
+ * painted surface. The field is evaluated once per fragment and kept to a
+ * single FBM octave stack (no domain warp, no normal tilt) so the fragment
+ * shader stays cheap under software GL. The tint, width and darkness ride
+ * uniforms, so every sphere in the scene shares one program.
  *
  * One shared material per scene: tints ride uniforms and there is no
  * per-tile state, so a single GLSL program serves the whole sphere
@@ -46,6 +57,15 @@ export const createPlanetGroundMaterial = (
     shader.uniforms["uRegolithShadow"] = {
       value: new Color(params.regolithShadow),
     };
+    shader.uniforms["uCrackColor"] = {
+      value: new Color(params.crackColor ?? "#0b0f14"),
+    };
+    shader.uniforms["uCrackWidth"] = {
+      value: params.crackWidth ?? 0.055,
+    };
+    shader.uniforms["uCrackDarkness"] = {
+      value: params.crackDarkness ?? 0.82,
+    };
 
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
@@ -64,16 +84,29 @@ vPlanetWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`
       `#include <common>
 uniform vec3 uRegolithHighlight;
 uniform vec3 uRegolithShadow;
+uniform vec3 uCrackColor;
+uniform float uCrackWidth;
+uniform float uCrackDarkness;
 varying vec3 vPlanetWorldPos;
 ${TERRAIN_NOISE_GLSL}`
     );
 
     // Color: the tile regolith field at the sphere's own world position
     // (offset from the tile tops' sample points) — the exact same treatment
-    // as the tile tops, so the ring and the board are one color.
+    // as the tile tops, so the ring and the board are one color; the crack
+    // lines carve the surface recessed (a dark mix toward the crack tint,
+    // kept narrow) on top of it.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>
+// The crack field is expensive under software GL (each planetCrackField
+// evaluates three FBM octaves), so it is computed once here at main() scope
+// and reused by the roughness chunk below — re-evaluating it per chunk
+// multiplied the fragment cost and stalled the WebGL scene on the GPU-less CI
+// runners (the Playwright suite ran past its job budget). The recesses read
+// through the colour and roughness alone; a finite-difference normal tilt was
+// too costly to keep.
+float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 {
 	vec2 gp = vPlanetWorldPos.xz;
 	float mottle = terrainFbm( gp * 0.9 );
@@ -88,17 +121,25 @@ ${TERRAIN_NOISE_GLSL}`
 	reg = mix( reg, uRegolithHighlight, speckle * 0.16 );
 	reg = mix( reg, uRegolithShadow, grit * 0.22 );
 	reg *= 1.0 - seam * 0.18;
+	// The cracks gather into soft patches (the low-frequency tone field,
+	// already computed above, stands in for a second crack sample), carved
+	// as recesses on top of the ring's board-matched color: a zero mask
+	// keeps the regolith, a full mask darkens toward the crack tint.
+	float crackMask = smoothstep( 0.0, uCrackWidth, crackField ) * smoothstep( -0.1, 0.35, tone );
+	reg = mix( reg, reg * ( 1.0 - uCrackDarkness ) + uCrackColor * 0.08, crackMask );
 	diffuseColor.rgb = reg;
 }`
     );
 
-    // Roughness: matte stone whose grain breathes the specular slightly.
+    // Roughness: matte stone whose grain breathes the specular slightly; the
+    // cracks read rougher still (the recesses scatter light, not reflect it).
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <roughnessmap_fragment>",
       `#include <roughnessmap_fragment>
 {
 	float rGrain = terrainFbm( vPlanetWorldPos.xz * 5.0 );
 	roughnessFactor *= 0.92 + 0.08 * ( 0.5 + rGrain * 0.5 );
+	roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );
 }`
     );
 

@@ -27,6 +27,7 @@ import { Grid } from "../../entities/Grid";
 import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
 import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
+import { PlanetVeins } from "../../entities/effects/PlanetVeins";
 import { MainMenuCamera } from "./MainMenuCamera";
 import { Ground } from "../shared/Ground";
 import { Skybox } from "../shared/Skybox";
@@ -99,6 +100,9 @@ export const MainMenuScene: FC = () => {
       <Skybox />
       <Light />
       <Ground />
+      {/* The menu's planet ring carries the same living energy veins as the
+          in-game scene, so the backdrop behind the ambient enemies stays alive. */}
+      <PlanetVeins />
 
       <MainMenuCamera />
 

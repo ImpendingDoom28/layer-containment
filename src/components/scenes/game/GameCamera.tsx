@@ -45,13 +45,14 @@ import {
   CAMERA_PUNCH_ORIGIN,
 } from "../../../constants/cameraPunch";
 import {
-  PAUSE_FOV_BASE,
+  PAUSE_FOV_TIGHTEN,
   PAUSE_FOV_DAMP_LAMBDA,
-  PAUSE_FOV_MIN,
 } from "../../../constants/pauseVisuals";
 import {
   CAMERA_EDGE_PAN_ZONE_PX,
   CAMERA_FIXED_PITCH_RAD,
+  CAMERA_FIXED_YAW_RAD,
+  CAMERA_FOV,
   CAMERA_START_HEIGHT,
   CAMERA_ZOOM_DAMP_LAMBDA,
   CAMERA_ZOOM_MAX_HEIGHT,
@@ -64,6 +65,7 @@ import {
   CAMERA_ZOOM_WHEEL_PAGE_UNITS,
   CAMERA_ZOOM_WHEEL_PIXEL_FACTOR,
   CAMERA_ZOOM_Z_RATIO,
+  CAMERA_EDGE_PAN_HORIZONTAL_SPEED,
 } from "../../../constants/cameraControls";
 import { getCameraMovesForEvent } from "../../../core/keybindings";
 import type { CameraMove } from "../../../core/keybindingsConstants";
@@ -81,6 +83,13 @@ import {
 // Reusable vectors to avoid GC pressure in useFrame
 const moveVector = new Vector3();
 const edgePanVector = new Vector3();
+// The camera's on-screen pan axes in world space, rotated by the fixed yaw:
+// `panRight` is world "screen right", `panUp` is world "screen up" (the
+// direction the camera looks, projected onto the ground). Panning adds these
+// so a held key / edge hover moves along the board's on-screen axes instead of
+// drifting sideways once the rig is yawed.
+const panRight = new Vector3();
+const panUp = new Vector3();
 
 /** The pending micro punch: amplitude, remaining time, and kick direction. */
 type PunchState = {
@@ -128,17 +137,20 @@ export const GameCamera = ({
   // a new event replaces whatever is still decaying, like the denied shake.
   const punchRef = useRef<PunchState>(createIdlePunch());
   const punchOffsetRef = useRef(new Vector3());
-  const fovRef = useRef(PAUSE_FOV_BASE);
+  // The resting fov is the camera's base fov; the pause effect tightens it by
+  // `PAUSE_FOV_TIGHTEN` (see the fov frame below).
+  const fovRef = useRef(CAMERA_FOV);
   const keybindings = useSettingsStore(keybindingsSelector);
   const reducedMotion = useReducedMotion();
 
   // The fixed top-down rig: the camera looks at a pan target on the board and
   // only ever pans that target (world XZ) and zooms its height, so its
   // orientation is set once and never touched again. The camera sits above and
-  // behind the target along the fixed look direction (`CAMERA_ZOOM_Z_RATIO`
-  // keeps the Z offset proportional to the height), so the board stays centered
-  // in frame at any zoom. The zoom target is the single source of truth the
-  // frame eases toward; both the wheel path and the touch-pinch path write it.
+  // behind the target along the fixed look direction (pitch + a 30° yaw), with
+  // its horizontal offset split across X and Z by the yaw and scaled by the
+  // height (`CAMERA_ZOOM_Z_RATIO`), so the board stays centered in frame at any
+  // zoom. The zoom target is the single source of truth the frame eases toward;
+  // both the wheel path and the touch-pinch path write it.
   const panTargetRef = useRef(new Vector3(0, 0, 0));
   const zoomTargetRef = useRef(CAMERA_START_HEIGHT);
   const zoomHeightRef = useRef(CAMERA_START_HEIGHT);
@@ -538,14 +550,20 @@ export const GameCamera = ({
 
   useEffect(() => {
     camera.rotation.order = "YXZ";
-    camera.rotation.set(CAMERA_FIXED_PITCH_RAD, 0, 0);
+    camera.rotation.set(CAMERA_FIXED_PITCH_RAD, CAMERA_FIXED_YAW_RAD, 0);
     // Seat the camera above and behind the board center along the fixed look
-    // direction, so the board is centered in frame on level load.
+    // direction (pitch + yaw), so the board is centered in frame on level load.
+    // The camera looks along `(-sinYaw·cosPitch, sinPitch, -cosYaw·cosPitch)`,
+    // so it sits along the reverse: the horizontal offset is
+    // `height * CAMERA_ZOOM_Z_RATIO`, split across X (`+sinYaw`) and Z
+    // (`+cosYaw`) by the yaw.
     panTargetRef.current.set(0, 0, 0);
+    const horizontalOffset =
+      CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO;
     camera.position.set(
-      0,
+      Math.sin(CAMERA_FIXED_YAW_RAD) * horizontalOffset,
       CAMERA_START_HEIGHT,
-      CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO
+      Math.cos(CAMERA_FIXED_YAW_RAD) * horizontalOffset
     );
 
     initialized.current = true;
@@ -572,11 +590,13 @@ export const GameCamera = ({
   }, [camera]);
 
   // Ease the field of view into a tighter frame while paused (and back on
-  // resume). Kept separate from the movement frame below so the zoom works
-  // even when the camera is locked. Under reduced motion the fov snaps to
-  // its target instead of animating.
+  // resume). The pause target is the camera's base fov tightened by
+  // `PAUSE_FOV_TIGHTEN`, so it stays consistent with whatever the base fov is.
+  // Kept separate from the movement frame below so the zoom works even when the
+  // camera is locked. Under reduced motion the fov snaps to its target instead
+  // of animating.
   useFrame((_, delta) => {
-    const target = paused ? PAUSE_FOV_MIN : PAUSE_FOV_BASE;
+    const target = paused ? CAMERA_FOV - PAUSE_FOV_TIGHTEN : CAMERA_FOV;
     const next = reducedMotion
       ? target
       : MathUtils.damp(fovRef.current, target, PAUSE_FOV_DAMP_LAMBDA, delta);
@@ -598,28 +618,44 @@ export const GameCamera = ({
     camera.position.sub(shakeOffsetRef.current);
     camera.position.sub(punchOffsetRef.current);
 
-    // Pan: WASD / arrow keys / the touch D-pad move in world XZ (the yaw is
-    // fixed, so "forward" is screen-up, -Z). Edge panning adds a second
-    // contribution while the pointer rides a screen border, ramping from 0
-    // at the zone's inner edge to full speed at the border itself; the two
-    // contributions share one normalization, so a held key and a corner
-    // hover never stack past full speed.
+    // Pan: WASD / arrow keys / the touch D-pad move along the board's on-screen
+    // axes. The rig is yawed, so "screen right/up" are not world +X/-Z — the
+    // input is expressed in screen space and rotated into world XZ by the fixed
+    // yaw (`panRight` / `panUp`), so a held key moves along the board instead of
+    // drifting sideways. Edge panning adds a second contribution while the
+    // pointer rides a screen border, ramping from 0 at the zone's inner edge to
+    // full speed at the border itself; the horizontal component is scaled up so
+    // a left/right (or corner) sweep is faster.
     const { forward, backward, left, right } = moveState.current;
 
-    moveVector.set(0, 0, 0);
+    // The camera's on-screen axes in world space, from the fixed yaw.
+    const sinYaw = Math.sin(CAMERA_FIXED_YAW_RAD);
+    const cosYaw = Math.cos(CAMERA_FIXED_YAW_RAD);
+    // With the YXZ rig (yaw about Y, then pitch about X), the ground-projected
+    // screen axes are: right = (cosYaw, 0, -sinYaw); up = the look direction
+    // projected onto the ground = (-sinYaw, 0, -cosYaw).
+    panRight.set(cosYaw, 0, -sinYaw);
+    panUp.set(-sinYaw, 0, -cosYaw);
 
-    if (forward) {
-      moveVector.z -= 1;
-    }
-    if (backward) {
-      moveVector.z += 1;
-    }
+    // Screen-space input: +x is right, +z is down (screen-up is -z).
+    let screenRight = 0;
+    let screenUp = 0;
     if (right) {
-      moveVector.x += 1;
+      screenRight += 1;
     }
     if (left) {
-      moveVector.x -= 1;
+      screenRight -= 1;
     }
+    if (forward) {
+      screenUp += 1;
+    }
+    if (backward) {
+      screenUp -= 1;
+    }
+
+    moveVector.set(0, 0, 0);
+    moveVector.addScaledVector(panRight, screenRight);
+    moveVector.addScaledVector(panUp, screenUp);
 
     const viewportWidth = state.size.width;
     const viewportHeight = state.size.height;
@@ -657,7 +693,15 @@ export const GameCamera = ({
             CAMERA_EDGE_PAN_ZONE_PX
           : 0;
 
-    edgePanVector.set(edgeRampX, 0, edgeRampZ);
+    // The edge ramp is in screen space (x = right, z = down, so a pointer at the
+    // top border has z < 0). Scale the horizontal component up so a left/right
+    // (or corner) sweep is faster, then rotate into world XZ by the fixed yaw —
+    // the same basis the keyboard input uses. The diagonal cap below still
+    // applies, so a boosted corner keeps its direction but moves faster across.
+    const boostedEdgeRampX = edgeRampX * CAMERA_EDGE_PAN_HORIZONTAL_SPEED;
+    edgePanVector.set(0, 0, 0);
+    edgePanVector.addScaledVector(panRight, boostedEdgeRampX);
+    edgePanVector.addScaledVector(panUp, -edgeRampZ);
     if (edgePanVector.lengthSq() > 1) {
       edgePanVector.normalize();
     }
@@ -707,10 +751,18 @@ export const GameCamera = ({
       Math.min(fieldMaxZ, panTargetRef.current.z)
     );
 
+    // Seat the camera above and behind the pan target along the fixed look
+    // direction (pitch + yaw): the camera looks along
+    // `(-sinYaw·cosPitch, sinPitch, -cosYaw·cosPitch)`, so it sits along the
+    // reverse — the horizontal offset is `height * CAMERA_ZOOM_Z_RATIO`, split
+    // across X (`+sinYaw`) and Z (`+cosYaw`) by the yaw.
+    const horizontalOffset = nextHeight * CAMERA_ZOOM_Z_RATIO;
     camera.position.set(
-      panTargetRef.current.x,
+      panTargetRef.current.x +
+        Math.sin(CAMERA_FIXED_YAW_RAD) * horizontalOffset,
       nextHeight,
-      panTargetRef.current.z + nextHeight * CAMERA_ZOOM_Z_RATIO
+      panTargetRef.current.z +
+        Math.cos(CAMERA_FIXED_YAW_RAD) * horizontalOffset
     );
 
     const decMs = delta * MS_PER_SECOND;
@@ -763,9 +815,13 @@ export const GameCamera = ({
   return (
     <PerspectiveCamera
       makeDefault
-      position={[0, CAMERA_START_HEIGHT, CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO]}
-      rotation={[CAMERA_FIXED_PITCH_RAD, 0, 0]}
-      fov={40}
+      position={[
+        Math.sin(CAMERA_FIXED_YAW_RAD) * CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO,
+        CAMERA_START_HEIGHT,
+        Math.cos(CAMERA_FIXED_YAW_RAD) * CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO,
+      ]}
+      rotation={[CAMERA_FIXED_PITCH_RAD, CAMERA_FIXED_YAW_RAD, 0]}
+      fov={CAMERA_FOV}
     />
   );
 };

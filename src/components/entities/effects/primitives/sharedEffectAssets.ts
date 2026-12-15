@@ -25,10 +25,12 @@ export const MEDIC_BURST_RING1_GEOMETRY: BufferGeometry = new TorusGeometry(1, 0
 export const MEDIC_BURST_RING2_GEOMETRY: BufferGeometry = new TorusGeometry(0.88, 0.04, 8, 32);
 export const STRAP_PLANE_GEOMETRY: BufferGeometry = new PlaneGeometry(1, 1);
 
-// White-to-transparent fade along a strap's length (u=0 is the far tail, u=1
-// the head), so a speed ribbon melts out behind the enemy instead of ending
-// on a hard edge. Built once in the browser; in node (RTTR) `document` is
-// absent and the map is simply omitted (the straps render solid there).
+// Transparent-to-white-to-transparent fade along a strap's length (u=0 is the
+// far tail, u=1 the head), so a speed ribbon melts out at *both* ends instead
+// of ending on a hard edge — a fully-opaque head would read as a hard bright
+// slab wherever the ribbon overlaps the enemy's body. Built once in the
+// browser; in node (RTTR) `document` is absent and the map is simply omitted
+// (the straps render solid there).
 let strapFadeTexture: CanvasTexture | null = null;
 let strapFadeTextureChecked = false;
 const getStrapFadeTexture = (): CanvasTexture | null => {
@@ -42,8 +44,9 @@ const getStrapFadeTexture = (): CanvasTexture | null => {
   if (!context) return null;
   const gradient = context.createLinearGradient(0, 0, 64, 0);
   gradient.addColorStop(0, "rgba(255,255,255,0)");
-  gradient.addColorStop(0.35, "rgba(255,255,255,1)");
-  gradient.addColorStop(1, "rgba(255,255,255,1)");
+  gradient.addColorStop(0.3, "rgba(255,255,255,1)");
+  gradient.addColorStop(0.7, "rgba(255,255,255,1)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
   context.fillStyle = gradient;
   context.fillRect(0, 0, 64, 8);
   strapFadeTexture = new CanvasTexture(canvas);

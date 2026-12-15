@@ -91,6 +91,7 @@ export const getParticleMaterial = (
       emissiveIntensity,
       transparent: true,
       opacity,
+      depthWrite: false,
     });
     particleMaterialCache.set(key, material);
   }
@@ -108,6 +109,7 @@ export const getMedicRing1Material = (color: string): Material => {
       emissiveIntensity: 0.55,
       transparent: true,
       opacity: 0,
+      depthWrite: false,
     });
   }
   return medicRing1Material;

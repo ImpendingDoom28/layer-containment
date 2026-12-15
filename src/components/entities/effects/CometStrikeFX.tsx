@@ -347,6 +347,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
           flatShading: true,
           transparent: true,
           opacity: 0,
+          depthWrite: false,
         }),
       []
     );

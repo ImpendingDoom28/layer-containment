@@ -50,8 +50,6 @@ import {
 } from "../../../constants/pauseVisuals";
 import {
   CAMERA_EDGE_PAN_ZONE_PX,
-  CAMERA_FIXED_PITCH_RAD,
-  CAMERA_FIXED_YAW_RAD,
   CAMERA_FOV,
   CAMERA_START_HEIGHT,
   CAMERA_ZOOM_DAMP_LAMBDA,
@@ -90,6 +88,43 @@ const edgePanVector = new Vector3();
 // drifting sideways once the rig is yawed.
 const panRight = new Vector3();
 const panUp = new Vector3();
+
+/**
+ * Dev-only live tuning of the fixed top-down rig. Every field defaults to the
+ * shipped constants and the movement frame reads them every tick, so the values
+ * apply while playing; the dev panel (`HUDCameraTuner`) writes them and the
+ * `__gameCamera` bridge exposes them. The constants themselves stay the source
+ * of truth for production: `import.meta.env.DEV` is false in a build, so the
+ * values simply stay at the constants and nothing observes them.
+ */
+export const cameraTuning = {
+  pitchDeg: -65,
+  yawDeg: 30,
+  fov: CAMERA_FOV,
+  zoomMinHeight: CAMERA_ZOOM_MIN_HEIGHT,
+  zoomMaxHeight: CAMERA_ZOOM_MAX_HEIGHT,
+  startHeight: CAMERA_START_HEIGHT,
+  /** Live readouts (written by the movement frame, read by the panel). */
+  height: CAMERA_START_HEIGHT,
+  panX: 0,
+  panZ: 0,
+};
+
+/**
+ * The camera's horizontal-offset ratio at the tuned pitch: the horizontal
+ * component of the look direction is `cos(pitch)` and the vertical is
+ * `sin(pitch)` (the yaw cancels in the ratio), so the camera's horizontal
+ * offset tracks its height by `cos(|pitch|)/sin(|pitch|)`. At the shipped
+ * pitch this equals `CAMERA_ZOOM_Z_RATIO`; it is recomputed from the live
+ * pitch so tuning the pitch keeps the board centered in frame.
+ */
+const cameraZoomZRatio = (): number => {
+  const pitchRad = Math.abs((cameraTuning.pitchDeg * Math.PI) / 180);
+  if (pitchRad < 1e-6 || pitchRad > Math.PI / 2 - 1e-6) {
+    return CAMERA_ZOOM_Z_RATIO;
+  }
+  return Math.cos(pitchRad) / Math.sin(pitchRad);
+};
 
 /** The pending micro punch: amplitude, remaining time, and kick direction. */
 type PunchState = {
@@ -139,7 +174,7 @@ export const GameCamera = ({
   const punchOffsetRef = useRef(new Vector3());
   // The resting fov is the camera's base fov; the pause effect tightens it by
   // `PAUSE_FOV_TIGHTEN` (see the fov frame below).
-  const fovRef = useRef(CAMERA_FOV);
+  const fovRef = useRef(cameraTuning.fov);
   const keybindings = useSettingsStore(keybindingsSelector);
   const reducedMotion = useReducedMotion();
 
@@ -152,8 +187,8 @@ export const GameCamera = ({
   // zoom. The zoom target is the single source of truth the frame eases toward;
   // both the wheel path and the touch-pinch path write it.
   const panTargetRef = useRef(new Vector3(0, 0, 0));
-  const zoomTargetRef = useRef(CAMERA_START_HEIGHT);
-  const zoomHeightRef = useRef(CAMERA_START_HEIGHT);
+  const zoomTargetRef = useRef(cameraTuning.startHeight);
+  const zoomHeightRef = useRef(cameraTuning.startHeight);
 
   // Edge pan: the pointer position (client px) the pan direction is derived
   // from. The frame reads it every tick, so the DOM handlers only track it.
@@ -169,7 +204,7 @@ export const GameCamera = ({
     new Map()
   );
   const pinchStartDistanceRef = useRef(0);
-  const pinchStartHeightRef = useRef(CAMERA_START_HEIGHT);
+  const pinchStartHeightRef = useRef(cameraTuning.startHeight);
   const isPinchingRef = useRef(false);
 
   // The HUD denial shake is driven by `HudAnimationSystem` (DOM side); the
@@ -418,9 +453,9 @@ export const GameCamera = ({
       }
 
       zoomTargetRef.current = Math.max(
-        CAMERA_ZOOM_MIN_HEIGHT,
+        cameraTuning.zoomMinHeight,
         Math.min(
-          CAMERA_ZOOM_MAX_HEIGHT,
+          cameraTuning.zoomMaxHeight,
           zoomTargetRef.current + units
         )
       );
@@ -491,9 +526,9 @@ export const GameCamera = ({
       // in, so the height divides by the scale.
       const scale = Math.pow(ratio, CAMERA_ZOOM_TOUCH_STRENGTH);
       zoomTargetRef.current = Math.max(
-        CAMERA_ZOOM_MIN_HEIGHT,
+        cameraTuning.zoomMinHeight,
         Math.min(
-          CAMERA_ZOOM_MAX_HEIGHT,
+          cameraTuning.zoomMaxHeight,
           pinchStartHeightRef.current / scale
         )
       );
@@ -561,7 +596,11 @@ export const GameCamera = ({
 
   useEffect(() => {
     camera.rotation.order = "YXZ";
-    camera.rotation.set(CAMERA_FIXED_PITCH_RAD, CAMERA_FIXED_YAW_RAD, 0);
+    camera.rotation.set(
+      (cameraTuning.pitchDeg * Math.PI) / 180,
+      (cameraTuning.yawDeg * Math.PI) / 180,
+      0
+    );
     // Seat the camera above and behind the board center along the fixed look
     // direction (pitch + yaw), so the board is centered in frame on level load.
     // The camera looks along `(-sinYaw·cosPitch, sinPitch, -cosYaw·cosPitch)`,
@@ -570,11 +609,11 @@ export const GameCamera = ({
     // (`+cosYaw`) by the yaw.
     panTargetRef.current.set(0, 0, 0);
     const horizontalOffset =
-      CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO;
+      cameraTuning.startHeight * cameraZoomZRatio();
     camera.position.set(
-      Math.sin(CAMERA_FIXED_YAW_RAD) * horizontalOffset,
-      CAMERA_START_HEIGHT,
-      Math.cos(CAMERA_FIXED_YAW_RAD) * horizontalOffset
+      Math.sin((cameraTuning.yawDeg * Math.PI) / 180) * horizontalOffset,
+      cameraTuning.startHeight,
+      Math.cos((cameraTuning.yawDeg * Math.PI) / 180) * horizontalOffset
     );
 
     initialized.current = true;
@@ -592,6 +631,7 @@ export const GameCamera = ({
       getZoomTarget: () => zoomTargetRef.current,
       getPointer: () => ({ ...pointerRef.current }),
       isPointerActive: () => pointerActiveRef.current,
+      tuning: cameraTuning,
     };
     (window as unknown as { __gameCamera?: typeof bridge }).__gameCamera =
       bridge;
@@ -607,7 +647,9 @@ export const GameCamera = ({
   // camera is locked. Under reduced motion the fov snaps to its target instead
   // of animating.
   useFrame((_, delta) => {
-    const target = paused ? CAMERA_FOV - PAUSE_FOV_TIGHTEN : CAMERA_FOV;
+    const target = paused
+      ? cameraTuning.fov - PAUSE_FOV_TIGHTEN
+      : cameraTuning.fov;
     const next = reducedMotion
       ? target
       : MathUtils.damp(fovRef.current, target, PAUSE_FOV_DAMP_LAMBDA, delta);
@@ -640,8 +682,18 @@ export const GameCamera = ({
     const { forward, backward, left, right } = moveState.current;
 
     // The camera's on-screen axes in world space, from the fixed yaw.
-    const sinYaw = Math.sin(CAMERA_FIXED_YAW_RAD);
-    const cosYaw = Math.cos(CAMERA_FIXED_YAW_RAD);
+    const yawRad = (cameraTuning.yawDeg * Math.PI) / 180;
+    const sinYaw = Math.sin(yawRad);
+    const cosYaw = Math.cos(yawRad);
+    // The rig's orientation is fixed in production, but the dev tuning panel
+    // can change it while playing, so re-apply the (YXZ) rotation every frame:
+    // it is a no-op when the values are unchanged, and it keeps the live pitch
+    // / yaw sliders effective without a remount.
+    camera.rotation.set(
+      (cameraTuning.pitchDeg * Math.PI) / 180,
+      yawRad,
+      0
+    );
     // With the YXZ rig (yaw about Y, then pitch about X), the ground-projected
     // screen axes are: right = (cosYaw, 0, -sinYaw); up = the look direction
     // projected onto the ground = (-sinYaw, 0, -cosYaw).
@@ -767,14 +819,20 @@ export const GameCamera = ({
     // `(-sinYaw·cosPitch, sinPitch, -cosYaw·cosPitch)`, so it sits along the
     // reverse — the horizontal offset is `height * CAMERA_ZOOM_Z_RATIO`, split
     // across X (`+sinYaw`) and Z (`+cosYaw`) by the yaw.
-    const horizontalOffset = nextHeight * CAMERA_ZOOM_Z_RATIO;
+    const horizontalOffset = nextHeight * cameraZoomZRatio();
     camera.position.set(
       panTargetRef.current.x +
-        Math.sin(CAMERA_FIXED_YAW_RAD) * horizontalOffset,
+        Math.sin(yawRad) * horizontalOffset,
       nextHeight,
       panTargetRef.current.z +
-        Math.cos(CAMERA_FIXED_YAW_RAD) * horizontalOffset
+        Math.cos(yawRad) * horizontalOffset
     );
+
+    // Dev-only readout for the tuning panel: the live height and pan target,
+    // so the panel can show what the rig is actually doing.
+    cameraTuning.height = nextHeight;
+    cameraTuning.panX = panTargetRef.current.x;
+    cameraTuning.panZ = panTargetRef.current.z;
 
     const decMs = delta * MS_PER_SECOND;
 
@@ -827,12 +885,20 @@ export const GameCamera = ({
     <PerspectiveCamera
       makeDefault
       position={[
-        Math.sin(CAMERA_FIXED_YAW_RAD) * CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO,
-        CAMERA_START_HEIGHT,
-        Math.cos(CAMERA_FIXED_YAW_RAD) * CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO,
+        Math.sin((cameraTuning.yawDeg * Math.PI) / 180) *
+          cameraTuning.startHeight *
+          cameraZoomZRatio(),
+        cameraTuning.startHeight,
+        Math.cos((cameraTuning.yawDeg * Math.PI) / 180) *
+          cameraTuning.startHeight *
+          cameraZoomZRatio(),
       ]}
-      rotation={[CAMERA_FIXED_PITCH_RAD, CAMERA_FIXED_YAW_RAD, 0]}
-      fov={CAMERA_FOV}
+      rotation={[
+        (cameraTuning.pitchDeg * Math.PI) / 180,
+        (cameraTuning.yawDeg * Math.PI) / 180,
+        0,
+      ]}
+      fov={cameraTuning.fov}
     />
   );
 };

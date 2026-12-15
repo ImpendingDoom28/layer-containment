@@ -1,0 +1,185 @@
+import { FC, useCallback, useState } from "react";
+
+import { cameraTuning } from "../scenes/game/GameCamera";
+
+/**
+ * Dev-only camera tuning panel: live sliders for the fixed top-down rig's
+ * pitch / yaw / fov / zoom bounds, written straight into the `cameraTuning`
+ * object the movement frame reads every tick. The rig re-seats itself on the
+ * next frame, so a dragged slider applies while playing.
+ *
+ * The "copy constants" button emits the tuned values as ready-to-paste
+ * `cameraControls.ts` constants (radians for the angles), so the liked values
+ * can be handed back to lock them in. The panel is mounted only under
+ * `import.meta.env.DEV`; in a production build nothing renders and the rig
+ * keeps reading the constants it always did.
+ */
+
+type TunerRowProps = {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+};
+
+const TunerRow: FC<TunerRowProps> = ({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}) => (
+  <label className="flex items-center gap-2">
+    <span className="w-16 shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground">
+      {label}
+    </span>
+    <input
+      type="range"
+      className="h-1 w-28 accent-primary"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+    />
+    <span className="w-10 shrink-0 text-right font-mono text-[10px]">
+      {value}
+    </span>
+  </label>
+);
+
+export const HUDCameraTuner: FC = () => {
+  const [, forceUpdate] = useState(0);
+  const [copied, setCopied] = useState(false);
+  // The rig writes these every frame; the readout below re-renders on any
+  // state change (a slider drag), which is frequent enough to stay live.
+  const height = cameraTuning.height;
+  const panX = cameraTuning.panX;
+  const panZ = cameraTuning.panZ;
+
+  const setField = useCallback(
+    (field: keyof typeof cameraTuning, value: number) => {
+      cameraTuning[field] = value;
+      forceUpdate((n) => n + 1);
+    },
+    []
+  );
+
+  const copyConstants = useCallback(async () => {
+    const text = [
+      `export const CAMERA_FIXED_PITCH_RAD = (${cameraTuning.pitchDeg} * Math.PI) / 180;`,
+      `export const CAMERA_FIXED_YAW_RAD = (${cameraTuning.yawDeg} * Math.PI) / 180;`,
+      `export const CAMERA_ZOOM_Z_RATIO =`,
+      `  Math.cos((${-cameraTuning.pitchDeg} * Math.PI) / 180) /`,
+      `  Math.sin((${-cameraTuning.pitchDeg} * Math.PI) / 180);`,
+      `export const CAMERA_START_HEIGHT = ${cameraTuning.startHeight};`,
+      `export const CAMERA_ZOOM_MIN_HEIGHT = ${cameraTuning.zoomMinHeight};`,
+      `export const CAMERA_ZOOM_MAX_HEIGHT = ${cameraTuning.zoomMaxHeight};`,
+      `export const CAMERA_FOV = ${cameraTuning.fov};`,
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Clipboard access can be blocked (insecure context); still show the
+      // values so they can be copied by hand from the console.
+      console.log(text);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }, []);
+
+  return (
+    <div
+      data-testid="camera-tuner"
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed top-2 left-2 z-50 flex w-64 flex-col gap-1.5 border border-white/20 bg-black/70 p-2 font-mono text-xs text-white"
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          camera tuner (dev)
+        </span>
+        <span className="text-[10px]">
+          h {height.toFixed(1)} · pan {panX.toFixed(1)}, {panZ.toFixed(1)}
+        </span>
+      </div>
+      <TunerRow
+        label="pitch"
+        value={cameraTuning.pitchDeg}
+        min={-89}
+        max={-20}
+        step={1}
+        onChange={(v) => setField("pitchDeg", v)}
+      />
+      <TunerRow
+        label="yaw"
+        value={cameraTuning.yawDeg}
+        min={-180}
+        max={180}
+        step={1}
+        onChange={(v) => setField("yawDeg", v)}
+      />
+      <TunerRow
+        label="fov"
+        value={cameraTuning.fov}
+        min={20}
+        max={90}
+        step={1}
+        onChange={(v) => setField("fov", v)}
+      />
+      <TunerRow
+        label="zoom min"
+        value={cameraTuning.zoomMinHeight}
+        min={5}
+        max={30}
+        step={1}
+        onChange={(v) => setField("zoomMinHeight", v)}
+      />
+      <TunerRow
+        label="zoom max"
+        value={cameraTuning.zoomMaxHeight}
+        min={15}
+        max={60}
+        step={1}
+        onChange={(v) => setField("zoomMaxHeight", v)}
+      />
+      <TunerRow
+        label="start h"
+        value={cameraTuning.startHeight}
+        min={5}
+        max={60}
+        step={1}
+        onChange={(v) => setField("startHeight", v)}
+      />
+      <div className="mt-1 flex gap-2">
+        <button
+          type="button"
+          onClick={copyConstants}
+          className="border border-white/30 px-2 py-0.5 text-[10px] uppercase tracking-wide hover:bg-white/10"
+        >
+          {copied ? "copied!" : "copy constants"}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            cameraTuning.pitchDeg = -65;
+            cameraTuning.yawDeg = 30;
+            cameraTuning.fov = 58;
+            cameraTuning.zoomMinHeight = 10;
+            cameraTuning.zoomMaxHeight = 34;
+            cameraTuning.startHeight = 26;
+            forceUpdate((n) => n + 1);
+          }}
+          className="border border-white/30 px-2 py-0.5 text-[10px] uppercase tracking-wide hover:bg-white/10"
+        >
+          reset
+        </button>
+      </div>
+      <span className="text-[9px] text-muted-foreground">
+        values are live; copy the constants and paste them back to lock in
+      </span>
+    </div>
+  );
+};

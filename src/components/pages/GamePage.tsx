@@ -22,6 +22,7 @@ import { HUDUpgradePanel } from "../hud/HUDUpgradePanel";
 import { HUDPauseOverlay } from "../hud/HUDPauseOverlay";
 import { HUDBaseDamageFlash } from "../hud/HUDBaseDamageFlash";
 import { HUDMobileControls } from "../hud/HUDMobileControls";
+import { HUDCameraTuner } from "../hud/HUDCameraTuner";
 import { HUDLoading } from "../hud/HUDLoading";
 import { HUDLevelLoadError } from "../hud/HUDLevelLoadError";
 import { KeyboardHandlingSystem } from "../systems/KeyboardHandlingSystem";
@@ -366,6 +367,9 @@ export const GamePage: FC<GamePageProps> = ({
       {isGameReady && !isMenu && (
         <>
           <HUDPauseOverlay gameStatus={gameStatus} />
+
+          {/* Dev-only live camera tuning panel; stripped from production. */}
+          {import.meta.env.DEV && <HUDCameraTuner />}
 
           {/* Red-tinted vignette flash when the base takes damage (paired
               with the base-damage camera punch). Self-gates on health drops. */}

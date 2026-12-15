@@ -14,6 +14,11 @@ export type PlanetTileMaterialParams = {
   crackColor?: string;
   crackWidth?: number;
   crackDarkness?: number;
+  /** Normal-tilt strength for the coarse relief (world-space low-frequency
+      height field); shared with the exposed ring so the board and the planet
+      read as one surface. Small values keep the tiles weathered stone, not
+      mountains. */
+  reliefStrength?: number;
   transparent?: boolean;
   opacity?: number;
 };
@@ -34,7 +39,11 @@ export type PlanetTileMaterialParams = {
  * rather than a sticker. The grain also modulates the roughness and the
  * fragment normal (tilted against the FBM's analytic gradient, the same
  * closed-form derivative the path material uses), kept small so the surface
- * reads as weathered regolith, not relief.
+ * reads as weathered regolith, not relief. On top of that fine grain the
+ * normal also tilts against a coarse relief height field (the low-frequency
+ * tone field as a height map), so the board carries gentle dunes and hollows
+ * that catch the light — terrain depth without moving the flat,
+ * analytically-picked gameplay surface.
  *
  * All tints ride uniforms and the slab half-height is a uniform, so every
  * tile in the scene shares one GLSL program (`customProgramCacheKey`); the
@@ -81,6 +90,9 @@ export const createPlanetTileMaterial = (
     shader.uniforms["uCrackDarkness"] = {
       value: params.crackDarkness ?? 0.82,
     };
+    shader.uniforms["uReliefStrength"] = {
+      value: params.reliefStrength ?? 0.62,
+    };
 
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
@@ -108,6 +120,7 @@ uniform vec3 uRegolithShadow;
 uniform vec3 uCrackColor;
 uniform float uCrackWidth;
 uniform float uCrackDarkness;
+uniform float uReliefStrength;
 varying float vPlanetTop;
 varying vec3 vPlanetWorldPos;
 varying float vPlanetLocalY;
@@ -172,17 +185,23 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 }`
     );
 
-    // Bump: tilt the fragment normal against the grain's slope (the minus is
-    // what makes light travel across the surface) along the closed-form FBM
-    // gradient — the same technique as the path material.
+    // Bump: tilt the fragment normal against two height fields — the coarse
+    // relief (the low-frequency tone field, the same sample the color uses,
+    // as a height map: gentle dunes and hollows the directional light rakes
+    // across) and the fine grain (the FBM's analytic gradient, closed form,
+    // the same technique as the path material). Both tilts ride the uniform
+    // strength so the tile tops and the exposed ring share one height model;
+    // the minus is what makes light travel across the surface.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
       `#include <normal_fragment_maps>
 {
 	vec2 bp = vPlanetWorldPos.xz;
-	vec3 tileWorldGrad = terrainFbmGradient( bp * 5.0 ) * 5.0;
-	vec3 tileViewGrad = ( viewMatrix * vec4( tileWorldGrad, 0.0 ) ).xyz;
-	normal = normalize( normal - 0.06 * tileViewGrad );
+	vec3 reliefWorldGrad = terrainFbmGradient( bp * 0.35 + vec2( 4.7, 9.1 ) ) * 0.35;
+	vec3 reliefViewGrad = ( viewMatrix * vec4( reliefWorldGrad, 0.0 ) ).xyz;
+	vec3 grainWorldGrad = terrainFbmGradient( bp * 5.0 ) * 5.0;
+	vec3 grainViewGrad = ( viewMatrix * vec4( grainWorldGrad, 0.0 ) ).xyz;
+	normal = normalize( normal - uReliefStrength * reliefViewGrad - 0.06 * grainViewGrad );
 }`
     );
   };

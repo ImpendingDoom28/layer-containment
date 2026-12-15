@@ -27,9 +27,10 @@ type SpeedRampFXProps = {
   color: string;
 };
 
-// The ramp is rendered in the enemy's own color (a white-hot ring + streaks
-// trailing behind it), so each speed-up reads as the body "igniting" and
-// rushing forward instead of as a separate generic flash.
+// The ramp is rendered in the enemy's own color (the second ring takes the
+// body color; the first ring and the streaks are white/gray-white), so each
+// speed-up reads as the body "igniting" and rushing forward instead of as a
+// separate generic flash.
 const RING_RADIUS = 1.2;
 // Unit torus geometry (major radius 1); the mesh is scaled to
 // RING_RADIUS * enemySize so the ring is proportional to the body.
@@ -43,19 +44,25 @@ const BASE_STREAK_COUNT = 3;
 const STREAK_TAILS: number[] = [0.8, 1.15, 0.6];
 const STREAK_HEIGHTS: number[] = [0.35, 0.85, 1.35];
 const STREAK_THICKNESS = 0.08;
-const STREAK_MIN_LENGTH = 0.4;
-const STREAK_MAX_LENGTH = 1.9;
+const STREAK_MIN_LENGTH = 0.2;
+const STREAK_MAX_LENGTH = 0.95;
+// The streaks are grayish-white (not the enemy's color) so they read as the
+// same "blow" as the per-step ring burst rather than as a body-colored trail.
+const STREAK_COLOR = "#e5e7eb";
 
 // Every ramp step adds one more streak at a random spot (a random tail/height
 // behind the body), so the trail visibly grows with each speed-up — the
 // effect keeps accumulating lines the more of the path the enemy covers.
 const EXTRA_STREAKS_MAX = 24;
 // The random spot's bounds, in enemy sizes: tails sit behind the body,
-// heights span the body's lower half up to just above its top.
+// heights span the body's lower half up to a bit above its middle, and the
+// lateral (z) offset spreads the lines sideways around the trail axis.
 const EXTRA_STREAK_TAIL_MIN = 0.4;
 const EXTRA_STREAK_TAIL_MAX = 1.6;
 const EXTRA_STREAK_HEIGHT_MIN = -0.1;
-const EXTRA_STREAK_HEIGHT_MAX = 1.1;
+const EXTRA_STREAK_HEIGHT_MAX = 0.7;
+const EXTRA_STREAK_Z_MIN = -0.5;
+const EXTRA_STREAK_Z_MAX = 0.5;
 
 // The one-shot ring that plays when a tier fires (a fresh step), and the
 // steady opacity the streaks settle at while the ramp is active.
@@ -112,7 +119,9 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
     const ringStartedAtRef = useRef(-1);
     // The random spots of the extra (one-per-step) streaks, drawn in random
     // order so the trail grows organically instead of filling a fixed row.
-    const extraSpotsRef = useRef<{ tail: number; height: number }[]>([]);
+    const extraSpotsRef = useRef<
+      { tail: number; height: number; lateral: number }[]
+    >([]);
     const extraOrderRef = useRef<number[]>([]);
 
     const rampSpec: DualRingBurstSpec = {
@@ -153,6 +162,9 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
               EXTRA_STREAK_HEIGHT_MIN +
               Math.random() *
                 (EXTRA_STREAK_HEIGHT_MAX - EXTRA_STREAK_HEIGHT_MIN),
+            lateral:
+              EXTRA_STREAK_Z_MIN +
+              Math.random() * (EXTRA_STREAK_Z_MAX - EXTRA_STREAK_Z_MIN),
           });
           extraOrderRef.current = extraSpotsRef.current
             .map((_, index) => index)
@@ -214,7 +226,7 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
         streak.position.set(
           -(tail + length / 2),
           spot.height * enemySize,
-          0
+          spot.lateral * enemySize
         );
         streak.scale.set(length, STREAK_THICKNESS * enemySize, STREAK_THICKNESS * enemySize);
         setStreakOpacity(streak, STREAK_OPACITY * streakFade);
@@ -252,8 +264,8 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
               geometry={sharedUnitBox}
             >
               <meshStandardMaterial
-                color={color}
-                emissive={color}
+                color={STREAK_COLOR}
+                emissive={STREAK_COLOR}
                 emissiveIntensity={1.4}
                 transparent
                 opacity={0}

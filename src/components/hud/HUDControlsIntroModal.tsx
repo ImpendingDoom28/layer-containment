@@ -42,8 +42,12 @@ export const HUDControlsIntroModal: FC<HUDControlsIntroModalProps> = memo(
         keys: [t("controlsIntro.clickATower")],
       },
       {
-        labelKey: "controlsIntro.rotateCamera",
-        keys: [t("controlsIntro.drag")],
+        labelKey: "controlsIntro.zoomCamera",
+        keys: [t("controlsIntro.scrollWheel")],
+      },
+      {
+        labelKey: "controlsIntro.edgePan",
+        keys: [t("controlsIntro.screenEdge")],
       },
     ];
 
@@ -55,8 +59,6 @@ export const HUDControlsIntroModal: FC<HUDControlsIntroModalProps> = memo(
           keybindings.cameraBackward,
           keybindings.cameraLeft,
           keybindings.cameraRight,
-          keybindings.cameraUp,
-          keybindings.cameraDown,
         ],
       },
       { labelKey: "controlsIntro.pauseResume", keys: [keybindings.pause] },
@@ -72,18 +74,28 @@ export const HUDControlsIntroModal: FC<HUDControlsIntroModalProps> = memo(
           {t(row.labelKey as "controlsIntro.placeTower")}
         </UITypography>
         <div className="flex flex-wrap justify-end gap-1">
-          {row.keys.map((key) => (
-            <UITypography
-              key={key}
-              as="kbd"
-              variant="buttons1"
-              className="rounded-none border border-border bg-input/30 px-2 py-0.5"
-            >
-              {/^(Key|Digit|Numpad)/.test(key) || key.includes("+")
-                ? formatKeyCode(key)
-                : key}
-            </UITypography>
-          ))}
+          {row.keys.map((key) =>
+            /^(Key|Digit|Numpad)/.test(key) || key.includes("+") ? (
+              <UITypography
+                key={key}
+                as="kbd"
+                variant="buttons1"
+                className="rounded-none border border-border bg-input/30 px-2 py-0.5"
+              >
+                {formatKeyCode(key)}
+              </UITypography>
+            ) : (
+              // Descriptive text (wheel / edge gestures) reads as prose, not
+              // a key chip.
+              <UITypography
+                key={key}
+                variant="buttons1"
+                className="text-right text-muted-foreground"
+              >
+                {key}
+              </UITypography>
+            )
+          )}
         </div>
       </div>
     );

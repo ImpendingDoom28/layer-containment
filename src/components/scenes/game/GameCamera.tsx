@@ -16,8 +16,9 @@ import {
   tileSizeSelector,
   useGameStore,
 } from "../../../core/stores/useGameStore";
-import { isPointerOverGameCameraBlock } from "../../../utils/isPointerOverGameCameraBlock";
 import { gameEvents } from "../../../utils/eventEmitter";
+import { isPointerOverGameCameraBlock } from "../../../utils/isPointerOverGameCameraBlock";
+import { suppressNextBoardClick } from "../../../utils/pinchClickSuppression";
 import { isBase } from "../../../core/ecs/traits/base";
 import { GameEvent } from "../../../core/types/enums/events";
 import type { UiActionDeniedData } from "../../../core/types/game";
@@ -45,10 +46,24 @@ import {
   PAUSE_FOV_DAMP_LAMBDA,
   PAUSE_FOV_MIN,
 } from "../../../constants/pauseVisuals";
+import {
+  CAMERA_EDGE_PAN_ZONE_PX,
+  CAMERA_FIXED_PITCH_RAD,
+  CAMERA_START_HEIGHT,
+  CAMERA_ZOOM_DAMP_LAMBDA,
+  CAMERA_ZOOM_MAX_HEIGHT,
+  CAMERA_ZOOM_MIN_HEIGHT,
+  CAMERA_ZOOM_PINCH_LINE_UNITS,
+  CAMERA_ZOOM_PINCH_PAGE_UNITS,
+  CAMERA_ZOOM_PINCH_PIXEL_FACTOR,
+  CAMERA_ZOOM_TOUCH_STRENGTH,
+  CAMERA_ZOOM_WHEEL_LINE_UNITS,
+  CAMERA_ZOOM_WHEEL_PAGE_UNITS,
+  CAMERA_ZOOM_WHEEL_PIXEL_FACTOR,
+} from "../../../constants/cameraControls";
 import { getCameraMovesForEvent } from "../../../core/keybindings";
 import type { CameraMove } from "../../../core/keybindingsConstants";
 import {
-  controlSchemeSelector,
   keybindingsSelector,
   useSettingsStore,
 } from "../../../core/stores/useSettingsStore";
@@ -60,10 +75,8 @@ import {
 } from "../../../utils/planetSurfaceMapping";
 
 // Reusable vectors to avoid GC pressure in useFrame
-const forwardVector = new Vector3();
-const rightVector = new Vector3();
 const moveVector = new Vector3();
-const upVector = new Vector3(0, 1, 0);
+const edgePanVector = new Vector3();
 
 /** The pending micro punch: amplitude, remaining time, and kick direction. */
 type PunchState = {
@@ -81,13 +94,8 @@ const createIdlePunch = (): PunchState => ({
   direction: new Vector3(),
 });
 
-// Mirrors R3F's click-distance threshold: below it a pointerdown+up counts as
-// a genuine click, beyond it as a drag.
-const CLICK_DRAG_THRESHOLD = 2;
-
 type GameCameraProps = {
   movementSpeed?: number;
-  rotationSensitivity?: number;
   shouldStopCamera: boolean;
   /** Eases the field of view into a tighter frame while paused. */
   paused: boolean;
@@ -95,7 +103,6 @@ type GameCameraProps = {
 
 export const GameCamera = ({
   movementSpeed = 10,
-  rotationSensitivity = 0.002,
   shouldStopCamera,
   paused,
 }: GameCameraProps) => {
@@ -103,20 +110,13 @@ export const GameCamera = ({
   const tileSize = useGameStore(tileSizeSelector);
   const gridOffset = useLevelStore(gridOffsetSelector);
 
-  const { camera } = useThree();
+  const { camera, gl } = useThree();
   const moveState = useRef({
     forward: false,
     backward: false,
     left: false,
     right: false,
-    up: false,
-    down: false,
   });
-  const isDragging = useRef(false);
-  const lastMousePosition = useRef({ x: 0, y: 0 });
-  const dragTravelRef = useRef(0);
-  const suppressClickRef = useRef(false);
-  const rotation = useRef({ pitch: 0, yaw: 0 });
   const initialized = useRef(false);
   const shakeOffsetRef = useRef(new Vector3());
   const shakeRemainingMsRef = useRef(0);
@@ -126,8 +126,31 @@ export const GameCamera = ({
   const punchOffsetRef = useRef(new Vector3());
   const fovRef = useRef(PAUSE_FOV_BASE);
   const keybindings = useSettingsStore(keybindingsSelector);
-  const controlScheme = useSettingsStore(controlSchemeSelector);
   const reducedMotion = useReducedMotion();
+
+  // The fixed top-down rig: the camera only ever pans (world XZ) and zooms
+  // (height), so its orientation is set once and never touched again. The
+  // zoom target is the single source of truth the frame eases toward; both
+  // the wheel path and the touch-pinch path write it.
+  const zoomTargetRef = useRef(CAMERA_START_HEIGHT);
+  const zoomHeightRef = useRef(CAMERA_START_HEIGHT);
+
+  // Edge pan: the pointer position (client px) the pan direction is derived
+  // from. The frame reads it every tick, so the DOM handlers only track it.
+  const pointerRef = useRef({ x: 0, y: 0 });
+  // Whether the pointer currently rides the game field: false while it sits
+  // over a camera-block HUD area or left the window, so neither an open menu
+  // nor a cursor parked outside the viewport keeps panning the camera.
+  const pointerActiveRef = useRef(false);
+
+  // Touch pinch state: the two active pointers and the camera height at
+  // pinch start, so the height can follow the finger-distance ratio.
+  const pinchPointersRef = useRef<Map<number, { x: number; y: number }>>(
+    new Map()
+  );
+  const pinchStartDistanceRef = useRef(0);
+  const pinchStartHeightRef = useRef(CAMERA_START_HEIGHT);
+  const isPinchingRef = useRef(false);
 
   // The HUD denial shake is driven by `HudAnimationSystem` (DOM side); the
   // camera only adds its own shake.
@@ -279,10 +302,6 @@ export const GameCamera = ({
   // keys. Only wired while the mobile scheme is active so keyboard players
   // don't pay for a dead listener.
   useEffect(() => {
-    if (controlScheme !== "mobile") {
-      return;
-    }
-
     const handleTouchMove = (data: { move: CameraMove; down: boolean }) => {
       if (!data || shouldStopCamera) {
         return;
@@ -290,31 +309,12 @@ export const GameCamera = ({
       moveState.current[data.move] = data.down;
     };
 
-    // Rotation joystick: incremental pixel deltas, applied to yaw/pitch the
-    // same way the mouse-drag path does (delta * sensitivity, pitch clamped).
-    const handleTouchRotate = (data: { deltaX: number; deltaY: number }) => {
-      if (!data || shouldStopCamera) {
-        return;
-      }
-      rotation.current.yaw -= data.deltaX * rotationSensitivity;
-      rotation.current.pitch -= data.deltaY * rotationSensitivity;
-      rotation.current.pitch = Math.max(
-        -Math.PI / 2,
-        Math.min(Math.PI / 2, rotation.current.pitch)
-      );
-    };
-
     const unsubscribe = gameEvents.on(
       GameEvent.TOUCH_CAMERA_MOVE,
       handleTouchMove
     );
-    const unsubscribeRotate = gameEvents.on(
-      GameEvent.TOUCH_CAMERA_ROTATE,
-      handleTouchRotate
-    );
     return () => {
       unsubscribe();
-      unsubscribeRotate();
       // The pad (or the scheme) can hide while a D-pad button is still held,
       // so clear the flags it set instead of letting a stale move drive the
       // camera.
@@ -323,11 +323,9 @@ export const GameCamera = ({
         backward: false,
         left: false,
         right: false,
-        up: false,
-        down: false,
       };
     };
-  }, [controlScheme, shouldStopCamera, rotationSensitivity]);
+  }, [shouldStopCamera]);
 
   useEffect(() => {
     if (shouldStopCamera) {
@@ -336,12 +334,7 @@ export const GameCamera = ({
         backward: false,
         left: false,
         right: false,
-        up: false,
-        down: false,
       };
-      isDragging.current = false;
-      dragTravelRef.current = 0;
-      suppressClickRef.current = false;
       return;
     }
 
@@ -357,136 +350,200 @@ export const GameCamera = ({
       }
     };
 
-    const handleMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0) {
-        return;
-      }
-      if (isPointerOverGameCameraBlock(e.clientX, e.clientY)) {
-        return;
-      }
-      isDragging.current = true;
-      dragTravelRef.current = 0;
-      suppressClickRef.current = false;
-      lastMousePosition.current = { x: e.clientX, y: e.clientY };
-    };
-
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!isDragging.current) {
-        return;
-      }
-      if (isPointerOverGameCameraBlock(e.clientX, e.clientY)) {
-        lastMousePosition.current = { x: e.clientX, y: e.clientY };
-        return;
-      }
-      const deltaX = e.clientX - lastMousePosition.current.x;
-      const deltaY = e.clientY - lastMousePosition.current.y;
-
-      rotation.current.yaw -= deltaX * rotationSensitivity;
-      rotation.current.pitch -= deltaY * rotationSensitivity;
-
-      rotation.current.pitch = Math.max(
-        -Math.PI / 2,
-        Math.min(Math.PI / 2, rotation.current.pitch)
-      );
-
-      dragTravelRef.current += Math.hypot(deltaX, deltaY);
-      lastMousePosition.current = { x: e.clientX, y: e.clientY };
-    };
-
-    // While the camera is being dragged R3F raycasts the whole scene on every
-    // pointermove (its listener sits on the container, bubble phase). That cost
-    // is unrelated to frustum culling — three tests `layers`, not `visible` —
-    // so it runs even for culled objects. Stop the pointermove in the capture
-    // phase (window is an ancestor, so this runs first) so the drag stays cheap.
-    //
-    // The suppressed moves leave two stale side effects, handled here:
-    // 1. R3F only dispatches `onClick` to objects hit at pointerdown, so a
-    //    short camera nudge (past R3F's 2px click threshold but small enough
-    //    that the cursor still sits over the same tile) would still place a
-    //    tower on release. The `click` fires after `mouseup`, so the "this was
-    //    a far drag" flag is set on mouseup and consumed by the capture-phase
-    //    click handler, which swallows the click before R3F sees it.
-    // 2. With no pointermove R3F never runs `cancelPointer`, so the hover
-    //    highlight of the tile the drag started on stays stuck. On release we
-    //    re-dispatch a pointermove on the canvas at the final position so R3F
-    //    recomputes the hover and clears it.
-    const handlePointerMoveCapture = (e: PointerEvent) => {
-      if (isDragging.current) {
-        e.stopPropagation();
-      }
-    };
-
-    const handleClickCapture = (e: MouseEvent) => {
-      if (isDragging.current) {
-        // Released outside the window: no mouseup ran, treat as a drag.
-        isDragging.current = false;
-        dragTravelRef.current = 0;
-        suppressClickRef.current = false;
-        e.stopPropagation();
-        return;
-      }
-      if (suppressClickRef.current) {
-        suppressClickRef.current = false;
-        e.stopPropagation();
-      }
-    };
-
-    const handleMouseUp = (e: MouseEvent) => {
-      if (!isDragging.current) {
-        return;
-      }
-      isDragging.current = false;
-      suppressClickRef.current = dragTravelRef.current > CLICK_DRAG_THRESHOLD;
-      dragTravelRef.current = 0;
-      if (!isPointerOverGameCameraBlock(e.clientX, e.clientY)) {
-        const canvas = (e.target as HTMLElement).closest("canvas");
-        if (canvas) {
-          // The browser derives offsetX/offsetY from clientX/clientY and the
-          // target for untrusted events, so R3F's raycast gets the right
-          // coordinates without them being set explicitly.
-          canvas.dispatchEvent(
-            new PointerEvent("pointermove", {
-              clientX: e.clientX,
-              clientY: e.clientY,
-              pointerId: 1,
-              isPrimary: true,
-              pointerType: "mouse",
-              bubbles: true,
-            })
-          );
-        }
-      }
-    };
-
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
-    window.addEventListener("mousedown", handleMouseDown);
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", handleMouseUp);
-    window.addEventListener("pointermove", handlePointerMoveCapture, true);
-    window.addEventListener("click", handleClickCapture, true);
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
-      window.removeEventListener("mousedown", handleMouseDown);
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-      window.removeEventListener("pointermove", handlePointerMoveCapture, true);
-      window.removeEventListener("click", handleClickCapture, true);
     };
-  }, [rotationSensitivity, shouldStopCamera, keybindings]);
+  }, [shouldStopCamera, keybindings]);
+
+  // Zoom: every wheel event zooms — a plain mouse wheel, a trackpad's
+  // two-finger scroll, and (on macOS) a trackpad pinch, which arrives as a
+  // wheel event with `ctrlKey` set. The deltas land on the zoom target and
+  // the frame eases the height toward it. Wheeling over a camera-block area
+  // (an open menu, the settings panel) leaves the page scroll untouched, and
+  // the camera keeps its zoom while a modal is up only while it is unlocked.
+  useEffect(() => {
+    const handleWheel = (e: WheelEvent) => {
+      if (shouldStopCamera || isPointerOverGameCameraBlock(e.clientX, e.clientY)) {
+        return;
+      }
+      e.preventDefault();
+
+      const isPinch = e.ctrlKey;
+      const pixelFactor = isPinch
+        ? CAMERA_ZOOM_PINCH_PIXEL_FACTOR
+        : CAMERA_ZOOM_WHEEL_PIXEL_FACTOR;
+      const lineUnits = isPinch
+        ? CAMERA_ZOOM_PINCH_LINE_UNITS
+        : CAMERA_ZOOM_WHEEL_LINE_UNITS;
+      const pageUnits = isPinch
+        ? CAMERA_ZOOM_PINCH_PAGE_UNITS
+        : CAMERA_ZOOM_WHEEL_PAGE_UNITS;
+
+      // Scrolling up (negative deltaY) zooms in — the camera rises toward the
+      // board — so the delta is negated before it lands on the target.
+      let units = 0;
+      if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+        units = -e.deltaY * lineUnits;
+      } else if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+        units = -e.deltaY * pageUnits;
+      } else {
+        units = -e.deltaY * pixelFactor;
+      }
+
+      zoomTargetRef.current = Math.max(
+        CAMERA_ZOOM_MIN_HEIGHT,
+        Math.min(
+          CAMERA_ZOOM_MAX_HEIGHT,
+          zoomTargetRef.current + units
+        )
+      );
+    };
+
+    window.addEventListener("wheel", handleWheel, { passive: false });
+    return () => window.removeEventListener("wheel", handleWheel);
+  }, [shouldStopCamera]);
+
+  // Touch pinch zoom: two pointers on the canvas drive the camera height by
+  // their distance ratio. Single pointers stay free for tower placement, and
+  // the pinch only engages once a second finger lands, so a placement tap is
+  // never swallowed. Pointer capture keeps the track alive when a finger
+  // slips off the canvas.
+  useEffect(() => {
+    const canvas = gl.domElement;
+
+    const pointers = pinchPointersRef.current;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== "touch" || shouldStopCamera) {
+        return;
+      }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinchStartDistanceRef.current = Math.hypot(a.x - b.x, a.y - b.y);
+        pinchStartHeightRef.current = zoomTargetRef.current;
+        isPinchingRef.current = true;
+        canvas.setPointerCapture(e.pointerId);
+      }
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (!pointers.has(e.pointerId)) {
+        return;
+      }
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!isPinchingRef.current || pointers.size < 2) {
+        return;
+      }
+      e.preventDefault();
+      const [a, b] = [...pointers.values()];
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchStartDistanceRef.current < 1e-6) {
+        return;
+      }
+      const ratio = distance / pinchStartDistanceRef.current;
+      // Pinching out (fingers apart, ratio > 1) zooms in — the camera rises
+      // toward the board — so the height scales up with the ratio.
+      const scale = Math.pow(ratio, CAMERA_ZOOM_TOUCH_STRENGTH);
+      zoomTargetRef.current = Math.max(
+        CAMERA_ZOOM_MIN_HEIGHT,
+        Math.min(
+          CAMERA_ZOOM_MAX_HEIGHT,
+          pinchStartHeightRef.current * scale
+        )
+      );
+    };
+
+    const handlePointerEnd = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) {
+        // A pinch that just ended must not let its pointerup land as a
+        // placement click on the board below.
+        if (isPinchingRef.current) {
+          suppressNextBoardClick();
+        }
+        isPinchingRef.current = false;
+      }
+    };
+
+    canvas.addEventListener("pointerdown", handlePointerDown);
+    canvas.addEventListener("pointermove", handlePointerMove, {
+      passive: false,
+    });
+    canvas.addEventListener("pointerup", handlePointerEnd);
+    canvas.addEventListener("pointercancel", handlePointerEnd);
+
+    return () => {
+      canvas.removeEventListener("pointerdown", handlePointerDown);
+      canvas.removeEventListener("pointermove", handlePointerMove);
+      canvas.removeEventListener("pointerup", handlePointerEnd);
+      canvas.removeEventListener("pointercancel", handlePointerEnd);
+      pointers.clear();
+      isPinchingRef.current = false;
+    };
+  }, [gl, shouldStopCamera]);
+
+  // Edge pan: track the pointer so the frame can derive the pan direction
+  // from where the cursor rides the screen borders (including the corners).
+  // Touch pointers are ignored — the D-pad covers panning on mobile. A
+  // pointer over a camera-block area (an open menu) or one that left the
+  // window deactivates the pan instead of leaving a stale edge position.
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") {
+        return;
+      }
+      pointerActiveRef.current = !isPointerOverGameCameraBlock(
+        e.clientX,
+        e.clientY
+      );
+      pointerRef.current = { x: e.clientX, y: e.clientY };
+    };
+
+    const handlePointerLeave = () => {
+      pointerActiveRef.current = false;
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("blur", handlePointerLeave);
+    document.addEventListener("mouseleave", handlePointerLeave);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("blur", handlePointerLeave);
+      document.removeEventListener("mouseleave", handlePointerLeave);
+    };
+  }, []);
 
   useEffect(() => {
     camera.rotation.order = "YXZ";
+    camera.position.set(0, CAMERA_START_HEIGHT, 0);
+    camera.rotation.set(CAMERA_FIXED_PITCH_RAD, 0, 0);
 
-    const fieldCenter = new Vector3(0, 0, 0);
-    camera.position.set(0, 20, 15);
-    camera.lookAt(fieldCenter);
-
-    rotation.current.yaw = camera.rotation.y;
-    rotation.current.pitch = camera.rotation.x;
     initialized.current = true;
+  }, [camera]);
+
+  // Dev-only seam: exposes the live camera (and the zoom target) on window so
+  // the Playwright camera smoke test can assert the rig's behavior
+  // numerically. Stripped from production builds (`import.meta.env.DEV`).
+  useEffect(() => {
+    if (!import.meta.env.DEV) {
+      return;
+    }
+    const bridge = {
+      camera,
+      getZoomTarget: () => zoomTargetRef.current,
+      getPointer: () => ({ ...pointerRef.current }),
+      isPointerActive: () => pointerActiveRef.current,
+    };
+    (window as unknown as { __gameCamera?: typeof bridge }).__gameCamera =
+      bridge;
+    return () => {
+      delete (window as unknown as { __gameCamera?: unknown }).__gameCamera;
+    };
   }, [camera]);
 
   // Ease the field of view into a tighter frame while paused (and back on
@@ -516,42 +573,76 @@ export const GameCamera = ({
     camera.position.sub(shakeOffsetRef.current);
     camera.position.sub(punchOffsetRef.current);
 
-    const { forward, backward, left, right, up, down } = moveState.current;
-
-    camera.getWorldDirection(forwardVector);
-    forwardVector.y = 0;
-    forwardVector.normalize();
-
-    rightVector.crossVectors(forwardVector, upVector).normalize();
+    // Pan: WASD / arrow keys / the touch D-pad move in world XZ (the yaw is
+    // fixed, so "forward" is screen-up, -Z). Edge panning adds a second
+    // contribution while the pointer rides a screen border, ramping from 0
+    // at the zone's inner edge to full speed at the border itself; the two
+    // contributions share one normalization, so a held key and a corner
+    // hover never stack past full speed.
+    const { forward, backward, left, right } = moveState.current;
 
     moveVector.set(0, 0, 0);
 
     if (forward) {
-      moveVector.add(forwardVector);
+      moveVector.z -= 1;
     }
     if (backward) {
-      moveVector.sub(forwardVector);
+      moveVector.z += 1;
     }
     if (right) {
-      moveVector.add(rightVector);
+      moveVector.x += 1;
     }
     if (left) {
-      moveVector.sub(rightVector);
-    }
-    if (up) {
-      moveVector.y += 1;
-    }
-    if (down) {
-      moveVector.y -= 1;
+      moveVector.x -= 1;
     }
 
-    moveVector.normalize();
-    moveVector.multiplyScalar(movementSpeed * delta);
+    const viewportWidth = state.size.width;
+    const viewportHeight = state.size.height;
+    const { x: pointerX, y: pointerY } = pointerRef.current;
+    const edgeRampX = !pointerActiveRef.current
+      ? 0
+      : pointerX < CAMERA_EDGE_PAN_ZONE_PX
+        ? -(CAMERA_EDGE_PAN_ZONE_PX - pointerX) / CAMERA_EDGE_PAN_ZONE_PX
+        : pointerX > viewportWidth - CAMERA_EDGE_PAN_ZONE_PX
+          ? (pointerX - (viewportWidth - CAMERA_EDGE_PAN_ZONE_PX)) /
+            CAMERA_EDGE_PAN_ZONE_PX
+          : 0;
+    const edgeRampZ = !pointerActiveRef.current
+      ? 0
+      : pointerY < CAMERA_EDGE_PAN_ZONE_PX
+        ? -(CAMERA_EDGE_PAN_ZONE_PX - pointerY) / CAMERA_EDGE_PAN_ZONE_PX
+        : pointerY > viewportHeight - CAMERA_EDGE_PAN_ZONE_PX
+          ? (pointerY - (viewportHeight - CAMERA_EDGE_PAN_ZONE_PX)) /
+            CAMERA_EDGE_PAN_ZONE_PX
+          : 0;
 
-    camera.position.add(moveVector);
+    edgePanVector.set(edgeRampX, 0, edgeRampZ);
+    if (edgePanVector.lengthSq() > 1) {
+      edgePanVector.normalize();
+    }
+    moveVector.add(edgePanVector);
 
-    const minHeight = 2;
-    const maxHeight = 20;
+    if (moveVector.lengthSq() > 0) {
+      moveVector.normalize();
+      moveVector.multiplyScalar(movementSpeed * delta);
+      camera.position.add(moveVector);
+    }
+
+    // Zoom: the height eases toward the wheel/pinch target (an exponential
+    // damp — fast at first, settling as it approaches). Under reduced motion
+    // it snaps, like the pause fov.
+    const zoomTarget = zoomTargetRef.current;
+    const nextHeight = reducedMotion
+      ? zoomTarget
+      : MathUtils.damp(
+          zoomHeightRef.current,
+          zoomTarget,
+          CAMERA_ZOOM_DAMP_LAMBDA,
+          delta
+        );
+    zoomHeightRef.current = nextHeight;
+    camera.position.y = nextHeight;
+
     const fieldSize = gridSize * tileSize;
     const fieldMinX = gridOffset - 10;
     const fieldMaxX = gridOffset + fieldSize + 10;
@@ -565,10 +656,6 @@ export const GameCamera = ({
     camera.position.z = Math.max(
       fieldMinZ,
       Math.min(fieldMaxZ, camera.position.z)
-    );
-    camera.position.y = Math.max(
-      minHeight,
-      Math.min(maxHeight, camera.position.y)
     );
 
     const decMs = delta * MS_PER_SECOND;
@@ -616,11 +703,14 @@ export const GameCamera = ({
 
     camera.position.add(shakeOffsetRef.current);
     camera.position.add(punchOffsetRef.current);
-
-    camera.rotation.order = "YXZ";
-    camera.rotation.y = rotation.current.yaw;
-    camera.rotation.x = rotation.current.pitch;
   });
 
-  return <PerspectiveCamera makeDefault position={[0, 20, 15]} fov={40} />;
+  return (
+    <PerspectiveCamera
+      makeDefault
+      position={[0, CAMERA_START_HEIGHT, 0]}
+      rotation={[CAMERA_FIXED_PITCH_RAD, 0, 0]}
+      fov={40}
+    />
+  );
 };

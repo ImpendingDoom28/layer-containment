@@ -4,6 +4,7 @@ import type { ThreeEvent } from "@react-three/fiber";
 import { Mesh, MeshBasicMaterial, SphereGeometry } from "three";
 
 import { resolveBoardPickCell } from "../../../utils/boardPickCell";
+import { isBoardClickPinchSuppressed } from "../../../utils/pinchClickSuppression";
 import {
   getPlanetRadius,
   getPlanetSphereCenter,
@@ -116,6 +117,10 @@ export const BoardPickSurface: FC<BoardPickSurfaceProps> = memo(
     const onClick = useCallback(
       (event: ThreeEvent<MouseEvent>) => {
         if (event.delta > CLICK_DRAG_TOLERANCE) return;
+        // A two-finger pinch zoom ends with a pointerup that R3F would
+        // dispatch as a click; the camera marks it so a pinch never places a
+        // tower by accident.
+        if (isBoardClickPinchSuppressed()) return;
         const cell = resolveBoardPickCell(
           event.ray,
           radius,

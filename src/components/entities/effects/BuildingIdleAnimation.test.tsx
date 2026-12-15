@@ -42,6 +42,7 @@ const makeRig = (buildingId: number): RigFixture => {
   material.emissiveIntensity = 0.6;
   const rig: BuildingIdleRig = {
     emissives: [{ material, base: 0.6 }],
+    clones: [material],
     phase: phaseForBuilding(buildingId),
   };
   return { rig, material };
@@ -101,6 +102,73 @@ describe("registerBuildingIdleAnimation", () => {
     expect(getBuildingIdleRigs().has(5)).toBe(false);
     // The clone is disposed and the shared material is never touched.
     expect(shared.emissiveIntensity).toBeCloseTo(0.6, 6);
+  });
+
+  it("tints the per-building material clones without touching the shared ones", () => {
+    const shared = new MeshStandardMaterial();
+    shared.color.setRGB(0.5, 0.5, 0.5);
+    shared.emissive.setRGB(0.05, 1, 0.49);
+    const mesh = new Mesh(undefined, shared);
+    const group = new Group();
+    group.add(mesh);
+
+    const building = { id: 3, shape: "box" } as BuildingInstance;
+    const unregister = registerBuildingIdleAnimation(building, group);
+
+    // The clone carries the slight per-building offset; the shared material is
+    // untouched (the offset is deterministic and tiny).
+    const clone = mesh.material as MeshStandardMaterial;
+    expect(clone).not.toBe(shared);
+    const delta = Math.abs(clone.color.r - shared.color.r);
+    expect(delta).toBeGreaterThan(0);
+    expect(delta).toBeLessThan(0.05);
+
+    unregister();
+    expect(shared.color.r).toBeCloseTo(0.5, 6);
+    expect(shared.color.g).toBeCloseTo(0.5, 6);
+    expect(shared.color.b).toBeCloseTo(0.5, 6);
+  });
+
+  it("gives different buildings different tints", () => {
+    const makeGroup = (): Group => {
+      const material = new MeshStandardMaterial();
+      material.color.setRGB(0.5, 0.5, 0.5);
+      const mesh = new Mesh(undefined, material);
+      const group = new Group();
+      group.add(mesh);
+      return group;
+    };
+    registerBuildingIdleAnimation(
+      { id: 11, shape: "box" } as BuildingInstance,
+      makeGroup()
+    );
+    registerBuildingIdleAnimation(
+      { id: 12, shape: "box" } as BuildingInstance,
+      makeGroup()
+    );
+    const a = getBuildingIdleRigs().get(11)!;
+    const b = getBuildingIdleRigs().get(12)!;
+    expect(a.clones[0].color.getHex()).not.toBe(b.clones[0].color.getHex());
+  });
+
+  it("disposes the clones on unregister", () => {
+    const material = new MeshStandardMaterial();
+    material.emissive.setRGB(0.05, 1, 0.49);
+    const mesh = new Mesh(undefined, material);
+    const group = new Group();
+    group.add(mesh);
+
+    let disposed = false;
+    const unregister = registerBuildingIdleAnimation(
+      { id: 9, shape: "box" } as BuildingInstance,
+      group
+    );
+    const clone = mesh.material as MeshStandardMaterial;
+    clone.addEventListener("dispose", () => {
+      disposed = true;
+    });
+    unregister();
+    expect(disposed).toBe(true);
   });
 
   it("replaces a previous registration for the same building id", () => {

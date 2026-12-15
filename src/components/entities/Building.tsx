@@ -23,16 +23,22 @@ type BuildingProps = {
 // a time; the box is reused and is not per-frame).
 const _box = new Box3();
 
-// Deterministic per-building yaw: a few degrees of rotation hashed from the
+// Deterministic per-building yaw: up to ±15° of rotation hashed from the
 // building id, so neighbouring buildings on a level do not all face the same
 // way. Purely presentational (the occupancy logic is tile-based), and stable
-// across renders. The yaw is applied inside `prepareBuildingModel` *before*
-// the model is measured and fitted, so the fit shrinks the rotated model to
-// stay within the configured `width`/`depth` footprint — a rotated square is
-// wider than an axis-aligned one, and line of sight still uses the
-// un-rotated rectangle, so the model must not spill into neighbouring tiles.
-const yawForBuilding = (buildingId: number): number =>
-  ((buildingId * 1.618033988749895) % 1) * 0.3 - 0.15;
+// across renders. The amplitude (0.26 rad ≈ 15°) is the ceiling the hash
+// lands inside; the kit fit shrinks the rotated model to stay within the
+// configured `width`/`depth` footprint (a rotated square is wider than an
+// axis-aligned one, and line of sight still uses the un-rotated rectangle), so
+// the model never spills into neighbouring tiles.
+const YAW_AMPLITUDE = 0.26;
+const yawForBuilding = (buildingId: number): number => {
+  // Golden-angle hash into [-1, 1], scaled to the amplitude — consecutive
+  // building ids land at well-separated angles. The `- 1` recentres the
+  // [0, 2) modulo result so the yaw is symmetric around straight.
+  const unit = ((buildingId * 2.399963229728653) % (Math.PI * 2)) / Math.PI - 1;
+  return unit * YAW_AMPLITUDE;
+};
 
 // The kit models are authored at a 0.93 × 0.93 footprint and 1.0 tall,
 // grounded at y = 0 and centered on x/z. The renderer centers and grounds the
@@ -132,7 +138,7 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
   // look); absent or `"kit"` renders the game-kit GLB model.
   if (style === "primitive") {
     return (
-      <group position={[x, 0, z]}>
+      <group position={[x, 0, z]} rotation={[0, yawForBuilding(building.id), 0]}>
         <PrimitiveBuilding building={building} />
         <GUIDebugInfo entity={building} offsetY={height + 0.3} />
       </group>

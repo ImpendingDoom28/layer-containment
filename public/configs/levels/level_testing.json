@@ -429,8 +429,8 @@
       "shape": "box",
       "width": 0.86,
       "depth": 0.86,
-      "height": 2.1,
-      "color": "#8b7355"
+      "height": 1.5,
+      "color": "#8a7152"
     },
     {
       "id": 2,
@@ -442,7 +442,7 @@
       "width": 0.8,
       "depth": 0.8,
       "height": 1.9,
-      "color": "#a78bfa"
+      "color": "#a184f2"
     },
     {
       "id": 3,
@@ -453,8 +453,8 @@
       "shape": "rubble",
       "width": 0.84,
       "depth": 0.84,
-      "height": 1.4,
-      "color": "#78716c"
+      "height": 2.3,
+      "color": "#7d766f"
     }
   ],
   "waters": [

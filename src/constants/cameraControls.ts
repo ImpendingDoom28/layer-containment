@@ -8,16 +8,36 @@
 /**
  * The locked pitch, in radians from horizontal (~65°): close to top-down so
  * the board reads as a map, tilted enough that tower models keep their 3D
- * read. The yaw stays at 0, so world -Z is screen-up.
+ * read. Negative because three.js cameras look down their local -Z, so a
+ * negative X rotation tilts the view down toward the board (the yaw stays 0,
+ * so world -Z is screen-up).
  */
-export const CAMERA_FIXED_PITCH_RAD = (65 * Math.PI) / 180;
+export const CAMERA_FIXED_PITCH_RAD = (-65 * Math.PI) / 180;
 
-/** The camera's resting height on level load (inside the zoom range). */
-export const CAMERA_START_HEIGHT = 20;
+/**
+ * The camera sits above and behind the board center along the reverse of its
+ * look direction, so the board stays centered in frame at any zoom height:
+ * the ratio of the horizontal (Z) to vertical (Y) component of the look
+ * direction is `cos(65°)/sin(65°)`, so the camera's Z position tracks its
+ * height by this factor to keep the board centered as it zooms.
+ */
+export const CAMERA_ZOOM_Z_RATIO =
+  Math.cos((65 * Math.PI) / 180) / Math.sin((65 * Math.PI) / 180);
 
-/** The zoom bounds, in camera height (world units). */
-export const CAMERA_ZOOM_MIN_HEIGHT = 8;
-export const CAMERA_ZOOM_MAX_HEIGHT = 30;
+/**
+ * The camera's resting height on level load (inside the zoom range). A 20x20
+ * board only fully fits the 16:9 frame from a height of ~28, so the start
+ * height frames the whole board with a little margin.
+ */
+export const CAMERA_START_HEIGHT = 30;
+
+/**
+ * The zoom bounds, in camera height (world units). The minimum zooms in close
+ * enough to read individual towers; the maximum pulls back to a wide overview.
+ * The whole board is fully framed from ~28 up.
+ */
+export const CAMERA_ZOOM_MIN_HEIGHT = 12;
+export const CAMERA_ZOOM_MAX_HEIGHT = 40;
 
 /**
  * Exponential-damping rate (1/s) the camera height follows its zoom target

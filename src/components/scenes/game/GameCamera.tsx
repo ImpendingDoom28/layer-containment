@@ -60,6 +60,7 @@ import {
   CAMERA_ZOOM_WHEEL_LINE_UNITS,
   CAMERA_ZOOM_WHEEL_PAGE_UNITS,
   CAMERA_ZOOM_WHEEL_PIXEL_FACTOR,
+  CAMERA_ZOOM_Z_RATIO,
 } from "../../../constants/cameraControls";
 import { getCameraMovesForEvent } from "../../../core/keybindings";
 import type { CameraMove } from "../../../core/keybindingsConstants";
@@ -128,10 +129,14 @@ export const GameCamera = ({
   const keybindings = useSettingsStore(keybindingsSelector);
   const reducedMotion = useReducedMotion();
 
-  // The fixed top-down rig: the camera only ever pans (world XZ) and zooms
-  // (height), so its orientation is set once and never touched again. The
-  // zoom target is the single source of truth the frame eases toward; both
-  // the wheel path and the touch-pinch path write it.
+  // The fixed top-down rig: the camera looks at a pan target on the board and
+  // only ever pans that target (world XZ) and zooms its height, so its
+  // orientation is set once and never touched again. The camera sits above and
+  // behind the target along the fixed look direction (`CAMERA_ZOOM_Z_RATIO`
+  // keeps the Z offset proportional to the height), so the board stays centered
+  // in frame at any zoom. The zoom target is the single source of truth the
+  // frame eases toward; both the wheel path and the touch-pinch path write it.
+  const panTargetRef = useRef(new Vector3(0, 0, 0));
   const zoomTargetRef = useRef(CAMERA_START_HEIGHT);
   const zoomHeightRef = useRef(CAMERA_START_HEIGHT);
 
@@ -520,15 +525,22 @@ export const GameCamera = ({
 
   useEffect(() => {
     camera.rotation.order = "YXZ";
-    camera.position.set(0, CAMERA_START_HEIGHT, 0);
     camera.rotation.set(CAMERA_FIXED_PITCH_RAD, 0, 0);
+    // Seat the camera above and behind the board center along the fixed look
+    // direction, so the board is centered in frame on level load.
+    panTargetRef.current.set(0, 0, 0);
+    camera.position.set(
+      0,
+      CAMERA_START_HEIGHT,
+      CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO
+    );
 
     initialized.current = true;
   }, [camera]);
 
   // Dev-only seam: exposes the live camera (and the zoom target) on window so
-  // the Playwright camera smoke test can assert the rig's behavior
-  // numerically. Stripped from production builds (`import.meta.env.DEV`).
+  // the rig's behavior can be asserted numerically from a Playwright script or
+  // the browser console. Stripped from production builds (`import.meta.env.DEV`).
   useEffect(() => {
     if (!import.meta.env.DEV) {
       return;
@@ -625,7 +637,7 @@ export const GameCamera = ({
     if (moveVector.lengthSq() > 0) {
       moveVector.normalize();
       moveVector.multiplyScalar(movementSpeed * delta);
-      camera.position.add(moveVector);
+      panTargetRef.current.add(moveVector);
     }
 
     // Zoom: the height eases toward the wheel/pinch target (an exponential
@@ -641,21 +653,29 @@ export const GameCamera = ({
           delta
         );
     zoomHeightRef.current = nextHeight;
-    camera.position.y = nextHeight;
 
+    // Clamp the pan target to the field bounds (a little past the board edge so
+    // the player can peek at the rim), then seat the camera above and behind it
+    // along the fixed look direction.
     const fieldSize = gridSize * tileSize;
     const fieldMinX = gridOffset - 10;
     const fieldMaxX = gridOffset + fieldSize + 10;
     const fieldMinZ = gridOffset - 10;
     const fieldMaxZ = gridOffset + fieldSize + 10;
 
-    camera.position.x = Math.max(
+    panTargetRef.current.x = Math.max(
       fieldMinX,
-      Math.min(fieldMaxX, camera.position.x)
+      Math.min(fieldMaxX, panTargetRef.current.x)
     );
-    camera.position.z = Math.max(
+    panTargetRef.current.z = Math.max(
       fieldMinZ,
-      Math.min(fieldMaxZ, camera.position.z)
+      Math.min(fieldMaxZ, panTargetRef.current.z)
+    );
+
+    camera.position.set(
+      panTargetRef.current.x,
+      nextHeight,
+      panTargetRef.current.z + nextHeight * CAMERA_ZOOM_Z_RATIO
     );
 
     const decMs = delta * MS_PER_SECOND;
@@ -708,7 +728,7 @@ export const GameCamera = ({
   return (
     <PerspectiveCamera
       makeDefault
-      position={[0, CAMERA_START_HEIGHT, 0]}
+      position={[0, CAMERA_START_HEIGHT, CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO]}
       rotation={[CAMERA_FIXED_PITCH_RAD, 0, 0]}
       fov={40}
     />

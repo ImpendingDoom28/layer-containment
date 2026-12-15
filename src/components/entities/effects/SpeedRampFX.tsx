@@ -1,21 +1,23 @@
 import { FC, memo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
-  BoxGeometry,
+  MeshBasicMaterial,
   type Group,
   type Mesh,
-  type MeshStandardMaterial,
 } from "three";
 import type { Entity } from "koota";
 
 import {
   SpeedRamp,
-  getSpeedRampMultiplier,
 } from "../../../core/ecs/traits/speedRamp";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 
 import { EmissiveTorus } from "./primitives/EmissiveTorus";
+import {
+  STRAP_PLANE_GEOMETRY,
+  getStrapMaterial,
+} from "./primitives/sharedEffectAssets";
 import {
   applyDualRingBurst,
   type DualRingBurstSpec,
@@ -35,39 +37,38 @@ const RING_RADIUS = 1.2;
 // Unit torus geometry (major radius 1); the mesh is scaled to
 // RING_RADIUS * enemySize so the ring is proportional to the body.
 const TORUS_ARGS: [number, number, number, number] = [1, 0.07, 8, 32];
-const sharedUnitBox = new BoxGeometry(1, 1, 1);
 
-// The base streaks trail behind the body (the enemy group's local +x points
-// along the path): length and fade track the current tier, so a higher tier
-// visibly throws longer, faster trails for as long as the speed-up lasts.
+// The streaks are flat white speed straps (the same look as the Swift
+// upgrade: an additive ribbon that melts out behind the body), trailing on
+// the enemy group's -x side (the enemy group's local +x points along the
+// path). Length and fade track the current tier, so a higher tier visibly
+// throws longer, faster trails for as long as the speed-up lasts.
 const BASE_STREAK_COUNT = 3;
 const STREAK_TAILS: number[] = [0.8, 1.15, 0.6];
-const STREAK_HEIGHTS: number[] = [0.35, 0.85, 1.35];
-const STREAK_THICKNESS = 0.08;
-const STREAK_MIN_LENGTH = 0.2;
-const STREAK_MAX_LENGTH = 0.95;
-// The streaks are grayish-white (not the enemy's color) so they read as the
-// same "blow" as the per-step ring burst rather than as a body-colored trail.
-const STREAK_COLOR = "#e5e7eb";
+const STREAK_HEIGHTS: number[] = [0.04, 0.04, 0.04];
+// Strap ribbon proportions, in enemy sizes (matching the Swift upgrade
+// straps): 2.6 long by 0.55 wide, lying flat just above the ground.
+const STREAK_LENGTH = 2.6;
+const STREAK_WIDTH = 0.55;
+const STREAK_BASE_OPACITY = 0.4;
 
 // Every ramp step adds one more streak at a random spot (a random tail/height
 // behind the body), so the trail visibly grows with each speed-up — the
 // effect keeps accumulating lines the more of the path the enemy covers.
 const EXTRA_STREAKS_MAX = 24;
 // The random spot's bounds, in enemy sizes: tails sit behind the body,
-// heights span the body's lower half up to a bit above its middle, and the
+// heights stay near the ground (the straps are flat ribbons), and the
 // lateral (z) offset spreads the lines sideways around the trail axis.
 const EXTRA_STREAK_TAIL_MIN = 0.4;
 const EXTRA_STREAK_TAIL_MAX = 1.6;
-const EXTRA_STREAK_HEIGHT_MIN = -0.1;
-const EXTRA_STREAK_HEIGHT_MAX = 0.7;
+const EXTRA_STREAK_HEIGHT_MIN = 0.02;
+const EXTRA_STREAK_HEIGHT_MAX = 0.06;
 const EXTRA_STREAK_Z_MIN = -0.5;
 const EXTRA_STREAK_Z_MAX = 0.5;
 
 // The one-shot ring that plays when a tier fires (a fresh step), and the
 // steady opacity the streaks settle at while the ramp is active.
 const RING_PLAY_SECONDS = 0.8;
-const STREAK_OPACITY = 0.7;
 
 const RAMP_SPEC: DualRingBurstSpec = {
   baseScale: 1, // overridden per-enemy below (see rampSpec)
@@ -85,7 +86,14 @@ const RAMP_SPEC: DualRingBurstSpec = {
 
 const setStreakOpacity = (mesh: Mesh | null, opacity: number): void => {
   if (!mesh) return;
-  (mesh.material as MeshStandardMaterial).opacity = opacity;
+  // The straps share one material instance, so each streak needs its own
+  // clone to fade independently (the clone keeps the shared map/program).
+  if (!mesh.userData["streakMaterial"]) {
+    const clone = (getStrapMaterial() as MeshBasicMaterial).clone();
+    mesh.userData["streakMaterial"] = clone;
+    mesh.material = clone;
+  }
+  (mesh.material as MeshBasicMaterial).opacity = opacity;
 };
 
 /**
@@ -172,12 +180,6 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
         }
       }
 
-      const multiplier = getSpeedRampMultiplier(ramp.config, ramp.steps);
-      const tierT = Math.min(
-        1,
-        Math.max(0, (multiplier - 1) / (ramp.config.maxMultiplier - 1))
-      );
-
       const ringElapsed = now - ringStartedAtRef.current;
       const ringProgress = reducedMotion
         ? 0.45
@@ -193,10 +195,8 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
       // settle at the steady opacity (the speed-up is permanent, so the
       // trails are too — they only scale with the tier).
       const streakFade = reducedMotion ? 1 : Math.min(1, ringProgress * 4);
-      const length =
-        (STREAK_MIN_LENGTH +
-          tierT * (STREAK_MAX_LENGTH - STREAK_MIN_LENGTH)) *
-        enemySize;
+      const length = STREAK_LENGTH * enemySize;
+      const width = STREAK_WIDTH * enemySize;
 
       for (let i = 0; i < BASE_STREAK_COUNT; i++) {
         const streak = streakRefs.current[i];
@@ -207,8 +207,8 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
           STREAK_HEIGHTS[i] * enemySize,
           0
         );
-        streak.scale.set(length, STREAK_THICKNESS * enemySize, STREAK_THICKNESS * enemySize);
-        setStreakOpacity(streak, STREAK_OPACITY * streakFade);
+        streak.scale.set(length, width, 1);
+        setStreakOpacity(streak, STREAK_BASE_OPACITY * streakFade);
       }
 
       // The extra (one-per-step) streaks: laid out in random draw order, so
@@ -228,8 +228,8 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
           spot.height * enemySize,
           spot.lateral * enemySize
         );
-        streak.scale.set(length, STREAK_THICKNESS * enemySize, STREAK_THICKNESS * enemySize);
-        setStreakOpacity(streak, STREAK_OPACITY * streakFade);
+        streak.scale.set(length, width, 1);
+        setStreakOpacity(streak, STREAK_BASE_OPACITY * streakFade);
       }
     });
 
@@ -261,16 +261,11 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
               ref={(el) => {
                 if (el) streakRefs.current[index] = el;
               }}
-              geometry={sharedUnitBox}
-            >
-              <meshStandardMaterial
-                color={STREAK_COLOR}
-                emissive={STREAK_COLOR}
-                emissiveIntensity={1.4}
-                transparent
-                opacity={0}
-              />
-            </mesh>
+              geometry={STRAP_PLANE_GEOMETRY}
+              rotation={[-Math.PI / 2, 0, 0]}
+              scale={[STREAK_LENGTH * enemySize, STREAK_WIDTH * enemySize, 1]}
+              material={getStrapMaterial()}
+            />
           )
         )}
       </group>

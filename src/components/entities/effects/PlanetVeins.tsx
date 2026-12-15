@@ -135,6 +135,17 @@ void main() {
     if (localR >= uRadius[i]) continue;
 
     float dNorm = localR / uRadius[i];
+
+    // The one-shot envelope (ignition): zero most of the cycle, a quick rise to
+    // full brightness that holds for the rest of the lit window — the fade-out
+    // is not a uniform brightness envelope but the radial drain below, so the
+    // fractions are of the lit window. This is checked before the crack field
+    // below so a fragment of a dark burst skips the (per-pixel expensive) noise
+    // sampling entirely — most of the sphere is dark at any moment.
+    float lit = mod(uTime - uPhase[i], uCycle[i]) / (uCycle[i] * uDuty[i]);
+    if (lit >= 1.0) continue;
+    float ignite = lit < uRiseEnd ? smoothstep(0.0, uRiseEnd, lit) : 1.0;
+
     // The planet's crack field, sampled in world XZ at the same scale as the
     // regolith shaders, so the pulse lights exactly the cracks the surface
     // carved — the glow rides through the recesses, not on top of them. The
@@ -148,16 +159,6 @@ void main() {
     float network = core + halo;
     // Soft edge: the shape fades to zero at the disc rim (no hard circle).
     float edge = 1.0 - smoothstep(uRadius[i] * 0.7, uRadius[i], localR);
-
-    // The one-shot envelope (ignition): zero most of the cycle, a quick rise to
-    // full brightness that holds for the rest of the lit window — the fade-out
-    // is not a uniform brightness envelope but the radial drain below, so the
-    // fractions are of the lit window.
-    float lit = mod(uTime - uPhase[i], uCycle[i]) / (uCycle[i] * uDuty[i]);
-    float ignite = 0.0;
-    if (lit < 1.0) {
-      ignite = lit < uRiseEnd ? smoothstep(0.0, uRiseEnd, lit) : 1.0;
-    }
 
     // The outward sweep: the wave of light travels from the centre to the rim
     // (in disc radii) over the sweep part of the lit window (up to uSweepEnd)

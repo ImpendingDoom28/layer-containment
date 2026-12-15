@@ -469,7 +469,18 @@ export const GameCamera = ({
         return;
       }
       e.preventDefault();
+      // A captured pinch keeps tracking even when a finger slips onto a HUD
+      // camera-block area (an open menu, the tower shop). Skip the zoom write
+      // while either tracked touch rides such an area, but keep the pointers
+      // tracked and the release suppression armed so an unblocked pinch still
+      // works and its release cannot place a tower.
       const [a, b] = [...pointers.values()];
+      if (
+        isPointerOverGameCameraBlock(a.x, a.y) ||
+        isPointerOverGameCameraBlock(b.x, b.y)
+      ) {
+        return;
+      }
       const distance = Math.hypot(a.x - b.x, a.y - b.y);
       if (pinchStartDistanceRef.current < 1e-6) {
         return;

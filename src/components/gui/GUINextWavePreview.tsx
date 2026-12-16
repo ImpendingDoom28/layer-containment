@@ -16,10 +16,7 @@ import {
   enemyUpgradesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import {
-  levelEnemyUpgradeStackSelector,
-  useUpgradeStore,
-} from "../../core/stores/useUpgradeStore";
+import { UpgradeStack } from "../../core/ecs/traits/gameRun";
 import {
   discoveredEnemiesSelector,
   useAlmanacStore,
@@ -132,9 +129,9 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
   const enemyTypes = useGameStore(enemyTypesSelector);
   const enemyUpgrades = useGameStore(enemyUpgradesSelector);
 
-  const levelEnemyUpgradeStack = useUpgradeStore(
-    levelEnemyUpgradeStackSelector
-  );
+  // The run's upgrade pick stack lives on the `IsRun` entity now (the wave
+  // system reads it from the world); the preview reads it through `useTrait`.
+  const levelEnemyUpgradeStack = useTrait(runEntity, UpgradeStack) ?? [];
 
   const discoveredEnemies = useAlmanacStore(discoveredEnemiesSelector);
 

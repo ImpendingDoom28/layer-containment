@@ -6,7 +6,6 @@ import { useGameStore } from "../../../../core/stores/useGameStore";
 import { useLevelStore } from "../../../../core/stores/useLevelStore";
 import { IsRun } from "../../../../core/ecs/traits/gameRun";
 import { WaveCounter } from "../../../../core/ecs/traits/runProgress";
-import { useUpgradeStore } from "../../../../core/stores/useUpgradeStore";
 import { world } from "../../../../core/ecs/world";
 import { isBase } from "../../../../core/ecs/traits/base";
 import { HealthInfo } from "../../../../core/ecs/traits/health";
@@ -53,7 +52,6 @@ export const StressOverlay = ({
       const s = statsRef.current;
       const gameStatus = useGameStore.getState().gameStatus;
       const level = useLevelStore.getState();
-      const upgrade = useUpgradeStore.getState();
       // The run's wave counter lives on the `IsRun` entity now (the wave
       // system and the wave actions read/write it from the world).
       const currentWave = world.queryFirst(IsRun)?.get(WaveCounter)
@@ -87,7 +85,7 @@ export const StressOverlay = ({
             ? `${baseHealth.currentHealth}/${baseHealth.maxHealth}`
             : "-"
         }`,
-        `UPGRADE GATE ${upgrade.pendingEnemyUpgradeGate ? "open" : "-"}`,
+        `UPGRADE GATE -`,
         // Model settlement state: "loading" until every model has settled
         // (loaded or failed), then "valid" (all loaded) or "invalid" (some
         // settled on their primitive fallback, so the average window is

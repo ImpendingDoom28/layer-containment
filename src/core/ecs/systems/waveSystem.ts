@@ -5,7 +5,6 @@ import type { EnemyUpgradeId } from "../../types/game";
 import { isRevealSettled } from "../../utils/revealSettle";
 import { getLevel } from "../selectors/level";
 import { useGameStore } from "../../stores/useGameStore";
-import { useUpgradeStore } from "../../stores/useUpgradeStore";
 import { GameConfigEnemyUpgrades } from "../traits/gameConfig";
 import { WaveCounter } from "../traits/runProgress";
 import type { SimulationFrame } from "../../session/types";
@@ -14,7 +13,7 @@ import { buildNextWaveQueue } from "../actions/waveActions";
 import { spawnLevelEnemy } from "../spawnLevelEnemy";
 import { IsRun, requestWin } from "../traits/gameRun";
 import { IsTower, TowerGrid } from "../traits/tower";
-import { waveClearedPulseReceipt } from "../traits/event";
+import { upgradeGateRequest, waveClearedPulseReceipt } from "../traits/event";
 import {
   IsBuildPhase,
   IsPendingSpawn,
@@ -199,7 +198,13 @@ export const runWaveSystem = (
             Object.keys(enemyUpgrades) as EnemyUpgradeId[]
           ).filter((uid) => uid !== "slowResistance" || hasSlowTower);
           if (allUpgradeIds.length > 0) {
-            useUpgradeStore.getState().openEnemyUpgradeGate(allUpgradeIds);
+            // The gate is a view concern now: the system raises the catalog
+            // as an `upgradeGateRequest` receipt, the view draws the three
+            // random choices from the run's `UpgradeStack` and closes the
+            // gate, and the pick lands back on the stack through
+            // `upgradeActions.pickUpgrade`. The system no longer writes the
+            // upgrade store.
+            world.spawn(upgradeGateRequest({ upgradeIds: [...allUpgradeIds] }));
           }
         }
       } else {

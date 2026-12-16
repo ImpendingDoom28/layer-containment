@@ -13,7 +13,7 @@ import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
 import { isBase } from "../ecs/traits/base";
 import { damageRequest } from "../ecs/traits/damage";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
-import { IsRun, requestWin } from "../ecs/traits/gameRun";
+import { IsRun, requestWin, UpgradeStack } from "../ecs/traits/gameRun";
 import { Money } from "../ecs/traits/money";
 import { WaveCounter } from "../ecs/traits/runProgress";
 import { HealthInfo } from "../ecs/traits/health";
@@ -30,7 +30,6 @@ import { testWorld } from "../ecs/world";
 import { createIdCounter } from "../hooks/utils/useNextId";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
-import { useUpgradeStore } from "../stores/useUpgradeStore";
 import { GameEvent } from "../types/enums/events";
 import type {
   EnemyConfig,
@@ -158,7 +157,6 @@ const clearWorld = () => {
 beforeEach(() => {
   clearWorld();
   useLevelStore.getState().resetLevelState(testWorld);
-  useUpgradeStore.getState().resetLevelEnemyUpgrades();
   useGameStore.setState({
     gameStatus: "menu",
     isGameConfigLoaded: true,
@@ -224,10 +222,10 @@ describe("createGameSession lifecycle", () => {
     effectActions(testWorld).spawnEffect([0, 0, 0], "#fff", "spawn");
     effectActions(testWorld).requestSpawnEffect([0, 0, 0], "#fff", "end");
     testWorld.spawn(moneyEarnedRequest({ amount: 9 }));
-    useUpgradeStore.setState({
-      levelEnemyUpgradeStack: ["armored"],
-      pendingEnemyUpgradeGate: true,
-    });
+    // The run's upgrade pick stack rides the run entity now: seed a pick so
+    // the restart must tear it down with the run.
+    const runEntity = testWorld.queryFirst(IsRun);
+    runEntity?.set(UpgradeStack, ["armored"]);
 
     await session.restartRun();
 
@@ -236,8 +234,8 @@ describe("createGameSession lifecycle", () => {
     expect(testWorld.query(IsEffect)).toHaveLength(0);
     expect(testWorld.query(spawnEffectRequest)).toHaveLength(0);
     expect(testWorld.query(moneyEarnedRequest)).toHaveLength(0);
-    expect(useUpgradeStore.getState().levelEnemyUpgradeStack).toEqual([]);
-    expect(useUpgradeStore.getState().pendingEnemyUpgradeGate).toBe(false);
+    // A fresh run's stack is empty (the old run's pick died with its entity).
+    expect(testWorld.queryFirst(IsRun)?.get(UpgradeStack)).toEqual([]);
     // The run's wave counter lives on the `IsRun` entity now (the wave
     // system and the wave actions read/write it from the world).
     expect(

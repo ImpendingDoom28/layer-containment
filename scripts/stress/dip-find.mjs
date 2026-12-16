@@ -35,12 +35,12 @@ await page.evaluate(() => {
     for (const entry of list.getEntries()) {
       const level = w.__stressLevelStore.getState();
       const game = w.__stressGameStore.getState();
-      const upgrade = w.__stressUpgradeStore?.getState();
+      const upgrade = { pendingEnemyUpgradeGate: false }; // the gate is a view concern now (no store)
       w.__dipEvents.push({
         t: Math.round(entry.startTime),
         dur: Math.round(entry.duration * 10) / 10,
-        wave: level.currentWave,
-        enemies: level.enemiesKilled,
+        wave: w.__stressWave ?? 0,
+        enemies: w.__stressKills ?? 0,
         projectiles: level.projectiles.length,
         towers: level.towers.length,
         gate: upgrade ? (upgrade.pendingEnemyUpgradeGate ? 1 : 0) : -1,
@@ -58,11 +58,11 @@ await page.evaluate(() => {
     prev = now;
     if (dt > 33) {
       const level = w.__stressLevelStore.getState();
-      const upgrade = w.__stressUpgradeStore?.getState();
+      const upgrade = { pendingEnemyUpgradeGate: false }; // the gate is a view concern now (no store)
       w.__dipFrames.push({
         t: Math.round(now),
         dt: Math.round(dt),
-        wave: level.currentWave,
+        wave: w.__stressWave ?? 0,
         proj: level.projectiles.length,
         gate: upgrade ? (upgrade.pendingEnemyUpgradeGate ? 1 : 0) : -1,
       });
@@ -79,7 +79,7 @@ await page.waitForTimeout(SECONDS * 1000);
 const data = await page.evaluate(() => ({
   events: window.__dipEvents,
   frames: window.__dipFrames,
-  hasUpgradeStore: !!window.__stressUpgradeStore,
+  hasUpgradeStore: false, // the gate is a view concern now (no store)
 }));
 
 console.log(`\n===== LONGTASKS (${data.events.length}) =====`);

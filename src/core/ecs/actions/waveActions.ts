@@ -1,14 +1,14 @@
 import { createActions, type Entity, type World } from "koota";
 
-import { useLevelStore } from "../../stores/useLevelStore";
-import { useUpgradeStore } from "../../stores/useUpgradeStore";
+import type { EnemyUpgradeId } from "../../types/game";
 import { buildWaveQueue } from "../../../utils/waveEnemyCounts";
 import { waveStartedReceipt } from "../traits/event";
 import { enemyActions } from "./enemyActions";
 import { getLevel } from "../selectors/level";
 import { runPortalNextEnemySizeSystem } from "../systems/portalNextEnemySizeSystem";
 import { GameConfigEnemyUpgrades } from "../traits/gameConfig";
-import { IsRun } from "../traits/gameRun";
+import { IsRun, UpgradeStack } from "../traits/gameRun";
+import { useLevelStore } from "../../stores/useLevelStore";
 import { WaveCounter } from "../traits/runProgress";
 import { IsTower, PlacedBetweenWaves } from "../traits/tower";
 import {
@@ -26,7 +26,7 @@ import {
   WaveReadiness,
 } from "../traits/wave";
 
-const stackKey = (stack: readonly string[]) => stack.join("|");
+const stackKey = (stack: readonly EnemyUpgradeId[]) => stack.join("|");
 
 /**
  * (Re)builds the given wave's pending-spawn queue in the build phase. The
@@ -56,7 +56,7 @@ export const buildNextWaveQueue = (world: World, targetWave: number): void => {
   // changes the normal (post-completion) prebuild timing.
   if (world.queryFirst(IsWave)) return;
 
-  const stack = useUpgradeStore.getState().levelEnemyUpgradeStack;
+  const stack = world.queryFirst(IsRun)?.get(UpgradeStack) ?? [];
   const key = stackKey(stack);
   const existing = world.queryFirst(IsPendingSpawn, PendingSpawn);
   if (existing) {

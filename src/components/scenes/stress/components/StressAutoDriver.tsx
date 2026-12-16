@@ -1,6 +1,11 @@
 import { useFrame } from "@react-three/fiber";
 import { useGameStore } from "../../../../core/stores/useGameStore";
-import { useUpgradeStore } from "../../../../core/stores/useUpgradeStore";
+import { useWorld } from "koota/react";
+import { upgradeActions } from "../../../../core/ecs/actions/upgradeActions";
+import { GameEvent } from "../../../../core/types/enums/events";
+import { gameEvents } from "../../../../utils/eventEmitter";
+import type { UpgradeGateRequestData } from "../../../../core/ecs/traits/event";
+import { useEffect, useRef } from "react";
 
 /**
  * Unattended driver: auto-picks upgrade gates, auto-starts waves, and
@@ -13,6 +18,26 @@ export const StressAutoDriver = ({
   startWave: () => void;
   restart: () => void;
 }) => {
+  const world = useWorld();
+  // The gate is a view concern now: the wave system raises an
+  // `UPGRADE_GATE_OPENED` bus event (carrying the catalog), so the driver
+  // tracks the open gate locally and auto-picks from the drawn choices.
+  const gateOpenRef = useRef(false);
+  const choicesRef = useRef<UpgradeGateRequestData["upgradeIds"]>([]);
+
+  useEffect(() => {
+    const unsubscribe = gameEvents.on<UpgradeGateRequestData>(
+      GameEvent.UPGRADE_GATE_OPENED,
+      (data) => {
+        gateOpenRef.current = true;
+        choicesRef.current = data?.upgradeIds ?? [];
+      }
+    );
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
   useFrame(() => {
     const gameStatus = useGameStore.getState().gameStatus;
 
@@ -24,20 +49,17 @@ export const StressAutoDriver = ({
       return;
     }
 
-    const {
-      pendingEnemyUpgradeGate,
-      upgradeChoiceOptions,
-      confirmEnemyUpgradePick,
-      resetLevelEnemyUpgrades,
-    } = useUpgradeStore.getState();
-
-    if (pendingEnemyUpgradeGate && upgradeChoiceOptions.length > 0) {
-      confirmEnemyUpgradePick(upgradeChoiceOptions[0]);
-      return;
-    }
-    if (pendingEnemyUpgradeGate) {
-      // Gate is open but has no options; unblock it defensively.
-      resetLevelEnemyUpgrades();
+    if (gateOpenRef.current) {
+      const first = choicesRef.current[0];
+      if (first) {
+        upgradeActions(world).pickUpgrade(first);
+        gateOpenRef.current = false;
+        choicesRef.current = [];
+      } else {
+        // Gate is open but has no options; unblock it defensively.
+        gateOpenRef.current = false;
+        choicesRef.current = [];
+      }
       return;
     }
 

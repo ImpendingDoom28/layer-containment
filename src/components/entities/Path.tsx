@@ -34,10 +34,7 @@ import {
   IsWaveState,
   PortalNextEnemySize,
 } from "../../core/ecs/traits/wave";
-import {
-  levelEnemyUpgradeStackSelector,
-  useUpgradeStore,
-} from "../../core/stores/useUpgradeStore";
+import { IsRun, UpgradeStack } from "../../core/ecs/traits/gameRun";
 import type { PathWaypoint } from "../../core/types/game";
 import { countUpgradePicks } from "../../utils/enemyUpgradeTierEffects";
 import {
@@ -98,7 +95,10 @@ export const Path: FC<PathProps> = memo(
     const tileSize = useGameStore(tileSizeSelector);
     const pathYOffset = useGameStore(pathYOffsetSelector);
     const pathWidth = useGameStore(pathWidthSelector);
-    const upgradeStack = useUpgradeStore(levelEnemyUpgradeStackSelector);
+    // The run's upgrade pick stack lives on the `IsRun` entity now; the portal
+    // preview reads it through `useTrait`.
+    const runEntity = useQueryFirst(IsRun);
+    const upgradeStack = useTrait(runEntity, UpgradeStack) ?? [];
 
     // The size the portal adjusts to: the *next* enemy this portal will
     // actually spawn, published on the world by the portal-preview system.

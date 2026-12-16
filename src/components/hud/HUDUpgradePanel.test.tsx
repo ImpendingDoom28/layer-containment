@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { createRoot } from "react-dom/client";
 import { act, type ReactNode } from "react";
+import { WorldProvider } from "koota/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
+import { runActions } from "../../core/ecs/actions/runActions";
+import { upgradeActions } from "../../core/ecs/actions/upgradeActions";
+import { testWorld } from "../../core/ecs/world";
+import { GameEvent } from "../../core/types/enums/events";
+import { gameEvents } from "../../utils/eventEmitter";
 import { useGameStore } from "../../core/stores/useGameStore";
-import { useUpgradeStore } from "../../core/stores/useUpgradeStore";
 import type { EnemyUpgradeConfig, EnemyUpgradeId } from "../../core/types/game";
 import { HUDUpgradePanel } from "./HUDUpgradePanel";
 
@@ -107,17 +112,17 @@ describe("HUDUpgradePanel", () => {
     act(() => {
       root.unmount();
     });
-    useUpgradeStore.getState().resetLevelEnemyUpgrades();
+    runActions(testWorld).endRun();
     useGameStore.setState({ enemyUpgrades: null });
   });
 
   const mountPanel = () => {
     const element: ReactNode = (
-      <HUDUpgradePanel
-        onEnemyUpgradePick={(id) =>
-          useUpgradeStore.getState().confirmEnemyUpgradePick(id)
-        }
-      />
+      <WorldProvider world={testWorld}>
+        <HUDUpgradePanel
+          onEnemyUpgradePick={(id) => upgradeActions(testWorld).pickUpgrade(id)}
+        />
+      </WorldProvider>
     );
     act(() => {
       root.render(element);
@@ -135,12 +140,13 @@ describe("HUDUpgradePanel", () => {
   it("stays mounted and slides out (without vanishing) after a pick is confirmed", () => {
     root = createRoot(container);
     useGameStore.setState({ enemyUpgrades: upgradeConfigs });
+    runActions(testWorld).startRun();
     mountPanel();
 
     act(() => {
-      useUpgradeStore
-        .getState()
-        .openEnemyUpgradeGate(["armored", "swift", "slowResistance"]);
+      gameEvents.emit(GameEvent.UPGRADE_GATE_OPENED, {
+        upgradeIds: ["armored", "swift", "slowResistance"],
+      });
     });
     flushEffects();
 
@@ -154,7 +160,7 @@ describe("HUDUpgradePanel", () => {
     // Confirming the pick closes the gate. The panel must NOT unmount right
     // away — it has to stay on screen and play its exit (slide-out) animation.
     act(() => {
-      useUpgradeStore.getState().confirmEnemyUpgradePick("armored");
+      upgradeActions(testWorld).pickUpgrade("armored");
     });
     flushEffects();
 

@@ -44,6 +44,7 @@ import {
   towerFireReceipt,
   towerPlacedReceipt,
   towerSoldReceipt,
+  upgradeGateRequest,
   waveStartedReceipt,
 } from "../ecs/traits/event";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
@@ -53,7 +54,6 @@ import { IsStats, RunEnded } from "../ecs/traits/stats";
 import { getLevel } from "../ecs/selectors/level";
 import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
-import { useUpgradeStore } from "../stores/useUpgradeStore";
 import { runSimulationPipeline } from "./simulationPipeline";
 import { createSimClock } from "./simClock";
 import { createTowerCombatSystem } from "./towerCombatSystem";
@@ -116,6 +116,7 @@ export const createGameSession = ({
       towerSoldReceipt,
       gameWonReceipt,
       gameOverReceipt,
+      upgradeGateRequest,
     ]) {
       for (const entity of world.query(receipt)) {
         entity.destroy();
@@ -136,7 +137,6 @@ export const createGameSession = ({
     getNextTowerId(true);
     getNextEnemyId(true);
     getNextProjectileId(true);
-    useUpgradeStore.getState().resetLevelEnemyUpgrades();
     // The wave system's derived view state (readiness, portal previews) lives
     // on the world now: the wave-state entity is torn down with the run, and
     // the next run's first tick reseeds it (readiness true, previews empty).

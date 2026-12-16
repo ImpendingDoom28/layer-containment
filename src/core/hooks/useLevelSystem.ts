@@ -12,10 +12,6 @@ import {
   retryLevelLoadSelector,
   useLevelStore,
 } from "../stores/useLevelStore";
-import {
-  resetLevelEnemyUpgradesSelector,
-  useUpgradeStore,
-} from "../stores/useUpgradeStore";
 import { useQueryFirst, useTrait } from "koota/react";
 
 import {
@@ -54,10 +50,6 @@ export const useLevelSystem = () => {
 
   const setSelectedTowerTypeToPlace = useGameStore(
     setSelectedTowerTypeToPlaceSelector
-  );
-
-  const resetLevelEnemyUpgrades = useUpgradeStore(
-    resetLevelEnemyUpgradesSelector
   );
 
   const {
@@ -146,16 +138,16 @@ export const useLevelSystem = () => {
     getNextTowerId(true);
     getNextEnemyId(true);
     getNextProjectileId(true);
-    resetLevelEnemyUpgrades();
     // The wave system's derived view state (readiness) is world state now:
     // the wave-state entity is destroyed here (the level store's reset does
     // it) and the next run's first wave-system tick reseeds it ready.
+    // The run's upgrade pick stack rides the `IsRun` entity (torn down with
+    // the run), so no separate reset is needed.
   }, [
     resetLevelState,
     getNextTowerId,
     getNextEnemyId,
     getNextProjectileId,
-    resetLevelEnemyUpgrades,
   ]);
 
   return {

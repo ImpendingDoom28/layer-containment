@@ -1,6 +1,7 @@
 import {
   useEffect,
   useRef,
+  useState,
   type FC,
   type PointerEvent,
 } from "react";
@@ -17,10 +18,6 @@ import {
   controlSchemeSelector,
   useSettingsStore,
 } from "../../core/stores/useSettingsStore";
-import {
-  pendingEnemyUpgradeGateSelector,
-  useUpgradeStore,
-} from "../../core/stores/useUpgradeStore";
 import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../../core/types/enums/events";
 import { HUDWrapper } from "./HUDWrapper";
@@ -176,7 +173,22 @@ export const HUDMobileControls: FC = () => {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const controlScheme = useSettingsStore(controlSchemeSelector);
-  const showUpgradePanel = useUpgradeStore(pendingEnemyUpgradeGateSelector);
+  // The upgrade gate is a view concern now (the panel opens on the
+  // `UPGRADE_GATE_OPENED` bus event); the mobile controls hide while a run's
+  // gate is open, which the panel signals through the same event. The run
+  // entity's presence is the "a run is live" gate for the mobile controls.
+  // The gate's open state is tracked locally from the bus event (the panel
+  // owns the gate), so the mobile controls hide exactly while it is up.
+  const [showUpgradePanel, setShowUpgradePanel] = useState(false);
+  useEffect(() => {
+    const unsubscribe = gameEvents.on(
+      GameEvent.UPGRADE_GATE_OPENED,
+      () => setShowUpgradePanel(true)
+    );
+    return () => {
+      unsubscribe();
+    };
+  }, []);
   const { shouldLockCamera } = useGameSystem();
 
   const isVisible = isMobile && controlScheme === "mobile" && !showUpgradePanel;

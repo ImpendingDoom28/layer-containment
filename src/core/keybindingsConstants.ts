@@ -8,6 +8,12 @@ const KEYBINDING_KEYS = [
   "pause",
   "menu",
   "toggleDebug",
+  "selectTower1",
+  "selectTower2",
+  "selectTower3",
+  "selectTower4",
+  "selectTower5",
+  "selectTower6",
 ] as const;
 
 export type KeybindingKey = (typeof KEYBINDING_KEYS)[number];
@@ -49,6 +55,12 @@ const KEYBINDING_ENTRIES: readonly KeybindingEntry[] = [
   { key: "pause" },
   { key: "menu" },
   { key: "toggleDebug", visible: false },
+  { key: "selectTower1" },
+  { key: "selectTower2" },
+  { key: "selectTower3" },
+  { key: "selectTower4" },
+  { key: "selectTower5" },
+  { key: "selectTower6" },
 ];
 
 export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] =
@@ -84,6 +96,12 @@ export const DEFAULT_KEYBINDINGS: KeybindingsConfig = {
   pause: "Space",
   menu: "Escape",
   toggleDebug: "Ctrl+Shift+Alt+KeyD",
+  selectTower1: "Digit1",
+  selectTower2: "Digit2",
+  selectTower3: "Digit3",
+  selectTower4: "Digit4",
+  selectTower5: "Digit5",
+  selectTower6: "Digit6",
 };
 
 /**
@@ -119,6 +137,12 @@ export const CONTROL_SCHEME_PRESETS: Record<
     pause: "Space",
     menu: "Escape",
     toggleDebug: "Ctrl+Shift+Alt+KeyD",
+    selectTower1: "Digit1",
+    selectTower2: "Digit2",
+    selectTower3: "Digit3",
+    selectTower4: "Digit4",
+    selectTower5: "Digit5",
+    selectTower6: "Digit6",
   },
 };
 

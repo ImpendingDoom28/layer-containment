@@ -23,7 +23,26 @@ import { UIMoney } from "../ui/UIMoney";
 import { cn } from "@/components/ui/lib/twUtils";
 import { TOWER_SHOP_MONEY_ICON_SIZE_PX } from "../../constants/uiActionDeniedFeedback";
 import { towerShopRowElementId } from "../../core/utils/towerShopRowElementId";
+import { getTowerShopSlots } from "../../core/utils/towerShopSlot";
+import { formatKeyCode, resolveKeybinding } from "../../core/keybindings";
+import {
+  KEYBINDING_BY_KEY,
+  type KeybindingKey,
+} from "../../core/keybindingsConstants";
+import {
+  keybindingsSelector,
+  useSettingsStore,
+} from "../../core/stores/useSettingsStore";
 import { TowerModelPreview } from "./TowerModelPreview";
+
+const TOWER_SELECT_BINDING_KEYS: KeybindingKey[] = [
+  "selectTower1",
+  "selectTower2",
+  "selectTower3",
+  "selectTower4",
+  "selectTower5",
+  "selectTower6",
+];
 
 type HUDTowerShopProps = {
   money: number;
@@ -42,8 +61,19 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   );
   const selectedTowerType = useGameStore(selectedTowerTypeToPlaceSelector);
   const towerTypes = useGameStore(towerTypesSelector);
+  const keybindings = useSettingsStore(keybindingsSelector);
   const towerTypesValues = useMemo(() => {
     return Object.values(towerTypes ?? {}).sort((a, b) => a.cost - b.cost);
+  }, [towerTypes]);
+
+  // The hotkey badge for each shop row: the binding of the slot the row maps
+  // to (shop order, ascending cost), resolved through the same helper the
+  // keyboard system uses so badge and hotkey never disagree.
+  const hotkeySlotByTowerId = useMemo(() => {
+    const slots = getTowerShopSlots(towerTypes);
+    return new Map(
+      slots.map((towerId, index) => [towerId, index] as const)
+    );
   }, [towerTypes]);
 
   const onCancelSelection = () => {
@@ -97,12 +127,37 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
       }
     };
 
+    const slotIndex = hotkeySlotByTowerId.get(tower.id);
+    const hotkeyLabel =
+      slotIndex !== undefined
+        ? formatKeyCode(
+            resolveKeybinding(
+              keybindings,
+              KEYBINDING_BY_KEY[TOWER_SELECT_BINDING_KEYS[slotIndex]]
+            )
+          )
+        : null;
+
     return (
       <div
         className="relative flex"
         data-hud-animation-id={towerShopRowElementId(tower.id)}
         key={tower.id}
       >
+        {hotkeyLabel && (
+          <div
+            data-testid={`tower-hotkey-${tower.id}`}
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute z-10 rounded bg-black/60 px-1 font-semibold text-white",
+              isMobile
+                ? "left-0.5 top-0.5 text-[9px] leading-3"
+                : "left-1 top-1 text-[10px] leading-4"
+            )}
+          >
+            {hotkeyLabel}
+          </div>
+        )}
         <UIButton
           data-testid={`tower-${tower.id}`}
           onClick={onTowerClick}

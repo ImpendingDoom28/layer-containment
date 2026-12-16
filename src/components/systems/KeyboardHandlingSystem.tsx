@@ -7,6 +7,7 @@ import { KEYBINDING_BY_KEY } from "../../core/keybindingsConstants";
 import {
   selectedTowerTypeToPlaceSelector,
   setSelectedTowerTypeToPlaceSelector,
+  towerTypesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
 import {
@@ -15,6 +16,16 @@ import {
 } from "../../core/stores/useSettingsStore";
 import { useSelectedTower } from "../../core/hooks/useSelectedTower";
 import { towerActions } from "../../core/ecs/actions/towerActions";
+import { getTowerTypeForShopSlot } from "../../core/utils/towerShopSlot";
+
+const TOWER_SELECT_BINDING_KEYS = [
+  "selectTower1",
+  "selectTower2",
+  "selectTower3",
+  "selectTower4",
+  "selectTower5",
+  "selectTower6",
+] as const;
 
 type KeyboardHandlingSystemProps = {
   onGameMenuEscape: () => void;
@@ -27,6 +38,7 @@ export const KeyboardHandlingSystem = ({
   const setSelectedTowerType = useGameStore(
     setSelectedTowerTypeToPlaceSelector
   );
+  const towerTypes = useGameStore(towerTypesSelector);
 
   const keybindings = useSettingsStore(keybindingsSelector);
 
@@ -76,6 +88,28 @@ export const KeyboardHandlingSystem = ({
         e.preventDefault();
         e.stopPropagation();
         toggleDebug();
+      } else if (
+        gameStatus === "playing" ||
+        gameStatus === "paused"
+      ) {
+        // Tower hotkeys: select the tower bound to the pressed slot (same
+        // order the shop renders), or deselect it when it is already selected
+        // — mirroring the shop row's click toggle.
+        const slotIndex = TOWER_SELECT_BINDING_KEYS.findIndex((bindingKey) =>
+          matchesKeybinding(
+            resolveKeybinding(keybindings, KEYBINDING_BY_KEY[bindingKey]),
+            e
+          )
+        );
+        if (slotIndex !== -1) {
+          const towerType = getTowerTypeForShopSlot(towerTypes, slotIndex + 1);
+          if (towerType) {
+            e.preventDefault();
+            setSelectedTowerType(
+              selectedTowerType === towerType ? null : towerType
+            );
+          }
+        }
       }
     };
 
@@ -92,6 +126,7 @@ export const KeyboardHandlingSystem = ({
     selectTower,
     toggleDebug,
     keybindings,
+    towerTypes,
   ]);
 
   return null;

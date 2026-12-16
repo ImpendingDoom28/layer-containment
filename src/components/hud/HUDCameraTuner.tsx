@@ -57,16 +57,22 @@ export const HUDCameraTuner: FC = () => {
   const [, forceUpdate] = useState(0);
   const [copied, setCopied] = useState(false);
   // The rig writes the height/pan readouts every frame (wheel zoom, edge pan,
-  // WASD), so the readout re-renders on a rAF tick while the panel is mounted
-  // — a slider drag alone would not refresh them.
+  // WASD), so the readout must re-render while the panel is mounted — a slider
+  // drag alone would not refresh them. The refresh is throttled to ~4 Hz: the
+  // readout only needs to track the live values, and a per-frame React
+  // re-render of the whole panel is needless work on a CPU-bound (SwiftShader)
+  // runner, where the game itself must not pay for the debug UI.
   const [, setTick] = useState(0);
   useEffect(() => {
-    let rafId = 0;
-    const tick = () => {
-      setTick((n) => n + 1);
-      rafId = requestAnimationFrame(tick);
+    let last = 0;
+    const tick = (now: number) => {
+      if (now - last >= 250) {
+        last = now;
+        setTick((n) => n + 1);
+      }
+      requestAnimationFrame(tick);
     };
-    rafId = requestAnimationFrame(tick);
+    const rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, []);
   const height = cameraTuning.height;

@@ -547,10 +547,18 @@ export const GameCamera = ({
     const handlePointerEnd = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
       if (pointers.size < 2) {
-        // A pinch that just ended must not let its pointerup land as a
-        // placement click on the board below.
         if (isPinchingRef.current) {
-          suppressNextBoardClick();
+          if (e.type === "pointercancel") {
+            // A cancelled gesture is interrupted by the browser (a swipe, a
+            // system gesture): no release click will reach the board, so there
+            // is nothing to suppress. Clear any pending suppression instead of
+            // arming it, so a later click is never swallowed.
+            resetBoardClickSuppression();
+          } else {
+            // A pinch that just ended must not let its pointerup land as a
+            // placement click on the board below.
+            suppressNextBoardClick();
+          }
         }
         isPinchingRef.current = false;
       }

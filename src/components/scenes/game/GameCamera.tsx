@@ -50,6 +50,8 @@ import {
 } from "../../../constants/pauseVisuals";
 import {
   CAMERA_EDGE_PAN_ZONE_PX,
+  CAMERA_FIXED_PITCH_RAD,
+  CAMERA_FIXED_YAW_RAD,
   CAMERA_FOV,
   CAMERA_START_HEIGHT,
   CAMERA_ZOOM_DAMP_LAMBDA,
@@ -97,9 +99,17 @@ const panUp = new Vector3();
  * of truth for production: `import.meta.env.DEV` is false in a build, so the
  * values simply stay at the constants and nothing observes them.
  */
+// The tuning object's angle defaults derive from the same shipped constants the
+// rig reads in production, so the panel's initial view always matches the
+// shipped camera (and the constants stay the single source of truth). The
+// round-trip is rounded to the nearest degree: the constants are defined as
+// whole-degree angles, and the panel is a degree-based UI that shows these
+// values directly.
+const radToDeg = (rad: number): number => Math.round((rad * 180) / Math.PI);
+
 export const cameraTuning = {
-  pitchDeg: -65,
-  yawDeg: 30,
+  pitchDeg: radToDeg(CAMERA_FIXED_PITCH_RAD),
+  yawDeg: radToDeg(CAMERA_FIXED_YAW_RAD),
   fov: CAMERA_FOV,
   zoomMinHeight: CAMERA_ZOOM_MIN_HEIGHT,
   zoomMaxHeight: CAMERA_ZOOM_MAX_HEIGHT,

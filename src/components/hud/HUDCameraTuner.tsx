@@ -1,4 +1,4 @@
-import { FC, useCallback, useState } from "react";
+import { FC, useCallback, useEffect, useState } from "react";
 
 import { cameraTuning } from "../scenes/game/GameCamera";
 
@@ -54,8 +54,19 @@ const TunerRow: FC<TunerRowProps> = ({
 export const HUDCameraTuner: FC = () => {
   const [, forceUpdate] = useState(0);
   const [copied, setCopied] = useState(false);
-  // The rig writes these every frame; the readout below re-renders on any
-  // state change (a slider drag), which is frequent enough to stay live.
+  // The rig writes the height/pan readouts every frame (wheel zoom, edge pan,
+  // WASD), so the readout re-renders on a rAF tick while the panel is mounted
+  // — a slider drag alone would not refresh them.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    let rafId = 0;
+    const tick = () => {
+      setTick((n) => n + 1);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
   const height = cameraTuning.height;
   const panX = cameraTuning.panX;
   const panZ = cameraTuning.panZ;
@@ -63,12 +74,34 @@ export const HUDCameraTuner: FC = () => {
   const setField = useCallback(
     (field: keyof typeof cameraTuning, value: number) => {
       cameraTuning[field] = value;
+      // Keep the zoom bounds ordered: pushing a bound past the other clamps
+      // that bound to the same value (equal bounds are allowed), so the zoom
+      // range never inverts.
+      if (field === "zoomMinHeight") {
+        cameraTuning.zoomMaxHeight = Math.max(
+          cameraTuning.zoomMaxHeight,
+          value
+        );
+      } else if (field === "zoomMaxHeight") {
+        cameraTuning.zoomMinHeight = Math.min(
+          cameraTuning.zoomMinHeight,
+          value
+        );
+      }
       forceUpdate((n) => n + 1);
     },
     []
   );
 
   const copyConstants = useCallback(async () => {
+    const minH = Math.min(
+      cameraTuning.zoomMinHeight,
+      cameraTuning.zoomMaxHeight
+    );
+    const maxH = Math.max(
+      cameraTuning.zoomMinHeight,
+      cameraTuning.zoomMaxHeight
+    );
     const text = [
       `export const CAMERA_FIXED_PITCH_RAD = (${cameraTuning.pitchDeg} * Math.PI) / 180;`,
       `export const CAMERA_FIXED_YAW_RAD = (${cameraTuning.yawDeg} * Math.PI) / 180;`,
@@ -76,8 +109,8 @@ export const HUDCameraTuner: FC = () => {
       `  Math.cos((${-cameraTuning.pitchDeg} * Math.PI) / 180) /`,
       `  Math.sin((${-cameraTuning.pitchDeg} * Math.PI) / 180);`,
       `export const CAMERA_START_HEIGHT = ${cameraTuning.startHeight};`,
-      `export const CAMERA_ZOOM_MIN_HEIGHT = ${cameraTuning.zoomMinHeight};`,
-      `export const CAMERA_ZOOM_MAX_HEIGHT = ${cameraTuning.zoomMaxHeight};`,
+      `export const CAMERA_ZOOM_MIN_HEIGHT = ${minH};`,
+      `export const CAMERA_ZOOM_MAX_HEIGHT = ${maxH};`,
       `export const CAMERA_FOV = ${cameraTuning.fov};`,
     ].join("\n");
     try {
@@ -94,6 +127,7 @@ export const HUDCameraTuner: FC = () => {
   return (
     <div
       data-testid="camera-tuner"
+      data-game-camera-block
       onWheel={(e) => e.stopPropagation()}
       className="fixed top-2 left-2 z-50 flex w-64 flex-col gap-1.5 border border-white/20 bg-black/70 p-2 font-mono text-xs text-white"
     >

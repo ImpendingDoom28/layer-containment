@@ -159,12 +159,10 @@ const openInGameSettings = async (page: Page) => {
 const closeInGameMenu = async (page: Page) => {
   await page.locator('[data-slot="card-title"] button').first().click();
   await page.getByRole("button", { name: "Continue" }).click();
-  // The exit animation runs on the scene clock; on the GPU-less CI runner a
-  // slow boot can leave the menu open past the default 5 s (the same failure
-  // class as the tower-shop waits above, which carry an explicit budget).
-  await expect(
-    page.getByRole("heading", { name: "Game Menu" })
-  ).toBeHidden({ timeout: 20_000 });
+  // No explicit timeout here: the config raises the expect budget to 60 s
+  // under SwiftShader (CI_EXPECT_TIMEOUT_MS), and an explicit value would
+  // replace — not add to — that budget.
+  await expect(page.getByRole("heading", { name: "Game Menu" })).toBeHidden();
 };
 
 test("hides the D-pad when switching back to the keyboard scheme on mobile", async ({

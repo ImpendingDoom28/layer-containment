@@ -227,6 +227,19 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
       const streakFade = reducedMotion ? 1 : Math.min(1, ringProgress * 4);
       const length = STREAK_LENGTH * enemySize;
       const width = STREAK_WIDTH * enemySize;
+      const extraCount = Math.min(
+        extraOrderRef.current.length,
+        EXTRA_STREAKS_MAX
+      );
+
+      // Streaks that no step has claimed yet stay hidden: they sit at the
+      // group origin with the shared material's base opacity, and additive
+      // blending stacks them into a solid white slab on the body.
+      const activeCount = BASE_STREAK_COUNT + extraCount;
+      for (let i = 0; i < streakRefs.current.length; i++) {
+        const streak = streakRefs.current[i];
+        if (streak) streak.visible = i < activeCount;
+      }
 
       for (let i = 0; i < BASE_STREAK_COUNT; i++) {
         const streak = streakRefs.current[i];
@@ -243,10 +256,6 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
 
       // The extra (one-per-step) streaks: laid out in random draw order, so
       // the trail fills in organically as the steps accumulate.
-      const extraCount = Math.min(
-        extraOrderRef.current.length,
-        EXTRA_STREAKS_MAX
-      );
       for (let i = 0; i < extraCount; i++) {
         const streak = streakRefs.current[BASE_STREAK_COUNT + i];
         if (!streak) continue;

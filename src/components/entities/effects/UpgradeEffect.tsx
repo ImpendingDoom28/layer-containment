@@ -148,10 +148,10 @@ const materialCache = new Map<string, MeshStandardMaterial>();
 // shell. Per-frame scale adds the tier width and the breathing swell.
 const GHOST_VEIL_RADIUS = 1.02;
 const GHOST_VEIL_HEIGHT = 2.0;
-const GHOST_VEIL_OPACITY_BASE = 0.125;
-const GHOST_VEIL_OPACITY_STEP = 0.0125;
+const GHOST_VEIL_OPACITY_BASE = 0.06;
+const GHOST_VEIL_OPACITY_STEP = 0.008;
 const GHOST_VEIL_TIER_STEP = 0.05;
-const GHOST_VEIL_BREATH = 0.03;
+const GHOST_VEIL_BREATH = 0.02;
 // The group sits on the body's vertical center (y = 0.5 * size) so the shell
 // wraps the whole body instead of floating above it.
 const GHOST_VEIL_CENTER_Y = 0.5;
@@ -350,10 +350,10 @@ const GHOST_VEIL_FRAGMENT_SHADER = /* glsl */ `
     vec4 mist = texture2D(uMist, uv);
     // A very slight, slow shimmer keeps the ghost alive without flicker.
     float shimmer = 0.94 + 0.06 * sin(uTime * 1.3 + vUv.x * 3.0);
-    // A lighter base fill (25%) under the mist keeps the ghost translucent
-    // and wispy — the vapor bands, not a flat sheet, carry its body — while
-    // the product stays linear in the fields (no hot spots).
-    float alpha = shape * (0.25 + 0.75 * mist.a) * uOpacity * shimmer;
+    // The mist's own alpha is squared so the sheet reads as wisps clinging to
+    // the body instead of a flat translucent tube: dense bands stay visible,
+    // the faint fill fades to nothing.
+    float alpha = shape * mist.a * mist.a * uOpacity * shimmer;
     if (alpha < 0.003) discard;
     // The color brightens a little where the mist is dense and with tier.
     float glow = 0.9 + 0.2 * mist.a * (0.6 + 0.4 * uTier);
@@ -995,12 +995,12 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
         material.uniforms["uTime"].value = veilTime;
         material.uniforms["uTier"].value = layout.missingOutTier;
         // The opacity rides the same slow breath but with a shallow swing
-        // (±0.015 around the base), so the veil brightens and settles without
+        // (±0.01 around the base), so the veil brightens and settles without
         // strobing.
         const veilOpacity =
           GHOST_VEIL_OPACITY_BASE +
           (layout.missingOutTier - 1) * GHOST_VEIL_OPACITY_STEP +
-          0.03 * veilBreath;
+          0.02 * veilBreath;
         material.uniforms["uOpacity"].value = veilOpacity;
         capMaterial.uniforms["uOpacity"].value = veilOpacity;
       }

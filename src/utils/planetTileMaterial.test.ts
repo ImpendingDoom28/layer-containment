@@ -97,13 +97,22 @@ describe("createPlanetTileMaterial", () => {
       "roughnessFactor *= 0.92 + 0.08 * ( 0.5 + rGrain * 0.5 );"
     );
 
-    // Bump: the grain tilts the normal against the slope along the closed-form
-    // FBM gradient, kept small.
+    // Bump: two height fields tilt the normal — the coarse relief (the
+    // low-frequency tone field as a height map) and the fine grain (the FBM's
+    // closed-form gradient), the tilt strength riding a uniform shared with
+    // the exposed ring.
+    expect(shader.uniforms["uReliefStrength"]).toBeDefined();
     expect(shader.fragmentShader).toContain(
-      "tileViewGrad = ( viewMatrix * vec4( tileWorldGrad, 0.0 ) ).xyz"
+      "reliefWorldGrad = terrainFbmGradient( bp * 0.35 + vec2( 4.7, 9.1 ) ) * 0.35"
     );
     expect(shader.fragmentShader).toContain(
-      "normal = normalize( normal - 0.06 * tileViewGrad );"
+      "reliefViewGrad = ( viewMatrix * vec4( reliefWorldGrad, 0.0 ) ).xyz"
+    );
+    expect(shader.fragmentShader).toContain(
+      "grainViewGrad = ( viewMatrix * vec4( grainWorldGrad, 0.0 ) ).xyz"
+    );
+    expect(shader.fragmentShader).toContain(
+      "normal = normalize( normal - uReliefStrength * reliefViewGrad - 0.06 * grainViewGrad );"
     );
   });
 

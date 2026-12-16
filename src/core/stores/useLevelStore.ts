@@ -64,7 +64,6 @@ type LevelStoreState = {
   boss: BossConfig | null;
   buildings: Building[];
   enemyWeights: Record<EnemyType, number> | null;
-  money: number;
 
   enemiesKilled: number;
   gridOffset: number;
@@ -108,8 +107,6 @@ type LevelStoreState = {
 };
 
 type LevelStoreActions = {
-  addMoney: (amount: number) => void;
-  spendMoney: (amount: number) => void;
   incrementEnemiesKilled: () => void;
   setGridSize: (gridSize: number, tileSize: number) => void;
   setPathWaypoints: (pathWaypoints: PathWaypoint[][]) => void;
@@ -133,7 +130,6 @@ type LevelStoreActions = {
 type LevelStore = LevelStoreState & LevelStoreActions;
 
 const DEFAULT_STATE: LevelStoreState = {
-  money: 0,
   enemiesKilled: 0,
   gridOffset: 0,
   gridSize: 0,
@@ -180,7 +176,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
       towers,
       buildings,
       waters,
-      startingMoney,
       waveConfigs,
       quests,
       boss,
@@ -316,7 +311,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
     set((state) => ({
       isLevelConfigLoaded: true,
       enemiesKilled: 0,
-      money: startingMoney,
       gridOffset,
       gridSize,
       pathWaypoints,
@@ -338,30 +332,8 @@ export const useLevelStore = create<LevelStore>((set) => ({
     });
   },
 
-  addMoney: (amount: number) => {
-    if (amount <= 0) return;
-    const money = useLevelStore.getState().money + amount;
-    set({ money });
-    gameEvents.emit(GameEvent.MONEY_CHANGED, {
-      amount: money,
-      direction: "increase",
-    });
-    gameEvents.emit(GameEvent.MONEY_EARNED, { amount });
-  },
-
   incrementEnemiesKilled: () => {
     set((state) => ({ enemiesKilled: state.enemiesKilled + 1 }));
-  },
-
-  spendMoney: (amount: number) => {
-    const current = useLevelStore.getState().money;
-    if (current < amount || amount <= 0) return;
-    const money = current - amount;
-    set({ money });
-    gameEvents.emit(GameEvent.MONEY_CHANGED, {
-      amount: money,
-      direction: "decrease",
-    });
   },
 
   setGridSize: (gridSize, tileSize) => {
@@ -482,7 +454,6 @@ export const setWaveConfigsSelector = (state: LevelStore) =>
   state.setWaveConfigs;
 export const setBuildingsSelector = (state: LevelStore) => state.setBuildings;
 export const projectilesSelector = (state: LevelStore) => state.projectiles;
-export const moneySelector = (state: LevelStore) => state.money;
 export const enemiesKilledSelector = (state: LevelStore) => state.enemiesKilled;
 export const isLevelConfigLoadedSelector = (state: LevelStore) =>
   state.isLevelConfigLoaded;
@@ -494,8 +465,6 @@ export const setLevelLoadErrorSelector = (state: LevelStore) =>
   state.setLevelLoadError;
 export const retryLevelLoadSelector = (state: LevelStore) =>
   state.retryLevelLoad;
-export const spendMoneySelector = (state: LevelStore) => state.spendMoney;
-export const addMoneySelector = (state: LevelStore) => state.addMoney;
 export const resetLevelStateSelector = (state: LevelStore) =>
   state.resetLevelState;
 export const hoveredTileSelector = (state: LevelStore) => state.hoveredTile;

@@ -8,6 +8,7 @@ import { getTowerPlacementDenyReason } from "../../utils/towerPlacementDenyReaso
 import { getTowerSellPrice } from "../../utils/towerSellPrice";
 import { towerShopRowElementId } from "../../utils/towerShopRowElementId";
 import { statsActions } from "./statsActions";
+import { runMoneyActions } from "./moneyActions";
 import {
   AoE,
   ChainLightning,
@@ -39,6 +40,8 @@ import {
   GameConfigTowerTypes,
 } from "../traits/gameConfig";
 import { towerPlacedReceipt, towerSoldReceipt } from "../traits/event";
+import { IsRun } from "../traits/gameRun";
+import { Money } from "../traits/money";
 import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
 
@@ -174,10 +177,13 @@ export const towerActions = createActions((world) => ({
     const cfg = (world.get(GameConfigTowerTypes) ?? null)?.[type] ?? null;
     if (!cfg || !scalars) return undefined;
 
+    // The balance lives on the run entity (the world is the source of truth);
+    // the store keeps only the static placement data (grid size, blockage).
+    const balance = world.queryFirst(IsRun)?.get(Money)?.balance ?? 0;
     const levelStore = useLevelStore.getState();
     const placementState = levelStore.getTilePlacementState(gridX, gridZ);
     const denyReason = getTowerPlacementDenyReason(
-      levelStore.money >= cfg.cost,
+      balance >= cfg.cost,
       placementState
     );
     if (denyReason) {
@@ -223,7 +229,7 @@ export const towerActions = createActions((world) => ({
       placedBetweenWaves
     );
 
-    levelStore.spendMoney(cfg.cost);
+    runMoneyActions(world).spendMoney(cfg.cost);
     // The stats receipt is raised by the stats actions (moneySpentRequest);
     // a no-op when no run is being tracked.
     statsActions(world).recordTowerPurchase(type, cfg.cost);
@@ -269,7 +275,7 @@ export const towerActions = createActions((world) => ({
       snapshot,
       scalars.towerSellPriceMultiplier
     );
-    useLevelStore.getState().addMoney(sellPrice);
+    runMoneyActions(world).addMoney(sellPrice);
 
     const position = entity.get(Position);
     world.spawn(

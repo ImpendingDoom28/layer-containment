@@ -9,7 +9,6 @@ import {
   enemiesKilledSelector,
   isLevelConfigLoadedSelector,
   levelLoadErrorSelector,
-  moneySelector,
   resetLevelStateSelector,
   retryLevelLoadSelector,
   useLevelStore,
@@ -24,6 +23,8 @@ import {
   IsWaveState,
   WaveReadiness,
 } from "../ecs/traits/wave";
+import { IsRun } from "../ecs/traits/gameRun";
+import { Money } from "../ecs/traits/money";
 import {
   Enemy,
   EnemyType,
@@ -42,8 +43,12 @@ export const useLevelSystem = () => {
   const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
   const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
 
+  // The run's money balance lives on the world (the run entity): the HUD reads
+  // it through `useTrait` instead of the old level-store mirror.
+  const runEntity = useQueryFirst(IsRun);
+  const money = useTrait(runEntity, Money)?.balance ?? 0;
+
   const resetLevelState = useLevelStore(resetLevelStateSelector);
-  const money = useLevelStore(moneySelector);
   const enemiesKilled = useLevelStore(enemiesKilledSelector);
   const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
   const levelLoadError = useLevelStore(levelLoadErrorSelector);

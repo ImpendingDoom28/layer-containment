@@ -1,14 +1,19 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WorldProvider } from "koota/react";
 
 import { testWorld, world } from "../ecs/world";
 import { statsActions } from "../ecs/actions/statsActions";
+import { runActions } from "../ecs/actions/runActions";
+import { runMoneyActions } from "../ecs/actions/moneyActions";
+import { runMoneySystem } from "../ecs/systems/moneySystem";
 import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
 import { towerActions } from "../ecs/actions/towerActions";
 import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { moneySpentRequest } from "../ecs/traits/stats";
+import { IsRun } from "../ecs/traits/gameRun";
+import { Money } from "../ecs/traits/money";
 import { EntityIdProvider } from "../contexts/EntityIdContext";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
@@ -63,6 +68,25 @@ const Probe = () => {
 
 const deniedSpy = vi.fn();
 
+// The run entity (with its money balance) is what the placement validation
+// and the money fold read; spawn one per test so the hook's world has a run.
+// `startRunMoney` also stamps the default 100-grant the old store fixture
+// carried, so the tests that do not seed a run still see an affordable run.
+const seedRun = (balance = 100): void => {
+  runActions(testWorld).startRun();
+  runMoneyActions(testWorld).startRunMoney(balance);
+};
+
+const clearRun = (): void => {
+  runActions(testWorld).endRun();
+};
+
+// Folds any pending money receipts so a placement's spend lands on the
+// balance before the assertion reads it (the pipeline's fold step).
+const foldMoney = (): void => {
+  runMoneySystem(testWorld);
+};
+
 beforeEach(() => {
   deniedSpy.mockClear();
   // Both worlds are module singletons: `world`'s fixture towers and
@@ -70,8 +94,10 @@ beforeEach(() => {
   towerActions(world).clearAllTowers();
   towerActions(testWorld).clearAllTowers();
   useLevelStore.getState().resetLevelState(world);
+  // The placement validation reads the run's money balance from the world, so
+  // every test starts with a run carrying the old store fixture's grant.
+  seedRun(100);
   useLevelStore.setState({
-    money: 100,
     gridSize: 8,
     pathWaypoints: [],
   });
@@ -147,7 +173,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
   });
 
   it("emits insufficient_funds when the tower is unaffordable", async () => {
-    useLevelStore.setState({ money: 0 });
+    seedRun(0);
 
     const renderer = await renderSystem();
     try {
@@ -180,6 +206,8 @@ describe("useLevelSystem.placeTower denial feedback", () => {
   });
 
   it("places the tower and emits no denial on a free tile", async () => {
+    seedRun(100);
+
     const renderer = await renderSystem();
     try {
       const ok = system.placeTower(1, 1, "basic");
@@ -188,13 +216,15 @@ describe("useLevelSystem.placeTower denial feedback", () => {
       expect(deniedSpy).not.toHaveBeenCalled();
       expect(getTowersFromWorld(testWorld)).toHaveLength(1);
       // Cost was spent (100 - 10 = 90).
-      expect(useLevelStore.getState().money).toBe(90);
+      foldMoney();
+      expect(testWorld.queryFirst(IsRun)?.get(Money)?.balance).toBe(90);
     } finally {
       renderer.unmount();
     }
   });
 
   it("raises a moneySpentRequest when a run is active", async () => {
+    seedRun(100);
     statsActions(testWorld).startRunStats();
 
     const renderer = await renderSystem();
@@ -227,7 +257,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
   });
 
   it("prefers insufficient_funds over blocked_tile", async () => {
-    useLevelStore.setState({ money: 0 });
+    seedRun(0);
     spawnTowerOnGameWorld(1, 2, 2);
 
     const renderer = await renderSystem();

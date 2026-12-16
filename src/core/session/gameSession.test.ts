@@ -14,6 +14,7 @@ import { isBase } from "../ecs/traits/base";
 import { damageRequest } from "../ecs/traits/damage";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { IsRun, requestWin } from "../ecs/traits/gameRun";
+import { Money } from "../ecs/traits/money";
 import { WaveCounter } from "../ecs/traits/runProgress";
 import { HealthInfo } from "../ecs/traits/health";
 import { IsTower } from "../ecs/traits/tower";
@@ -180,7 +181,9 @@ describe("createGameSession lifecycle", () => {
 
     expect(useGameStore.getState().gameStatus).toBe("playing");
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(true);
-    expect(useLevelStore.getState().money).toBe(100);
+    // The run's money balance lives on the `IsRun` entity now (the level
+    // store no longer mirrors it).
+    expect(testWorld.queryFirst(IsRun)?.get(Money)?.balance).toBe(100);
     expect(testWorld.queryFirst(isBase)?.get(HealthInfo)).toMatchObject({
       currentHealth: 37,
       maxHealth: 37,
@@ -371,7 +374,7 @@ describe("createGameSession lifecycle", () => {
     resolveFirst(makeLevel(11, 50));
     await first;
 
-    expect(useLevelStore.getState().money).toBe(200);
+    expect(testWorld.queryFirst(IsRun)?.get(Money)?.balance).toBe(200);
     expect(testWorld.queryFirst(isBase)?.get(HealthInfo)).toMatchObject({
       currentHealth: 22,
       maxHealth: 22,

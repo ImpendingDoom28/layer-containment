@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 import type { LevelConfigData } from "../configs/levelConfig";
-import type { MoneyChangedData } from "../types/game";
 import { world } from "../ecs/world";
 import { IsLevel } from "../ecs/traits/level";
 import { LevelQuests } from "../ecs/traits/quest";
@@ -11,77 +10,6 @@ import { useGameStore } from "./useGameStore";
 import { useLevelStore } from "./useLevelStore";
 
 const state = () => useLevelStore.getState();
-
-describe("useLevelStore money events", () => {
-  let offMoneyChanged: (() => void) | null;
-  let offMoneyEarned: (() => void) | null;
-  const events: MoneyChangedData[] = [];
-  const earned: Array<{ amount: number }> = [];
-
-  beforeEach(() => {
-    events.length = 0;
-    earned.length = 0;
-    offMoneyChanged = gameEvents.on<MoneyChangedData>(
-      GameEvent.MONEY_CHANGED,
-      (data) => {
-        events.push(data);
-      }
-    );
-    offMoneyEarned = gameEvents.on<{ amount: number }>(
-      GameEvent.MONEY_EARNED,
-      (data) => {
-        earned.push(data);
-      }
-    );
-    useLevelStore.setState({ money: 100 });
-  });
-
-  afterEach(() => {
-    offMoneyChanged?.();
-    offMoneyChanged = null;
-    offMoneyEarned?.();
-    offMoneyEarned = null;
-    useLevelStore.setState({ money: 0 });
-    vi.restoreAllMocks();
-  });
-
-  it("raises MONEY_CHANGED (increase) with the new total on addMoney", () => {
-    state().addMoney(30);
-    expect(state().money).toBe(130);
-    expect(events).toEqual([{ amount: 130, direction: "increase" }]);
-  });
-
-  it("raises MONEY_CHANGED (decrease) with the new total on spendMoney", () => {
-    state().spendMoney(40);
-    expect(state().money).toBe(60);
-    expect(events).toEqual([{ amount: 60, direction: "decrease" }]);
-  });
-
-  it("raises MONEY_EARNED with the gain (not the balance) on addMoney", () => {
-    state().addMoney(30);
-    expect(earned).toEqual([{ amount: 30 }]);
-  });
-
-  it("raises no MONEY_EARNED on spendMoney", () => {
-    state().spendMoney(40);
-    expect(earned).toHaveLength(0);
-  });
-
-  it("raises no event when the spend is unaffordable", () => {
-    state().spendMoney(101);
-    expect(state().money).toBe(100);
-    expect(events).toHaveLength(0);
-  });
-
-  it("raises no event for a zero or negative change", () => {
-    state().addMoney(0);
-    state().spendMoney(0);
-    state().addMoney(-5);
-    state().spendMoney(-5);
-    expect(state().money).toBe(100);
-    expect(events).toHaveLength(0);
-  });
-});
 
 type LevelEnteredData = {
   run: number;

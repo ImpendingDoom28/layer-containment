@@ -5,6 +5,7 @@ import {
 } from "../configs/levelConfig";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { runMoneyActions } from "../ecs/actions/moneyActions";
 import { portalActions } from "../ecs/actions/portalActions";
 import { questActions } from "../ecs/actions/questActions";
 import { runActions } from "../ecs/actions/runActions";
@@ -23,6 +24,7 @@ import {
   runWinSystem,
 } from "../ecs/systems/gameProcessSystem";
 import { runMedicHealPulseSystem } from "../ecs/systems/medicHealPulseSystem";
+import { runMoneySystem } from "../ecs/systems/moneySystem";
 import { runPathSwapSystem } from "../ecs/systems/pathSwapSystem";
 import { runQuestSystem } from "../ecs/systems/questSystem";
 import { runPhaseSystem } from "../ecs/systems/phaseSystem";
@@ -202,6 +204,10 @@ export const createGameSession = ({
     // The per-run game entity (the win requests land on it) and the `IsLevel`
     // entity every sim system reads.
     runActions(world).startRun();
+    // The run's money balance rides the run entity too (the level store no
+    // longer mirrors it); the starting grant is stamped here, before the
+    // level data loads, so the first frame always has a balance.
+    runMoneyActions(world).startRunMoney(levelData.startingMoney);
     useLevelStore.getState().initializeLevelState(world, levelData, tileSize);
     // Each counter is reset by `clearRunState` (and the in-scene level store's
     // `resetLevelState`) before the level loads, so the freshly loaded level's
@@ -279,6 +285,7 @@ export const createGameSession = ({
       runtime.updateProjectiles(frame),
     updateWaves: (frame: SimulationFrame) =>
       runWaveSystem(world, frame, getNextEnemyId),
+    foldMoney: () => runMoneySystem(world),
     // Resolves the win the wave system requested this pass (same tick the
     // completion budget elapses — see `resolveWin` in the pipeline). The
     // resolvers gate on the game store's live status (not the frame's), so a

@@ -23,6 +23,13 @@ export type SimulationPipelineSystems = {
   resolveBaseDefeat: () => void;
   updateWaves: (frame: SimulationFrame) => void;
   /**
+   * Folds the `moneyChangedRequest` receipts onto the run entity's `Money`
+   * balance and raises the view-side bus events. Runs after the systems that
+   * raise money receipts (combat, waves) so same-frame changes settle in the
+   * frame they happened.
+   */
+  foldMoney: () => void;
+  /**
    * Resolves the wave system's `requestWin` on the IsRun entity. Runs in the
    * same pass, right after `updateWaves`: the request is raised by the wave
    * system and the win must land on the very tick the completion budget
@@ -74,6 +81,7 @@ export const runSimulationPipeline = (
   }
   systems.updateProjectiles(frame);
   systems.updateWaves(frame);
+  systems.foldMoney();
   systems.resolveWin();
   systems.resolveBaseDefeat();
   systems.applyDamage();

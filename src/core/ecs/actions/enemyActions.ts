@@ -3,6 +3,7 @@ import { createActions, type Entity, type World } from "koota";
 import { useAlmanacStore } from "../../stores/useAlmanacStore";
 import { useLevelStore } from "../../stores/useLevelStore";
 import { useGameStore } from "../../stores/useGameStore";
+import { runMoneyActions } from "./moneyActions";
 import { getLevel } from "../selectors/level";
 import type { Enemy, TowerType } from "../../types/game";
 import {
@@ -137,7 +138,7 @@ const enemyToLocomotion = (enemyData: Enemy): EnemyLocomotionData => {
  * ambient kills must not count toward the run's stats.
  */
 const handleEnemyDeath = (world: World, enemy: Enemy): void => {
-  useLevelStore.getState().addMoney(enemy.reward);
+  runMoneyActions(world).addMoney(enemy.reward);
   if (useGameStore.getState().gameStatus !== "menu") {
     useLevelStore.getState().incrementEnemiesKilled();
     // Guarded so the main menu (no stats entity) collects nothing.

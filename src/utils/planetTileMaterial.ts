@@ -91,7 +91,7 @@ export const createPlanetTileMaterial = (
       value: params.crackDarkness ?? 0.82,
     };
     shader.uniforms["uReliefStrength"] = {
-      value: params.reliefStrength ?? 0.62,
+      value: params.reliefStrength ?? 0.9,
     };
 
     shader.vertexShader = shader.vertexShader.replace(

@@ -46,24 +46,26 @@ const TORUS_ARGS: [number, number, number, number] = [1, 0.07, 8, 32];
 const BASE_STREAK_COUNT = 3;
 // Staggered anchors so the base ribbons read as three distinct lines: they
 // used to share z = 0 with near-identical tails, and additive blending
-// stacked them into one blown-out blob behind the body. Tails stay >= 0.65
-// so the bright head clears the body silhouette (the body's largest span is
-// `enemySize`, i.e. +/- 0.5 per axis).
-const STREAK_TAILS: number[] = [0.7, 0.95, 1.2];
-const STREAK_Z: number[] = [-0.45, 0, 0.45];
+// stacked them into one blown-out blob behind the body. Tails stay >= 1.3 so
+// the brightest stretch of each ribbon (its middle band) sits well clear of
+// the body silhouette (the body's largest span is `enemySize`, i.e. +/- 0.5
+// per axis): a bright band overlapping the dark body reads as a hard slab
+// wherever it pokes out past the silhouette.
+const STREAK_TAILS: number[] = [1.3, 1.6, 1.9];
+const STREAK_Z: number[] = [-0.4, 0, 0.4];
 // The straps are ground trails: they sit just above the ground plane (the
 // body's feet are at group-y = 0 and its lower volume occupies y > 0), so a
 // strap never intersects the body and its bright head can't poke through the
 // sides as a hard slab.
 const STREAK_HEIGHTS: number[] = [0.012, 0.012, 0.012];
 // Strap ribbon proportions, in enemy sizes (matching the Swift upgrade
-// straps): 2.6 long by 0.55 wide, lying flat just above the ground.
+// straps): 2.6 long by 0.42 wide, lying flat just above the ground.
 const STREAK_LENGTH = 2.6;
-const STREAK_WIDTH = 0.55;
+const STREAK_WIDTH = 0.42;
 // Additive ribbons stack where they overlap, so the per-streak opacity is
 // kept low: the trail reads bright without blowing out to white as the
 // per-step streaks accumulate.
-const STREAK_BASE_OPACITY = 0.16;
+const STREAK_BASE_OPACITY = 0.12;
 
 // Every ramp step adds one more streak at a random spot (a random tail/height
 // behind the body), so the trail visibly grows with each speed-up — the
@@ -73,15 +75,18 @@ const EXTRA_STREAKS_MAX = 24;
 // bright head must never emerge from inside the body), heights stay near the
 // ground (the straps are flat ribbons), and the lateral (z) offset spreads
 // the lines sideways around the trail axis.
-const EXTRA_STREAK_TAIL_MIN = 0.65;
+const EXTRA_STREAK_TAIL_MIN = 1.3;
 // The band is wide on purpose: with every anchor in the same short corridor
 // behind the body, the additive ribbons stack into one saturated white blob
 // instead of reading as distinct lines.
-const EXTRA_STREAK_TAIL_MAX = 2.9;
+const EXTRA_STREAK_TAIL_MAX = 3.6;
 const EXTRA_STREAK_HEIGHT_MIN = 0.008;
 const EXTRA_STREAK_HEIGHT_MAX = 0.02;
-const EXTRA_STREAK_Z_MIN = -0.9;
-const EXTRA_STREAK_Z_MAX = 0.9;
+// Lateral spread stays within the body silhouette (+/- 0.5 per axis): a
+// ribbon whose middle band sits outside that range renders its bright
+// stretch sticking out sideways of the body as a hard slab.
+const EXTRA_STREAK_Z_MIN = -0.42;
+const EXTRA_STREAK_Z_MAX = 0.42;
 // Each new streak is dimmer than the one before it, so the accumulated trail
 // reaches a steady, readable density instead of clipping to white the deeper
 // the enemy gets into its path.

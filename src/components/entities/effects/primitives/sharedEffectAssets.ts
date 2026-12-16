@@ -25,12 +25,13 @@ export const MEDIC_BURST_RING1_GEOMETRY: BufferGeometry = new TorusGeometry(1, 0
 export const MEDIC_BURST_RING2_GEOMETRY: BufferGeometry = new TorusGeometry(0.88, 0.04, 8, 32);
 export const STRAP_PLANE_GEOMETRY: BufferGeometry = new PlaneGeometry(1, 1);
 
-// Transparent-to-white-to-transparent fade along a strap's length (u=0 is the
-// far tail, u=1 the head), so a speed ribbon melts out at *both* ends instead
-// of ending on a hard edge — a fully-opaque head would read as a hard bright
-// slab wherever the ribbon overlaps the enemy's body. Built once in the
-// browser; in node (RTTR) `document` is absent and the map is simply omitted
-// (the straps render solid there).
+// Soft-edged white band, faded on *both* axes: transparent -> opaque ->
+// transparent along the strap's length (u=0 is the far tail, u=1 the head) and
+// a soft falloff across the width (v), so a speed ribbon never ends on a hard
+// cut in either direction. A length-only fade left the long side edges as hard
+// cuts that additive blending rendered as bright slabs wherever a ribbon sat
+// beside the enemy's body. Built once in the browser; in node (RTTR) `document`
+// is absent and the map is simply omitted (the straps render solid there).
 let strapFadeTexture: CanvasTexture | null = null;
 let strapFadeTextureChecked = false;
 const getStrapFadeTexture = (): CanvasTexture | null => {
@@ -39,16 +40,31 @@ const getStrapFadeTexture = (): CanvasTexture | null => {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = 64;
-  canvas.height = 8;
+  canvas.height = 16;
   const context = canvas.getContext("2d");
   if (!context) return null;
-  const gradient = context.createLinearGradient(0, 0, 64, 0);
-  gradient.addColorStop(0, "rgba(255,255,255,0)");
-  gradient.addColorStop(0.3, "rgba(255,255,255,1)");
-  gradient.addColorStop(0.7, "rgba(255,255,255,1)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 64, 8);
+  const image = context.createImageData(64, 16);
+  const lengthFade = (u: number): number =>
+    u < 0.35
+      ? u / 0.35
+      : u > 0.65
+        ? (1 - u) / 0.35
+        : 1;
+  const widthFade = (v: number): number => {
+    const edge = Math.min(v, 1 - v);
+    return edge < 0.25 ? (edge / 0.25) ** 2 : 1;
+  };
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 64; x++) {
+      const alpha = lengthFade(x / 63) * widthFade(y / 15);
+      const offset = (y * 64 + x) * 4;
+      image.data[offset] = 255;
+      image.data[offset + 1] = 255;
+      image.data[offset + 2] = 255;
+      image.data[offset + 3] = Math.round(alpha * 255);
+    }
+  }
+  context.putImageData(image, 0, 0);
   strapFadeTexture = new CanvasTexture(canvas);
   return strapFadeTexture;
 };

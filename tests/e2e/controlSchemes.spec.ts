@@ -170,6 +170,11 @@ const closeInGameMenu = async (page: Page) => {
 test("hides the D-pad when switching back to the keyboard scheme on mobile", async ({
   page,
 }) => {
+  // Two full open-game flows (each boots the WebGL scene on SwiftShader) fit
+  // the file-wide 60 s budget only on an idle runner; the loaded CI workers
+  // pushed the second flow's D-pad wait past it (the sibling specs carry 90 s
+  // for the same reason).
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.addInitScript(() => {
     localStorage.setItem("containment-layer-controls-intro-seen", "1");

@@ -368,8 +368,11 @@ export const GamePage: FC<GamePageProps> = ({
         <>
           <HUDPauseOverlay gameStatus={gameStatus} />
 
-          {/* Dev-only live camera tuning panel; stripped from production. */}
-          {import.meta.env.DEV && <HUDCameraTuner />}
+          {/* Live camera tuning panel. TEMPORARILY shown unconditionally so
+              the values can be tuned on the deployed version; the DEV gate
+              goes back on (or the panel is removed) once the constants are
+              locked into cameraControls.ts. */}
+          <HUDCameraTuner />
 
           {/* Red-tinted vignette flash when the base takes damage (paired
               with the base-damage camera punch). Self-gates on health drops. */}

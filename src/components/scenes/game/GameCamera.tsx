@@ -92,12 +92,13 @@ const panRight = new Vector3();
 const panUp = new Vector3();
 
 /**
- * Dev-only live tuning of the fixed top-down rig. Every field defaults to the
- * shipped constants and the movement frame reads them every tick, so the values
- * apply while playing; the dev panel (`HUDCameraTuner`) writes them and the
+ * Live tuning of the fixed top-down rig. Every field defaults to the shipped
+ * constants and the movement frame reads them every tick, so the values apply
+ * while playing; the tuning panel (`HUDCameraTuner`) writes them and the
  * `__gameCamera` bridge exposes them. The constants themselves stay the source
- * of truth for production: `import.meta.env.DEV` is false in a build, so the
- * values simply stay at the constants and nothing observes them.
+ * of truth: the panel is the only writer, and once the tuned values are locked
+ * into `cameraControls.ts` the panel is removed (it is temporarily mounted
+ * unconditionally so the values can be tuned on the deployed version).
  */
 // The tuning object's angle defaults derive from the same shipped constants the
 // rig reads in production, so the panel's initial view always matches the

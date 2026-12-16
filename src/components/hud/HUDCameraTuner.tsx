@@ -3,16 +3,18 @@ import { FC, useCallback, useEffect, useState } from "react";
 import { cameraTuning } from "../scenes/game/GameCamera";
 
 /**
- * Dev-only camera tuning panel: live sliders for the fixed top-down rig's
+ * Camera tuning panel: live sliders for the fixed top-down rig's
  * pitch / yaw / fov / zoom bounds, written straight into the `cameraTuning`
  * object the movement frame reads every tick. The rig re-seats itself on the
  * next frame, so a dragged slider applies while playing.
  *
  * The "copy constants" button emits the tuned values as ready-to-paste
  * `cameraControls.ts` constants (radians for the angles), so the liked values
- * can be handed back to lock them in. The panel is mounted only under
- * `import.meta.env.DEV`; in a production build nothing renders and the rig
- * keeps reading the constants it always did.
+ * can be handed back to lock them in. TEMPORARILY mounted unconditionally
+ * (GamePage) so the values can be tuned on the deployed version; once the
+ * constants are locked in, the panel is removed (or re-gated to
+ * `import.meta.env.DEV`). The `__gameCamera` bridge stays DEV-only — the panel
+ * reads `cameraTuning` by direct import and never needs it.
  */
 
 type TunerRowProps = {

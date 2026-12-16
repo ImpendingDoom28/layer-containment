@@ -22,6 +22,7 @@ describe("getRunStats", () => {
     const stats = getRunStats(testWorld);
     expect(stats).toEqual({
       totalEarned: 0,
+      totalKills: 0,
       damageByTowerType: {},
       spendByTowerType: {},
       killsByTowerType: {},
@@ -44,6 +45,7 @@ describe("getRunStats", () => {
 
     const stats = getRunStats(testWorld);
     expect(stats.totalEarned).toBe(7);
+    expect(stats.totalKills).toBe(1);
     expect(stats.spendByTowerType).toEqual({ basic: 10 });
     expect(stats.damageByTowerType).toEqual({ laser: 3 });
     expect(stats.killsByTowerType).toEqual({ laser: { fast: 1 } });

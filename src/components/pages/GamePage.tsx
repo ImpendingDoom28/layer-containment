@@ -119,7 +119,6 @@ export const GamePage: FC<GamePageProps> = ({
   } = useGameSystem();
   const {
     money,
-    enemiesKilled,
     placeTower,
     sellTower,
     isLevelConfigLoaded,
@@ -433,7 +432,6 @@ export const GamePage: FC<GamePageProps> = ({
       <HUDGameOver
         gameStatus={gameStatus}
         money={money}
-        enemiesKilled={enemiesKilled}
         stats={getRunStats(world)}
         onRestart={onRestart}
         onGoToMainMenu={onGoToMainMenu}

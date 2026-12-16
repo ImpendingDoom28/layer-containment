@@ -11,6 +11,8 @@ import {
 
 export type RunStatsSnapshot = {
   totalEarned: number;
+  /** Total kills across every tower type (the end screen's "enemies killed"). */
+  totalKills: number;
   damageByTowerType: Partial<Record<TowerType, number>>;
   spendByTowerType: Partial<Record<TowerType, number>>;
   killsByTowerType: Partial<Record<TowerType, Partial<Record<EnemyType, number>>>>;
@@ -18,6 +20,7 @@ export type RunStatsSnapshot = {
 
 const createEmptyRunStats = (): RunStatsSnapshot => ({
   totalEarned: 0,
+  totalKills: 0,
   damageByTowerType: {},
   spendByTowerType: {},
   killsByTowerType: {},
@@ -37,8 +40,19 @@ export const getRunStats = (world: World): RunStatsSnapshot => {
   const spend = statsEntity.get(SpendByTowerType);
   const kills = statsEntity.get(KillsByTowerType);
 
+  // The end screen's "enemies killed" is derived from the stats entity's
+  // per-tower-type kill breakdown (the last-hit attribution sums to the run's
+  // total) instead of a store mirror the old `enemiesKilled` counter kept.
+  let totalKills = 0;
+  for (const byEnemy of Object.values(kills ?? {})) {
+    for (const count of Object.values(byEnemy ?? {})) {
+      totalKills += count;
+    }
+  }
+
   return {
     totalEarned: earned?.total ?? 0,
+    totalKills,
     damageByTowerType: { ...damage },
     spendByTowerType: { ...spend },
     killsByTowerType: Object.fromEntries(

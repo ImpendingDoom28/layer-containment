@@ -11,6 +11,7 @@ import { world } from "../../../../core/ecs/world";
 import { isBase } from "../../../../core/ecs/traits/base";
 import { HealthInfo } from "../../../../core/ecs/traits/health";
 import { IsTower } from "../../../../core/ecs/traits/tower";
+import { IsStats, KillsByTowerType } from "../../../../core/ecs/traits/stats";
 import type { FrameStats } from "../types/frameStats";
 import { METRICS_WINDOW_SECONDS } from "../constants/metrics";
 
@@ -63,13 +64,22 @@ export const StressOverlay = ({
       // A query length (no snapshot build) — the overlay re-reads it every
       // frame and only needs the count.
       const towersAlive = world.query(IsTower).length;
+      // The run's kill total is derived from the stats entity's per-tower-type
+      // breakdown (the old store mirror is gone).
+      const killsByTowerType = world.queryFirst(IsStats)?.get(KillsByTowerType);
+      let killed = 0;
+      for (const byEnemy of Object.values(killsByTowerType ?? {})) {
+        for (const count of Object.values(byEnemy ?? {})) {
+          killed += count;
+        }
+      }
 
       const lines = [
         `STATUS       ${gameStatus}`,
         `RUN          ${runCount + 1}`,
         `WAVE         ${currentWave}/${level.totalWaves}`,
         `ENEMIES      ${enemiesAlive} alive`,
-        `KILLED       ${level.enemiesKilled}`,
+        `KILLED       ${killed}`,
         `TOWERS       ${towersAlive}`,
         `PROJECTILES  ${level.projectiles.length}`,
         `BASE HP      ${

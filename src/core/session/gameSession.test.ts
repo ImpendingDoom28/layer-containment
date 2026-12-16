@@ -20,6 +20,7 @@ import { HealthInfo } from "../ecs/traits/health";
 import { IsTower } from "../ecs/traits/tower";
 import {
   IsStats,
+  KillsByTowerType,
   MoneyEarned,
   RunEnded,
   moneyEarnedRequest,
@@ -424,7 +425,14 @@ describe("createGameSession pipeline integration", () => {
     expect(useGameStore.getState().gameStatus).toBe("won");
     expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(false); // consumed by the win system
     expect(testWorld.queryFirst(IsStats, RunEnded)).toBeUndefined(); // run end flushed the terminal tag
-    expect(useLevelStore.getState().enemiesKilled).toBe(1);
+    // The kill total is derived from the stats entity's per-tower-type
+    // breakdown (the old store mirror is gone). This enemy was removed by a
+    // direct `removeEnemy` (no tower hit), so no kill is attributed — the
+    // end screen's count tracks tower-attributed kills only.
+    const killsByTowerType = testWorld
+      .queryFirst(IsStats)
+      ?.get(KillsByTowerType);
+    expect(killsByTowerType).toEqual({});
     expect(gameWon).toEqual([{ gameWonType: "win" }]);
   });
 

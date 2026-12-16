@@ -1,7 +1,6 @@
 import { createActions, type Entity, type World } from "koota";
 
 import { useAlmanacStore } from "../../stores/useAlmanacStore";
-import { useLevelStore } from "../../stores/useLevelStore";
 import { useGameStore } from "../../stores/useGameStore";
 import { runMoneyActions } from "./moneyActions";
 import { getLevel } from "../selectors/level";
@@ -139,12 +138,11 @@ const enemyToLocomotion = (enemyData: Enemy): EnemyLocomotionData => {
  */
 const handleEnemyDeath = (world: World, enemy: Enemy): void => {
   runMoneyActions(world).addMoney(enemy.reward);
-  if (useGameStore.getState().gameStatus !== "menu") {
-    useLevelStore.getState().incrementEnemiesKilled();
-    // Guarded so the main menu (no stats entity) collects nothing.
-    if (world.queryFirst(IsStats)) {
-      world.spawn(moneyEarnedRequest({ amount: enemy.reward }));
-    }
+  // Guarded so the main menu (no stats entity) collects nothing: the kill
+  // total is derived from the stats entity's per-tower-type breakdown, so no
+  // separate counter is kept.
+  if (world.queryFirst(IsStats)) {
+    world.spawn(moneyEarnedRequest({ amount: enemy.reward }));
   }
   world.spawn(
     enemyKilledReceipt({

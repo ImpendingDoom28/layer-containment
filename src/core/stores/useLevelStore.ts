@@ -64,8 +64,6 @@ type LevelStoreState = {
   boss: BossConfig | null;
   buildings: Building[];
   enemyWeights: Record<EnemyType, number> | null;
-
-  enemiesKilled: number;
   gridOffset: number;
   projectiles: Projectile[];
   isLevelConfigLoaded: boolean;
@@ -107,7 +105,6 @@ type LevelStoreState = {
 };
 
 type LevelStoreActions = {
-  incrementEnemiesKilled: () => void;
   setGridSize: (gridSize: number, tileSize: number) => void;
   setPathWaypoints: (pathWaypoints: PathWaypoint[][]) => void;
   setTotalWaves: (totalWaves: number) => void;
@@ -130,7 +127,6 @@ type LevelStoreActions = {
 type LevelStore = LevelStoreState & LevelStoreActions;
 
 const DEFAULT_STATE: LevelStoreState = {
-  enemiesKilled: 0,
   gridOffset: 0,
   gridSize: 0,
   waters: [],
@@ -310,7 +306,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
 
     set((state) => ({
       isLevelConfigLoaded: true,
-      enemiesKilled: 0,
       gridOffset,
       gridSize,
       pathWaypoints,
@@ -330,10 +325,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
       run: useLevelStore.getState().levelEnterRun,
       portalPositions,
     });
-  },
-
-  incrementEnemiesKilled: () => {
-    set((state) => ({ enemiesKilled: state.enemiesKilled + 1 }));
   },
 
   setGridSize: (gridSize, tileSize) => {
@@ -454,7 +445,6 @@ export const setWaveConfigsSelector = (state: LevelStore) =>
   state.setWaveConfigs;
 export const setBuildingsSelector = (state: LevelStore) => state.setBuildings;
 export const projectilesSelector = (state: LevelStore) => state.projectiles;
-export const enemiesKilledSelector = (state: LevelStore) => state.enemiesKilled;
 export const isLevelConfigLoadedSelector = (state: LevelStore) =>
   state.isLevelConfigLoaded;
 export const levelLoadErrorSelector = (state: LevelStore) =>

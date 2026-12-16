@@ -1,5 +1,5 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WorldProvider } from "koota/react";
 
@@ -77,9 +77,6 @@ const seedRun = (balance = 100): void => {
   runMoneyActions(testWorld).startRunMoney(balance);
 };
 
-const clearRun = (): void => {
-  runActions(testWorld).endRun();
-};
 
 // Folds any pending money receipts so a placement's spend lands on the
 // balance before the assertion reads it (the pipeline's fold step).

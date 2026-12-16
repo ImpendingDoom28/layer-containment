@@ -6,7 +6,6 @@ import {
   useGameStore,
 } from "../stores/useGameStore";
 import {
-  enemiesKilledSelector,
   isLevelConfigLoadedSelector,
   levelLoadErrorSelector,
   resetLevelStateSelector,
@@ -49,7 +48,6 @@ export const useLevelSystem = () => {
   const money = useTrait(runEntity, Money)?.balance ?? 0;
 
   const resetLevelState = useLevelStore(resetLevelStateSelector);
-  const enemiesKilled = useLevelStore(enemiesKilledSelector);
   const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
   const levelLoadError = useLevelStore(levelLoadErrorSelector);
   const retryLevelLoad = useLevelStore(retryLevelLoadSelector);
@@ -170,7 +168,6 @@ export const useLevelSystem = () => {
     resetState,
 
     money,
-    enemiesKilled,
     isLevelConfigLoaded,
     levelLoadError,
     retryLevelLoad,

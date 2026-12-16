@@ -43,7 +43,6 @@ const formatDamage = (damage: number): string => {
 type HUDGameOverProps = {
   gameStatus: GameStatus;
   money: number;
-  enemiesKilled: number;
   stats: RunStatsSnapshot;
   onRestart: () => void;
   onGoToMainMenu: () => void;
@@ -57,7 +56,6 @@ type HUDGameOverProps = {
 export const HUDGameOver: FC<HUDGameOverProps> = ({
   gameStatus,
   money,
-  enemiesKilled,
   stats,
   onRestart,
   onGoToMainMenu,
@@ -89,7 +87,6 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
     currentWave,
     totalWaves,
     money,
-    enemiesKilled,
     stats,
     quests: questConfigs,
     counters: questCounters,
@@ -104,7 +101,6 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
         currentWave,
         totalWaves,
         money,
-        enemiesKilled,
         stats,
         quests: questConfigs,
         counters: questCounters,
@@ -122,7 +118,6 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
     currentWave,
     totalWaves,
     money,
-    enemiesKilled,
     stats,
     questConfigs,
     questCounters,
@@ -235,7 +230,7 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
               <UITypography variant="small" className="text-muted-foreground">
                 {t("gameOver.enemiesKilled")}
               </UITypography>
-              <UITypography variant="h3">{frozen.enemiesKilled}</UITypography>
+              <UITypography variant="h3">{frozen.stats.totalKills}</UITypography>
             </div>
             <div className="text-center">
               <UITypography variant="small" className="text-muted-foreground">

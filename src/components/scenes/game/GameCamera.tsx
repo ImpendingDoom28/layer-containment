@@ -216,6 +216,10 @@ export const GameCamera = ({
   const pinchStartDistanceRef = useRef(0);
   const pinchStartHeightRef = useRef(cameraTuning.startHeight);
   const isPinchingRef = useRef(false);
+  // Whether the in-flight pinch last had a finger over a camera-block area.
+  // When it returns to the board the pinch reference is rebased to the current
+  // distance/height, so movement made while blocked is not applied on resume.
+  const pinchWasBlockedRef = useRef(false);
 
   // The HUD denial shake is driven by `HudAnimationSystem` (DOM side); the
   // camera only adds its own shake.
@@ -501,6 +505,7 @@ export const GameCamera = ({
         pinchStartDistanceRef.current = Math.hypot(a.x - b.x, a.y - b.y);
         pinchStartHeightRef.current = zoomTargetRef.current;
         isPinchingRef.current = true;
+        pinchWasBlockedRef.current = false;
         canvas.setPointerCapture(e.pointerId);
       }
     };
@@ -524,10 +529,20 @@ export const GameCamera = ({
         isPointerOverGameCameraBlock(a.x, a.y) ||
         isPointerOverGameCameraBlock(b.x, b.y)
       ) {
+        pinchWasBlockedRef.current = true;
         return;
       }
       const distance = Math.hypot(a.x - b.x, a.y - b.y);
       if (pinchStartDistanceRef.current < 1e-6) {
+        return;
+      }
+      // Resume after a blocked period: rebase the pinch reference to the current
+      // distance and height so the movement made while a finger rode a
+      // camera-block area is not applied when the pinch becomes unblocked.
+      if (pinchWasBlockedRef.current) {
+        pinchStartDistanceRef.current = distance;
+        pinchStartHeightRef.current = zoomTargetRef.current;
+        pinchWasBlockedRef.current = false;
         return;
       }
       const ratio = distance / pinchStartDistanceRef.current;

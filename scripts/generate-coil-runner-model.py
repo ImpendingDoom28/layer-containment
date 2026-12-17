@@ -189,7 +189,7 @@ coil_tube("COIL", "steel",
     -0.45, 0.35,    # z range
     0.26,           # coil radius
     0.055,          # tube radius
-    3.5,            # turns
+    5.5,            # turns (denser: the arcs sit close together)
     16,             # segments per turn
     8)              # tube cross-section segments
 
@@ -235,7 +235,7 @@ MATS = [
     {"name": "armor", "pbrMetallicRoughness": {"baseColorFactor": [0.009, 0.009, 0.009, 1], "metallicFactor": 0.12, "roughnessFactor": 0.70}},
     {"name": "steel", "pbrMetallicRoughness": {"baseColorFactor": [0.23, 0.27, 0.28, 1], "metallicFactor": 0.78, "roughnessFactor": 0.30}},
     {"name": "energy", "pbrMetallicRoughness": {"baseColorFactor": [0.02, 0.015, 0.005, 1], "metallicFactor": 0.0, "roughnessFactor": 0.6},
-     "emissiveFactor": [1.0, 0.55, 0.08], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 2.4}}},
+     "emissiveFactor": [1.0, 0.55, 0.08], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1.2}}},
 ]
 MI = {m["name"]: i for i, m in enumerate(MATS)}
 

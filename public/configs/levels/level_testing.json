@@ -188,7 +188,7 @@
       "speed": 0.8,
       "reward": 350,
       "color": "#6366f1",
-      "size": 1.6,
+      "size": 1.4,
       "healthLoss": 6,
       "maxHealth": 1400,
       "pathProgress": 0.5,

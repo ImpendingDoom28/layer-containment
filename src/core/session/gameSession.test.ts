@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import type { LevelConfigData } from "../configs/levelConfig";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { effectActions } from "../ecs/actions/effectActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { projectileActions } from "../ecs/actions/projectileActions";
 import { portalActions } from "../ecs/actions/portalActions";
 import { runActions } from "../ecs/actions/runActions";
 import { statsActions } from "../ecs/actions/statsActions";
@@ -13,12 +14,15 @@ import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
 import { isBase } from "../ecs/traits/base";
 import { damageRequest } from "../ecs/traits/damage";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
-import { IsRun, requestWin } from "../ecs/traits/gameRun";
+import { IsRun, requestWin, UpgradeStack } from "../ecs/traits/gameRun";
+import { Money } from "../ecs/traits/money";
 import { WaveCounter } from "../ecs/traits/runProgress";
 import { HealthInfo } from "../ecs/traits/health";
 import { IsTower } from "../ecs/traits/tower";
+import { IsProjectile } from "../ecs/traits/projectile";
 import {
   IsStats,
+  KillsByTowerType,
   MoneyEarned,
   RunEnded,
   moneyEarnedRequest,
@@ -28,7 +32,6 @@ import { testWorld } from "../ecs/world";
 import { createIdCounter } from "../hooks/utils/useNextId";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
-import { useUpgradeStore } from "../stores/useUpgradeStore";
 import { GameEvent } from "../types/enums/events";
 import type {
   EnemyConfig,
@@ -40,7 +43,7 @@ import type {
 } from "../types/game";
 import { gameEvents } from "../../utils/eventEmitter";
 import { createGameSession } from "./gameSession";
-import type { GameSessionRuntime, SimulationFrame } from "./types";
+import type { SimulationFrame } from "./types";
 
 const basicEnemy: EnemyConfig = {
   id: "basic",
@@ -119,11 +122,6 @@ const makeSession = (
   const towerIds = createIdCounter();
   const enemyIds = createIdCounter();
   const projectileIds = createIdCounter();
-  const runtime: GameSessionRuntime = {
-    fireProjectile: vi.fn((projectile) => ({ ...projectile, id: 1 })),
-    updateProjectiles: vi.fn(),
-    clearProjectiles: vi.fn(),
-  };
   const session = createGameSession({
     world: testWorld,
     getNextTowerId: towerIds.getNextId,
@@ -134,12 +132,12 @@ const makeSession = (
     ensureProjectileIdAtLeast: projectileIds.ensureAtLeast,
     loadLevel,
   });
-  session.connectRuntime(runtime);
-  return { session, runtime, enemyIds, towerIds, projectileIds };
+  return { session, enemyIds, towerIds, projectileIds };
 };
 
 const clearWorld = () => {
   enemyActions(testWorld).clearAllEnemies();
+  projectileActions(testWorld).clearProjectiles();
   worldBaseActions(testWorld).removeBase();
   statsActions(testWorld).endRunStats();
   // The wave system's per-run entities (the IsRun, the IsWave, the pending
@@ -156,7 +154,6 @@ const clearWorld = () => {
 beforeEach(() => {
   clearWorld();
   useLevelStore.getState().resetLevelState(testWorld);
-  useUpgradeStore.getState().resetLevelEnemyUpgrades();
   useGameStore.setState({
     gameStatus: "menu",
     isGameConfigLoaded: true,
@@ -180,7 +177,9 @@ describe("createGameSession lifecycle", () => {
 
     expect(useGameStore.getState().gameStatus).toBe("playing");
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(true);
-    expect(useLevelStore.getState().money).toBe(100);
+    // The run's money balance lives on the `IsRun` entity now (the level
+    // store no longer mirrors it).
+    expect(testWorld.queryFirst(IsRun)?.get(Money)?.balance).toBe(100);
     expect(testWorld.queryFirst(isBase)?.get(HealthInfo)).toMatchObject({
       currentHealth: 37,
       maxHealth: 37,
@@ -211,29 +210,50 @@ describe("createGameSession lifecycle", () => {
   });
 
   it("restarts every run-owned store and runtime system", async () => {
-    const { session, runtime } = makeSession();
+    const { session } = makeSession();
     await session.startRun("level_1");
     session.startWave();
     session.tick(frame);
     const firstRunEnemyId = getEnemySnapshots(testWorld)[0].id;
 
+    // A projectile in flight when the run restarts: the restart must tear the
+    // projectile entities down with the run.
+    projectileActions(testWorld).spawnProjectile({
+      id: 999,
+      towerId: 1,
+      towerType: "basic",
+      projectileType: "single",
+      startX: 0,
+      startY: 0,
+      startZ: 0,
+      targetX: 1,
+      targetY: 0,
+      targetZ: 0,
+      targetId: 1,
+      damage: 1,
+      speed: 1,
+      range: 1,
+      color: "#fff",
+    });
+    expect(testWorld.query(IsProjectile)).toHaveLength(1);
+
     effectActions(testWorld).spawnEffect([0, 0, 0], "#fff", "spawn");
     effectActions(testWorld).requestSpawnEffect([0, 0, 0], "#fff", "end");
     testWorld.spawn(moneyEarnedRequest({ amount: 9 }));
-    useUpgradeStore.setState({
-      levelEnemyUpgradeStack: ["armored"],
-      pendingEnemyUpgradeGate: true,
-    });
+    // The run's upgrade pick stack rides the run entity now: seed a pick so
+    // the restart must tear it down with the run.
+    const runEntity = testWorld.queryFirst(IsRun);
+    runEntity?.set(UpgradeStack, ["armored"]);
 
     await session.restartRun();
 
-    expect(runtime.clearProjectiles).toHaveBeenCalled();
+    expect(testWorld.query(IsProjectile)).toHaveLength(0);
     expect(getEnemySnapshots(testWorld)).toHaveLength(0);
     expect(testWorld.query(IsEffect)).toHaveLength(0);
     expect(testWorld.query(spawnEffectRequest)).toHaveLength(0);
     expect(testWorld.query(moneyEarnedRequest)).toHaveLength(0);
-    expect(useUpgradeStore.getState().levelEnemyUpgradeStack).toEqual([]);
-    expect(useUpgradeStore.getState().pendingEnemyUpgradeGate).toBe(false);
+    // A fresh run's stack is empty (the old run's pick died with its entity).
+    expect(testWorld.queryFirst(IsRun)?.get(UpgradeStack)).toEqual([]);
     // The run's wave counter lives on the `IsRun` entity now (the wave
     // system and the wave actions read/write it from the world).
     expect(
@@ -371,7 +391,7 @@ describe("createGameSession lifecycle", () => {
     resolveFirst(makeLevel(11, 50));
     await first;
 
-    expect(useLevelStore.getState().money).toBe(200);
+    expect(testWorld.queryFirst(IsRun)?.get(Money)?.balance).toBe(200);
     expect(testWorld.queryFirst(isBase)?.get(HealthInfo)).toMatchObject({
       currentHealth: 22,
       maxHealth: 22,
@@ -421,7 +441,14 @@ describe("createGameSession pipeline integration", () => {
     expect(useGameStore.getState().gameStatus).toBe("won");
     expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(false); // consumed by the win system
     expect(testWorld.queryFirst(IsStats, RunEnded)).toBeUndefined(); // run end flushed the terminal tag
-    expect(useLevelStore.getState().enemiesKilled).toBe(1);
+    // The kill total is derived from the stats entity's per-tower-type
+    // breakdown (the old store mirror is gone). This enemy was removed by a
+    // direct `removeEnemy` (no tower hit), so no kill is attributed — the
+    // end screen's count tracks tower-attributed kills only.
+    const killsByTowerType = testWorld
+      .queryFirst(IsStats)
+      ?.get(KillsByTowerType);
+    expect(killsByTowerType).toEqual({});
     expect(gameWon).toEqual([{ gameWonType: "win" }]);
   });
 

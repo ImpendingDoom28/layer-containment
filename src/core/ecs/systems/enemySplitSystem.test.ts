@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { enemyActions } from "../actions/enemyActions";
+import { runActions } from "../actions/runActions";
 import { getEnemySnapshots } from "../selectors/enemySnapshots";
 import { splitRequest } from "../traits/split";
 import { testWorld } from "../world";
@@ -31,7 +32,9 @@ describe("runEnemySplitSystem", () => {
 
   beforeEach(() => {
     useLevelStore.getState().resetLevelState(testWorld);
-    useGameStore.getState().setGameStatus("playing");
+    // The run's live status (the almanac gate's source) lives on the world
+    // now: start a run so the spawned splitters count as discovered.
+    runActions(testWorld).startRun();
     useGameStore.setState({
       enemyTypes: {
         splitter: {

@@ -5,19 +5,13 @@ import {
   type ReactElement,
   type ReactNode,
   useContext,
-  useEffect,
   useMemo,
 } from "react";
 
 import type { Object3D } from "three";
 
-import { useEnemyActions } from "../../core/hooks/useEnemyActions";
 import { useInstancedProjectiles } from "../../core/hooks/useInstancedProjectiles";
-import { useProjectileSystem } from "../../core/hooks/useProjectileSystem";
-import type {
-  GameSessionController,
-  GameSessionRuntime,
-} from "../../core/session/types";
+import type { GameSessionController } from "../../core/session/types";
 import {
   projectileSizeSelector,
   useGameStore,
@@ -25,7 +19,6 @@ import {
 
 type GameSessionRuntimeContextValue = {
   InstancedProjectiles: ReactElement;
-  fireProjectile: GameSessionRuntime["fireProjectile"];
   registerTurretNode: (towerId: number, node: Object3D | null) => void;
   hasTowerTarget: (towerId: number) => boolean;
   markTowerDeploying: (towerId: number, deploying: boolean) => void;
@@ -61,32 +54,11 @@ export const GameSessionSystem: FC<GameSessionSystemProps> = ({
   children,
 }) => {
   const projectileSize = useGameStore(projectileSizeSelector);
-  const enemyActions = useEnemyActions();
-  const { onProjectileHit, onProjectileRemove } =
-    useProjectileSystem(enemyActions);
-  const {
-    InstancedProjectiles,
-    fireProjectile,
-    updateProjectiles,
-    clearAllProjectiles,
-  } = useInstancedProjectiles({
+  const { InstancedProjectiles } = useInstancedProjectiles({
     maxProjectiles: 500,
     maxBeams: 50,
     projectileSize,
-    onHit: onProjectileHit,
-    onRemove: onProjectileRemove,
   });
-
-  const runtime = useMemo<GameSessionRuntime>(
-    () => ({
-      fireProjectile,
-      updateProjectiles,
-      clearProjectiles: clearAllProjectiles,
-    }),
-    [fireProjectile, updateProjectiles, clearAllProjectiles]
-  );
-
-  useEffect(() => session.connectRuntime(runtime), [session, runtime]);
 
   // Thin adapter: the session owns its simulation clock (pure TS), so the
   // R3F frame loop only hands it the frame delta and the view clock time.
@@ -107,14 +79,12 @@ export const GameSessionSystem: FC<GameSessionSystemProps> = ({
   const value = useMemo<GameSessionRuntimeContextValue>(
     () => ({
       InstancedProjectiles,
-      fireProjectile,
       registerTurretNode,
       hasTowerTarget,
       markTowerDeploying,
     }),
     [
       InstancedProjectiles,
-      fireProjectile,
       registerTurretNode,
       hasTowerTarget,
       markTowerDeploying,

@@ -1,13 +1,20 @@
 import {
   FC,
   useEffect,
+  useRef,
   useMemo,
   useState,
   type AnimationEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryFirst, useTrait } from "koota/react";
 
 import type { EnemyUpgradeId } from "../../core/types/game";
+import { GameEvent } from "../../core/types/enums/events";
+import type { UpgradeGateRequestData } from "../../core/ecs/traits/event";
+import { gameEvents } from "../../utils/eventEmitter";
+import { IsRun, UpgradeStack } from "../../core/ecs/traits/gameRun";
+import { getUpgradeChoiceOptions } from "../../core/ecs/actions/upgradeActions";
 import { Icon } from "../ui/Icon";
 import { UIButton } from "@/components/ui/buttons/UIButton";
 import {
@@ -22,11 +29,10 @@ import {
   useGameStore,
 } from "../../core/stores/useGameStore";
 import {
-  levelEnemyUpgradeStackSelector,
-  pendingEnemyUpgradeGateSelector,
-  upgradeChoiceOptionsSelector,
-  useUpgradeStore,
-} from "../../core/stores/useUpgradeStore";
+  pendingGateCatalogSelector,
+  pendingGateChoicesSelector,
+  useUpgradeGateStore,
+} from "../../core/stores/useUpgradeGateStore";
 import {
   formatTieredUpgradeSummary,
   getPickTierForUpgrade,
@@ -50,11 +56,58 @@ export const HUDUpgradePanel: FC<HUDUpgradePanelProps> = ({
 }) => {
   const { t } = useTranslation();
   const enemyUpgrades = useGameStore(enemyUpgradesSelector);
-  const levelEnemyUpgradeStack = useUpgradeStore(
-    levelEnemyUpgradeStackSelector
-  );
-  const upgradeChoiceOptions = useUpgradeStore(upgradeChoiceOptionsSelector);
-  const isOpen = useUpgradeStore(pendingEnemyUpgradeGateSelector);
+  // The gate and the pick stack live on the world now: the wave system raises
+  // an `UPGRADE_GATE_OPENED` bus event (carrying the catalog), the panel draws
+  // the three random choices from the run's `UpgradeStack`, and the pick lands
+  // back on the stack through `upgradeActions.pickUpgrade`.
+  const runEntity = useQueryFirst(IsRun);
+  const levelEnemyUpgradeStack = useTrait(runEntity, UpgradeStack) ?? [];
+  // The pending offer (catalog + drawn choices) lives in a view-side store
+  // scoped to the run, not in this component's state: the panel unmounts when
+  // the player opens the game menu (Escape) while the gate is open, and the
+  // world's `upgradeGateRequest` receipt is already drained by then — the store
+  // is what lets a remount reopen the same unpicked offer.
+  const pendingGateCatalog = useUpgradeGateStore(pendingGateCatalogSelector);
+  const pendingGateChoices = useUpgradeGateStore(pendingGateChoicesSelector);
+  const [upgradeChoiceOptions, setUpgradeChoiceOptions] = useState<
+    EnemyUpgradeId[]
+  >([]);
+  const [isOpen, setIsOpen] = useState(false);
+  const stackLengthAtOpenRef = useRef(0);
+
+  // A fresh `UPGRADE_GATE_OPENED` (the sim raised a new gate) draws the choices
+  // and records the offer in the store. A remount with a pending offer (no
+  // event — the receipt is gone) reopens from the store instead.
+  useEffect(() => {
+    const onGateOpened = (data: UpgradeGateRequestData | undefined) => {
+      if (!data) return;
+      const choices = getUpgradeChoiceOptions(
+        levelEnemyUpgradeStack,
+        data.upgradeIds
+      );
+      useUpgradeGateStore.getState().openGate(data.upgradeIds, choices);
+      setUpgradeChoiceOptions(choices);
+      setIsOpen(true);
+    };
+    const unsubscribe = gameEvents.on<UpgradeGateRequestData>(
+      GameEvent.UPGRADE_GATE_OPENED,
+      onGateOpened
+    );
+    return () => {
+      unsubscribe();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [levelEnemyUpgradeStack]);
+
+  // A remount with a pending offer but no gate-opened event: reopen the panel
+  // from the store (the offer survived the unmount).
+  useEffect(() => {
+    if (pendingGateCatalog && !isOpen) {
+      setUpgradeChoiceOptions(pendingGateChoices ?? []);
+      setIsOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingGateCatalog]);
 
   // Keep the panel mounted through its exit animation: `hasOpened` stays true
   // while the card slides out, then everything resets and the panel unmounts.
@@ -69,6 +122,9 @@ export const HUDUpgradePanel: FC<HUDUpgradePanelProps> = ({
       setHasOpened(true);
       setClosing(false);
       setFrozenChoices(upgradeChoiceOptions);
+      // Snapshot the stack so the growth check below only reacts to picks made
+      // while this gate is open (the stack persists across waves in a run).
+      stackLengthAtOpenRef.current = levelEnemyUpgradeStack.length;
     } else if (hasOpened) {
       setClosing(true);
     }
@@ -76,12 +132,27 @@ export const HUDUpgradePanel: FC<HUDUpgradePanelProps> = ({
 
   const displayChoices = isOpen ? upgradeChoiceOptions : frozenChoices;
 
+  // A pick lands on the run's `UpgradeStack` (whether from this panel's button
+  // or from elsewhere, e.g. the stress driver): when the stack grows while the
+  // gate is open, close it so the exit animation plays. The offer is spent —
+  // clear it from the store so a remount cannot reopen it.
+  useEffect(() => {
+    if (!isOpen) return;
+    if (levelEnemyUpgradeStack.length > stackLengthAtOpenRef.current) {
+      useUpgradeGateStore.getState().closeGate();
+      setIsOpen(false);
+    }
+  }, [isOpen, levelEnemyUpgradeStack]);
+
   const handleCardAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
     // Only the card's own exit animation unmounts the panel (child animations
     // bubble up, so check the target).
     if (event.target === event.currentTarget && event.animationName === "exit") {
       setHasOpened(false);
       setClosing(false);
+      // The gate is fully closed: let the view consumers that hide while it is
+      // up (the mobile controls) come back.
+      gameEvents.emit(GameEvent.UPGRADE_GATE_CLOSED);
     }
   };
 

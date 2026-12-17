@@ -58,6 +58,19 @@ export const GameEvent = {
    * simulation time of the clear.
    */
   WAVE_CLEARED: "wave_cleared",
+  /**
+   * The upgrade gate opened (the wave system's completion branch raised it as
+   * an event receipt): the view draws the three random choices from the
+   * catalog and the run's current `UpgradeStack` and shows the gate. Carries
+   * the catalog the gate may offer (the Unstoppable option pre-filtered).
+   */
+  UPGRADE_GATE_OPENED: "upgrade_gate_opened",
+  /**
+   * The upgrade gate closed (the panel confirmed a pick, or the run was reset
+   * / left). The view consumers that hide while the gate is up (the mobile
+   * controls) listen to this to come back.
+   */
+  UPGRADE_GATE_CLOSED: "upgrade_gate_closed",
   GAME_OVER: "game_over",
   GAME_WON: "game_won",
   GAME_PAUSED: "game_paused",

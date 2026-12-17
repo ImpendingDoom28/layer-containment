@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { createElement, type ReactNode } from "react";
+import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
+import { WorldProvider } from "koota/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useLevelStore } from "../../core/stores/useLevelStore";
+import { testWorld } from "../../core/ecs/world";
+import { IsRun } from "../../core/ecs/traits/gameRun";
+import { Money } from "../../core/ecs/traits/money";
 import { GameEvent } from "../../core/types/enums/events";
 import type { MoneyChangedData } from "../../core/types/game";
 import { gameEvents } from "../../utils/eventEmitter";
@@ -51,26 +54,33 @@ describe("HUDMoneyCard", () => {
   let root: ReturnType<typeof createRoot> | null;
   let raf: RafDriver;
   let flash: HTMLElement | null;
+  let runEntity: ReturnType<typeof testWorld.spawn> | null;
 
   const mount = () => {
-    const element: ReactNode = createElement(HUDMoneyCard, {
-      variant: "h4",
-      iconSize: 20,
-    });
     const newRoot = createRoot(container);
     root = newRoot;
     act(() => {
-      newRoot.render(element);
+      newRoot.render(
+        <WorldProvider world={testWorld}>
+          <HUDMoneyCard variant="h4" iconSize={20} />
+        </WorldProvider>
+      );
     });
     flash = container.querySelector<HTMLElement>(
       "[data-testid=money-card-flash]"
     );
   };
 
+  const setBalance = (balance: number) => {
+    act(() => {
+      runEntity!.set(Money, { balance, startingMoney: balance });
+    });
+  };
+
   const emitMoneyChanged = (direction: MoneyChangedData["direction"]) => {
     act(() => {
       gameEvents.emit(GameEvent.MONEY_CHANGED, {
-        amount: useLevelStore.getState().money,
+        amount: runEntity?.get(Money)?.balance ?? 0,
         direction,
       });
     });
@@ -95,7 +105,7 @@ describe("HUDMoneyCard", () => {
     vi.stubGlobal("cancelAnimationFrame", () => raf.cancel());
     container = document.createElement("div");
     document.body.appendChild(container);
-    useLevelStore.setState({ money: 0 });
+    runEntity = testWorld.spawn(IsRun, Money({ balance: 0, startingMoney: 0 }));
   });
 
   afterEach(() => {
@@ -109,12 +119,13 @@ describe("HUDMoneyCard", () => {
     vi.runOnlyPendingTimers();
     vi.useRealTimers();
     vi.unstubAllGlobals();
-    useLevelStore.setState({ money: 0 });
+    runEntity?.destroy();
+    runEntity = null;
     container.remove();
   });
 
-  it("shows the money from the level store", () => {
-    useLevelStore.setState({ money: 150 });
+  it("shows the money from the run entity", () => {
+    setBalance(150);
     mount();
     expect(displayed()).toBe("150");
   });
@@ -162,12 +173,10 @@ describe("HUDMoneyCard", () => {
     expect(flash!.classList.contains(FLASH_CLASS)).toBe(false);
   });
 
-  it("eases the displayed number toward a new store value (~250ms)", () => {
+  it("eases the displayed number toward a new world value (~250ms)", () => {
     mount();
 
-    act(() => {
-      useLevelStore.setState({ money: 300 });
-    });
+    setBalance(300);
     // The tween starts from the on-screen value; mid-flight it is partway.
     act(() => {
       raf.advance(125);

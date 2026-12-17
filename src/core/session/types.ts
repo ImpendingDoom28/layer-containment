@@ -3,7 +3,6 @@ import type { Object3D } from "three";
 
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import type { LevelConfigData } from "../configs/levelConfig";
-import type { Projectile } from "../types/game";
 import type { SimClock } from "./simClock";
 
 export type SimulationFrame = {
@@ -57,14 +56,7 @@ export type GameSession = {
   dispose: () => void;
 };
 
-export type GameSessionRuntime = {
-  fireProjectile: (projectile: Omit<Projectile, "id">) => Projectile;
-  updateProjectiles: (frame: SimulationFrame) => void;
-  clearProjectiles: () => void;
-};
-
 export type GameSessionController = GameSession & {
-  connectRuntime: (runtime: GameSessionRuntime) => () => void;
   /** The render layer registers each turret's model node so the sim can mirror
    *  the logical aim onto it and read the muzzle from its world matrix. */
   registerTurretNode: (towerId: number, node: Object3D | null) => void;

@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { useWorld } from "koota/react";
 import { Stats } from "@react-three/drei";
 
-import { cn } from "../ui/lib/twUtils";
 import { GameScene } from "../scenes/game/GameScene";
 import { MainMenuScene } from "../scenes/mainMenu/MainMenuScene";
 import { FocusDimPrewarm } from "../entities/effects/FocusDim";
@@ -119,14 +118,13 @@ export const GamePage: FC<GamePageProps> = ({
   } = useGameSystem();
   const {
     money,
-    enemiesKilled,
     placeTower,
     sellTower,
     isLevelConfigLoaded,
     levelLoadError,
     retryLevelLoad,
   } = useLevelSystem();
-  const { showUpgradePanel, onEnemyUpgradePick } = useUpgradesSystem();
+  const { onEnemyUpgradePick } = useUpgradesSystem();
 
   // The menu sub-views (settings, almanac, level picker) are open while no
   // run has started yet; the auto-reload below must not fire while one of
@@ -375,11 +373,7 @@ export const GamePage: FC<GamePageProps> = ({
 
           {(shouldDisableControls ? gameMenuClose.closing : true) && (
             <>
-              <div
-                className={cn(
-                  showUpgradePanel && "pointer-events-none opacity-40"
-                )}
-              >
+              <div>
                 <HUDTowerShop money={money} />
 
                 <HUDGameStats
@@ -433,7 +427,6 @@ export const GamePage: FC<GamePageProps> = ({
       <HUDGameOver
         gameStatus={gameStatus}
         money={money}
-        enemiesKilled={enemiesKilled}
         stats={getRunStats(world)}
         onRestart={onRestart}
         onGoToMainMenu={onGoToMainMenu}

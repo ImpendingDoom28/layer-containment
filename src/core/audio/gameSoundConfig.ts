@@ -8,6 +8,7 @@ import { GameEvent } from "../../core/types/enums/events";
 import type { CameraMove } from "../../core/keybindingsConstants";
 import type {
   EnemyType,
+  EnemyUpgradeId,
   MoneyChangedData,
   MoneyEarnedData,
   ProjectileType,
@@ -96,6 +97,19 @@ export const SOUND_CONFIGS = defineSoundConfigs(
     // The last-enemy slow-mo beat drives the clock engine's dilation, not a
     // sound; registered so the `GameEvent` map stays complete.
     [GameEvent.WAVE_CLEARED]: {
+      category: "sfx",
+      spatial: false,
+    },
+    // The upgrade gate opening is a view concern (the modal is drawn from the
+    // world's stack + catalog); registered so the `GameEvent` map stays
+    // complete.
+    [GameEvent.UPGRADE_GATE_OPENED]: {
+      category: "sfx",
+      spatial: false,
+    },
+    // The gate closing is a view concern (the mobile controls reappear); no
+    // audio. Registered so the `GameEvent` map stays complete.
+    [GameEvent.UPGRADE_GATE_CLOSED]: {
       category: "sfx",
       spatial: false,
     },
@@ -204,6 +218,10 @@ export type AudioEventDataMap = {
   wave_cleared: {
     clearedAt: number;
   };
+  upgrade_gate_opened: {
+    upgradeIds: EnemyUpgradeId[];
+  };
+  upgrade_gate_closed: Record<string, never>;
   game_over: {
     gameOverType: "loss" | "win";
   };

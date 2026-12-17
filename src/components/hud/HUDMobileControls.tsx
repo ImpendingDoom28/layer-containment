@@ -1,4 +1,4 @@
-import { useEffect, type FC, type PointerEvent } from "react";
+import { useEffect, useState, type FC, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon, type IconName } from "../ui/Icon";
@@ -12,10 +12,6 @@ import {
   controlSchemeSelector,
   useSettingsStore,
 } from "../../core/stores/useSettingsStore";
-import {
-  pendingEnemyUpgradeGateSelector,
-  useUpgradeStore,
-} from "../../core/stores/useUpgradeStore";
 import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../../core/types/enums/events";
 import { HUDWrapper } from "./HUDWrapper";
@@ -57,7 +53,32 @@ export const HUDMobileControls: FC = () => {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const controlScheme = useSettingsStore(controlSchemeSelector);
-  const showUpgradePanel = useUpgradeStore(pendingEnemyUpgradeGateSelector);
+  // The upgrade gate is a view concern now (the panel opens on the
+  // `UPGRADE_GATE_OPENED` bus event); the mobile controls hide while a run's
+  // gate is open, which the panel signals through the same event. The gate's
+  // open state is tracked locally from the bus events (the panel owns the
+  // gate): it hides on `UPGRADE_GATE_OPENED` and comes back on
+  // `UPGRADE_GATE_CLOSED` (a confirmed pick) or `LEVEL_ENTERED` (a run reset /
+  // restart), so the controls reappear in later waves.
+  const [showUpgradePanel, setShowUpgradePanel] = useState(false);
+  useEffect(() => {
+    const unsubscribeOpen = gameEvents.on(GameEvent.UPGRADE_GATE_OPENED, () =>
+      setShowUpgradePanel(true)
+    );
+    const unsubscribeClose = gameEvents.on(
+      GameEvent.UPGRADE_GATE_CLOSED,
+      () => setShowUpgradePanel(false)
+    );
+    const unsubscribeLevelEntered = gameEvents.on(
+      GameEvent.LEVEL_ENTERED,
+      () => setShowUpgradePanel(false)
+    );
+    return () => {
+      unsubscribeOpen();
+      unsubscribeClose();
+      unsubscribeLevelEntered();
+    };
+  }, []);
   const { shouldLockCamera } = useGameSystem();
 
   const isVisible = isMobile && controlScheme === "mobile" && !showUpgradePanel;

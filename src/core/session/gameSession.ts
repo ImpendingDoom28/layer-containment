@@ -5,6 +5,7 @@ import {
 } from "../configs/levelConfig";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { runMoneyActions } from "../ecs/actions/moneyActions";
 import { portalActions } from "../ecs/actions/portalActions";
 import { questActions } from "../ecs/actions/questActions";
 import { runActions } from "../ecs/actions/runActions";
@@ -23,9 +24,11 @@ import {
   runWinSystem,
 } from "../ecs/systems/gameProcessSystem";
 import { runMedicHealPulseSystem } from "../ecs/systems/medicHealPulseSystem";
+import { runMoneySystem } from "../ecs/systems/moneySystem";
 import { runPathSwapSystem } from "../ecs/systems/pathSwapSystem";
 import { runQuestSystem } from "../ecs/systems/questSystem";
 import { runPhaseSystem } from "../ecs/systems/phaseSystem";
+import { runProjectiles } from "../ecs/systems/projectileSystem";
 import { runSlowSystem } from "../ecs/systems/slowSystem";
 import { runSpeedRampSystem } from "../ecs/systems/speedRampSystem";
 import { runStatsSystem } from "../ecs/systems/statsSystem";
@@ -43,6 +46,7 @@ import {
   towerFireReceipt,
   towerPlacedReceipt,
   towerSoldReceipt,
+  upgradeGateRequest,
   waveStartedReceipt,
 } from "../ecs/traits/event";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
@@ -50,21 +54,19 @@ import { isDead } from "../ecs/traits/health";
 import { IsWaveState } from "../ecs/traits/wave";
 import { IsStats, RunEnded } from "../ecs/traits/stats";
 import { getLevel } from "../ecs/selectors/level";
+import { projectileActions } from "../ecs/actions/projectileActions";
 import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
-import { useUpgradeStore } from "../stores/useUpgradeStore";
+import { useUpgradeGateStore } from "../stores/useUpgradeGateStore";
 import { runSimulationPipeline } from "./simulationPipeline";
 import { createSimClock } from "./simClock";
 import { createTowerCombatSystem } from "./towerCombatSystem";
 import type {
   GameSessionController,
   GameSessionDependencies,
-  GameSessionRuntime,
   SimulationFrame,
 } from "./types";
 import type { Object3D } from "three";
-
-const noop = () => undefined;
 
 export const createGameSession = ({
   world,
@@ -83,18 +85,11 @@ export const createGameSession = ({
   // driven by the R3F frame loop / the background-tick worker, read by the
   // sim and by DOM consumers (the HUD boss bar). Never scheduled by React.
   const clock = createSimClock();
-  let runtime: GameSessionRuntime = {
-    fireProjectile: (projectile) => ({ ...projectile, id: -1 }),
-    updateProjectiles: noop,
-    clearProjectiles: noop,
-  };
 
   // Relay-adjusted tower stats are recomputed by the tower actions on every
   // change to the tower set (place / sell / remove / clear / level load), so
   // no per-world subscription is needed here.
-  const towerCombat = createTowerCombatSystem(world, (projectile) =>
-    runtime.fireProjectile(projectile)
-  );
+  const towerCombat = createTowerCombatSystem(world, getNextProjectileId);
 
   const clearRunState = () => {
     // Sweep the previous run's pending event receipts before any fresh
@@ -115,13 +110,14 @@ export const createGameSession = ({
       towerSoldReceipt,
       gameWonReceipt,
       gameOverReceipt,
+      upgradeGateRequest,
     ]) {
       for (const entity of world.query(receipt)) {
         entity.destroy();
       }
     }
 
-    runtime.clearProjectiles();
+    projectileActions(world).clearProjectiles();
     towerCombat.reset();
     // Wave-owned run state is plain world data now: the per-run entities
     // (IsRun, the IsWave, the pending spawns, the portals) are torn down
@@ -131,11 +127,13 @@ export const createGameSession = ({
     runActions(world).endRun();
     portalActions(world).clearPortals();
     waveActions(world).resetWaveState();
+    // The view-side gate mirror is scoped to the run: a fresh run (or a return
+    // to the menu) must not reopen a gate the previous run left pending.
+    useUpgradeGateStore.getState().resetGate();
     useLevelStore.getState().resetLevelState(world);
     getNextTowerId(true);
     getNextEnemyId(true);
     getNextProjectileId(true);
-    useUpgradeStore.getState().resetLevelEnemyUpgrades();
     // The wave system's derived view state (readiness, portal previews) lives
     // on the world now: the wave-state entity is torn down with the run, and
     // the next run's first tick reseeds it (readiness true, previews empty).
@@ -203,6 +201,10 @@ export const createGameSession = ({
     // The per-run game entity (the win requests land on it) and the `IsLevel`
     // entity every sim system reads.
     runActions(world).startRun();
+    // The run's money balance rides the run entity too (the level store no
+    // longer mirrors it); the starting grant is stamped here, before the
+    // level data loads, so the first frame always has a balance.
+    runMoneyActions(world).startRunMoney(levelData.startingMoney);
     useLevelStore.getState().initializeLevelState(world, levelData, tileSize);
     // Each counter is reset by `clearRunState` (and the in-scene level store's
     // `resetLevelState`) before the level loads, so the freshly loaded level's
@@ -278,9 +280,18 @@ export const createGameSession = ({
     corrupterAura: () => runCorrupterAuraSystem(world),
     fireTowers: towerCombat.tick,
     updateProjectiles: (frame: SimulationFrame) =>
-      runtime.updateProjectiles(frame),
+      runProjectiles(
+        world,
+        frame,
+        // The hit threshold is the view's reach radius: a projectile counts
+        // as arrived when it is within this world distance of the target's
+        // strike point. The beam duration is the instant beam line's display
+        // time (the view's beam mesh holds it for that long).
+        { hitThreshold: 0.3, beamDuration: 0.15 }
+      ),
     updateWaves: (frame: SimulationFrame) =>
       runWaveSystem(world, frame, getNextEnemyId),
+    foldMoney: () => runMoneySystem(world),
     // Resolves the win the wave system requested this pass (same tick the
     // completion budget elapses — see `resolveWin` in the pipeline). The
     // resolvers gate on the game store's live status (not the frame's), so a
@@ -305,19 +316,6 @@ export const createGameSession = ({
     runSimulationPipeline(frame, systems);
   };
 
-  const connectRuntime = (nextRuntime: GameSessionRuntime) => {
-    runtime = nextRuntime;
-    return () => {
-      if (runtime === nextRuntime) {
-        runtime = {
-          fireProjectile: (projectile) => ({ ...projectile, id: -1 }),
-          updateProjectiles: noop,
-          clearProjectiles: noop,
-        };
-      }
-    };
-  };
-
   return {
     clock,
     startRun,
@@ -331,7 +329,6 @@ export const createGameSession = ({
       return isRunStarting;
     },
     dispose,
-    connectRuntime,
     // The render layer's bridges now go through the tower actions, which
     // write the live turret node into the `TurretNodeRef` trait and toggle
     // the `IsDeploying` tag — sim and view share the world as the only

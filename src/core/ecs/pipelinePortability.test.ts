@@ -78,6 +78,10 @@ describe("ecs pipeline portability (testWorld + one level entity, zero zustand)"
       boss: null,
       buildings: [],
       enemyWeights: null,
+      waters: [],
+      canyons: [],
+      blockage: null,
+      projectiles: [],
       quests: [],
     });
   });

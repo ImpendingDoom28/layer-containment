@@ -139,6 +139,10 @@ describe("enemyActions", () => {
       boss: null,
       buildings: [],
       enemyWeights: null,
+      waters: [],
+      canyons: [],
+      blockage: null,
+      projectiles: [],
       quests: [],
     });
     const entity = enemyActions(testWorld).spawnEnemy(baseEnemy(1, 100));
@@ -175,6 +179,10 @@ describe("enemyActions", () => {
       boss: null,
       buildings: [],
       enemyWeights: null,
+      waters: [],
+      canyons: [],
+      blockage: null,
+      projectiles: [],
       quests: [],
     });
     const actions = enemyActions(testWorld);

@@ -9,10 +9,7 @@ import {
   type Mesh,
 } from "three";
 
-import {
-  gridSizeSelector,
-  useLevelStore,
-} from "../../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import { tileSizeSelector, useGameStore } from "../../../core/stores/useGameStore";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
@@ -235,7 +232,7 @@ const writeBurstUniforms = (
  * so the first visible frame never hitches.
  */
 export const PlanetVeins: FC = memo(() => {
-  const gridSize = useLevelStore(gridSizeSelector);
+  const { gridSize } = useLevelStatics();
   const tileSize = useGameStore(tileSizeSelector);
   const reducedMotion = useReducedMotion();
   const { getSimulationTime } = useSimulationClock();

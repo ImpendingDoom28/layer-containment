@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Quaternion } from "three";
 
 import { useGameStore } from "../../../core/stores/useGameStore";
-import { useLevelStore } from "../../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import { gameEvents } from "../../../utils/eventEmitter";
 import { GameEvent } from "../../../core/types/enums/events";
 import {
@@ -86,7 +86,9 @@ export const CombatJuice = memo(
     const [placements, setPlacements] = useState<PlacementDust[]>([]);
     const { getNextId } = useNextId();
 
-    const gridSize = useLevelStore((state) => state.gridSize);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source).
+    const { gridSize } = useLevelStatics();
     const tileSize = useGameStore((state) => state.tileSize);
     const planetRadius = getPlanetRadius(gridSize, tileSize);
     const reducedMotion = useReducedMotion();

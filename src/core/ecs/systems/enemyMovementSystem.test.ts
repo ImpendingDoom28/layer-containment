@@ -41,6 +41,10 @@ const spawnLevel = (pathWaypoints: PathWaypoint[][], radius = 50): void =>
     boss: null,
     buildings: [],
     enemyWeights: null,
+    waters: [],
+    canyons: [],
+    blockage: null,
+    projectiles: [],
     quests: [],
   });
 

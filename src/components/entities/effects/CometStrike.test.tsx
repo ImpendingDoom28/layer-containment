@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
+import { WorldProvider } from "koota/react";
 
 import { world } from "../../../core/ecs/world";
 import { useGameStore } from "../../../core/stores/useGameStore";
@@ -86,7 +87,11 @@ describe("CometStrike", () => {
     useLevelStore.getState().setCometReveal(null);
     const before = fxCount();
 
-    const renderer = await ReactThreeTestRenderer.create(<CometStrike />);
+    const renderer = await ReactThreeTestRenderer.create(
+      <WorldProvider world={world}>
+        <CometStrike />
+      </WorldProvider>
+    );
     try {
       // On mount, the catch-up arms the reveal and mounts one FX per portal.
       expect(useLevelStore.getState().cometReveal).toEqual({
@@ -117,7 +122,11 @@ describe("CometStrike", () => {
     useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const run = useLevelStore.getState().levelEnterRun;
 
-    const first = await ReactThreeTestRenderer.create(<CometStrike />);
+    const first = await ReactThreeTestRenderer.create(
+      <WorldProvider world={world}>
+        <CometStrike />
+      </WorldProvider>
+    );
     expect(useLevelStore.getState().cometReveal).toEqual({
       run,
       phase: "armed",
@@ -129,7 +138,11 @@ describe("CometStrike", () => {
     });
 
     const before = fxCount();
-    const second = await ReactThreeTestRenderer.create(<CometStrike />);
+    const second = await ReactThreeTestRenderer.create(
+      <WorldProvider world={world}>
+        <CometStrike />
+      </WorldProvider>
+    );
     try {
       // Re-armed: the FX is mounted again and the reveal still arms this run.
       expect(fxCount()).toBe(before + 2);
@@ -153,7 +166,11 @@ describe("CometStrike", () => {
     useLevelStore.getState().setCometReveal({ run, phase: "revealed" });
 
     const before = fxCount();
-    const renderer = await ReactThreeTestRenderer.create(<CometStrike />);
+    const renderer = await ReactThreeTestRenderer.create(
+      <WorldProvider world={world}>
+        <CometStrike />
+      </WorldProvider>
+    );
     try {
       // No replay: the completed reveal for the current run is left alone.
       expect(fxCount()).toBe(before);
@@ -175,7 +192,11 @@ describe("CometStrike", () => {
     expect(useLevelStore.getState().gridSize).toBe(0);
 
     const before = fxCount();
-    const renderer = await ReactThreeTestRenderer.create(<CometStrike />);
+    const renderer = await ReactThreeTestRenderer.create(
+      <WorldProvider world={world}>
+        <CometStrike />
+      </WorldProvider>
+    );
     try {
       expect(useLevelStore.getState().cometReveal).toBe(null);
       expect(fxCount()).toBe(before);

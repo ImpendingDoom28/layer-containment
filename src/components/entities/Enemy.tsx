@@ -29,11 +29,7 @@ import { effectActions } from "../../core/ecs/actions/effectActions";
 import { getPositionAlongMultiplePaths } from "../../utils/pathUtils";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import { GUIDebugInfo } from "../gui/GUIDebugInfo";
-import {
-  gridSizeSelector,
-  pathWaypointsSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import { tileSizeSelector, useGameStore } from "../../core/stores/useGameStore";
 import {
   flatFieldToSphereSurface,
@@ -144,8 +140,9 @@ export const Enemy: FC<EnemyProps> = memo(
 
     const actions = useActions(effectActions);
 
-    const pathWaypoints = useLevelStore(pathWaypointsSelector);
-    const gridSize = useLevelStore(gridSizeSelector);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source).
+    const { gridSize, pathWaypoints } = useLevelStatics();
     const tileSize = useGameStore(tileSizeSelector);
     const radius = useMemo(
       () => getPlanetRadius(gridSize, tileSize),

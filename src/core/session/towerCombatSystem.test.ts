@@ -125,6 +125,10 @@ const spawnLevel = (buildings: Building[] = []) =>
     boss: null,
     buildings,
     enemyWeights: null,
+    waters: [],
+    canyons: [],
+    blockage: null,
+    projectiles: [],
     quests: [],
   });
 

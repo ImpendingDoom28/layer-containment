@@ -172,6 +172,10 @@ const spawnLevelPlan = (
     boss,
     buildings: [],
     enemyWeights: null,
+    waters: [],
+    canyons: [],
+    blockage: null,
+    projectiles: [],
     quests: [],
   });
 

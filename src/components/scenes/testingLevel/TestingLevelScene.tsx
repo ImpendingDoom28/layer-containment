@@ -18,15 +18,10 @@ import { Ground } from "../shared/Ground";
 import { Skybox } from "../shared/Skybox";
 import { Light } from "../shared/Light";
 import {
-  buildingsSelector,
-  canyonsSelector,
-  gridOffsetSelector,
-  gridSizeSelector,
   isLevelConfigLoadedSelector,
-  pathWaypointsSelector,
   useLevelStore,
-  watersSelector,
 } from "../../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import {
   pathWidthSelector,
   tileSizeSelector,
@@ -69,13 +64,18 @@ const REINFORCEMENT_PORTALS: { tier: number; position: [number, number, number] 
  * disabled state (dimmed, discharging).
  */
 export const TestingLevelScene: FC = () => {
-  const buildings = useLevelStore(buildingsSelector);
-  const waters = useLevelStore(watersSelector);
-  const canyons = useLevelStore(canyonsSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source), so the showcase reads them
+  // through the shared hook instead of the level store's cache.
+  const {
+    buildings,
+    waters,
+    canyons,
+    pathWaypoints,
+    gridSize,
+    gridOffset,
+  } = useLevelStatics();
   const towers = useTowerSnapshots();
-  const pathWaypoints = useLevelStore(pathWaypointsSelector);
-  const gridSize = useLevelStore(gridSizeSelector);
-  const gridOffset = useLevelStore(gridOffsetSelector);
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
   const enemyEntities = useQuery(IsEnemy);

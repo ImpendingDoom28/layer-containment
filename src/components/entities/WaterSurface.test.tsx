@@ -1,10 +1,13 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
+import { WorldProvider } from "koota/react";
 import { describe, expect, it, vi } from "vitest";
 import { BoxGeometry, type MeshStandardMaterial, type Group, type Mesh } from "three";
 
 import { useGameStore } from "../../core/stores/useGameStore";
 import { useLevelStore } from "../../core/stores/useLevelStore";
 import { useLevelEditorStore } from "../../core/stores/useLevelEditorStore";
+import { levelActions } from "../../core/ecs/actions/levelActions";
+import { testWorld } from "../../core/ecs/world";
 import { flatFieldToSphereSurface, getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import { tileToWorldCoordinate } from "../../utils/levelEditor";
 import { WATER_VARIANTS } from "../../utils/tileOccupancy";
@@ -37,6 +40,26 @@ const setupStores = () => {
   useGameStore.setState({ tileSize, pathYOffset });
   useLevelStore.setState({ gridSize });
   useLevelEditorStore.setState({ hoveredTile: null });
+  // The tile reads the level's statics from the world's `IsLevel` entity now
+  // (the simulation and the view read the same source), so the test spawns
+  // the level entity with the same grid size the store carries.
+  levelActions(testWorld).spawnLevelEntity({
+    gridSize,
+    radius: getPlanetRadius(gridSize, tileSize),
+    gridOffset: 0,
+    tileSize,
+    pathWaypoints: [],
+    totalWaves: 0,
+    waveConfigs: [],
+    boss: null,
+    buildings: [],
+    enemyWeights: null,
+    waters: [],
+    canyons: [],
+    blockage: null,
+    projectiles: [],
+    quests: [],
+  });
 };
 
 const getMeshes = (renderer: Renderer): Mesh[] =>
@@ -72,7 +95,9 @@ describe("WaterSurface", () => {
   it("renders one full-tile box slab recessed mid-swell below the flush shore", async () => {
     setupStores();
     const renderer = await ReactThreeTestRenderer.create(
-      <WaterSurface gridX={gridX} gridZ={gridZ} canPlace={false} />
+      <WorldProvider world={testWorld}>
+        <WaterSurface gridX={gridX} gridZ={gridZ} canPlace={false} />
+      </WorldProvider>
     );
 
     try {
@@ -97,12 +122,14 @@ describe("WaterSurface", () => {
   it("renders a partial variant as a water slab plus a dry land slab", async () => {
     setupStores();
     const renderer = await ReactThreeTestRenderer.create(
-      <WaterSurface
-        gridX={gridX}
-        gridZ={gridZ}
-        waterVariantCode={partialVariantCode}
-        canPlace={false}
-      />
+      <WorldProvider world={testWorld}>
+        <WaterSurface
+          gridX={gridX}
+          gridZ={gridZ}
+          waterVariantCode={partialVariantCode}
+          canPlace={false}
+        />
+      </WorldProvider>
     );
 
     try {
@@ -133,12 +160,14 @@ describe("WaterSurface", () => {
   it("shows the shared can-place tint instead of animated water when hovered and placeable", async () => {
     setupStores();
     const renderer = await ReactThreeTestRenderer.create(
-      <WaterSurface
-        gridX={gridX}
-        gridZ={gridZ}
-        canPlace
-        isHovered
-      />
+      <WorldProvider world={testWorld}>
+        <WaterSurface
+          gridX={gridX}
+          gridZ={gridZ}
+          canPlace
+          isHovered
+        />
+      </WorldProvider>
     );
 
     try {
@@ -151,12 +180,14 @@ describe("WaterSurface", () => {
 
       // A second hovered tile reuses the identical shared material instance.
       const renderer2 = await ReactThreeTestRenderer.create(
-        <WaterSurface
-          gridX={gridX + 1}
-          gridZ={gridZ}
-          canPlace
-          isHovered
-        />
+        <WorldProvider world={testWorld}>
+          <WaterSurface
+            gridX={gridX + 1}
+            gridZ={gridZ}
+            canPlace
+            isHovered
+          />
+        </WorldProvider>
       );
       try {
         expect(getMeshes(renderer2)[0].material).toBe(tint);
@@ -171,13 +202,15 @@ describe("WaterSurface", () => {
   it("tints both halves of a partial variant on hover", async () => {
     setupStores();
     const renderer = await ReactThreeTestRenderer.create(
-      <WaterSurface
-        gridX={gridX}
-        gridZ={gridZ}
-        waterVariantCode={partialVariantCode}
-        canPlace
-        isHovered
-      />
+      <WorldProvider world={testWorld}>
+        <WaterSurface
+          gridX={gridX}
+          gridZ={gridZ}
+          waterVariantCode={partialVariantCode}
+          canPlace
+          isHovered
+        />
+      </WorldProvider>
     );
 
     try {
@@ -199,20 +232,24 @@ describe("WaterSurface", () => {
       useLevelEditorStore.getState().setHoveredTile({ gridX, gridZ });
     });
     const renderer = await ReactThreeTestRenderer.create(
-      <WaterSurface
-        gridX={gridX}
-        gridZ={gridZ}
-        canPlace
-        editorMode
-      />
+      <WorldProvider world={testWorld}>
+        <WaterSurface
+          gridX={gridX}
+          gridZ={gridZ}
+          canPlace
+          editorMode
+        />
+      </WorldProvider>
     );
     const rendererOther = await ReactThreeTestRenderer.create(
-      <WaterSurface
-        gridX={gridX + 1}
-        gridZ={gridZ}
-        canPlace
-        editorMode
-      />
+      <WorldProvider world={testWorld}>
+        <WaterSurface
+          gridX={gridX + 1}
+          gridZ={gridZ}
+          canPlace
+          editorMode
+        />
+      </WorldProvider>
     );
 
     try {
@@ -233,14 +270,18 @@ describe("WaterSurface", () => {
   it("keeps the idle water material tile-owned", async () => {
     setupStores();
     const renderer = await ReactThreeTestRenderer.create(
-      <WaterSurface gridX={gridX} gridZ={gridZ} canPlace={false} />
+      <WorldProvider world={testWorld}>
+        <WaterSurface gridX={gridX} gridZ={gridZ} canPlace={false} />
+      </WorldProvider>
     );
     const renderer2 = await ReactThreeTestRenderer.create(
-      <WaterSurface
-        gridX={gridX + 1}
-        gridZ={gridZ}
-        canPlace={false}
-      />
+      <WorldProvider world={testWorld}>
+        <WaterSurface
+          gridX={gridX + 1}
+          gridZ={gridZ}
+          canPlace={false}
+        />
+      </WorldProvider>
     );
 
     try {

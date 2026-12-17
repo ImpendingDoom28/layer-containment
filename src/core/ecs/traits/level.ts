@@ -3,10 +3,14 @@ import { trait } from "koota";
 import type {
   BossConfig,
   Building,
+  CanyonConfig,
   EnemyType,
   PathWaypoint,
+  Projectile,
   WaveConfig,
+  WaterBody,
 } from "../../types/game";
+import type { TileBlockage } from "../../../utils/tilePlacement";
 
 /**
  * Tags the single level entity: the level's static, load-time data that the
@@ -97,3 +101,41 @@ export const LevelEnemyWeights = trait(
   (): Record<EnemyType, number> | null => null
 );
 export type LevelEnemyWeightsData = Record<EnemyType, number> | null;
+
+/**
+ * AoS: the level's water bodies with recalculated world coordinates (the
+ * same recalculation the level store performs at load: `gridX`/`gridZ` cells
+ * baked into world-space positions). The view's `Ground`, `WaterBasin`,
+ * `WaterSurface` and the occupancy masks read them from here instead of the
+ * level store — the world is the single source of truth for the level's
+ * statics, sim and view alike.
+ */
+export const LevelWaters = trait((): WaterBody[] => []);
+export type LevelWatersData = WaterBody[];
+
+/**
+ * AoS: the level's canyon tiles (`gridX`/`gridZ` cells). The view's
+ * `CanyonBasin`, `CanyonTile` and the occupancy masks read them from here.
+ */
+export const LevelCanyons = trait((): CanyonConfig[] => []);
+export type LevelCanyonsData = CanyonConfig[];
+
+/**
+ * AoS: the precomputed static tile blockage (paths, water, canyons,
+ * buildings) for the loaded level. Built once per load by
+ * `initializeLevelState` and stamped here, so the tower placement action and
+ * the placement overlay read O(1) masks from the world instead of the level
+ * store's copy (and the action becomes testable on a plain `testWorld`).
+ */
+export const LevelBlockage = trait((): TileBlockage | null => null);
+export type LevelBlockageData = TileBlockage | null;
+
+/**
+ * AoS: the level's showcase projectiles (the testing level's static row —
+ * the frozen visuals the live instanced pool does not draw, since no tower
+ * fires them). The `StaticProjectiles` renderer reads them from here instead
+ * of the level store — the world is the single source of truth for the
+ * level's statics, sim and view alike.
+ */
+export const LevelProjectiles = trait((): Projectile[] => []);
+export type LevelProjectilesData = Projectile[];

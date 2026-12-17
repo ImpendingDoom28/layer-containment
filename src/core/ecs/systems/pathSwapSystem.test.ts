@@ -82,6 +82,10 @@ describe("pathSwapSystem", () => {
       boss: null,
       buildings: [],
       enemyWeights: null,
+      waters: [],
+      canyons: [],
+      blockage: null,
+      projectiles: [],
       quests: [],
     });
   });
@@ -345,6 +349,10 @@ describe("pathSwapSystem", () => {
       boss: null,
       buildings: [],
       enemyWeights: null,
+      waters: [],
+      canyons: [],
+      blockage: null,
+      projectiles: [],
       quests: [],
     });
 

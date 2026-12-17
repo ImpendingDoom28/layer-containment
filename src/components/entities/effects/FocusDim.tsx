@@ -16,10 +16,7 @@ import {
   towerTypesSelector,
   useGameStore,
 } from "../../../core/stores/useGameStore";
-import {
-  gridSizeSelector,
-  useLevelStore,
-} from "../../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import { useSelectedTower } from "../../../core/hooks/useSelectedTower";
 import { useTowerSnapshots } from "../../../core/hooks/useTowerSnapshots";
 import { useWorld } from "koota/react";
@@ -188,7 +185,9 @@ export const FocusDim: FC = () => {
   const selectedTower = useSelectedTower();
   const towerTypes = useGameStore(towerTypesSelector);
   const tileSize = useGameStore(tileSizeSelector);
-  const gridSize = useLevelStore(gridSizeSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source).
+  const { gridSize } = useLevelStatics();
   const towers = useTowerSnapshots();
   const reducedMotion = useReducedMotion();
 

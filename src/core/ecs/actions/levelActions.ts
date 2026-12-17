@@ -3,19 +3,27 @@ import { createActions } from "koota";
 import type {
   BossConfig,
   Building,
+  CanyonConfig,
   EnemyType,
   PathWaypoint,
+  Projectile,
   WaveConfig,
+  WaterBody,
 } from "../../types/game";
 import type { QuestConfig } from "../../types/quests";
+import type { TileBlockage } from "../../../utils/tilePlacement";
 import {
   IsLevel,
   LevelBoss,
   LevelBuildings,
+  LevelBlockage,
+  LevelCanyons,
   LevelEnemyWeights,
   LevelGrid,
+  LevelProjectiles,
   LevelPaths,
   LevelWaves,
+  LevelWaters,
 } from "../traits/level";
 import { LevelQuests } from "../traits/quest";
 
@@ -38,6 +46,14 @@ export type LevelEntityData = {
   boss: BossConfig | null;
   buildings: Building[];
   enemyWeights: Record<EnemyType, number> | null;
+  /** The level's water bodies (world coordinates, recalculated at load). */
+  waters: WaterBody[];
+  /** The level's canyon tiles (grid cells). */
+  canyons: CanyonConfig[];
+  /** The precomputed static tile blockage (paths/water/canyons/buildings). */
+  blockage: TileBlockage | null;
+  /** The level's showcase projectiles (the testing level's static row). */
+  projectiles: Projectile[];
   /** The level's quest definitions (static level data). Optional: a level
    * without quests stamps an empty `LevelQuests` (the HUD then shows none). */
   quests?: QuestConfig[];
@@ -70,6 +86,10 @@ export const levelActions = createActions((world) => ({
       LevelBoss(data.boss),
       LevelBuildings(data.buildings),
       LevelEnemyWeights(data.enemyWeights),
+      LevelWaters(data.waters),
+      LevelCanyons(data.canyons),
+      LevelBlockage(data.blockage),
+      LevelProjectiles(data.projectiles),
       LevelQuests(data.quests ?? [])
     );
   },

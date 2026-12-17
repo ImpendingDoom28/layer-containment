@@ -47,12 +47,17 @@ const spawnLevel = (targetWorld = world) => {
     gridSize: 0,
     radius: getPlanetRadius(0, 1),
     gridOffset: 0,
+    tileSize: 1,
     pathWaypoints: [],
     totalWaves: 0,
     waveConfigs: [],
     boss: null,
     buildings: [],
     enemyWeights: null,
+    waters: [],
+    canyons: [],
+    blockage: null,
+    projectiles: [],
     quests: [],
   });
 };

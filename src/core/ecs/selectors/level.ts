@@ -5,16 +5,24 @@ import type {
   Building,
   EnemyType,
   PathWaypoint,
+  Projectile,
   WaveConfig,
+  CanyonConfig,
+  WaterBody,
 } from "../../types/game";
+import type { TileBlockage } from "../../../utils/tilePlacement";
 import {
   IsLevel,
   LevelBoss,
   LevelBuildings,
+  LevelBlockage,
+  LevelCanyons,
   LevelEnemyWeights,
   LevelGrid,
+  LevelProjectiles,
   LevelPaths,
   LevelWaves,
+  LevelWaters,
 } from "../traits/level";
 
 /**
@@ -34,6 +42,10 @@ export type LevelData = {
   boss: BossConfig | null;
   buildings: Building[];
   enemyWeights: Record<EnemyType, number> | null;
+  waters: WaterBody[];
+  canyons: CanyonConfig[];
+  blockage: TileBlockage | null;
+  projectiles: Projectile[];
 };
 
 /**
@@ -46,19 +58,27 @@ export const getLevel = (world: World): LevelData | null => {
   const grid = entity.get(LevelGrid);
   const paths = entity.get(LevelPaths);
   const waves = entity.get(LevelWaves);
-  const boss = entity.get(LevelBoss);
-  const buildings = entity.get(LevelBuildings);
-  const enemyWeights = entity.get(LevelEnemyWeights);
-  if (
-    !grid ||
-    !paths ||
-    !waves ||
-    boss === undefined ||
-    buildings === undefined ||
-    enemyWeights === undefined
-  ) {
-    return null;
-  }
+    const boss = entity.get(LevelBoss);
+    const buildings = entity.get(LevelBuildings);
+    const enemyWeights = entity.get(LevelEnemyWeights);
+    const waters = entity.get(LevelWaters);
+    const canyons = entity.get(LevelCanyons);
+    const blockage = entity.get(LevelBlockage);
+    const projectiles = entity.get(LevelProjectiles);
+    if (
+      !grid ||
+      !paths ||
+      !waves ||
+      boss === undefined ||
+      buildings === undefined ||
+      enemyWeights === undefined ||
+      waters === undefined ||
+      canyons === undefined ||
+      blockage === undefined ||
+      projectiles === undefined
+    ) {
+      return null;
+    }
   return {
     gridSize: grid.gridSize,
     radius: grid.radius,
@@ -70,5 +90,9 @@ export const getLevel = (world: World): LevelData | null => {
     boss,
     buildings,
     enemyWeights,
+    waters,
+    canyons,
+    blockage,
+    projectiles,
   };
 };

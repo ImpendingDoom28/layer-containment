@@ -77,6 +77,10 @@ describe("runMainMenuAmbientSpawnSystem", () => {
       boss: null,
       buildings: [],
       enemyWeights: { basic: 1 } as Record<EnemyType, number>,
+      waters: [],
+      canyons: [],
+      blockage: null,
+      projectiles: [],
       quests: [],
     });
     // The spawner entity the scene spawns on mount; its pacing state is the

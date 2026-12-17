@@ -3,14 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useWorld } from "koota/react";
 
 import { LevelSystem } from "../../systems/LevelSystem";
-import {
-  canyonsSelector,
-  gridOffsetSelector,
-  gridSizeSelector,
-  pathWaypointsSelector,
-  useLevelStore,
-  watersSelector,
-} from "../../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import { EntitiesSystem } from "../../systems/EntitiesSystem";
 import { useGameSystem } from "../../../core/hooks/useGameSystem";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
@@ -48,11 +41,10 @@ export const MainMenuScene: FC = () => {
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
 
-  const pathWaypoints = useLevelStore(pathWaypointsSelector);
-  const gridSize = useLevelStore(gridSizeSelector);
-  const gridOffset = useLevelStore(gridOffsetSelector);
-  const waters = useLevelStore(watersSelector);
-  const canyons = useLevelStore(canyonsSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source).
+  const { gridSize, gridOffset, pathWaypoints, waters, canyons } =
+    useLevelStatics();
 
   const world = useWorld();
   const { getNextEnemyId } = useEntityIds();

@@ -206,9 +206,28 @@ export const useLevelStore = create<LevelStore>((set) => ({
       withRecalculatedBuildingCoordinates(building, gridSize, tileSize)
     );
 
+    const levelWaters = waters.map((water) =>
+      withRecalculatedWaterCoordinates(water, levelData.gridSize, tileSize)
+    );
+
+    // Static blockage is baked here, once per load: paths, water, canyons and
+    // buildings never change during play, so the per-tile placement checks
+    // (tower placement, the placement overlay) read precomputed masks.
+    const tileBlockage = createTileBlockage({
+      gridSize,
+      gridOffset,
+      tileSize,
+      pathWaypoints,
+      pathWidth,
+      buildings: levelBuildings,
+      waters: levelWaters,
+      canyons: levelData.canyons ?? [],
+    });
+
     // The level's static data is published as a single world entity so the
     // simulation reads it from the world (paths, grid radius, wave plan,
-    // boss, LOS buildings) instead of this store — the pipeline becomes
+    // boss, LOS buildings, waters, canyons, blockage) instead of this store —
+    // the pipeline becomes
     // portable to a plain `testWorld`. It must exist before any enemy
     // spawns: `spawnEnemy` derives each enemy's initial facing (the
     // direction along the path) from the level entity's waypoints. The
@@ -225,6 +244,10 @@ export const useLevelStore = create<LevelStore>((set) => ({
       boss: boss ?? null,
       buildings: levelBuildings,
       enemyWeights: enemyWeights as Record<EnemyType, number> | null,
+      waters: levelWaters,
+      canyons: levelData.canyons ?? [],
+      blockage: tileBlockage,
+      projectiles,
       quests: quests ?? [],
     });
     // The game config's runtime-facing data (tower/enemy catalogs, tile size,
@@ -263,24 +286,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
         false
       );
     }
-
-    const levelWaters = waters.map((water) =>
-      withRecalculatedWaterCoordinates(water, levelData.gridSize, tileSize)
-    );
-
-    // Static blockage is baked here, once per load: paths, water, canyons and
-    // buildings never change during play, so the per-tile placement checks
-    // (tower placement, the placement overlay) read precomputed masks.
-    const tileBlockage = createTileBlockage({
-      gridSize,
-      gridOffset,
-      tileSize,
-      pathWaypoints,
-      pathWidth,
-      buildings: levelBuildings,
-      waters: levelWaters,
-      canyons: levelData.canyons ?? [],
-    });
 
     // A fresh level load gets a unique id (the monotonic counter) and raises
     // the `LEVEL_ENTERED` event so the scene's `CometStrike` orchestrator —

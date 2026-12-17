@@ -1,8 +1,10 @@
 import { FC, useCallback, useEffect, useRef, useState } from "react";
 import { Quaternion } from "three";
+import { useWorld } from "koota/react";
 
 import { useGameStore } from "../../../core/stores/useGameStore";
 import { useLevelStore } from "../../../core/stores/useLevelStore";
+import { getLevel } from "../../../core/ecs/selectors/level";
 import {
   flatFieldToSphereSurface,
   getPlanetRadius,
@@ -49,6 +51,7 @@ type Strike = {
  */
 export const CometStrike: FC = () => {
   const { getNextId } = useNextId();
+  const world = useWorld();
   const [strikes, setStrikes] = useState<Strike[]>([]);
   // Emits the camera punch once per load: the first strike to land flips the
   // reveal (armed → revealed) and aims the punch at the first portal's impact.
@@ -91,7 +94,10 @@ export const CometStrike: FC = () => {
   // flat-field positions (mapped onto the planet surface here).
   const playStrikes = useCallback(
     (run: number, flats: { x: number; z: number }[]) => {
-      const { gridSize } = useLevelStore.getState();
+      // The level's statics live on the world's `IsLevel` entity now (the
+      // simulation and the view read the same source).
+      const level = getLevel(world);
+      const gridSize = level?.gridSize ?? 0;
       const { tileSize } = useGameStore.getState();
       if (flats.length === 0 || gridSize <= 0 || tileSize <= 0) return;
       const radius = getPlanetRadius(gridSize, tileSize);
@@ -166,8 +172,10 @@ export const CometStrike: FC = () => {
   // before the scene mounts, so the game scene always mounts with `gridSize`
   // 0 and never arms a stale (menu) reveal.
   useEffect(() => {
-    const { levelEnterRun, gridSize, pathWaypoints, cometReveal } =
-      useLevelStore.getState();
+    const { levelEnterRun, cometReveal } = useLevelStore.getState();
+    const level = getLevel(world);
+    const gridSize = level?.gridSize ?? 0;
+    const pathWaypoints = level?.pathWaypoints ?? [];
     const currentRunDone =
       cometReveal !== null &&
       cometReveal.run === levelEnterRun &&
@@ -181,7 +189,7 @@ export const CometStrike: FC = () => {
         .filter((path) => path.length > 0)
         .map((path) => ({ x: path[0].x, z: path[0].z }))
     );
-  }, [playStrikes]);
+  }, [playStrikes, world]);
 
   if (strikes.length === 0) return null;
   return (

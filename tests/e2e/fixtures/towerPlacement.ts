@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 
 import { gamePlacementPoints } from "./canvasPoints";
 
@@ -8,22 +8,29 @@ export const onPlaceBasicTower = async (
   page: Page,
   expectedMoneyAfter: number
 ): Promise<void> => {
-  await page.getByRole("button", { name: /Basic Tower/i }).click();
+  // Sticky placement selection: the selection may already be active from a
+  // previous placement, and clicking the selected shop row toggles it off —
+  // so only click the shop button when nothing is selected yet.
+  const isSelectionActive = await page
+    .getByRole("button", { name: "Cancel Selection" })
+    .isVisible()
+    .catch(() => false);
+  if (!isSelectionActive) {
+    await page.getByRole("button", { name: /Basic Tower/i }).click();
+  }
 
   const canvas = page.getByTestId("game-canvas");
 
   for (const point of gamePlacementPoints) {
     await canvas.click({ position: point });
 
-    const towerWasPlaced =
-      (await page
-        .getByRole("heading", { name: String(expectedMoneyAfter) })
-        .isVisible()
-        .catch(() => false)) &&
-      (await page
-        .getByRole("button", { name: "Cancel Selection" })
-        .isHidden()
-        .catch(() => true));
+    // Sticky placement selection: the shop selection stays active after a
+    // successful placement, so the tower is detected by the money drop alone
+    // (the "Cancel Selection" button remains visible by design).
+    const towerWasPlaced = await page
+      .getByRole("heading", { name: String(expectedMoneyAfter) })
+      .isVisible()
+      .catch(() => false);
 
     if (towerWasPlaced) {
       return;
@@ -42,8 +49,4 @@ export const onPlaceMultipleBasicTowers = async (
   for (const expectedMoney of expectedMoneyAfterPlacements) {
     await onPlaceBasicTower(page, expectedMoney);
   }
-
-  await expect(
-    page.getByRole("button", { name: "Cancel Selection" })
-  ).toBeHidden();
 };

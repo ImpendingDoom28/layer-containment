@@ -281,6 +281,7 @@ export const runWaveSystem = (
             ...(data.boss.speedRamp
               ? { speedRamp: data.boss.speedRamp }
               : {}),
+            ...(data.boss.model ? { model: data.boss.model } : {}),
           }
         : undefined
     );

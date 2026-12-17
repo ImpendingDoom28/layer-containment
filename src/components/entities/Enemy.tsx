@@ -828,6 +828,7 @@ export const Enemy: FC<EnemyProps> = memo(
                 <EnemyModel
                   type={snapshot.type}
                   size={size}
+                  model={snapshot.model}
                   onModelReady={onEnemyModelReady}
                   fallback={
                     <mesh

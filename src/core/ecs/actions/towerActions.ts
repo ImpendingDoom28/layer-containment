@@ -42,7 +42,6 @@ import {
 import { getLevel } from "../selectors/level";
 import { getTowersFromWorld } from "../selectors/towerSnapshots";
 import { getTilePlacementState } from "../../../utils/tilePlacement";
-import { useGameStore } from "../../stores/useGameStore";
 
 /** Tower id → entity registry; internal to the tower domain. */
 const towerEntitiesById = new Map<number, Entity>();
@@ -232,9 +231,10 @@ export const towerActions = createActions((world) => ({
     // The stats receipt is raised by the stats actions (moneySpentRequest);
     // a no-op when no run is being tracked.
     statsActions(world).recordTowerPurchase(type, cfg.cost);
-    // The placement flow clears the pending shop selection (the view-layer
-    // part of the original `placeTower` hook).
-    useGameStore.getState().setSelectedTowerTypeToPlace(null);
+    // The pending shop selection stays selected after a successful placement
+    // so the player can place several towers of the same type in a row; the
+    // player cancels it themselves (Esc, the Cancel button, or clicking the
+    // selected shop row again).
 
     world.spawn(
       towerPlacedReceipt({

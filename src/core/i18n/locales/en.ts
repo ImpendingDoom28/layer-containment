@@ -41,6 +41,12 @@ export const en = {
     menu: "Open / close menu",
     toggleDebug: "Toggle debug overlay",
     rebind: "Rebind {{label}}",
+    selectTower1: "Select tower 1",
+    selectTower2: "Select tower 2",
+    selectTower3: "Select tower 3",
+    selectTower4: "Select tower 4",
+    selectTower5: "Select tower 5",
+    selectTower6: "Select tower 6",
   },
   menu: {
     play: "Play",

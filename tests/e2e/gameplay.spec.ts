@@ -63,9 +63,11 @@ test("places a basic tower and starts the first wave", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: String(MONEY_AFTER_FIRST_BASIC_TOWER) })
   ).toBeVisible();
+  // Sticky placement selection: the shop selection stays active after a
+  // successful placement, so the Cancel Selection button is still visible.
   await expect(
     page.getByRole("button", { name: "Cancel Selection" })
-  ).toBeHidden();
+  ).toBeVisible();
 
   await expect(
     page.getByTestId("money-card-flash")

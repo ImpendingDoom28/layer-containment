@@ -2,10 +2,6 @@ import { useCallback } from "react";
 import { useActions, useWorld } from "koota/react";
 
 import {
-  setSelectedTowerTypeToPlaceSelector,
-  useGameStore,
-} from "../stores/useGameStore";
-import {
   isLevelConfigLoadedSelector,
   levelLoadErrorSelector,
   resetLevelStateSelector,
@@ -48,10 +44,6 @@ export const useLevelSystem = () => {
   const levelLoadError = useLevelStore(levelLoadErrorSelector);
   const retryLevelLoad = useLevelStore(retryLevelLoadSelector);
 
-  const setSelectedTowerTypeToPlace = useGameStore(
-    setSelectedTowerTypeToPlaceSelector
-  );
-
   const {
     placeTower: placeTowerAction,
     removeTower: removeTowerAction,
@@ -86,15 +78,11 @@ export const useLevelSystem = () => {
       );
       if (!entity) return false;
 
-      setSelectedTowerTypeToPlace(null);
+      // The pending shop selection is intentionally kept after a successful
+      // placement so several towers of the same type can be placed in a row.
       return true;
     },
-    [
-      placeTowerAction,
-      getNextTowerId,
-      nextWaveReady,
-      setSelectedTowerTypeToPlace,
-    ]
+    [placeTowerAction, getNextTowerId, nextWaveReady]
   );
 
   const removeTower = useCallback(

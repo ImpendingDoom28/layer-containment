@@ -40,8 +40,10 @@ import {
   GameConfigTowerTypes,
 } from "../traits/gameConfig";
 import { towerPlacedReceipt, towerSoldReceipt } from "../traits/event";
+import { getLevel } from "../selectors/level";
+import { getTowersFromWorld } from "../selectors/towerSnapshots";
+import { getTilePlacementState } from "../../../utils/tilePlacement";
 import { useGameStore } from "../../stores/useGameStore";
-import { useLevelStore } from "../../stores/useLevelStore";
 
 /** Tower id → entity registry; internal to the tower domain. */
 const towerEntitiesById = new Map<number, Entity>();
@@ -175,14 +177,22 @@ export const towerActions = createActions((world) => ({
     const cfg = (world.get(GameConfigTowerTypes) ?? null)?.[type] ?? null;
     if (!cfg || !scalars) return undefined;
 
-    // The balance lives on the run entity (the world is the source of truth);
-    // the store keeps only the static placement data (grid size, blockage).
+    // The balance lives on the run entity and the placement statics (grid
+    // size, blockage) on the level entity — the world is the source of truth
+    // for both now, so the placement check reads them from there instead of
+    // the level store's cache.
     // The check reads the balance *after* the receipts already raised this
     // frame (a second placement in the same frame must see the first one's
     // committed debit), so `getEffectiveBalance` — not the raw balance.
     const balance = getEffectiveBalance(world);
-    const levelStore = useLevelStore.getState();
-    const placementState = levelStore.getTilePlacementState(gridX, gridZ);
+    const level = getLevel(world);
+    const gridSize = level?.gridSize ?? 0;
+    const placementState = getTilePlacementState({
+      gridX,
+      gridZ,
+      blockage: level?.blockage ?? null,
+      towers: getTowersFromWorld(world),
+    });
     const denyReason = getTowerPlacementDenyReason(
       balance >= cfg.cost,
       placementState
@@ -190,12 +200,12 @@ export const towerActions = createActions((world) => ({
     if (denyReason) {
       const x = tileToWorldCoordinate(
         gridX,
-        levelStore.gridSize,
+        gridSize,
         scalars.tileSize
       );
       const z = tileToWorldCoordinate(
         gridZ,
-        levelStore.gridSize,
+        gridSize,
         scalars.tileSize
       );
       gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
@@ -211,12 +221,12 @@ export const towerActions = createActions((world) => ({
 
     const x = tileToWorldCoordinate(
       gridX,
-      levelStore.gridSize,
+      gridSize,
       scalars.tileSize
     );
     const z = tileToWorldCoordinate(
       gridZ,
-      levelStore.gridSize,
+      gridSize,
       scalars.tileSize
     );
     const entity = spawnTowerEntity(

@@ -9,7 +9,7 @@ import type {
   SplitConfig,
 } from "../types/game";
 import { loadFile } from "../../utils/fileLoader";
-import { speedRampConfigSchema } from "./levelConfig";
+import { speedRampConfigSchema, modelSchema } from "./levelConfig";
 
 const towerTargetingSchema = z.enum([
   "nearest",
@@ -133,6 +133,10 @@ const enemyConfigSchema: z.ZodType<EnemyConfig> = z.object({
   // object parse would otherwise strip the undeclared key, and the type's
   // config is the default the spawn reads).
   speedRamp: speedRampConfigSchema.optional(),
+  // Kept so a parsed `enemyTypes` entry preserves an optional body-model
+  // override (the spawn reads `enemyConfig.model` as the default the boss
+  // override falls back to); Zod's default parse would otherwise strip it.
+  model: modelSchema.optional(),
 });
 
 const enemyUpgradeTierSchema = z.object({

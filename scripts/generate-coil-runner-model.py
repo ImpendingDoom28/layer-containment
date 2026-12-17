@@ -143,18 +143,30 @@ def coil_tube(node, mat, cx, cy, z0, z1, coil_r, tube_r, turns, segs_per_turn, t
             ring.append((x, y, z))
         return ring
     rings = [cross_section(pts[i], pts[i][3]) for i in range(len(pts))]
-    cen = (cx, cy, (z0+z1)/2)
     for i in range(len(rings) - 1):
         r0 = rings[i]; r1 = rings[i+1]
+        # The interior reference is the midpoint of the two adjacent centerline
+        # samples (not the helix's global center): the tube is a thin surface
+        # around its own centerline, so the global center would reverse valid
+        # inner-facing surfaces on the far side of the helix.
+        p0 = pts[i]; p1 = pts[i+1]
+        seg_cen = ((p0[0]+p1[0])/2, (p0[1]+p1[1])/2, (p0[2]+p1[2])/2)
         for j in range(tube_segs):
             j2 = (j+1) % tube_segs
-            add_face(node, mat, [r0[j], r0[j2], r1[j2], r1[j]], cen)
-    # End caps (fan each ring into a center point).
-    for ring, p in ((rings[0], pts[0]), (rings[-1], pts[-1])):
-        cap_cen = (p[0], p[1], p[2])
+            add_face(node, mat, [r0[j], r0[j2], r1[j2], r1[j]], seg_cen)
+    # End caps (fan each ring into a center point). The orientation reference is
+    # an interior point of the tube (the midpoint of the ring's centerline sample
+    # and its neighbor), NOT the fan apex: the apex lies ON the cap face, so a
+    # face-plane reference makes the inside/outside check degenerate (dot == 0).
+    for idx, (ring, p) in enumerate(((rings[0], pts[0]), (rings[-1], pts[-1]))):
+        nb = pts[1] if idx == 0 else pts[-2]
+        # `p`/`nb` are (x, y, z, angle) centerline samples; the vertex and the
+        # reference use only the xyz part.
+        apex = (p[0], p[1], p[2])
+        ref = ((p[0]+nb[0])/2, (p[1]+nb[1])/2, (p[2]+nb[2])/2)
         for j in range(tube_segs):
             j2 = (j+1) % tube_segs
-            add_face(node, mat, [cap_cen, ring[j], ring[j2]], cap_cen)
+            add_face(node, mat, [apex, ring[j], ring[j2]], ref)
 
 # ---- CHASSIS : the low graphite body the coil rides on ----
 # A tapered slab: wider at the rear (where the coil's mass sits), narrowing

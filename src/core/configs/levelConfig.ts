@@ -76,7 +76,7 @@ const buildingShapeSchema = z.enum(["box", "cylinder", "rubble"]);
 // An optional `{ url, node }` GLB override shared by the building, boss and
 // enemy configs (the level boss and the showcase enemies carry their own body
 // model; absent = the type/shape's default model).
-const modelSchema = z.object({
+export const modelSchema = z.object({
   url: z.string(),
   node: z.string(),
 });

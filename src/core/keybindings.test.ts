@@ -203,12 +203,6 @@ describe("getCameraMovesForEvent", () => {
     expect(
       getCameraMovesForEvent(DEFAULT_KEYBINDINGS, event("KeyD"), "down")
     ).toEqual(["right"]);
-    expect(
-      getCameraMovesForEvent(DEFAULT_KEYBINDINGS, event("KeyE"), "down")
-    ).toEqual(["up"]);
-    expect(
-      getCameraMovesForEvent(DEFAULT_KEYBINDINGS, event("KeyQ"), "down")
-    ).toEqual(["down"]);
   });
 
   it("always maps arrow keys to camera moves", () => {
@@ -277,12 +271,12 @@ describe("getCameraMovesForEvent", () => {
   it("clears every movement bound to the same code on up", () => {
     const config = {
       ...DEFAULT_KEYBINDINGS,
-      cameraUp: "KeyW",
+      cameraBackward: "KeyW",
     };
 
     expect(getCameraMovesForEvent(config, event("KeyW"), "up").sort()).toEqual([
+      "backward",
       "forward",
-      "up",
     ]);
   });
 });

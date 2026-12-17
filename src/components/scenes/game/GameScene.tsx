@@ -115,7 +115,6 @@ export const GameScene: React.FC<GameSceneProps> = ({
 
       <GameCamera
         movementSpeed={10}
-        rotationSensitivity={0.002}
         shouldStopCamera={shouldStopCamera}
         paused={gameStatus === "paused"}
       />

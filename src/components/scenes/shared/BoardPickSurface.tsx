@@ -5,6 +5,10 @@ import { Mesh, MeshBasicMaterial, SphereGeometry } from "three";
 
 import { resolveBoardPickCell } from "../../../utils/boardPickCell";
 import {
+  isBoardClickPinchSuppressed,
+  resetBoardClickSuppression,
+} from "../../../utils/pinchClickSuppression";
+import {
   getPlanetRadius,
   getPlanetSphereCenter,
 } from "../../../utils/planetSurfaceMapping";
@@ -116,6 +120,15 @@ export const BoardPickSurface: FC<BoardPickSurfaceProps> = memo(
     const onClick = useCallback(
       (event: ThreeEvent<MouseEvent>) => {
         if (event.delta > CLICK_DRAG_TOLERANCE) return;
+        // A two-finger pinch zoom ends with a pointerup that R3F would
+        // dispatch as a click; the camera arms the suppression when the pinch
+        // ends so a pinch never places a tower by accident. Consume it here so
+        // only that one release click is swallowed — a deliberate click after
+        // the pinch (its own pointerdown clears the flag) still places.
+        if (isBoardClickPinchSuppressed()) {
+          resetBoardClickSuppression();
+          return;
+        }
         const cell = resolveBoardPickCell(
           event.ray,
           radius,

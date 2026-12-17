@@ -147,10 +147,6 @@ export const SOUND_CONFIGS = defineSoundConfigs(
       category: "sfx",
       spatial: false,
     },
-    [GameEvent.TOUCH_CAMERA_ROTATE]: {
-      category: "sfx",
-      spatial: false,
-    },
   },
   forEvents<GameEvent>()
 );
@@ -255,10 +251,6 @@ export type AudioEventDataMap = {
   touch_camera_move: {
     move: CameraMove;
     down: boolean;
-  };
-  touch_camera_rotate: {
-    deltaX: number;
-    deltaY: number;
   };
 };
 

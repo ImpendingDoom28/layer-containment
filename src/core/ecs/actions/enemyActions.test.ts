@@ -124,6 +124,7 @@ describe("enemyActions", () => {
 
   it("sets the initial facing along the path at spawn", () => {
     levelActions(testWorld).spawnLevelEntity({
+      run: 1,
       gridSize: 10,
       radius: 50,
       gridOffset: 0,
@@ -163,6 +164,7 @@ describe("enemyActions", () => {
 
   it("gives split children the path direction at their spawn point", () => {
     levelActions(testWorld).spawnLevelEntity({
+      run: 1,
       gridSize: 10,
       radius: 50,
       gridOffset: 0,

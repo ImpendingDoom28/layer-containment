@@ -57,7 +57,7 @@ export const runMainMenuAmbientSpawnSystem = (
   // spawn portals have finished rising out of the scorch (the same gate the
   // wave system uses for wave 1); without it the first enemies spawn at the
   // first waypoint, in mid-air, before the portals are even on the ground.
-  if (!isRevealSettled(simulationTimeSeconds)) return;
+  if (!isRevealSettled(world, simulationTimeSeconds)) return;
 
   const state = spawner.get(AmbientSpawnState)!;
   // `lastSpawnAt` is seeded at 0 (the default), so a fresh spawner measures the

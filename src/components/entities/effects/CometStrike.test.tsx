@@ -5,6 +5,7 @@ import { WorldProvider } from "koota/react";
 import { world } from "../../../core/ecs/world";
 import { useGameStore } from "../../../core/stores/useGameStore";
 import { useLevelStore } from "../../../core/stores/useLevelStore";
+import { CometReveal, IsLevel, LevelRun } from "../../../core/ecs/traits/level";
 import type { LevelConfigData } from "../../../core/configs/levelConfig";
 import { CometStrike } from "./CometStrike";
 
@@ -12,7 +13,9 @@ import { CometStrike } from "./CometStrike";
 // (it needs a real WebGL scene + clock). Mock it to a no-op `<group>` and
 // capture its callbacks so a test can drive the strike's lifecycle. `vi.hoisted`
 // keeps the capture array alive above the hoisted mock factory.
-const fxProps = vi.hoisted(() => [] as { onImpact?: (simTime: number) => void }[]);
+const fxProps = vi.hoisted(
+  () => [] as { onImpact?: (simTime: number) => void }[]
+);
 vi.mock("./CometStrikeFX", () => ({
   CometStrikeFX: (props: { onImpact?: (simTime: number) => void }) => {
     fxProps.push(props);
@@ -43,8 +46,14 @@ const levelData: LevelConfigData = {
   gridSize: 4,
   // Two spawn portals; each portal's flat position is its first waypoint.
   pathWaypoints: [
-    [{ x: 1, y: 0, z: 2 }, { x: 3, y: 0, z: 4 }],
-    [{ x: 0, y: 0, z: 1 }, { x: 2, y: 0, z: 3 }],
+    [
+      { x: 1, y: 0, z: 2 },
+      { x: 3, y: 0, z: 4 },
+    ],
+    [
+      { x: 0, y: 0, z: 1 },
+      { x: 2, y: 0, z: 3 },
+    ],
   ],
   waveConfigs: [],
   waters: [],
@@ -58,6 +67,20 @@ const levelData: LevelConfigData = {
 };
 
 const fxCount = () => fxProps.length;
+
+// The comet reveal now lives on the world's `IsLevel` entity (the
+// `CometReveal` trait), keyed by the level's `LevelRun` id.
+const getReveal = () => world.queryFirst(IsLevel)?.get(CometReveal) ?? null;
+const getRun = () => world.queryFirst(IsLevel)?.get(LevelRun)?.run ?? 0;
+const setReveal = (
+  reveal: {
+    run: number;
+    phase: "armed" | "revealed";
+    revealedAt?: number;
+  } | null
+): void => {
+  world.queryFirst(IsLevel)?.set(CometReveal, reveal);
+};
 
 describe("CometStrike", () => {
   beforeEach(() => {
@@ -82,9 +105,9 @@ describe("CometStrike", () => {
     // mount the reveal for the current run is `null` (never armed), so the
     // catch-up arms it.
     useLevelStore.getState().initializeLevelState(world, levelData, 1);
-    const run = useLevelStore.getState().levelEnterRun;
+    const run = getRun();
     // Never armed yet: the event fired before any scene was subscribed.
-    useLevelStore.getState().setCometReveal(null);
+    setReveal(null);
     const before = fxCount();
 
     const renderer = await ReactThreeTestRenderer.create(
@@ -94,7 +117,7 @@ describe("CometStrike", () => {
     );
     try {
       // On mount, the catch-up arms the reveal and mounts one FX per portal.
-      expect(useLevelStore.getState().cometReveal).toEqual({
+      expect(getReveal()).toEqual({
         run,
         phase: "armed",
       });
@@ -104,7 +127,7 @@ describe("CometStrike", () => {
       // of the rock) and stamps the impact's simulation time, so the wave
       // system can hold wave 1 until the portals settle.
       fxProps[before].onImpact?.(1.2);
-      expect(useLevelStore.getState().cometReveal).toEqual({
+      expect(getReveal()).toEqual({
         run,
         phase: "revealed",
         revealedAt: 1.2,
@@ -120,19 +143,19 @@ describe("CometStrike", () => {
     // is hidden. On remount the catch-up must re-arm the strike (not skip it),
     // or the portal stays hidden indefinitely.
     useLevelStore.getState().initializeLevelState(world, levelData, 1);
-    const run = useLevelStore.getState().levelEnterRun;
+    const run = getRun();
 
     const first = await ReactThreeTestRenderer.create(
       <WorldProvider world={world}>
         <CometStrike />
       </WorldProvider>
     );
-    expect(useLevelStore.getState().cometReveal).toEqual({
+    expect(getReveal()).toEqual({
       run,
       phase: "armed",
     });
     await first.unmount(); // tears the FX down; the reveal stays `armed`
-    expect(useLevelStore.getState().cometReveal).toEqual({
+    expect(getReveal()).toEqual({
       run,
       phase: "armed",
     });
@@ -146,7 +169,7 @@ describe("CometStrike", () => {
     try {
       // Re-armed: the FX is mounted again and the reveal still arms this run.
       expect(fxCount()).toBe(before + 2);
-      expect(useLevelStore.getState().cometReveal).toEqual({
+      expect(getReveal()).toEqual({
         run,
         phase: "armed",
       });
@@ -159,11 +182,11 @@ describe("CometStrike", () => {
     // The level is loaded (run N) and its strike has already completed (the
     // reveal is `revealed` for run N). Mounting must not arm the same run
     // again, or the portals would hide a second time. The completed state is
-    // set directly on the store (not via the `LEVEL_ENTERED` emit) so the
+    // set directly on the world (not via the `LEVEL_ENTERED` emit) so the
     // assertion is isolated from any cross-test subscription.
     useLevelStore.getState().initializeLevelState(world, levelData, 1);
-    const run = useLevelStore.getState().levelEnterRun;
-    useLevelStore.getState().setCometReveal({ run, phase: "revealed" });
+    const run = getRun();
+    setReveal({ run, phase: "revealed" });
 
     const before = fxCount();
     const renderer = await ReactThreeTestRenderer.create(
@@ -174,7 +197,7 @@ describe("CometStrike", () => {
     try {
       // No replay: the completed reveal for the current run is left alone.
       expect(fxCount()).toBe(before);
-      expect(useLevelStore.getState().cometReveal).toEqual({
+      expect(getReveal()).toEqual({
         run,
         phase: "revealed",
       });
@@ -198,7 +221,7 @@ describe("CometStrike", () => {
       </WorldProvider>
     );
     try {
-      expect(useLevelStore.getState().cometReveal).toBe(null);
+      expect(getReveal()).toBe(null);
       expect(fxCount()).toBe(before);
     } finally {
       await renderer.unmount();

@@ -130,6 +130,7 @@ beforeEach(() => {
   // load spawns. A zero-sized level maps every flat point to the same pole,
   // which is what the trail/homing tests below expect.
   levelActions(world).spawnLevelEntity({
+    run: 1,
     gridSize: 0,
     radius: getPlanetRadius(0, 1),
     gridOffset: 0,
@@ -297,6 +298,7 @@ describe("useInstancedProjectiles trails", () => {
       // waypoints) from the `IsLevel` entity, so the field change must land
       // there too — not just the store.
       levelActions(world).spawnLevelEntity({
+        run: 1,
         gridSize: 10,
         radius: getPlanetRadius(10, 1),
         gridOffset: 0,
@@ -352,6 +354,7 @@ describe("useInstancedProjectiles trails", () => {
       ]);
       useGameStore.setState({ tileSize: 1 });
       levelActions(world).spawnLevelEntity({
+        run: 1,
         gridSize: 10,
         radius: getPlanetRadius(10, 1),
         gridOffset: 0,
@@ -466,6 +469,7 @@ describe("useInstancedProjectiles trails", () => {
       ]);
       useGameStore.setState({ tileSize: 1 });
       levelActions(world).spawnLevelEntity({
+        run: 1,
         gridSize: 10,
         radius: getPlanetRadius(10, 1),
         gridOffset: 0,

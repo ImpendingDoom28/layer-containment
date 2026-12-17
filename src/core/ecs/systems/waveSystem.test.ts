@@ -9,6 +9,7 @@ import { waveActions } from "../actions/waveActions";
 import { getEnemySnapshots } from "../selectors/enemySnapshots";
 import { getTowersFromWorld } from "../selectors/towerSnapshots";
 import { EnemyState, IsBoss, type EnemyStateData } from "../traits/enemy";
+import { CometReveal, IsLevel, LevelRun } from "../traits/level";
 import { IsRun, requestWin, UpgradeStack } from "../traits/gameRun";
 import {
   IsPendingSpawn,
@@ -162,6 +163,7 @@ const spawnLevelPlan = (
   boss: BossConfig | null = null
 ): void =>
   levelActions(testWorld).spawnLevelEntity({
+    run: 1,
     gridSize: 10,
     radius: 50,
     gridOffset: 0,
@@ -202,16 +204,39 @@ const getCurrentWave = (): number =>
   testWorld.queryFirst(IsRun)?.get(WaveCounter)?.currentWave ?? 0;
 
 /** The wave system's published readiness flags (the wave-state entity). */
-const getWaveReadiness = (): { nextWaveReady: boolean; revealSettled: boolean } => {
+const getWaveReadiness = (): {
+  nextWaveReady: boolean;
+  revealSettled: boolean;
+} => {
   const entity = testWorld.queryFirst(IsWaveState);
   const readiness = entity?.get(WaveReadiness);
   if (!readiness) throw new Error("no wave-state entity");
-  return { nextWaveReady: readiness.nextWaveReady, revealSettled: readiness.revealSettled };
+  return {
+    nextWaveReady: readiness.nextWaveReady,
+    revealSettled: readiness.revealSettled,
+  };
 };
 
 /** The pending wave-cleared pulse receipts (drained by the event sink). */
 const countPulseReceipts = (): number =>
   testWorld.query(waveClearedPulseReceipt).length;
+
+/** Writes the level entity's comet reveal (the `CometReveal` trait). */
+const setCometReveal = (
+  reveal: {
+    run: number;
+    phase: "armed" | "revealed";
+    revealedAt?: number;
+  } | null
+): void => {
+  const level = testWorld.queryFirst(IsLevel);
+  if (!level) throw new Error("no level entity");
+  level.set(CometReveal, reveal);
+};
+
+/** The level entity's run id (the `LevelRun` trait). */
+const getLevelRun = (): number =>
+  testWorld.queryFirst(IsLevel)?.get(LevelRun)?.run ?? 0;
 
 describe("runWaveSystem", () => {
   beforeEach(() => {
@@ -493,10 +518,10 @@ describe("runWaveSystem", () => {
   });
 
   it("does not offer or start wave 1 while the comet is still in flight", () => {
-    const run = useLevelStore.getState().levelEnterRun;
+    const run = getLevelRun();
     // The comet is in flight (the reveal is `armed`): the portals have not
     // been struck yet, so wave 1 must not be offered or started.
-    useLevelStore.getState().setCometReveal({ run, phase: "armed" });
+    setCometReveal({ run, phase: "armed" });
 
     tick(1);
     expect(getWaveReadiness().revealSettled).toBe(false);
@@ -508,10 +533,10 @@ describe("runWaveSystem", () => {
   });
 
   it("holds wave 1 until the comet reveal has settled on the ground", () => {
-    const run = useLevelStore.getState().levelEnterRun;
+    const run = getLevelRun();
     // The comet struck at sim time 1.0. The reveal settles 1.3s after the
     // impact (the portal's 1.0s rise + a 0.3s buffer), i.e. at sim time 2.3.
-    useLevelStore.getState().setCometReveal({
+    setCometReveal({
       run,
       phase: "revealed",
       revealedAt: 1.0,
@@ -536,8 +561,8 @@ describe("runWaveSystem", () => {
     // A reveal left over from an earlier level (a different run id) must not
     // hold the current level's wave 1: it belongs to a level that is no
     // longer loaded.
-    const run = useLevelStore.getState().levelEnterRun;
-    useLevelStore.getState().setCometReveal({
+    const run = getLevelRun();
+    setCometReveal({
       run: run + 1000,
       phase: "armed",
     });
@@ -666,7 +691,9 @@ describe("runWaveSystem", () => {
       // The receipt carries the clear's simulation time (the event payload's
       // documented contract).
       const receipt = testWorld.queryFirst(waveClearedPulseReceipt)!;
-      expect(receipt.get(waveClearedPulseReceipt)!.clearedAt).toBeGreaterThan(0);
+      expect(receipt.get(waveClearedPulseReceipt)!.clearedAt).toBeGreaterThan(
+        0
+      );
 
       // The second wave gets its own beat when it clears.
       startWave();

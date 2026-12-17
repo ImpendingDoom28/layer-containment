@@ -115,6 +115,7 @@ const shots = (): ProjectileStateData[] => {
 // buildings) from the `IsLevel` entity — the same one the level load spawns.
 const spawnLevel = (buildings: Building[] = []) =>
   levelActions(testWorld).spawnLevelEntity({
+    run: 1,
     gridSize: 8,
     radius: getPlanetRadius(8, 1),
     gridOffset: 0,

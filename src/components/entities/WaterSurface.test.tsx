@@ -44,6 +44,7 @@ const setupStores = () => {
   // (the simulation and the view read the same source), so the test spawns
   // the level entity with the same grid size the store carries.
   levelActions(testWorld).spawnLevelEntity({
+    run: 1,
     gridSize,
     radius: getPlanetRadius(gridSize, tileSize),
     gridOffset: 0,

@@ -139,3 +139,29 @@ export type LevelBlockageData = TileBlockage | null;
  */
 export const LevelProjectiles = trait((): Projectile[] => []);
 export type LevelProjectilesData = Projectile[];
+
+/**
+ * SoA: the load's monotonic id (the level store's `levelEnterRun` counter),
+ * stamped here so the world-side reveal gate can match a reveal's `run`
+ * against the current load without reading the store. Every (re)load gets a
+ * fresh id, so a stale reveal left by a previous scene can never match.
+ */
+export const LevelRun = trait({ run: 0 });
+
+/**
+ * AoS: the level's comet reveal — `null` when no reveal is in flight, else
+ * the load's `run`, its `phase` (`armed` = the comet is still in flight,
+ * `revealed` = it has struck and the portals are rising) and the view-clock
+ * time the impact landed (`revealedAt`). The `CometStrike` orchestrator arms
+ * it and flips it to `revealed`; the wave-1 gate (`revealSettle`) and the
+ * main-menu ambient spawner read it to hold the first spawns until the
+ * portals have settled. Torn down with the level entity, so a stale reveal
+ * from a previous load can never leak into the next one.
+ */
+export type CometReveal = {
+  run: number;
+  phase: "armed" | "revealed";
+  revealedAt?: number;
+};
+export const CometReveal = trait((): CometReveal | null => null);
+export type CometRevealData = CometReveal | null;

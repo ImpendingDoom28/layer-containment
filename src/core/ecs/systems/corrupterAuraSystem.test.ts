@@ -57,6 +57,7 @@ const isDisabled = (towerId: number): boolean => {
 
 const spawnLevel = () =>
   levelActions(testWorld).spawnLevelEntity({
+    run: 1,
     gridSize: 8,
     radius: getPlanetRadius(8, 1),
     gridOffset: 0,

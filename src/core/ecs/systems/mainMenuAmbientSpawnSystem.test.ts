@@ -13,6 +13,7 @@ import type {
   EnemyUpgradeConfig,
 } from "../../types/game";
 import { AmbientSpawnState, IsAmbientSpawner } from "../traits/ambient";
+import { CometReveal, IsLevel, LevelRun } from "../traits/level";
 import { spawnLevelEnemy } from "../spawnLevelEnemy";
 import { runMainMenuAmbientSpawnSystem } from "./mainMenuAmbientSpawnSystem";
 
@@ -46,7 +47,6 @@ describe("runMainMenuAmbientSpawnSystem", () => {
     enemyActions(testWorld).clearAllEnemies();
     for (const entity of testWorld.query(IsAmbientSpawner)) entity.destroy();
     useLevelStore.getState().resetLevelState(testWorld);
-    useLevelStore.getState().setCometReveal(null);
     useGameStore.setState({
       gameStatus: "menu",
       enemyTypes: {
@@ -62,6 +62,7 @@ describe("runMainMenuAmbientSpawnSystem", () => {
     // the level's static data, read by the system from the `IsLevel` entity
     // (no store in the sim).
     levelActions(testWorld).spawnLevelEntity({
+      run: 1,
       gridSize: 10,
       radius: 50,
       gridOffset: 0,
@@ -96,15 +97,15 @@ describe("runMainMenuAmbientSpawnSystem", () => {
   });
 
   it("holds ambient spawns until the comet reveal has settled", () => {
-    const run = useLevelStore.getState().levelEnterRun;
+    const run = testWorld.queryFirst(IsLevel)?.get(LevelRun)?.run ?? 0;
     // The comet is in flight (the reveal is `armed`): no spawns, however far
     // past the spawn interval we are.
-    useLevelStore.getState().setCometReveal({ run, phase: "armed" });
+    testWorld.queryFirst(IsLevel)?.set(CometReveal, { run, phase: "armed" });
     tick(100);
     expect(enemyActions(testWorld).getLivingEnemyCount()).toBe(0);
 
     // Once the reveal has cleared (no current run's reveal), spawns resume.
-    useLevelStore.getState().setCometReveal(null);
+    testWorld.queryFirst(IsLevel)?.set(CometReveal, null);
     tick(100);
     expect(enemyActions(testWorld).getLivingEnemyCount()).toBeGreaterThan(0);
   });

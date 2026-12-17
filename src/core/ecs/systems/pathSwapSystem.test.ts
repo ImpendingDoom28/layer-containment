@@ -72,6 +72,7 @@ describe("pathSwapSystem", () => {
     enemyActions(testWorld).clearAllEnemies();
     // The system reads the paths from the level entity (no store in the sim).
     levelActions(testWorld).spawnLevelEntity({
+      run: 1,
       gridSize: 10,
       radius: 50,
       gridOffset: 0,
@@ -339,6 +340,7 @@ describe("pathSwapSystem", () => {
       { x: 93.5, y: 0, z: -9.5 },
     ];
     levelActions(testWorld).spawnLevelEntity({
+      run: 1,
       gridSize: 10,
       radius: 50,
       gridOffset: 0,

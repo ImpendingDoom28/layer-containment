@@ -102,6 +102,7 @@ beforeEach(() => {
   // from the world's `IsLevel` entity now, so the fixture spawns one on
   // `testWorld` (the hook under test acts on that world).
   levelActions(testWorld).spawnLevelEntity({
+    run: 1,
     gridSize: 8,
     radius: getPlanetRadius(8, 1),
     gridOffset: 0,

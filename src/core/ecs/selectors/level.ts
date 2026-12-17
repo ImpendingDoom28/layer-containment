@@ -21,6 +21,7 @@ import {
   LevelGrid,
   LevelProjectiles,
   LevelPaths,
+  LevelRun,
   LevelWaves,
   LevelWaters,
 } from "../traits/level";
@@ -32,6 +33,8 @@ import {
  * a `testWorld` + one `spawnLevelEntity` call needs no zustand.
  */
 export type LevelData = {
+  /** The load's monotonic id (the level store's `levelEnterRun` counter). */
+  run: number;
   gridSize: number;
   radius: number;
   gridOffset: number;
@@ -58,28 +61,30 @@ export const getLevel = (world: World): LevelData | null => {
   const grid = entity.get(LevelGrid);
   const paths = entity.get(LevelPaths);
   const waves = entity.get(LevelWaves);
-    const boss = entity.get(LevelBoss);
-    const buildings = entity.get(LevelBuildings);
-    const enemyWeights = entity.get(LevelEnemyWeights);
-    const waters = entity.get(LevelWaters);
-    const canyons = entity.get(LevelCanyons);
-    const blockage = entity.get(LevelBlockage);
-    const projectiles = entity.get(LevelProjectiles);
-    if (
-      !grid ||
-      !paths ||
-      !waves ||
-      boss === undefined ||
-      buildings === undefined ||
-      enemyWeights === undefined ||
-      waters === undefined ||
-      canyons === undefined ||
-      blockage === undefined ||
-      projectiles === undefined
-    ) {
-      return null;
-    }
+  const boss = entity.get(LevelBoss);
+  const buildings = entity.get(LevelBuildings);
+  const enemyWeights = entity.get(LevelEnemyWeights);
+  const waters = entity.get(LevelWaters);
+  const canyons = entity.get(LevelCanyons);
+  const blockage = entity.get(LevelBlockage);
+  const projectiles = entity.get(LevelProjectiles);
+  const run = entity.get(LevelRun)?.run ?? 0;
+  if (
+    !grid ||
+    !paths ||
+    !waves ||
+    boss === undefined ||
+    buildings === undefined ||
+    enemyWeights === undefined ||
+    waters === undefined ||
+    canyons === undefined ||
+    blockage === undefined ||
+    projectiles === undefined
+  ) {
+    return null;
+  }
   return {
+    run,
     gridSize: grid.gridSize,
     radius: grid.radius,
     gridOffset: grid.gridOffset,

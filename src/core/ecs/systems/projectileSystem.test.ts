@@ -44,6 +44,7 @@ const config = { hitThreshold: 20, beamDuration: 0.15 };
 // every flat point to the same pole, which is all these tests need.
 const spawnLevel = (targetWorld = world) => {
   levelActions(targetWorld).spawnLevelEntity({
+    run: 1,
     gridSize: 0,
     radius: getPlanetRadius(0, 1),
     gridOffset: 0,

@@ -13,6 +13,7 @@ import type {
 import type { QuestConfig } from "../../types/quests";
 import type { TileBlockage } from "../../../utils/tilePlacement";
 import {
+  CometReveal,
   IsLevel,
   LevelBoss,
   LevelBuildings,
@@ -22,6 +23,7 @@ import {
   LevelGrid,
   LevelProjectiles,
   LevelPaths,
+  LevelRun,
   LevelWaves,
   LevelWaters,
 } from "../traits/level";
@@ -35,6 +37,8 @@ import { LevelQuests } from "../traits/quest";
  * test) assembles it once and hands it over.
  */
 export type LevelEntityData = {
+  /** The load's monotonic id (the level store's `levelEnterRun` counter). */
+  run: number;
   gridSize: number;
   radius: number;
   gridOffset: number;
@@ -72,6 +76,8 @@ export const levelActions = createActions((world) => ({
     }
     world.spawn(
       IsLevel,
+      LevelRun({ run: data.run }),
+      CometReveal(),
       LevelGrid({
         gridSize: data.gridSize,
         radius: data.radius,

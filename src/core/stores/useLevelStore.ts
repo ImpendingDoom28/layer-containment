@@ -39,20 +39,6 @@ import { world } from "../ecs/world";
 import type { TileData } from "../types/utils";
 import { useGameStore } from "./useGameStore";
 
-/**
- * A comet reveal in progress for a given run: `phase` `armed` hides the
- * scene's spawn portals (the comet is still in flight); `phase` `revealed`
- * means the comet has struck and the portals grow out of the scorch.
- * `revealedAt` is the simulation time of the first impact (set when the
- * phase flips to `revealed`); the wave system uses it to hold wave 1 until
- * the portals have settled on the ground.
- */
-export type CometReveal = {
-  run: number;
-  phase: "armed" | "revealed";
-  revealedAt?: number;
-};
-
 type LevelStoreState = {
   gridSize: number;
   waters: WaterBody[];
@@ -79,19 +65,6 @@ type LevelStoreState = {
    * replays the comet reveal even on the same level).
    */
   levelEnterRun: number;
-  /**
-   * The in-flight (armed) or struck (revealed) comet for the current run, so
-   * the scene's spawn portals know whether to hide (armed) or reveal. `null`
-   * when no comet is active (rest). Keyed to the level's monotonic load id:
-   * the scene's `CometStrike` orchestrator arms it on each load and `Path`
-   * only applies a reveal whose `run` matches the level's id, so a stale
-   * reveal left by a previous scene can never match a new scene's level and
-   * no reset is needed on scene unmount. Also the recovery marker for the
-   * mount-time catch-up (a scene that mounts after its level was already
-   * loaded re-arms an in-flight or never-armed strike for the current run,
-   * and never re-arms one that has completed).
-   */
-  cometReveal: CometReveal | null;
   hoveredTile: TileData | null;
   /**
    * Precomputed static blockage (paths, water, canyons, buildings) for the
@@ -113,7 +86,6 @@ type LevelStoreActions = {
   removeProjectile: (projectileId: number) => void;
   resetLevelState: (world: World) => void;
   setHoveredTile: (tile: TileData | null) => void;
-  setCometReveal: (reveal: CometReveal | null) => void;
   setLevelLoadError: (error: string | null) => void;
   retryLevelLoad: () => void;
   initializeLevelState: (
@@ -142,7 +114,6 @@ const DEFAULT_STATE: LevelStoreState = {
   levelLoadError: null,
   levelLoadRetryToken: 0,
   levelEnterRun: 0,
-  cometReveal: null,
   hoveredTile: null,
   tileBlockage: null,
 };
@@ -227,13 +198,16 @@ export const useLevelStore = create<LevelStore>((set) => ({
     // The level's static data is published as a single world entity so the
     // simulation reads it from the world (paths, grid radius, wave plan,
     // boss, LOS buildings, waters, canyons, blockage) instead of this store —
-    // the pipeline becomes
-    // portable to a plain `testWorld`. It must exist before any enemy
-    // spawns: `spawnEnemy` derives each enemy's initial facing (the
-    // direction along the path) from the level entity's waypoints. The
-    // store above stays as the view layer's cache (the HUD, the placement
-    // overlay, the level picker all read it).
+    // the pipeline becomes portable to a plain `testWorld`. The load's `run`
+    // id (the monotonic counter the store bumps below) is stamped here too, so
+    // the world-side comet-reveal gate can match a reveal's `run` against the
+    // current load. It must exist before any enemy spawns: `spawnEnemy`
+    // derives each enemy's initial facing (the direction along the path) from
+    // the level entity's waypoints. The store above stays as the view layer's
+    // cache (the HUD, the placement overlay, the level picker all read it).
+    const levelRun = useLevelStore.getState().levelEnterRun + 1;
     levelActions(world).spawnLevelEntity({
+      run: levelRun,
       gridSize,
       radius: getPlanetRadius(gridSize, tileSize),
       gridOffset,
@@ -305,7 +279,7 @@ export const useLevelStore = create<LevelStore>((set) => ({
     // one-shot load comet. The event carries the portals' flat-field
     // positions; the scene maps them onto the planet surface itself. A scene
     // that mounts *after* this load (the game flow) re-arms the strike on
-    // mount from `cometReveal` (a `null` or other-run armed reveal) and skips
+    // mount from the world's `CometReveal` (a `null` or other-run armed reveal) and skips
     // one that has already completed. The level's declarative quests were
     // stamped onto the `IsLevel` entity with the rest of the static level
     // data; the run's live counters live on the per-run `IsQuests` entity.
@@ -358,10 +332,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
 
   setHoveredTile: (tile) => {
     set({ hoveredTile: tile });
-  },
-
-  setCometReveal: (reveal) => {
-    set({ cometReveal: reveal });
   },
 
   setLevelLoadError: (error) => {
@@ -424,9 +394,8 @@ export const useLevelStore = create<LevelStore>((set) => ({
       ...DEFAULT_STATE,
       // Keep the load id monotonic across resets so every (re)load gets a
       // unique id and a restart replays the comet reveal even on the same
-      // level. (`cometReveal` is already `null` in the default state, so any
-      // in-flight reveal is cleared automatically — and its `run` no longer
-      // matches the next load, so a stale armed reveal can never leak into it.)
+      // level. The level entity (with its comet reveal) is torn down above, so
+      // a stale armed reveal can never leak into the next load.
       levelEnterRun: state.levelEnterRun,
     }));
   },
@@ -480,7 +449,4 @@ export const tileBlockageSelector = (state: LevelStore) => state.tileBlockage;
 export const getTilePlacementStateSelector = (state: LevelStore) =>
   state.getTilePlacementState;
 export const levelEnterRunSelector = (state: LevelStore) => state.levelEnterRun;
-export const cometRevealSelector = (state: LevelStore) => state.cometReveal;
-export const setCometRevealSelector = (state: LevelStore) =>
-  state.setCometReveal;
 export const enemyWeightsSelector = (state: LevelStore) => state.enemyWeights;

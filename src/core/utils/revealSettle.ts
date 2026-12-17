@@ -1,5 +1,7 @@
+import type { World } from "koota";
+
 import { PORTAL_REVEAL_DURATION_S } from "../../constants/cometReveal";
-import { useLevelStore } from "../stores/useLevelStore";
+import { IsLevel, CometReveal, LevelRun } from "../ecs/traits/level";
 
 // How long (simulation seconds) after the comet's impact the spawn portals
 // are considered "still settling". The portal rises out of the scorch over
@@ -18,16 +20,24 @@ const COMET_SETTLE_SECONDS = PORTAL_REVEAL_DURATION_S + 0.3;
  * flight (`armed`) or the portals are still rising, it is not settled, so the
  * first wave and the main menu's ambient spawns must not start.
  *
+ * Reads the reveal from the world's `IsLevel` entity (the `CometReveal` trait
+ * and its `LevelRun` id) — the same source the `CometStrike` orchestrator
+ * writes — so the gate is portable to a plain `testWorld`.
+ *
  * Shared by the wave system (which holds wave 1) and the main menu scene (which
  * holds its ambient spawns) so both gate on the same notion of "the portals
  * have landed".
  */
 export const isRevealSettled = (
+  world: World,
   simulationTimeSeconds: number
 ): boolean => {
-  const { cometReveal, levelEnterRun } = useLevelStore.getState();
-  if (cometReveal === null) return true;
-  if (cometReveal.run !== levelEnterRun) return true;
+  const level = world.queryFirst(IsLevel);
+  if (!level) return true;
+  const cometReveal = level.get(CometReveal);
+  if (cometReveal === null || cometReveal === undefined) return true;
+  const run = level.get(LevelRun)?.run ?? 0;
+  if (cometReveal.run !== run) return true;
   if (cometReveal.phase === "armed") return false;
   const revealedAt = cometReveal.revealedAt;
   if (revealedAt === undefined) return false;

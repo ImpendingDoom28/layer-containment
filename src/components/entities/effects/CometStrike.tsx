@@ -3,8 +3,8 @@ import { Quaternion } from "three";
 import { useWorld } from "koota/react";
 
 import { useGameStore } from "../../../core/stores/useGameStore";
-import { useLevelStore } from "../../../core/stores/useLevelStore";
 import { getLevel } from "../../../core/ecs/selectors/level";
+import { CometReveal, IsLevel } from "../../../core/ecs/traits/level";
 import {
   flatFieldToSphereSurface,
   getPlanetRadius,
@@ -37,14 +37,15 @@ type Strike = {
  * moment it impacts.
  *
  * This component is the single orchestrator for the reveal. On each load it:
- * (1) arms the reveal in the level store (`cometReveal` set to the load's run,
- * phase `armed`), so the scene's `Path` portals hide themselves; and (2) maps
- * the portals' flat-field positions onto the planet surface and mounts one
- * `CometStrikeFX` per portal. When a strike lands, its `onImpact` flips the
- * reveal to `revealed`, so the portals grow out of the rock in lockstep.
+ * (1) arms the reveal on the world's `IsLevel` entity (`CometReveal` set to
+ * the load's run, phase `armed`), so the scene's `Path` portals hide
+ * themselves; and (2) maps the portals' flat-field positions onto the planet
+ * surface and mounts one `CometStrikeFX` per portal. When a strike lands, its
+ * `onImpact` flips the reveal to `revealed`, so the portals grow out of the
+ * rock in lockstep.
  *
  * It is view-side only: the FX animates on the pause-aware simulation clock,
- * and the store field is what the portals read (they match the reveal's `run`
+ * and the world trait is what the portals read (they match the reveal's `run`
  * against the level's id, so a stale reveal left by a previous scene is
  * ignored). One strike batch per load; the event never re-fires while a
  * scene is alive, so the orchestrator never re-arms mid-flight.
@@ -70,10 +71,10 @@ export const CometStrike: FC = () => {
   // camera punch fires exactly once, aimed at the first portal's impact.
   const revealOnImpact = useCallback(
     (impactFlat: { x: number; z: number }, simTime: number) => {
-      const store = useLevelStore.getState();
-      const reveal = store.cometReveal;
+      const levelEntity = world.queryFirst(IsLevel);
+      const reveal = levelEntity?.get(CometReveal);
       if (reveal && reveal.phase === "armed") {
-        store.setCometReveal({
+        levelEntity?.set(CometReveal, {
           run: reveal.run,
           phase: "revealed",
           revealedAt: simTime,
@@ -86,7 +87,7 @@ export const CometStrike: FC = () => {
         }
       }
     },
-    []
+    [world]
   );
 
   // Arm the reveal and mount a `CometStrikeFX` for each spawn portal of the
@@ -105,7 +106,7 @@ export const CometStrike: FC = () => {
       // Arm the reveal first (before the FX mounts) so the portals are
       // hidden from the very first frame of the comet's flight. A fresh load
       // also re-arms the camera-punch guard, so the next load punches again.
-      useLevelStore.getState().setCometReveal({ run, phase: "armed" });
+      world.queryFirst(IsLevel)?.set(CometReveal, { run, phase: "armed" });
       punchEmittedRef.current = false;
 
       setStrikes(
@@ -135,7 +136,7 @@ export const CometStrike: FC = () => {
         })
       );
     },
-    [getNextId]
+    [getNextId, world]
   );
 
   useEffect(() => {
@@ -147,12 +148,12 @@ export const CometStrike: FC = () => {
       GameEvent.LEVEL_ENTERED,
       onLevelEntered
     );
-    // Do NOT clear `cometReveal` here. A reveal left by a previous scene is
+    // Do NOT clear the reveal here. A reveal left by a previous scene is
     // already harmless: `Path` only applies it when its `run` matches the
-    // level's monotonic `levelEnterRun`, and every load gets a fresh id, so a
-    // stale reveal can never match the level a new scene displays. Clearing it
-    // on unmount would also break React StrictMode's simulated unmount (it
-    // would wipe the reveal the mount-time catch-up below just armed).
+    // level's monotonic id, and every load gets a fresh id, so a stale reveal
+    // can never match the level a new scene displays. Clearing it on unmount
+    // would also break React StrictMode's simulated unmount (it would wipe the
+    // reveal the mount-time catch-up below just armed).
     return () => {
       unsubscribe();
     };
@@ -172,19 +173,21 @@ export const CometStrike: FC = () => {
   // before the scene mounts, so the game scene always mounts with `gridSize`
   // 0 and never arms a stale (menu) reveal.
   useEffect(() => {
-    const { levelEnterRun, cometReveal } = useLevelStore.getState();
     const level = getLevel(world);
     const gridSize = level?.gridSize ?? 0;
     const pathWaypoints = level?.pathWaypoints ?? [];
+    const levelRun = level?.run ?? 0;
+    const levelEntity = world.queryFirst(IsLevel);
+    const cometReveal = levelEntity?.get(CometReveal) ?? null;
     const currentRunDone =
       cometReveal !== null &&
-      cometReveal.run === levelEnterRun &&
+      cometReveal.run === levelRun &&
       cometReveal.phase === "revealed";
     if (gridSize <= 0 || currentRunDone) {
       return;
     }
     playStrikes(
-      levelEnterRun,
+      levelRun,
       pathWaypoints
         .filter((path) => path.length > 0)
         .map((path) => ({ x: path[0].x, z: path[0].z }))

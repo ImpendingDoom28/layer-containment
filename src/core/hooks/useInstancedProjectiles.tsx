@@ -1,12 +1,19 @@
 /**
  * React Three Fiber Hook for Instanced Projectile Rendering
  *
- * Manages projectile rendering using drei's <Instances>/<Instance> for
- * declarative instancing (single draw call per geometry type).
+ * Renderer-only view of the projectile entities: the simulation lives in the
+ * projectile system (`runProjectiles`), and this hook reads the projectile
+ * entities' state every frame and drives the instanced pools (sphere, beam,
+ * rocket, trail) and the chain bolt's lightning arc channel and carried light.
  *
- * Integrates with the game's Projectile type and existing systems.
+ * A pool slot is bound to the projectile entity by its domain id: a newly
+ * spawned entity grabs a slot (a full pool degrades gracefully — the entity
+ * still flies, just without that visual), and an entity the sim removed has
+ * its slot released. The visual slots themselves are view-side state and are
+ * never part of the simulation.
  */
 
+import { useFrame } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ReactElement } from "react";
 import * as THREE from "three";
@@ -14,6 +21,7 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { useWorld } from "koota/react";
 
 import {
   InstancedPoolStats,
@@ -22,21 +30,10 @@ import {
 import { patchEmissiveByInstanceColor } from "../../utils/instancedEmissivePatch";
 import { patchInstancedTrailFade } from "../../utils/instancedTrailFadePatch";
 import { getCssColorValue } from "../../components/ui/lib/cssUtils";
-import type { ChainAdditionalHit } from "../chainLightning";
-import type { Projectile, Enemy } from "../types/game";
-import { getPositionAlongMultiplePaths } from "../../utils/pathUtils";
-import {
-  flatCombatPointToWorldPosition,
-  getPlanetRadius,
-} from "../../utils/planetSurfaceMapping";
-import { useEntityIds } from "../contexts/EntityIdContext";
+import { IsProjectile } from "../ecs/traits/projectile";
+import { ProjectileState, type ProjectileStateData } from "../ecs/traits/projectile";
 import { useInstancedEntity } from "./useInstancedEntity";
 import { useReducedMotion } from "./useReducedMotion";
-import { useGameStore } from "../stores/useGameStore";
-import { useLevelStore } from "../stores/useLevelStore";
-import type { SimulationFrame } from "../session/types";
-import { world } from "../ecs/world";
-import { refreshEnemyRegistry } from "../ecs/selectors/enemySnapshots";
 
 // The arc-lightning channel: a jagged, branching lightning leader (like a
 // real bolt) drawn as a fat line — a bright core plus a wide additive glow —
@@ -104,7 +101,6 @@ const ROCKET_NOSE_LENGTH = 0.12;
 const ROCKET_FIN_LENGTH = 0.1;
 const ROCKET_FIN_THICKNESS = 0.012;
 const ROCKET_EMISSIVE_INTENSITY = 2;
-const ROCKET_REFERENCE_SPEED = 10;
 
 const buildRocketGeometry = (): THREE.BufferGeometry => {
   const body = new THREE.CylinderGeometry(
@@ -152,15 +148,12 @@ const tempQuaternion = new THREE.Quaternion();
 const tempUpVector = new THREE.Vector3(0, 1, 0);
 const tempPosition = new THREE.Vector3();
 const tempScale = new THREE.Vector3();
-const scratchTargetWorld = new THREE.Vector3();
-const scratchStruckWorld = new THREE.Vector3();
-const scratchNextWorld = new THREE.Vector3();
 const trailScratchPosition = new THREE.Vector3();
 
 type VisualPoolKind = "sphere" | "beam" | "bolt" | "rocket";
 
 const resolveVisualPool = (
-  projectileType: Projectile["projectileType"]
+  projectileType: ProjectileStateData["projectileType"]
 ): VisualPoolKind => {
   if (projectileType === "beam") return "beam";
   if (projectileType === "chain") return "bolt";
@@ -828,55 +821,13 @@ const updateChainArcFinalFlash = (
 };
 
 /**
- * Pose for the end flash: the carried light is parked on the final struck
- * enemy (no travel direction — it just glows there).
+ * The view-side slot binding for one projectile entity: the pool slots its
+ * visual occupies (mesh, trail, carried light, arc channel). The simulation
+ * state lives on the entity; this map only mirrors it so the pose can be
+ * driven from the entity's state every frame.
  */
-const applyChainBoltFinalPose = (
-  projectile: PooledProjectile,
-  ctx: NonBeamStepContext,
-  x: number,
-  y: number,
-  z: number
-): void => {
-  ctx.lightPool?.setLightPose(
-    projectile.lightIndex,
-    x,
-    y,
-    z,
-    tempDirection.set(0, 0, 0)
-  );
-};
-
-const applyChainBoltPose = (
-  projectile: PooledProjectile,
-  ctx: NonBeamStepContext
-): void => {
-  // The arc's head is the bolt's live world position, read directly from the
-  // projectile by `updateChainArc` on every step — no stored head to mirror.
-  const speed = Math.hypot(
-    projectile.velocityX,
-    projectile.velocityY,
-    projectile.velocityZ
-  );
-  if (speed > 1e-6) {
-    tempDirection.set(
-      projectile.velocityX / speed,
-      projectile.velocityY / speed,
-      projectile.velocityZ / speed
-    );
-  } else {
-    tempDirection.set(0, 1, 0);
-  }
-  ctx.lightPool?.setLightPose(
-    projectile.lightIndex,
-    projectile.currentX,
-    projectile.currentY,
-    projectile.currentZ,
-    tempDirection
-  );
-};
-
-type PooledProjectile = Projectile & {
+type PooledProjectile = {
+  id: number;
   instanceIndex: number;
   /**
    * Slot of the trail streak in the trail pool; -1 when there is none (beams,
@@ -888,133 +839,51 @@ type PooledProjectile = Projectile & {
   /** Slot of the bolt's lightning arc in the arc pool; -1 for non-bolts. */
   arcIndex: number;
   visualPool: VisualPoolKind;
-  currentX: number;
-  currentY: number;
-  currentZ: number;
-  velocityX: number;
-  velocityY: number;
-  velocityZ: number;
-  beamElapsedTime: number;
-  beamProcessed: boolean;
   /**
-   * Set when the projectile crosses the hit threshold while paused (hits
-   * deferred). It is held at the strike point — no further movement or
-   * range expiry — until movement resumes, so the deferred hit is always
-   * settled exactly once instead of being lost to overshoot or cleanup.
+   * Chain bolts only: the bolt's `start` position as the sim last saw it.
+   * The sim re-anchors `start` to the struck enemy on every chain hop, so a
+   * changed `start` means the bolt hopped and the arc channel must extend
+   * with a new leg from the just-struck enemy. (The head's own jump is not a
+   * reliable hop signal — a hop can move the head backwards along the
+   * chain.)
    */
-  pendingHit: boolean;
-  /**
-   * Chain bolts only: set when the head reaches the last enemy in the chain —
-   * the bolt stops, the whole channel holds a short bright end flash, and it
-   * is removed when the flash plays out (damage is already settled, so the
-   * flash is pure visual).
-   */
-  finalFlash: boolean;
-  /** Frames the end flash has already played (drives the flash for headless
-   *  bolts, which have no arc slot to read the flash state from). */
-  finalFlashAge: number;
-  /** Remaining chain hops (primary target is separate); only used for chain bolts. */
-  chainQueue?: ChainAdditionalHit[];
-  /**
-   * BRL rocket arc state: elapsed flight time, total flight time, and the
-   * lobe height above the straight launch→target line. Only used for rockets.
-   */
-  arcT: number;
-  arcFlightTime: number;
-  arcHeight: number;
+  lastStartX?: number;
+  lastStartY?: number;
+  lastStartZ?: number;
+  /** Chain bolts only: the end flash has already been armed (the flash's
+   *  brightness decay runs from the armed moment, not every frame). */
+  flashStarted?: boolean;
 };
 
-const setBoltVelocityTowards = (
-  projectile: PooledProjectile,
-  endX: number,
-  endY: number,
-  endZ: number
-): void => {
-  const dx = endX - projectile.currentX;
-  const dy = endY - projectile.currentY;
-  const dz = endZ - projectile.currentZ;
-  const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  if (length > 1e-6) {
-    projectile.velocityX = (dx / length) * projectile.speed;
-    projectile.velocityY = (dy / length) * projectile.speed;
-    projectile.velocityZ = (dz / length) * projectile.speed;
+type DrivePoseContext = {
+  chainArcPool: ChainArcPool | null;
+  chainLightPool: ChainLightPool | null;
+  spherePool: InstancedPoolRef | null;
+  rocketPool: InstancedPoolRef | null;
+  trailPool: InstancedPoolRef | null;
+  projectileSize: number;
+  /** The R3F clock's elapsed time: the arc channel's jitter clock. */
+  time: number;
+  /** Honors `prefers-reduced-motion`: the arc's flicker is frozen to a still line. */
+  reducedMotion: boolean;
+};
+
+const setBoltDirection = (
+  velocityX: number,
+  velocityY: number,
+  velocityZ: number
+): THREE.Vector3 => {
+  const speed = Math.hypot(velocityX, velocityY, velocityZ);
+  if (speed > 1e-6) {
+    tempDirection.set(
+      velocityX / speed,
+      velocityY / speed,
+      velocityZ / speed
+    );
   } else {
-    projectile.velocityX = 0;
-    projectile.velocityY = 0;
-    projectile.velocityZ = 0;
+    tempDirection.set(0, 1, 0);
   }
-};
-
-const tryContinueChainBoltAfterHit = (
-  projectile: PooledProjectile,
-  struckEnemy: Enemy,
-  ctx: NonBeamStepContext
-): boolean => {
-  if (!projectile.chainQueue?.length) return false;
-  const nextHop = projectile.chainQueue.shift()!;
-  const nextEnemy = ctx.enemiesById.get(nextHop.enemyId);
-  if (!nextEnemy || nextEnemy.health <= 0) return false;
-
-  const gridSize = useLevelStore.getState().gridSize;
-  const pathWaypoints = useLevelStore.getState().pathWaypoints;
-  const { tileSize } = useGameStore.getState();
-  const planetRadius = getPlanetRadius(gridSize, tileSize);
-
-  const struckPath = getPositionAlongMultiplePaths(
-    pathWaypoints,
-    struckEnemy.pathIndex,
-    struckEnemy.pathProgress
-  );
-  flatCombatPointToWorldPosition(
-    struckEnemy.x,
-    struckEnemy.z,
-    struckPath.y + struckEnemy.size,
-    planetRadius,
-    scratchStruckWorld
-  );
-
-  projectile.targetId = nextHop.enemyId;
-  projectile.damage = nextHop.damage;
-  projectile.currentX = scratchStruckWorld.x;
-  projectile.currentY = scratchStruckWorld.y;
-  projectile.currentZ = scratchStruckWorld.z;
-  projectile.startX = scratchStruckWorld.x;
-  projectile.startY = scratchStruckWorld.y;
-  projectile.startZ = scratchStruckWorld.z;
-
-  const nextPath = getPositionAlongMultiplePaths(
-    pathWaypoints,
-    nextEnemy.pathIndex,
-    nextEnemy.pathProgress
-  );
-  flatCombatPointToWorldPosition(
-    nextEnemy.x,
-    nextEnemy.z,
-    nextPath.y + nextEnemy.size,
-    planetRadius,
-    scratchNextWorld
-  );
-  projectile.targetX = scratchNextWorld.x;
-  projectile.targetY = scratchNextWorld.y;
-  projectile.targetZ = scratchNextWorld.z;
-  setBoltVelocityTowards(
-    projectile,
-    scratchNextWorld.x,
-    scratchNextWorld.y,
-    scratchNextWorld.z
-  );
-  // The bolt now rides the next enemy: extend the chain with a new leg that
-  // starts on the enemy just struck, so the channel visibly propagates from
-  // one enemy to the next.
-  advanceChainArcLeg(
-    ctx.arcPool,
-    projectile.arcIndex,
-    projectile.currentX,
-    projectile.currentY,
-    projectile.currentZ
-  );
-  applyChainBoltPose(projectile, ctx);
-  return true;
+  return tempDirection;
 };
 
 export type TrailPose = {
@@ -1068,537 +937,159 @@ export const computeTrailPose = (
   };
 };
 
-type NonBeamStepContext = {
-  delta: number;
-  currentTime: number;
-  lightPool: ChainLightPool | null;
-  arcPool: ChainArcPool | null;
-  spherePool: InstancedPoolRef | null;
-  rocketPool: InstancedPoolRef | null;
-  trailPool: InstancedPoolRef | null;
-  projectileSize: number;
-  enemiesById: Map<number, Enemy>;
-  hitThreshold: number;
-  onHit: (p: Projectile, e: Enemy, t: number) => void;
-  toRemove: number[];
-  /**
-   * When false (movement stopped), the projectile keeps drifting but cannot
-   * resolve its hit yet — it strikes on the first resumable frame.
-   */
-  canHit: boolean;
-  /** Honors `prefers-reduced-motion`: the arc's flicker is frozen to a still line. */
-  reducedMotion: boolean;
-};
-
 /**
- * Arc-lightning chase for chain bolts: the bolt re-aims every frame at the
- * *current* target world position and closes in at its full (slow)
- * projectile speed, clamped to land exactly on the enemy — so it creeps
- * after a moving enemy instead of zipping to where the enemy was when it
- * fired, at a constant speed from the tower all the way through the chain
- * (no keep-a-gap stop that would make the bolt pulse between hops).
+ * Drive one bound projectile's visual from its simulation state: the mesh
+ * (or arc head + carried light) pose, the trail streak, and — for chain bolts
+ * — the arc channel's legs and end flash. The sim steps the projectile; this
+ * only reads its state and writes the view.
  */
-const stepChainBoltHoming = (
-  projectile: PooledProjectile,
-  ctx: NonBeamStepContext
+const driveProjectilePose = (
+  state: ProjectileStateData,
+  pooled: PooledProjectile,
+  ctx: DrivePoseContext
 ): void => {
   const {
-    delta,
-    enemiesById,
-    toRemove,
-  } = ctx;
-
-  // The head reached the last enemy in the chain: no more travel — the bolt
-  // holds its end flash (handled by the caller) until it is removed.
-  if (projectile.finalFlash) return;
-
-  const targetEnemy = enemiesById.get(projectile.targetId);
-  if (!targetEnemy || targetEnemy.health <= 0) {
-    toRemove.push(projectile.id);
-    return;
-  }
-
-  const gridSize = useLevelStore.getState().gridSize;
-  const pathWaypoints = useLevelStore.getState().pathWaypoints;
-  const { tileSize } = useGameStore.getState();
-  const planetRadius = getPlanetRadius(gridSize, tileSize);
-  const pathPos = getPositionAlongMultiplePaths(
-    pathWaypoints,
-    targetEnemy.pathIndex,
-    targetEnemy.pathProgress
-  );
-  flatCombatPointToWorldPosition(
-    targetEnemy.x,
-    targetEnemy.z,
-    pathPos.y + targetEnemy.size,
-    planetRadius,
-    scratchTargetWorld
-  );
-
-  const dx = scratchTargetWorld.x - projectile.currentX;
-  const dy = scratchTargetWorld.y - projectile.currentY;
-  const dz = scratchTargetWorld.z - projectile.currentZ;
-  const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  if (distance > 1e-6) {
-    // The bolt keeps its full speed the whole way (the slow `projectileSpeed`
-    // from the tower config) and the step is clamped to the target, so the
-    // head lands exactly on the enemy: the hit settles on that same frame
-    // (see the step below) and the chain continues from there. No
-    // keep-a-gap stop between enemies — that pause plus the follow-up jump
-    // onto the struck enemy read as the bolt pulsing speed with every hop.
-    const closeBy = projectile.speed * delta;
-    const s = Math.min(1, closeBy / distance);
-    projectile.currentX += dx * s;
-    projectile.currentY += dy * s;
-    projectile.currentZ += dz * s;
-    // Store the real velocity (speed along the aim), not the frame
-    // displacement.
-    projectile.velocityX = (dx / distance) * projectile.speed;
-    projectile.velocityY = (dy / distance) * projectile.speed;
-    projectile.velocityZ = (dz / distance) * projectile.speed;
-  }
-
-  applyChainBoltPose(projectile, ctx);
-};
-
-const stepNonBeamProjectile = (
-  projectile: PooledProjectile,
-  ctx: NonBeamStepContext
-): void => {
-  const {
-    delta,
-    currentTime,
+    chainArcPool,
+    chainLightPool,
     spherePool,
     rocketPool,
     trailPool,
     projectileSize,
-    enemiesById,
-    hitThreshold,
-    onHit,
-    toRemove,
-    canHit,
+    reducedMotion,
   } = ctx;
 
-  // A projectile that crossed the hit threshold while paused is held at its
-  // strike point: no movement, no range expiry — only settlement once hits
-  // are live again (or cleanup if its target died in the meantime).
-  if (projectile.pendingHit) {
-    const pendingTarget = enemiesById.get(projectile.targetId);
-    if (!pendingTarget || pendingTarget.health <= 0) {
-      toRemove.push(projectile.id);
+  if (state.projectileType === "beam") {
+    // The beam's line is static (its damage is settled the frame it is
+    // fired); nothing to drive beyond its initial pose.
+    return;
+  }
+
+  if (state.projectileType === "chain") {
+    const jitterTime = reducedMotion ? pooled.id * 7.13 + 1.7 : ctx.time;
+
+    if (state.finalFlash) {
+      // The head reached the last enemy in the chain: the whole channel
+      // brightens (a decaying flash), the carried light parks on the final
+      // enemy, and the channel vanishes when the sim removes the bolt.
+      if (!pooled.flashStarted) {
+        beginArcFinalFlash(chainArcPool, pooled.arcIndex);
+        pooled.flashStarted = true;
+      }
+      chainLightPool?.setLightPose(
+        pooled.lightIndex,
+        state.currentX,
+        state.currentY,
+        state.currentZ,
+        tempDirection.set(0, 0, 0)
+      );
+      updateChainArcFinalFlash(
+        chainArcPool,
+        pooled.arcIndex,
+        state.currentX,
+        state.currentY,
+        state.currentZ,
+        jitterTime,
+        reducedMotion
+      );
       return;
     }
-    if (!canHit) return;
 
-    onHit(projectile, pendingTarget, currentTime);
-
+    // The head propagates along the active leg. The sim re-anchors the
+    // bolt's `start` on the struck enemy on every hop, so a changed `start`
+    // means a new leg must start from the just-struck enemy. (The head's own
+    // jump is not a reliable hop signal — a hop can move the head backwards
+    // along the chain.)
+    const headX = state.currentX;
+    const headY = state.currentY;
+    const headZ = state.currentZ;
     if (
-      projectile.visualPool === "bolt" &&
-      tryContinueChainBoltAfterHit(projectile, pendingTarget, ctx)
+      pooled.lastStartX !== undefined &&
+      (state.startX !== pooled.lastStartX ||
+        state.startY !== pooled.lastStartY ||
+        state.startZ !== pooled.lastStartZ)
     ) {
-      projectile.pendingHit = false;
-      return;
+      advanceChainArcLeg(chainArcPool, pooled.arcIndex, headX, headY, headZ);
     }
+    pooled.lastStartX = state.startX;
+    pooled.lastStartY = state.startY;
+    pooled.lastStartZ = state.startZ;
 
-    if (projectile.visualPool === "bolt") {
-      // Final strike settled while paused: hold the end flash (same as the
-      // live path) before the bolt vanishes.
-      beginArcFinalFlash(ctx.arcPool, projectile.arcIndex);
-      applyChainBoltFinalPose(projectile, ctx, projectile.currentX, projectile.currentY, projectile.currentZ);
-      updateChainArcFinalFlash(ctx.arcPool, projectile.arcIndex, projectile.currentX, projectile.currentY, projectile.currentZ, ctx.currentTime, ctx.reducedMotion);
-      projectile.pendingHit = false;
-      projectile.finalFlash = true;
-      return;
-    }
-
-    toRemove.push(projectile.id);
-    return;
-  }
-
-  // Chain bolts whose head reached the last enemy in the chain: held at the
-  // final strike — no movement, no range expiry — the whole channel holds its
-  // end flash and the bolt vanishes when the flash plays out (damage is
-  // already settled, so the flash is pure visual).
-  if (projectile.visualPool === "bolt" && projectile.finalFlash) {
-    projectile.finalFlashAge += 1;
-    const finalTarget = enemiesById.get(projectile.targetId);
-    // While the final target is alive the flash follows its live position;
-    // if it dies (or is already gone) the flash simply holds at the bolt's
-    // strike pose until the existing expiration removes it — no early kill.
-    if (!finalTarget || finalTarget.health <= 0) {
-      updateChainArcFinalFlash(
-        ctx.arcPool,
-        projectile.arcIndex,
-        projectile.currentX,
-        projectile.currentY,
-        projectile.currentZ,
-        ctx.currentTime,
-        ctx.reducedMotion
-      );
-      if (projectile.finalFlashAge > ARC_FINAL_FLASH_FRAMES) {
-        toRemove.push(projectile.id);
-      }
-      return;
-    }
-    const finalGridSize = useLevelStore.getState().gridSize;
-    const finalPathWaypoints = useLevelStore.getState().pathWaypoints;
-    const { tileSize: finalTileSize } = useGameStore.getState();
-    const finalPlanetRadius = getPlanetRadius(finalGridSize, finalTileSize);
-    const finalPath = getPositionAlongMultiplePaths(
-      finalPathWaypoints,
-      finalTarget.pathIndex,
-      finalTarget.pathProgress
-    );
-    flatCombatPointToWorldPosition(
-      finalTarget.x,
-      finalTarget.z,
-      finalPath.y + finalTarget.size,
-      finalPlanetRadius,
-      scratchTargetWorld
-    );
-    updateChainArcFinalFlash(
-      ctx.arcPool,
-      projectile.arcIndex,
-      scratchTargetWorld.x,
-      scratchTargetWorld.y,
-      scratchTargetWorld.z,
-      ctx.currentTime,
-      ctx.reducedMotion
-    );
-    const item =
-      ctx.arcPool && projectile.arcIndex >= 0
-        ? ctx.arcPool.items[projectile.arcIndex]
-        : null;
-    if (!item || item.finalFlash <= 0 || projectile.finalFlashAge > ARC_FINAL_FLASH_FRAMES) {
-      toRemove.push(projectile.id);
-    }
-    return;
-  }
-
-  if (projectile.visualPool === "bolt") {
-    // Arc lightning: the bolt chases its target instead of flying the
-    // launch-time vector, so a moving enemy is actually hit (the old
-    // straight-line flight would pass it by). The chase re-aims at the
-    // target's live world position every frame and closes in at full speed.
-    stepChainBoltHoming(projectile, ctx);
-
-    // Crack the arc channel: re-roll the jittered legs from the muzzle to the
-    // bolt's fresh head (the chain of struck enemies is kept as completed
-    // legs, the active leg grows behind the head).
     updateChainArc(
-      ctx.arcPool,
-      projectile.arcIndex,
-      projectile.currentX,
-      projectile.currentY,
-      projectile.currentZ,
-      ctx.currentTime,
-      ctx.reducedMotion
+      chainArcPool,
+      pooled.arcIndex,
+      headX,
+      headY,
+      headZ,
+      jitterTime,
+      reducedMotion
     );
-
-    const targetEnemy = enemiesById.get(projectile.targetId);
-    if (!targetEnemy || targetEnemy.health <= 0) {
-      toRemove.push(projectile.id);
-      return;
-    }
-
-    const gridSize = useLevelStore.getState().gridSize;
-    const pathWaypoints = useLevelStore.getState().pathWaypoints;
-    const { tileSize } = useGameStore.getState();
-    const planetRadius = getPlanetRadius(gridSize, tileSize);
-    const pathPos = getPositionAlongMultiplePaths(
-      pathWaypoints,
-      targetEnemy.pathIndex,
-      targetEnemy.pathProgress
+    chainLightPool?.setLightPose(
+      pooled.lightIndex,
+      headX,
+      headY,
+      headZ,
+      setBoltDirection(
+        state.velocityX,
+        state.velocityY,
+        state.velocityZ
+      )
     );
-    flatCombatPointToWorldPosition(
-      targetEnemy.x,
-      targetEnemy.z,
-      pathPos.y + targetEnemy.size,
-      planetRadius,
-      scratchTargetWorld
-    );
-    const distToTarget = Math.hypot(
-      projectile.currentX - scratchTargetWorld.x,
-      projectile.currentY - scratchTargetWorld.y,
-      projectile.currentZ - scratchTargetWorld.z
-    );
-
-    if (distToTarget < hitThreshold) {
-      if (!canHit) {
-        projectile.pendingHit = true;
-        return;
-      }
-
-      onHit(projectile, targetEnemy, currentTime);
-
-      if (tryContinueChainBoltAfterHit(projectile, targetEnemy, ctx)) {
-        return;
-      }
-
-      // The head reached the last enemy in the chain: settle the end flash —
-      // the whole channel brightens, the light parks on the final enemy, and
-      // the bolt vanishes when the flash plays out.
-      beginArcFinalFlash(ctx.arcPool, projectile.arcIndex);
-      applyChainBoltFinalPose(
-        projectile,
-        ctx,
-        projectile.currentX,
-        projectile.currentY,
-        projectile.currentZ
-      );
-      updateChainArcFinalFlash(
-        ctx.arcPool,
-        projectile.arcIndex,
-        scratchTargetWorld.x,
-        scratchTargetWorld.y,
-        scratchTargetWorld.z,
-        ctx.currentTime,
-        ctx.reducedMotion
-      );
-      projectile.finalFlash = true;
-      return;
-    }
-
-    const distFromStart = Math.hypot(
-      projectile.currentX - projectile.startX,
-      projectile.currentY - projectile.startY,
-      projectile.currentZ - projectile.startZ
-    );
-    if (distFromStart > projectile.range * 1.5) {
-      toRemove.push(projectile.id);
-    }
     return;
   }
 
-  if (projectile.visualPool === "rocket") {
-    // BRL rocket: a ballistic arc. The horizontal position eases from the
-    // launch tube toward the target's *current* position (the rocket homes,
-    // so it lands on a moving enemy), and the height rides a parabolic lobe —
-    // rising to `arcHeight` at the midpoint and falling back to the target's
-    // height at the end. Sampling by normalized flight time makes the arc
-    // deterministic (no integration drift) and it always ends at the target,
-    // where the hit threshold settles the impact.
-    const targetEnemy = enemiesById.get(projectile.targetId);
-    if (!targetEnemy || targetEnemy.health <= 0) {
-      toRemove.push(projectile.id);
-      return;
-    }
-
-    const gridSize = useLevelStore.getState().gridSize;
-    const pathWaypoints = useLevelStore.getState().pathWaypoints;
-    const { tileSize } = useGameStore.getState();
-    const planetRadius = getPlanetRadius(gridSize, tileSize);
-    const pathPos = getPositionAlongMultiplePaths(
-      pathWaypoints,
-      targetEnemy.pathIndex,
-      targetEnemy.pathProgress
-    );
-    flatCombatPointToWorldPosition(
-      targetEnemy.x,
-      targetEnemy.z,
-      pathPos.y + targetEnemy.size,
-      planetRadius,
-      scratchTargetWorld
-    );
-
-    const prevX = projectile.currentX;
-    const prevY = projectile.currentY;
-    const prevZ = projectile.currentZ;
-
-    projectile.arcT = Math.min(
-      projectile.arcT + delta,
-      projectile.arcFlightTime
-    );
-    const u =
-      projectile.arcFlightTime > 0
-        ? projectile.arcT / projectile.arcFlightTime
-        : 1;
-    // Linear homing on the horizontal plane…
-    projectile.currentX = projectile.startX + (scratchTargetWorld.x - projectile.startX) * u;
-    projectile.currentZ = projectile.startZ + (scratchTargetWorld.z - projectile.startZ) * u;
-    // …with the vertical offset on a parabolic lobe (0 at launch, peak at
-    // u = 0.5, back to 0 at impact) so the rocket climbs and then drops in on
-    // the target.
-    const lobe = 4 * u * (1 - u);
-    projectile.currentY =
-      projectile.startY + (scratchTargetWorld.y - projectile.startY) * u +
-      projectile.arcHeight * lobe;
-
-    // Velocity for orientation and the trail (finite difference; the nose
-    // points along the travel, so the rocket tilts over its apex and
-    // nose-dives into the impact).
-    if (delta > 1e-6) {
-      projectile.velocityX = (projectile.currentX - prevX) / delta;
-      projectile.velocityY = (projectile.currentY - prevY) / delta;
-      projectile.velocityZ = (projectile.currentZ - prevZ) / delta;
-    }
-
+  if (state.projectileType === "rocket") {
+    // The nose points along the travel direction (the finite-difference
+    // velocity the sim stores), so the rocket tilts over its apex and
+    // nose-dives into the impact.
     const speed = Math.hypot(
-      projectile.velocityX,
-      projectile.velocityY,
-      projectile.velocityZ
+      state.velocityX,
+      state.velocityY,
+      state.velocityZ
     );
     if (speed > 1e-6) {
       tempDirection.set(
-        projectile.velocityX / speed,
-        projectile.velocityY / speed,
-        projectile.velocityZ / speed
+        state.velocityX / speed,
+        state.velocityY / speed,
+        state.velocityZ / speed
       );
       tempQuaternion.setFromUnitVectors(tempUpVector, tempDirection);
-      tempPosition.set(
-        projectile.currentX,
-        projectile.currentY,
-        projectile.currentZ
-      );
+      tempPosition.set(state.currentX, state.currentY, state.currentZ);
       rocketPool?.setTransform(
-        projectile.instanceIndex,
+        pooled.instanceIndex,
         tempPosition,
         tempQuaternion,
         tempScale.set(1, 1, 1)
       );
     }
-
-    if (projectile.trailInstanceIndex >= 0 && trailPool) {
-      const pose = computeTrailPose(
-        projectile.currentX,
-        projectile.currentY,
-        projectile.currentZ,
-        projectile.velocityX,
-        projectile.velocityY,
-        projectile.velocityZ,
-        projectileSize
-      );
-      if (pose) {
-        trailPool.setTransform(
-          projectile.trailInstanceIndex,
-          pose.position,
-          pose.quaternion,
-          pose.scale
-        );
-      }
-    }
-
-    // The arc is homing, so when the flight time is up the rocket sits
-    // exactly on the target: settle the hit here (the horizontal homing
-    // replaces the distance-threshold check straight projectiles use).
-    if (u >= 1) {
-      if (!canHit) {
-        projectile.pendingHit = true;
-        return;
-      }
-      onHit(projectile, targetEnemy, currentTime);
-      toRemove.push(projectile.id);
-    }
-    return;
+  } else {
+    spherePool?.setPosition(
+      pooled.instanceIndex,
+      state.currentX,
+      state.currentY,
+      state.currentZ
+    );
   }
 
-  projectile.currentX += projectile.velocityX * delta;
-  projectile.currentY += projectile.velocityY * delta;
-  projectile.currentZ += projectile.velocityZ * delta;
-
-  // Bolts are handled above (arc-lightning chase), so the straight-line
-  // movement that remains is the sphere pool's.
-  spherePool?.setPosition(
-    projectile.instanceIndex,
-    projectile.currentX,
-    projectile.currentY,
-    projectile.currentZ
-  );
-
-  if (projectile.trailInstanceIndex >= 0 && trailPool) {
+  if (pooled.trailInstanceIndex >= 0 && trailPool) {
     const pose = computeTrailPose(
-      projectile.currentX,
-      projectile.currentY,
-      projectile.currentZ,
-      projectile.velocityX,
-      projectile.velocityY,
-      projectile.velocityZ,
+      state.currentX,
+      state.currentY,
+      state.currentZ,
+      state.velocityX,
+      state.velocityY,
+      state.velocityZ,
       projectileSize
     );
     if (pose) {
       trailPool.setTransform(
-        projectile.trailInstanceIndex,
+        pooled.trailInstanceIndex,
         pose.position,
         pose.quaternion,
         pose.scale
       );
     }
   }
-
-  const targetEnemy = enemiesById.get(projectile.targetId);
-
-  if (!targetEnemy || targetEnemy.health <= 0) {
-    toRemove.push(projectile.id);
-    return;
-  }
-
-  const gridSize = useLevelStore.getState().gridSize;
-  const pathWaypoints = useLevelStore.getState().pathWaypoints;
-  const { tileSize } = useGameStore.getState();
-  const planetRadius = getPlanetRadius(gridSize, tileSize);
-  const pathPos = getPositionAlongMultiplePaths(
-    pathWaypoints,
-    targetEnemy.pathIndex,
-    targetEnemy.pathProgress
-  );
-  flatCombatPointToWorldPosition(
-    targetEnemy.x,
-    targetEnemy.z,
-    pathPos.y + targetEnemy.size,
-    planetRadius,
-    scratchTargetWorld
-  );
-  const distToTarget = Math.hypot(
-    projectile.currentX - scratchTargetWorld.x,
-    projectile.currentY - scratchTargetWorld.y,
-    projectile.currentZ - scratchTargetWorld.z
-  );
-
-  if (distToTarget < hitThreshold) {
-    // Deferred hit while paused: the projectile has arrived but deals no
-    // damage until movement resumes, mirroring the enemy end-of-path gate.
-    // The flag holds it at this strike point (no further movement or range
-    // expiry), so the settlement is guaranteed on the first resumable frame.
-    if (!canHit) {
-      projectile.pendingHit = true;
-      return;
-    }
-
-    onHit(projectile, targetEnemy, currentTime);
-    toRemove.push(projectile.id);
-    return;
-  }
-
-  const distFromStart = Math.hypot(
-    projectile.currentX - projectile.startX,
-    projectile.currentY - projectile.startY,
-    projectile.currentZ - projectile.startZ
-  );
-
-  if (distFromStart > projectile.range * 1.5) {
-    toRemove.push(projectile.id);
-  }
 };
-
-const processBeamProjectileHits = (
-  projectile: PooledProjectile,
-  enemiesById: Map<number, Enemy>,
-  onHit: (p: Projectile, e: Enemy, t: number) => void,
-  currentTime: number
-): void => {
-  if (projectile.beamProcessed) return;
-  const pierceIds = projectile.pierceEnemyIds;
-  if (!pierceIds?.length) return;
-  projectile.beamProcessed = true;
-  for (const enemyId of pierceIds) {
-    const enemy = enemiesById.get(enemyId);
-    if (enemy && enemy.health > 0) {
-      onHit(projectile, enemy, currentTime);
-    }
-  }
-};
-
-type FireProjectileParams = Omit<Projectile, "id">;
 
 type InstancedProjectilesConfig = {
   maxProjectiles?: number;
@@ -1607,18 +1098,11 @@ type InstancedProjectilesConfig = {
   defaultColor?: string;
   emissiveIntensity?: number;
   beamEmissiveIntensity?: number;
-  hitThreshold?: number;
-  beamDuration?: number;
-  onHit: (projectile: Projectile, enemy: Enemy, currentTime: number) => void;
-  onRemove: (projectileId: number) => void;
 };
 
 type InstancedProjectilesReturn = {
   InstancedProjectiles: ReactElement;
-  fireProjectile: (params: FireProjectileParams) => Projectile;
-  updateProjectiles: (frame: SimulationFrame) => void;
-  clearAllProjectiles: () => void;
-  getActiveProjectiles: () => PooledProjectile[];
+  getActiveProjectiles: () => ProjectileStateData[];
   /** Pool stats of the trail streaks, or null when trails are disabled. */
   getTrailPoolStats: () => InstancedPoolStats | null;
   /** The chain-arc pool's per-slot core + glow geometries (test support). */
@@ -1638,10 +1122,6 @@ export const useInstancedProjectiles = (
     defaultColor = getCssColorValue("scene-white"),
     emissiveIntensity = 0.8,
     beamEmissiveIntensity = 1.5,
-    hitThreshold = 0.3,
-    beamDuration = 0.15,
-    onHit,
-    onRemove,
   } = config;
 
   // The trail is decorative motion; honor `prefers-reduced-motion` and skip
@@ -1810,20 +1290,21 @@ export const useInstancedProjectiles = (
     []
   );
 
+  // The view-side slot binding: projectile id → the pool slots its visual
+  // occupies. The simulation owns the projectile entities; this map only
+  // mirrors them so each entity's pose can drive its instanced mesh, trail,
+  // carried light, and arc channel.
   const projectilesRef = useRef<Map<number, PooledProjectile>>(new Map());
-  const enemiesByIdRef = useRef<Map<number, Enemy>>(new Map());
-  const toRemoveRef = useRef<number[]>([]);
 
-  const { getNextProjectileId } = useEntityIds();
+  const world = useWorld();
 
   useEffect(() => {
     const projectilesRefCurrent = projectilesRef.current;
 
     return () => {
       projectilesRefCurrent.clear();
-      getNextProjectileId(true);
     };
-  }, [getNextProjectileId]);
+  }, []);
 
   const pools = useMemo(
     () => ({
@@ -1835,13 +1316,8 @@ export const useInstancedProjectiles = (
     [beamPool, spherePool, rocketPool, trailPool]
   );
 
-  const removeProjectile = useCallback(
-    (projectileId: number): void => {
-      const projectile = projectilesRef.current.get(projectileId);
-      if (!projectile) return;
-
-      projectilesRef.current.delete(projectileId);
-
+  const releaseSlots = useCallback(
+    (projectile: PooledProjectile): void => {
       // Chain bolts no longer occupy an instanced mesh slot (their visual is
       // the pooled lightning arc), so only the other pool kinds release here.
       if (projectile.visualPool !== "bolt") {
@@ -1859,22 +1335,30 @@ export const useInstancedProjectiles = (
       if (projectile.arcIndex >= 0) {
         chainArcPool.release(projectile.arcIndex);
       }
-
-      onRemove(projectileId);
     },
-    [chainArcPool, chainLightPool, pools, onRemove]
+    [chainArcPool, chainLightPool, pools]
   );
 
-  const fireProjectile = useCallback(
-    (params: FireProjectileParams): Projectile => {
-      const visualPool = resolveVisualPool(params.projectileType);
+  // Bind a newly spawned projectile entity to its visual slots: grab a mesh
+  // slot, a trail slot (spheres and rockets only), and — for chain bolts — the
+  // carried light and the lightning arc. A full pool degrades gracefully (the
+  // entity still flies, just without that visual). The initial pose is set
+  // here so the first rendered frame already shows the projectile at its
+  // launch point.
+  const bindProjectile = useCallback(
+    (state: ProjectileStateData): void => {
+      const visualPool = resolveVisualPool(state.projectileType);
+      const color = state.color || defaultColor;
+      const dx = state.targetX - state.startX;
+      const dy = state.targetY - state.startY;
+      const dz = state.targetZ - state.startZ;
+      const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
       // Chain bolts have no instanced mesh slot — their body is the pooled
       // lightning arc (plus the carried light) — so they skip the pool
       // acquire/release below.
       const pool = visualPool === "bolt" ? null : pools[visualPool];
       const index = pool ? pool.acquire() : -1;
-      if (pool && index === -1) return { ...params, id: -1 };
 
       // The single/AoE spheres and the BRL rockets get a pooled trail slot; a
       // full trail pool (or reduced motion) degrades gracefully to the plain
@@ -1888,87 +1372,35 @@ export const useInstancedProjectiles = (
       // A chain bolt grabs its carried light slot; a full light pool (rare —
       // only under a heavy chain volley) degrades gracefully to an unlit bolt.
       const lightIndex =
-        visualPool === "bolt" ? chainLightPool.acquire(params.color ?? defaultColor) : -1;
+        visualPool === "bolt"
+          ? chainLightPool.acquire(color)
+          : -1;
 
       // …and its lightning arc: the visible bolt. A full arc pool (only under
       // a very heavy chain volley) degrades gracefully to a headless bolt —
       // it still flies, homes, and hits, just without the visible channel.
       const arcIndex =
-        visualPool === "bolt" ? chainArcPool.acquire(params.color ?? defaultColor) : -1;
-
-      const id = getNextProjectileId();
-      const color = params.color ?? defaultColor;
-
-      const dx = params.targetX - params.startX;
-      const dy = params.targetY - params.startY;
-      const dz = params.targetZ - params.startZ;
-      const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
-
-      let velocityX = length > 0 ? (dx / length) * params.speed : 0;
-      let velocityY = length > 0 ? (dy / length) * params.speed : 0;
-      let velocityZ = length > 0 ? (dz / length) * params.speed : 0;
-
-      // BRL rocket: a ballistic arc instead of a straight shot. The rocket
-      // rides a parabolic lobe — rising then falling, peaking at `arcHeight`
-      // above the launch plane — and homes on the target's current position,
-      // so it leaves the tube, climbs, and drops onto a moving target. The
-      // lobe is sampled by normalized flight time (see the step) rather than
-      // integrated, so it is deterministic and never overshoots. The launch
-      // velocity (the lobe's slope at u = 0, i.e. `dx/dt = dx/flightTime`,
-      // `dy/dt = dy/flightTime + 4·arcHeight/flightTime`) is used to point the
-      // nose on the very first frame, before the step's finite difference
-      // takes over.
-      const rocketHDist = Math.hypot(dx, dz);
-      const rocketArcHeight = Math.max(0.9, rocketHDist * 0.18);
-      // The distance-based flight time was tuned assuming a nominal rocket
-      // speed of 10, so scale it by ROCKET_REFERENCE_SPEED/speed to let the
-      // configured projectileSpeed control how long the arc takes (lower speed
-      // = slower artillery).
-      const rocketFlightTime =
-        (0.35 + Math.min(0.5, rocketHDist * 0.075)) *
-        (ROCKET_REFERENCE_SPEED / Math.max(0.1, params.speed));
-      if (visualPool === "rocket") {
-        velocityX = dx / rocketFlightTime;
-        velocityY = dy / rocketFlightTime + (4 * rocketArcHeight) / rocketFlightTime;
-        velocityZ = dz / rocketFlightTime;
-      }
+        visualPool === "bolt" ? chainArcPool.acquire(color) : -1;
 
       const pooledProjectile: PooledProjectile = {
-        ...params,
-        id,
+        id: state.id,
         instanceIndex: index,
         trailInstanceIndex: wantTrail && trailIndex !== -1 ? trailIndex : -1,
         lightIndex,
         arcIndex,
         visualPool,
-        currentX: params.startX,
-        currentY: params.startY,
-        currentZ: params.startZ,
-        velocityX,
-        velocityY,
-        velocityZ,
-        beamElapsedTime: 0,
-        beamProcessed: false,
-        pendingHit: false,
-        finalFlash: false,
-        finalFlashAge: 0,
-        chainQueue:
-          visualPool === "bolt"
-            ? [...(params.chainAdditionalHits ?? [])]
-            : undefined,
-        arcT: 0,
-        arcFlightTime: rocketFlightTime,
-        arcHeight: rocketArcHeight,
       };
 
-      projectilesRef.current.set(id, pooledProjectile);
+      projectilesRef.current.set(state.id, pooledProjectile);
 
       if (visualPool === "beam") {
-        const midX = (params.startX + params.targetX) / 2;
-        const midY = (params.startY + params.targetY) / 2;
-        const midZ = (params.startZ + params.targetZ) / 2;
+        const midX = (state.startX + state.targetX) / 2;
+        const midY = (state.startY + state.targetY) / 2;
+        const midZ = (state.startZ + state.targetZ) / 2;
 
-        tempDirection.set(dx, dy, dz).normalize();
+        tempDirection.set(dx, dy, dz);
+        if (length > 1e-6) tempDirection.multiplyScalar(1 / length);
+        else tempDirection.set(0, 1, 0);
         tempQuaternion.setFromUnitVectors(tempUpVector, tempDirection);
         tempPosition.set(midX, midY, midZ);
         tempScale.set(1, length, 1);
@@ -1981,46 +1413,58 @@ export const useInstancedProjectiles = (
         if (arcIndex >= 0) {
           const item = chainArcPool.items[arcIndex];
           const leg = item.legs[0];
-          leg.startX = params.startX;
-          leg.startY = params.startY;
-          leg.startZ = params.startZ;
-          leg.endX = params.startX;
-          leg.endY = params.startY;
-          leg.endZ = params.startZ;
+          leg.startX = state.startX;
+          leg.startY = state.startY;
+          leg.startZ = state.startZ;
+          leg.endX = state.startX;
+          leg.endY = state.startY;
+          leg.endZ = state.startZ;
           item.legCount = 1;
           item.legIndex = 0;
         }
-        const speed0 = Math.hypot(velocityX, velocityY, velocityZ);
+        const speed0 = Math.hypot(
+          state.velocityX,
+          state.velocityY,
+          state.velocityZ
+        );
         if (speed0 > 1e-6) {
           tempDirection.set(
-            velocityX / speed0,
-            velocityY / speed0,
-            velocityZ / speed0
+            state.velocityX / speed0,
+            state.velocityY / speed0,
+            state.velocityZ / speed0
           );
         } else {
           tempDirection.set(0, 1, 0);
         }
         chainLightPool.setLightPose(
           lightIndex,
-          params.startX,
-          params.startY,
-          params.startZ,
+          state.startX,
+          state.startY,
+          state.startZ,
           tempDirection
         );
       } else if (visualPool === "rocket") {
         // Point the nose at the launch velocity (strongly upward at first).
-        const speed0 = Math.hypot(velocityX, velocityY, velocityZ);
+        const speed0 = Math.hypot(
+          state.velocityX,
+          state.velocityY,
+          state.velocityZ
+        );
         if (speed0 > 1e-6) {
-          tempDirection.set(velocityX / speed0, velocityY / speed0, velocityZ / speed0);
+          tempDirection.set(
+            state.velocityX / speed0,
+            state.velocityY / speed0,
+            state.velocityZ / speed0
+          );
         } else {
           tempDirection.set(0, 1, 0);
         }
         tempQuaternion.setFromUnitVectors(tempUpVector, tempDirection);
-        tempPosition.set(params.startX, params.startY, params.startZ);
+        tempPosition.set(state.startX, state.startY, state.startZ);
         tempScale.set(1, 1, 1);
         pool?.setTransform(index, tempPosition, tempQuaternion, tempScale);
       } else {
-        pool?.setPosition(index, params.startX, params.startY, params.startZ);
+        pool?.setPosition(index, state.startX, state.startY, state.startZ);
         pool?.setScale(index, 1, 1, 1);
       }
 
@@ -2028,12 +1472,12 @@ export const useInstancedProjectiles = (
 
       if (pooledProjectile.trailInstanceIndex >= 0 && trailPool) {
         const pose = computeTrailPose(
-          params.startX,
-          params.startY,
-          params.startZ,
-          velocityX,
-          velocityY,
-          velocityZ,
+          state.startX,
+          state.startY,
+          state.startZ,
+          state.velocityX,
+          state.velocityY,
+          state.velocityZ,
           projectileSize
         );
         if (pose) {
@@ -2046,110 +1490,77 @@ export const useInstancedProjectiles = (
         }
         trailPool.setColor(pooledProjectile.trailInstanceIndex, color);
       }
-
-      return pooledProjectile;
     },
-    [
-      chainArcPool,
-      chainLightPool,
-      defaultColor,
-      getNextProjectileId,
-      pools,
-      projectileSize,
-      reducedMotion,
-    ]
+    [chainArcPool, chainLightPool, defaultColor, pools, projectileSize, reducedMotion]
   );
 
-  const updateProjectilesFrame = useCallback(
-    (currentTime: number, delta: number, canHit: boolean): void => {
-      const toRemove = toRemoveRef.current;
-      toRemove.length = 0;
+  // Sync the view to the projectile entities: release the slots of entities
+  // the simulation removed, bind the entities that are new, and drive every
+  // bound projectile's pose from its simulation state. The sim steps
+  // projectiles in the pipeline; this hook only reads their state, so a
+  // projectile that is already gone by the time the view runs simply never
+  // gets bound.
+  const syncProjectiles = useCallback(
+    (time: number): void => {
+      const projectiles = projectilesRef.current;
 
-      projectilesRef.current.forEach((projectile) => {
-        if (projectile.visualPool === "beam") {
-          // Beams are instant lines whose damage is settled the frame they
-          // are fired, so they hard-freeze with the pause clock rather than
-          // dilating (only projectiles that travel toward a target slow in).
-          if (canHit) {
-            processBeamProjectileHits(
-              projectile,
-              enemiesByIdRef.current,
-              onHit,
-              currentTime
-            );
-            projectile.beamElapsedTime += delta;
-            if (projectile.beamElapsedTime >= beamDuration) {
-              toRemove.push(projectile.id);
-            }
-          }
-        } else {
-          stepNonBeamProjectile(projectile, {
-            delta,
-            currentTime,
-            lightPool: chainLightPool,
-            arcPool: chainArcPool,
+      world.query(IsProjectile, ProjectileState).readEach(([state]) => {
+        const pooled = projectiles.get(state.id);
+        if (pooled) {
+          driveProjectilePose(state, pooled, {
+            chainArcPool,
+            chainLightPool,
             spherePool,
             rocketPool,
             trailPool,
             projectileSize,
-            enemiesById: enemiesByIdRef.current,
-            hitThreshold,
-            onHit,
-            toRemove,
-            canHit,
+            time,
             reducedMotion,
           });
+        } else {
+          bindProjectile(state);
         }
       });
 
-      for (const id of toRemove) {
-        removeProjectile(id);
+      // Anything bound that the world no longer holds was removed by the
+      // simulation this frame (or by a level reset): release its slots.
+      const liveIds = new Set<number>();
+      world.query(IsProjectile, ProjectileState).readEach(([state]) => {
+        liveIds.add(state.id);
+      });
+      for (const [id, pooled] of projectiles) {
+        if (liveIds.has(id)) continue;
+        releaseSlots(pooled);
+        projectiles.delete(id);
       }
     },
     [
-      beamDuration,
+      bindProjectile,
       chainArcPool,
       chainLightPool,
-      onHit,
-      reducedMotion,
+      releaseSlots,
       rocketPool,
       spherePool,
       trailPool,
-      projectileSize,
-      hitThreshold,
-      removeProjectile,
+      world,
     ]
   );
 
-  const clearAllProjectiles = useCallback((): void => {
-    projectilesRef.current.forEach((projectile) => {
-      onRemove(projectile.id);
-    });
-    projectilesRef.current.clear();
-    Object.values(pools).forEach((pool) => pool?.releaseAll());
-    chainLightPool.releaseAll();
-    chainArcPool.releaseAll();
-  }, [chainArcPool, chainLightPool, pools, onRemove]);
+  useFrame((state) => {
+    syncProjectiles(state.clock.elapsedTime);
+  });
 
-  const getActiveProjectiles = useCallback((): PooledProjectile[] => {
-    return Array.from(projectilesRef.current.values());
-  }, []);
+  const getActiveProjectiles = useCallback((): ProjectileStateData[] => {
+    const states: ProjectileStateData[] = [];
+    world.query(IsProjectile, ProjectileState).readEach(([state]) => {
+      states.push(state);
+    });
+    return states;
+  }, [world]);
 
   const getTrailPoolStats = useCallback((): InstancedPoolStats | null => {
     return trailPool ? trailPool.getStats() : null;
   }, [trailPool]);
-
-  const updateProjectiles = useCallback(
-    (frame: SimulationFrame) => {
-      enemiesByIdRef.current = refreshEnemyRegistry(world);
-      updateProjectilesFrame(
-        frame.simulationTimeSeconds,
-        frame.deltaSeconds,
-        frame.canResolveGameplay
-      );
-    },
-    [updateProjectilesFrame]
-  );
 
   const InstancedProjectiles = (
     <>
@@ -2168,9 +1579,6 @@ export const useInstancedProjectiles = (
 
   return {
     InstancedProjectiles,
-    fireProjectile,
-    updateProjectiles,
-    clearAllProjectiles,
     getActiveProjectiles,
     getTrailPoolStats,
     getArcGeometries: () =>
@@ -2184,8 +1592,6 @@ export const useInstancedProjectiles = (
 export type {
   InstancedProjectilesConfig,
   InstancedProjectilesReturn,
-  FireProjectileParams,
-  PooledProjectile,
   InstancedPoolStats,
   VisualPoolKind,
 };

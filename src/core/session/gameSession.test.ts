@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import type { LevelConfigData } from "../configs/levelConfig";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { effectActions } from "../ecs/actions/effectActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { projectileActions } from "../ecs/actions/projectileActions";
 import { portalActions } from "../ecs/actions/portalActions";
 import { runActions } from "../ecs/actions/runActions";
 import { statsActions } from "../ecs/actions/statsActions";
@@ -18,6 +19,7 @@ import { Money } from "../ecs/traits/money";
 import { WaveCounter } from "../ecs/traits/runProgress";
 import { HealthInfo } from "../ecs/traits/health";
 import { IsTower } from "../ecs/traits/tower";
+import { IsProjectile } from "../ecs/traits/projectile";
 import {
   IsStats,
   KillsByTowerType,
@@ -41,7 +43,7 @@ import type {
 } from "../types/game";
 import { gameEvents } from "../../utils/eventEmitter";
 import { createGameSession } from "./gameSession";
-import type { GameSessionRuntime, SimulationFrame } from "./types";
+import type { SimulationFrame } from "./types";
 
 const basicEnemy: EnemyConfig = {
   id: "basic",
@@ -120,11 +122,6 @@ const makeSession = (
   const towerIds = createIdCounter();
   const enemyIds = createIdCounter();
   const projectileIds = createIdCounter();
-  const runtime: GameSessionRuntime = {
-    fireProjectile: vi.fn((projectile) => ({ ...projectile, id: 1 })),
-    updateProjectiles: vi.fn(),
-    clearProjectiles: vi.fn(),
-  };
   const session = createGameSession({
     world: testWorld,
     getNextTowerId: towerIds.getNextId,
@@ -135,12 +132,12 @@ const makeSession = (
     ensureProjectileIdAtLeast: projectileIds.ensureAtLeast,
     loadLevel,
   });
-  session.connectRuntime(runtime);
-  return { session, runtime, enemyIds, towerIds, projectileIds };
+  return { session, enemyIds, towerIds, projectileIds };
 };
 
 const clearWorld = () => {
   enemyActions(testWorld).clearAllEnemies();
+  projectileActions(testWorld).clearProjectiles();
   worldBaseActions(testWorld).removeBase();
   statsActions(testWorld).endRunStats();
   // The wave system's per-run entities (the IsRun, the IsWave, the pending
@@ -213,11 +210,32 @@ describe("createGameSession lifecycle", () => {
   });
 
   it("restarts every run-owned store and runtime system", async () => {
-    const { session, runtime } = makeSession();
+    const { session } = makeSession();
     await session.startRun("level_1");
     session.startWave();
     session.tick(frame);
     const firstRunEnemyId = getEnemySnapshots(testWorld)[0].id;
+
+    // A projectile in flight when the run restarts: the restart must tear the
+    // projectile entities down with the run.
+    projectileActions(testWorld).spawnProjectile({
+      id: 999,
+      towerId: 1,
+      towerType: "basic",
+      projectileType: "single",
+      startX: 0,
+      startY: 0,
+      startZ: 0,
+      targetX: 1,
+      targetY: 0,
+      targetZ: 0,
+      targetId: 1,
+      damage: 1,
+      speed: 1,
+      range: 1,
+      color: "#fff",
+    });
+    expect(testWorld.query(IsProjectile)).toHaveLength(1);
 
     effectActions(testWorld).spawnEffect([0, 0, 0], "#fff", "spawn");
     effectActions(testWorld).requestSpawnEffect([0, 0, 0], "#fff", "end");
@@ -229,7 +247,7 @@ describe("createGameSession lifecycle", () => {
 
     await session.restartRun();
 
-    expect(runtime.clearProjectiles).toHaveBeenCalled();
+    expect(testWorld.query(IsProjectile)).toHaveLength(0);
     expect(getEnemySnapshots(testWorld)).toHaveLength(0);
     expect(testWorld.query(IsEffect)).toHaveLength(0);
     expect(testWorld.query(spawnEffectRequest)).toHaveLength(0);

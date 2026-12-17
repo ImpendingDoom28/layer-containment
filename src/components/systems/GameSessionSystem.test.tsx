@@ -18,9 +18,6 @@ import { GameSessionSystem } from "./GameSessionSystem";
 vi.mock("../../core/hooks/useInstancedProjectiles", () => ({
   useInstancedProjectiles: () => ({
     InstancedProjectiles: null,
-    fireProjectile: vi.fn(),
-    updateProjectiles: vi.fn(),
-    clearAllProjectiles: vi.fn(),
     getActiveProjectiles: vi.fn(),
     getTrailPoolStats: vi.fn(),
   }),
@@ -41,7 +38,6 @@ vi.mock("../../core/flags/simSpeed", () => ({
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 const createSession = () => {
-  const disconnectRuntime = vi.fn();
   const session: GameSessionController = {
     startRun: vi.fn(async () => true),
     restartRun: vi.fn(async () => true),
@@ -52,12 +48,11 @@ const createSession = () => {
     isRunStarting: false,
     clock: createSimClock(),
     dispose: vi.fn(),
-    connectRuntime: vi.fn(() => disconnectRuntime),
     registerTurretNode: vi.fn(),
     hasTowerTarget: vi.fn(() => false),
     markTowerDeploying: vi.fn(),
   };
-  return { session, disconnectRuntime };
+  return { session };
 };
 
 describe("GameSessionSystem", () => {
@@ -71,7 +66,7 @@ describe("GameSessionSystem", () => {
   });
 
   it("calls session.tick exactly once per R3F frame", async () => {
-    const { session, disconnectRuntime } = createSession();
+    const { session } = createSession();
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
         <EntityIdProvider>
@@ -95,14 +90,11 @@ describe("GameSessionSystem", () => {
         simulationTimeSeconds: expect.any(Number),
         canResolveGameplay: true,
       });
-      expect(session.connectRuntime).toHaveBeenCalledTimes(1);
     } finally {
       await ReactThreeTestRenderer.act(async () => {
         renderer.unmount();
       });
     }
-
-    expect(disconnectRuntime).toHaveBeenCalledTimes(1);
   });
 
   it("keeps simulation time continuous across a hidden-tab gap", async () => {

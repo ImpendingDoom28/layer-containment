@@ -28,6 +28,7 @@ import { runMoneySystem } from "../ecs/systems/moneySystem";
 import { runPathSwapSystem } from "../ecs/systems/pathSwapSystem";
 import { runQuestSystem } from "../ecs/systems/questSystem";
 import { runPhaseSystem } from "../ecs/systems/phaseSystem";
+import { runProjectiles } from "../ecs/systems/projectileSystem";
 import { runSlowSystem } from "../ecs/systems/slowSystem";
 import { runStatsSystem } from "../ecs/systems/statsSystem";
 import { runWaveSystem } from "../ecs/systems/waveSystem";
@@ -52,6 +53,7 @@ import { isDead } from "../ecs/traits/health";
 import { IsWaveState } from "../ecs/traits/wave";
 import { IsStats, RunEnded } from "../ecs/traits/stats";
 import { getLevel } from "../ecs/selectors/level";
+import { projectileActions } from "../ecs/actions/projectileActions";
 import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
 import { runSimulationPipeline } from "./simulationPipeline";
@@ -60,12 +62,9 @@ import { createTowerCombatSystem } from "./towerCombatSystem";
 import type {
   GameSessionController,
   GameSessionDependencies,
-  GameSessionRuntime,
   SimulationFrame,
 } from "./types";
 import type { Object3D } from "three";
-
-const noop = () => undefined;
 
 export const createGameSession = ({
   world,
@@ -84,18 +83,11 @@ export const createGameSession = ({
   // driven by the R3F frame loop / the background-tick worker, read by the
   // sim and by DOM consumers (the HUD boss bar). Never scheduled by React.
   const clock = createSimClock();
-  let runtime: GameSessionRuntime = {
-    fireProjectile: (projectile) => ({ ...projectile, id: -1 }),
-    updateProjectiles: noop,
-    clearProjectiles: noop,
-  };
 
   // Relay-adjusted tower stats are recomputed by the tower actions on every
   // change to the tower set (place / sell / remove / clear / level load), so
   // no per-world subscription is needed here.
-  const towerCombat = createTowerCombatSystem(world, (projectile) =>
-    runtime.fireProjectile(projectile)
-  );
+  const towerCombat = createTowerCombatSystem(world, getNextProjectileId);
 
   const clearRunState = () => {
     // Sweep the previous run's pending event receipts before any fresh
@@ -123,7 +115,7 @@ export const createGameSession = ({
       }
     }
 
-    runtime.clearProjectiles();
+    projectileActions(world).clearProjectiles();
     towerCombat.reset();
     // Wave-owned run state is plain world data now: the per-run entities
     // (IsRun, the IsWave, the pending spawns, the portals) are torn down
@@ -282,7 +274,15 @@ export const createGameSession = ({
     corrupterAura: () => runCorrupterAuraSystem(world),
     fireTowers: towerCombat.tick,
     updateProjectiles: (frame: SimulationFrame) =>
-      runtime.updateProjectiles(frame),
+      runProjectiles(
+        world,
+        frame,
+        // The hit threshold is the view's reach radius: a projectile counts
+        // as arrived when it is within this world distance of the target's
+        // strike point. The beam duration is the instant beam line's display
+        // time (the view's beam mesh holds it for that long).
+        { hitThreshold: 0.3, beamDuration: 0.15 }
+      ),
     updateWaves: (frame: SimulationFrame) =>
       runWaveSystem(world, frame, getNextEnemyId),
     foldMoney: () => runMoneySystem(world),
@@ -310,19 +310,6 @@ export const createGameSession = ({
     runSimulationPipeline(frame, systems);
   };
 
-  const connectRuntime = (nextRuntime: GameSessionRuntime) => {
-    runtime = nextRuntime;
-    return () => {
-      if (runtime === nextRuntime) {
-        runtime = {
-          fireProjectile: (projectile) => ({ ...projectile, id: -1 }),
-          updateProjectiles: noop,
-          clearProjectiles: noop,
-        };
-      }
-    };
-  };
-
   return {
     clock,
     startRun,
@@ -336,7 +323,6 @@ export const createGameSession = ({
       return isRunStarting;
     },
     dispose,
-    connectRuntime,
     // The render layer's bridges now go through the tower actions, which
     // write the live turret node into the `TurretNodeRef` trait and toggle
     // the `IsDeploying` tag — sim and view share the world as the only

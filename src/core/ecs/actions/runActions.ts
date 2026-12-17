@@ -43,14 +43,17 @@ export const runActions = createActions((world) => ({
    * the DOM view layer. Writes the `IsRun` entity's `RunStatus` (the
    * simulation's source of truth) and mirrors it onto the game store's
    * `gameStatus` (the DOM overlays' reactive source) in the same call, so the
-   * sim gates and the overlays move together. A no-op when no run entity
-   * exists (the menu state has no world counterpart and is written directly
-   * by the session).
+   * sim gates and the overlays move together. When no run entity exists yet
+   * (the async level load window, before `startRun` spawns `IsRun`), the
+   * mirror is written directly: the menu states have no world counterpart, so
+   * a menu request raised during startup (e.g. Escape before the run entity
+   * lands) is still recorded instead of dropped.
    */
   setRunStatus: (status: GameStatus): void => {
     const run = world.queryFirst(IsRun);
-    if (!run) return;
-    run.set(RunStatus, status);
+    if (run) {
+      run.set(RunStatus, status);
+    }
     useGameStore.getState().setGameStatus(status);
   },
 

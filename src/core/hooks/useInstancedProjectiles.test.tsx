@@ -256,12 +256,21 @@ describe("useInstancedProjectiles trails", () => {
     try {
       enemyActions(world).spawnEnemy(baseEnemy());
 
-      spawnAtEnemy({ projectileType: "beam" });
+      // The view binds a projectile in a renderer frame. Advance one without
+      // stepping the sim (`advance` does both): the beam is removed by the sim
+      // the frame it is fired, so the view must see it in a frame of its own.
+      spawnAtEnemy({ projectileType: "beam", id: 1 });
+      await renderer.advanceFrames(1, 1);
+      expect(api!.getActiveProjectiles()).toHaveLength(1);
       expect(api!.getTrailPoolStats()!.inUse).toBe(0);
 
       // The arc bolt's own flickering lightning channel is its motion visual,
       // so it carries no separate trail streak (a solid sphere or rocket would).
-      spawnAtEnemy({ projectileType: "chain" });
+      // A distinct id keeps the two projectiles apart — re-using id 1 would
+      // rebind the first projectile's entity.
+      spawnAtEnemy({ projectileType: "chain", id: 2 });
+      await renderer.advanceFrames(1, 1);
+      expect(api!.getActiveProjectiles()).toHaveLength(2);
       expect(api!.getTrailPoolStats()!.inUse).toBe(0);
     } finally {
       await renderer.unmount();
@@ -410,9 +419,10 @@ describe("useInstancedProjectiles trails", () => {
         damage: 10,
       });
       // The view binds the bolt in the frame after the sim spawns it (the
-      // first frame only runs the sim), so the arc's first written frame is
-      // the second one — by then the head has not yet reached e1.
-      await advance(renderer, 2);
+      // first frame only runs the sim), and the bind frame itself writes the
+      // new bolt's pose into the reused slot — so the geometry is already
+      // capped to the bolt's own extent after one frame.
+      await advance(renderer, 1);
       const active = api!.getActiveProjectiles();
       expect(active).toHaveLength(1);
       // The view bound the bolt to its arc slot in its frame sync; the slot

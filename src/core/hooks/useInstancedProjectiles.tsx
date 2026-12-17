@@ -22,6 +22,7 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useWorld } from "koota/react";
+import { type Entity } from "koota";
 
 import {
   InstancedPoolStats,
@@ -827,6 +828,8 @@ const updateChainArcFinalFlash = (
  * driven from the entity's state every frame.
  */
 type PooledProjectile = {
+  /** The entity handle this binding belongs to (the map is keyed by it). */
+  entity: Entity;
   id: number;
   instanceIndex: number;
   /**
@@ -1290,11 +1293,13 @@ export const useInstancedProjectiles = (
     []
   );
 
-  // The view-side slot binding: projectile id → the pool slots its visual
+  // The view-side slot binding: projectile entity → the pool slots its visual
   // occupies. The simulation owns the projectile entities; this map only
   // mirrors them so each entity's pose can drive its instanced mesh, trail,
-  // carried light, and arc channel.
-  const projectilesRef = useRef<Map<number, PooledProjectile>>(new Map());
+  // carried light, and arc channel. Keyed by the entity handle (not the
+  // projectile id): a run restart re-uses ids, and an id-reusing replacement
+  // must release the predecessor's visual rather than inherit its binding.
+  const projectilesRef = useRef<Map<Entity, PooledProjectile>>(new Map());
 
   const world = useWorld();
 
@@ -1346,7 +1351,7 @@ export const useInstancedProjectiles = (
   // here so the first rendered frame already shows the projectile at its
   // launch point.
   const bindProjectile = useCallback(
-    (state: ProjectileStateData): void => {
+    (entity: Entity, state: ProjectileStateData): void => {
       const visualPool = resolveVisualPool(state.projectileType);
       const color = state.color || defaultColor;
       const dx = state.targetX - state.startX;
@@ -1383,6 +1388,7 @@ export const useInstancedProjectiles = (
         visualPool === "bolt" ? chainArcPool.acquire(color) : -1;
 
       const pooledProjectile: PooledProjectile = {
+        entity,
         id: state.id,
         instanceIndex: index,
         trailInstanceIndex: wantTrail && trailIndex !== -1 ? trailIndex : -1,
@@ -1391,7 +1397,7 @@ export const useInstancedProjectiles = (
         visualPool,
       };
 
-      projectilesRef.current.set(state.id, pooledProjectile);
+      projectilesRef.current.set(entity, pooledProjectile);
 
       if (visualPool === "beam") {
         const midX = (state.startX + state.targetX) / 2;
@@ -1421,6 +1427,23 @@ export const useInstancedProjectiles = (
           leg.endZ = state.startZ;
           item.legCount = 1;
           item.legIndex = 0;
+          // Write the new bolt's pose into the arc's geometry in the bind
+          // frame: a reused slot otherwise still holds the previous bolt's
+          // legs and `instanceCount`, so the first rendered frame would draw
+          // the old channel (ghost legs) until the next sync overwrote it.
+          const written = writeArcSegments(
+            item,
+            state.startX,
+            state.startY,
+            state.startZ,
+            0
+          );
+          syncArcBuffers(
+            item,
+            chainArcPool.coreGeometries[arcIndex],
+            chainArcPool.glowGeometries[arcIndex],
+            written
+          );
         }
         const speed0 = Math.hypot(
           state.velocityX,
@@ -1504,8 +1527,22 @@ export const useInstancedProjectiles = (
     (time: number): void => {
       const projectiles = projectilesRef.current;
 
-      world.query(IsProjectile, ProjectileState).readEach(([state]) => {
-        const pooled = projectiles.get(state.id);
+      // Collect the live entities first, then sweep the bindings the world no
+      // longer holds BEFORE binding the new ones: a projectile that spawned
+      // into a slot an expired projectile just vacated (a full pool) must be
+      // able to acquire that freed slot in this same sync.
+      const liveEntities = new Set<Entity>();
+      world.query(IsProjectile, ProjectileState).readEach((_, entity) => {
+        liveEntities.add(entity);
+      });
+      for (const [entity, pooled] of projectiles) {
+        if (liveEntities.has(entity)) continue;
+        releaseSlots(pooled);
+        projectiles.delete(entity);
+      }
+
+      world.query(IsProjectile, ProjectileState).readEach(([state], entity) => {
+        const pooled = projectiles.get(entity);
         if (pooled) {
           driveProjectilePose(state, pooled, {
             chainArcPool,
@@ -1518,21 +1555,9 @@ export const useInstancedProjectiles = (
             reducedMotion,
           });
         } else {
-          bindProjectile(state);
+          bindProjectile(entity, state);
         }
       });
-
-      // Anything bound that the world no longer holds was removed by the
-      // simulation this frame (or by a level reset): release its slots.
-      const liveIds = new Set<number>();
-      world.query(IsProjectile, ProjectileState).readEach(([state]) => {
-        liveIds.add(state.id);
-      });
-      for (const [id, pooled] of projectiles) {
-        if (liveIds.has(id)) continue;
-        releaseSlots(pooled);
-        projectiles.delete(id);
-      }
     },
     [
       bindProjectile,

@@ -8,7 +8,16 @@ export const onPlaceBasicTower = async (
   page: Page,
   expectedMoneyAfter: number
 ): Promise<void> => {
-  await page.getByRole("button", { name: /Basic Tower/i }).click();
+  // Sticky placement selection: the selection may already be active from a
+  // previous placement, and clicking the selected shop row toggles it off —
+  // so only click the shop button when nothing is selected yet.
+  const isSelectionActive = await page
+    .getByRole("button", { name: "Cancel Selection" })
+    .isVisible()
+    .catch(() => false);
+  if (!isSelectionActive) {
+    await page.getByRole("button", { name: /Basic Tower/i }).click();
+  }
 
   const canvas = page.getByTestId("game-canvas");
 

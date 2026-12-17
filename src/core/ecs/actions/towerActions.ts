@@ -8,7 +8,7 @@ import { getTowerPlacementDenyReason } from "../../utils/towerPlacementDenyReaso
 import { getTowerSellPrice } from "../../utils/towerSellPrice";
 import { towerShopRowElementId } from "../../utils/towerShopRowElementId";
 import { statsActions } from "./statsActions";
-import { runMoneyActions } from "./moneyActions";
+import { runMoneyActions, getEffectiveBalance } from "./moneyActions";
 import {
   AoE,
   ChainLightning,
@@ -40,8 +40,6 @@ import {
   GameConfigTowerTypes,
 } from "../traits/gameConfig";
 import { towerPlacedReceipt, towerSoldReceipt } from "../traits/event";
-import { IsRun } from "../traits/gameRun";
-import { Money } from "../traits/money";
 import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
 
@@ -179,7 +177,10 @@ export const towerActions = createActions((world) => ({
 
     // The balance lives on the run entity (the world is the source of truth);
     // the store keeps only the static placement data (grid size, blockage).
-    const balance = world.queryFirst(IsRun)?.get(Money)?.balance ?? 0;
+    // The check reads the balance *after* the receipts already raised this
+    // frame (a second placement in the same frame must see the first one's
+    // committed debit), so `getEffectiveBalance` — not the raw balance.
+    const balance = getEffectiveBalance(world);
     const levelStore = useLevelStore.getState();
     const placementState = levelStore.getTilePlacementState(gridX, gridZ);
     const denyReason = getTowerPlacementDenyReason(

@@ -39,8 +39,8 @@ await page.evaluate(() => {
       w.__dipEvents.push({
         t: Math.round(entry.startTime),
         dur: Math.round(entry.duration * 10) / 10,
-        wave: w.__stressWave ?? 0,
-        enemies: w.__stressKills ?? 0,
+        wave: typeof w.__stressWave === "function" ? w.__stressWave() : 0,
+        enemies: typeof w.__stressKills === "function" ? w.__stressKills() : 0,
         projectiles: level.projectiles.length,
         towers: level.towers.length,
         gate: upgrade ? (upgrade.pendingEnemyUpgradeGate ? 1 : 0) : -1,
@@ -62,7 +62,7 @@ await page.evaluate(() => {
       w.__dipFrames.push({
         t: Math.round(now),
         dt: Math.round(dt),
-        wave: w.__stressWave ?? 0,
+        wave: typeof w.__stressWave === "function" ? w.__stressWave() : 0,
         proj: level.projectiles.length,
         gate: upgrade ? (upgrade.pendingEnemyUpgradeGate ? 1 : 0) : -1,
       });

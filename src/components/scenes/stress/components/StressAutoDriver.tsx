@@ -1,10 +1,14 @@
 import { useFrame } from "@react-three/fiber";
 import { useGameStore } from "../../../../core/stores/useGameStore";
 import { useWorld } from "koota/react";
-import { upgradeActions } from "../../../../core/ecs/actions/upgradeActions";
+import {
+  getUpgradeChoiceOptions,
+  upgradeActions,
+} from "../../../../core/ecs/actions/upgradeActions";
 import { GameEvent } from "../../../../core/types/enums/events";
 import { gameEvents } from "../../../../utils/eventEmitter";
 import type { UpgradeGateRequestData } from "../../../../core/ecs/traits/event";
+import { IsRun, UpgradeStack } from "../../../../core/ecs/traits/gameRun";
 import { useEffect, useRef } from "react";
 
 /**
@@ -50,16 +54,26 @@ export const StressAutoDriver = ({
     }
 
     if (gateOpenRef.current) {
-      const first = choicesRef.current[0];
+      // The event carries the catalog, not the drawn choices: filter it against
+      // the run's current stack (the same derivation the panel uses) before
+      // picking, so an already-maxed upgrade is never selected and the driver
+      // keeps adding upgrades across gates.
+      const stack =
+        world.queryFirst(IsRun)?.get(UpgradeStack) ?? [];
+      const choices = getUpgradeChoiceOptions(stack, choicesRef.current);
+      const first = choices[0];
       if (first) {
-        upgradeActions(world).pickUpgrade(first);
-        gateOpenRef.current = false;
-        choicesRef.current = [];
-      } else {
-        // Gate is open but has no options; unblock it defensively.
-        gateOpenRef.current = false;
-        choicesRef.current = [];
+        const picked = upgradeActions(world).pickUpgrade(first);
+        if (picked) {
+          gateOpenRef.current = false;
+          choicesRef.current = [];
+          return;
+        }
       }
+      // No upgrade could be picked (the stack is maxed out): unblock the gate
+      // so the driver does not stall on it.
+      gateOpenRef.current = false;
+      choicesRef.current = [];
       return;
     }
 

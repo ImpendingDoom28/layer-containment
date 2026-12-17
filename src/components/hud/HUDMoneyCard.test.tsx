@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement, type ReactElement } from "react";
+import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { WorldProvider } from "koota/react";
@@ -57,17 +57,14 @@ describe("HUDMoneyCard", () => {
   let runEntity: ReturnType<typeof testWorld.spawn> | null;
 
   const mount = () => {
-    const element: ReactElement = createElement(
-      WorldProvider,
-      {
-        world: testWorld,
-        children: createElement(HUDMoneyCard, { variant: "h4", iconSize: 20 }),
-      }
-    );
     const newRoot = createRoot(container);
     root = newRoot;
     act(() => {
-      newRoot.render(element);
+      newRoot.render(
+        <WorldProvider world={testWorld}>
+          <HUDMoneyCard variant="h4" iconSize={20} />
+        </WorldProvider>
+      );
     });
     flash = container.querySelector<HTMLElement>(
       "[data-testid=money-card-flash]"

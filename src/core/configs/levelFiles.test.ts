@@ -397,7 +397,7 @@ describe("3D asset showcase level", () => {
     expect(boss!.name).toBe("Coil Runner");
     expect(boss!.size).toBe(1.4);
     expect(boss!.model).toEqual({
-      url: "assets/models/coil_runner.glb?v=1",
+      url: "assets/models/coil_runner.glb?v=2",
       node: "Enemy_Coil_Runner_ROOT",
     });
     expect(boss!.speedRamp).toEqual({

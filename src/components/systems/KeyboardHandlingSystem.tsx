@@ -10,6 +10,7 @@ import {
   towerTypesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
+import { moneySelector, useLevelStore } from "../../core/stores/useLevelStore";
 import {
   keybindingsSelector,
   useSettingsStore,
@@ -17,6 +18,9 @@ import {
 import { useSelectedTower } from "../../core/hooks/useSelectedTower";
 import { towerActions } from "../../core/ecs/actions/towerActions";
 import { getTowerTypeForShopSlot } from "../../core/utils/towerShopSlot";
+import { towerShopRowElementId } from "../../core/utils/towerShopRowElementId";
+import { gameEvents } from "../../utils/eventEmitter";
+import { GameEvent } from "../../core/types/enums/events";
 
 const TOWER_SELECT_BINDING_KEYS = [
   "selectTower1",
@@ -39,6 +43,7 @@ export const KeyboardHandlingSystem = ({
     setSelectedTowerTypeToPlaceSelector
   );
   const towerTypes = useGameStore(towerTypesSelector);
+  const money = useLevelStore(moneySelector);
 
   const keybindings = useSettingsStore(keybindingsSelector);
 
@@ -105,9 +110,21 @@ export const KeyboardHandlingSystem = ({
           const towerType = getTowerTypeForShopSlot(towerTypes, slotIndex + 1);
           if (towerType) {
             e.preventDefault();
-            setSelectedTowerType(
-              selectedTowerType === towerType ? null : towerType
-            );
+            // An unaffordable tower is never selected: play the same denial
+            // feedback the shop button gives (row shake + camera shake + cue),
+            // instead of selecting it.
+            const cfg = towerTypes?.[towerType];
+            if (cfg && money < cfg.cost) {
+              gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
+                reason: "insufficient_funds",
+                towerType,
+                elementId: towerShopRowElementId(towerType),
+              });
+            } else {
+              setSelectedTowerType(
+                selectedTowerType === towerType ? null : towerType
+              );
+            }
           }
         }
       }
@@ -127,6 +144,7 @@ export const KeyboardHandlingSystem = ({
     toggleDebug,
     keybindings,
     towerTypes,
+    money,
   ]);
 
   return null;

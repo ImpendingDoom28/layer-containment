@@ -73,6 +73,7 @@ const makeEnemyConfig = (id: EnemyType, name: string): EnemyConfig =>
 
 const emptyStats = (): RunStatsSnapshot => ({
   totalEarned: 0,
+  totalKills: 0,
   damageByTowerType: {},
   spendByTowerType: {},
   killsByTowerType: {},
@@ -80,6 +81,7 @@ const emptyStats = (): RunStatsSnapshot => ({
 
 const statsWithUsage = (): RunStatsSnapshot => ({
   totalEarned: 123,
+  totalKills: 6,
   damageByTowerType: { basic: 50, laser: 12 },
   spendByTowerType: { basic: 100, laser: 200 },
   killsByTowerType: {
@@ -212,7 +214,6 @@ describe("HUDGameOver", () => {
         <HUDGameOver
           gameStatus={status}
           money={500}
-          enemiesKilled={9}
           stats={stats}
           onRestart={() => {}}
           onGoToMainMenu={() => {}}
@@ -234,7 +235,6 @@ describe("HUDGameOver", () => {
         <HUDGameOver
           gameStatus="playing"
           money={100}
-          enemiesKilled={2}
           stats={emptyStats()}
           onRestart={() => {}}
           onGoToMainMenu={() => {}}

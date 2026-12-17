@@ -43,13 +43,11 @@ test("shows the control scheme switcher in Settings and applies the mobile prese
 
   await selectScheme(page, "mobile");
 
-  // The mobile preset binds the six camera moves to the number row.
+  // The mobile preset binds the four camera moves to the number row.
   await expect(page.getByTestId("keybinding-row-cameraForward")).toContainText("8");
   await expect(page.getByTestId("keybinding-row-cameraBackward")).toContainText("2");
   await expect(page.getByTestId("keybinding-row-cameraLeft")).toContainText("4");
   await expect(page.getByTestId("keybinding-row-cameraRight")).toContainText("6");
-  await expect(page.getByTestId("keybinding-row-cameraUp")).toContainText("9");
-  await expect(page.getByTestId("keybinding-row-cameraDown")).toContainText("3");
 
   // The scheme persists across reloads.
   await expect
@@ -70,7 +68,6 @@ test("switches back to the keyboard preset and remembers it", async ({ page }) =
 
   await selectScheme(page, "keyboard");
   await expect(page.getByTestId("keybinding-row-cameraForward")).toContainText("W");
-  await expect(page.getByTestId("keybinding-row-cameraUp")).toContainText("E");
   await expect
     .poll(() => readScheme(page), { timeout: 5_000 })
     .toBe("keyboard");
@@ -121,32 +118,23 @@ test("shows the on-screen D-pad on mobile with the mobile scheme", async ({
   await closeInGameMenu(page);
 
   await expect(page.getByTestId("mobile-dpad")).toBeVisible();
-  for (const move of ["forward", "backward", "left", "right", "up", "down"]) {
+  for (const move of ["forward", "backward", "left", "right"]) {
     await expect(page.getByTestId(`mobile-dpad-${move}`)).toBeVisible();
   }
 
-  // The rotation joystick (touch analog of mouse-drag) appears too.
-  await expect(page.getByTestId("mobile-joystick")).toBeVisible();
-  await expect(page.getByTestId("mobile-joystick-knob")).toBeVisible();
-
-  // Two-thumb layout: the D-pad sits on the right, the joystick on the left,
-  // both above the tower shop bar in the lower half of the screen.
+  // The D-pad sits on the right, above the tower shop bar in the lower half
+  // of the screen (zoom is the two-finger pinch, so there is no joystick).
   const dpad = await page.getByTestId("mobile-dpad").boundingBox();
-  const joystick = await page.getByTestId("mobile-joystick").boundingBox();
   const shop = await page.getByTestId("tower-shop").boundingBox();
   expect(dpad).not.toBeNull();
-  expect(joystick).not.toBeNull();
   expect(shop).not.toBeNull();
 
-  // Both in the lower half, above the shop bar.
+  // In the lower half, above the shop bar.
   expect(dpad!.y).toBeGreaterThan(667 * 0.5);
   expect(dpad!.y).toBeLessThan(shop!.y);
-  expect(joystick!.y).toBeGreaterThan(667 * 0.5);
-  expect(joystick!.y).toBeLessThan(shop!.y);
 
-  // D-pad on the right half, joystick on the left half.
+  // D-pad on the right half.
   expect(dpad!.x + dpad!.width / 2).toBeGreaterThan(375 / 2);
-  expect(joystick!.x + joystick!.width / 2).toBeLessThan(375 / 2);
 });
 
 const openInGameSettings = async (page: Page) => {
@@ -159,12 +147,20 @@ const openInGameSettings = async (page: Page) => {
 const closeInGameMenu = async (page: Page) => {
   await page.locator('[data-slot="card-title"] button').first().click();
   await page.getByRole("button", { name: "Continue" }).click();
+  // No explicit timeout here: the config raises the expect budget to 60 s
+  // under SwiftShader (CI_EXPECT_TIMEOUT_MS), and an explicit value would
+  // replace — not add to — that budget.
   await expect(page.getByRole("heading", { name: "Game Menu" })).toBeHidden();
 };
 
 test("hides the D-pad when switching back to the keyboard scheme on mobile", async ({
   page,
 }) => {
+  // Two full open-game flows (each boots the WebGL scene on SwiftShader) fit
+  // the file-wide 60 s budget only on an idle runner; the loaded CI workers
+  // pushed the second flow's D-pad wait past it (the sibling specs carry 90 s
+  // for the same reason).
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.addInitScript(() => {
     localStorage.setItem("containment-layer-controls-intro-seen", "1");
@@ -172,17 +168,15 @@ test("hides the D-pad when switching back to the keyboard scheme on mobile", asy
   await onOpenGame(page);
   await expect(page.getByTestId("tower-shop")).toBeVisible({ timeout: 20_000 });
 
-  // While the game menu is open the whole in-game HUD (and the D-pad and
-  // joystick with it) is hidden, so switch the scheme first, then inspect.
+  // While the game menu is open the whole in-game HUD (and the D-pad with
+  // it) is hidden, so switch the scheme first, then inspect.
   await openInGameSettings(page);
   await selectScheme(page, "mobile");
   await closeInGameMenu(page);
   await expect(page.getByTestId("mobile-dpad")).toBeVisible();
-  await expect(page.getByTestId("mobile-joystick")).toBeVisible();
 
   await openInGameSettings(page);
   await selectScheme(page, "keyboard");
   await closeInGameMenu(page);
   await expect(page.getByTestId("mobile-dpad")).toBeHidden();
-  await expect(page.getByTestId("mobile-joystick")).toBeHidden();
 });

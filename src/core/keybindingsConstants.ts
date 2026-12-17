@@ -3,8 +3,6 @@ const KEYBINDING_KEYS = [
   "cameraBackward",
   "cameraLeft",
   "cameraRight",
-  "cameraUp",
-  "cameraDown",
   "pause",
   "menu",
   "toggleDebug",
@@ -50,8 +48,6 @@ const KEYBINDING_ENTRIES: readonly KeybindingEntry[] = [
   { key: "cameraBackward" },
   { key: "cameraLeft" },
   { key: "cameraRight" },
-  { key: "cameraUp" },
-  { key: "cameraDown" },
   { key: "pause" },
   { key: "menu" },
   { key: "toggleDebug", visible: false },
@@ -91,8 +87,6 @@ export const DEFAULT_KEYBINDINGS: KeybindingsConfig = {
   cameraBackward: "KeyS",
   cameraLeft: "KeyA",
   cameraRight: "KeyD",
-  cameraUp: "KeyE",
-  cameraDown: "KeyQ",
   pause: "Space",
   menu: "Escape",
   toggleDebug: "Ctrl+Shift+Alt+KeyD",
@@ -132,8 +126,6 @@ export const CONTROL_SCHEME_PRESETS: Record<
     cameraBackward: "Digit2",
     cameraLeft: "Digit4",
     cameraRight: "Digit6",
-    cameraUp: "Digit9",
-    cameraDown: "Digit3",
     pause: "Space",
     menu: "Escape",
     toggleDebug: "Ctrl+Shift+Alt+KeyD",
@@ -208,16 +200,13 @@ export const KEY_CODE_LABELS: Record<string, string> = {
   ),
 };
 
-export type CameraMove =
-  "forward" | "backward" | "left" | "right" | "up" | "down";
+export type CameraMove = "forward" | "backward" | "left" | "right";
 
 export const CAMERA_MOVE_BINDINGS: Record<CameraMove, KeybindingKey> = {
   forward: "cameraForward",
   backward: "cameraBackward",
   left: "cameraLeft",
   right: "cameraRight",
-  up: "cameraUp",
-  down: "cameraDown",
 };
 
 // Arrow keys always steer the camera (as before the bindings were

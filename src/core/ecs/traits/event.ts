@@ -1,6 +1,11 @@
 import { trait } from "koota";
 
-import type { EnemyType, ProjectileType, TowerType } from "../../types/game";
+import type {
+  EnemyType,
+  EnemyUpgradeId,
+  ProjectileType,
+  TowerType,
+} from "../../types/game";
 
 /**
  * Event receipts: one-shot world entities the simulation raises in place of
@@ -202,4 +207,19 @@ export type WaveClearedPulseData = { clearedAt: number };
 
 export const waveClearedPulseReceipt = trait((): WaveClearedPulseData => ({
   clearedAt: 0,
+}));
+
+/**
+ * The upgrade gate was raised: the wave system's completion branch lists the
+ * catalog it may offer (the Unstoppable option pre-filtered — it only
+ * counters a placed slow tower). The view draws the three random choices from
+ * the catalog and the run's current `UpgradeStack`, shows the gate, and the
+ * pick lands back on the stack through `upgradeActions.pickUpgrade`. The
+ * receipt is drained by the event sink (it emits `UPGRADE_GATE_OPENED` for the
+ * audio/FX consumers) — the old `useUpgradeStore` gate state is gone with it.
+ */
+export type UpgradeGateRequestData = { upgradeIds: EnemyUpgradeId[] };
+
+export const upgradeGateRequest = trait((): UpgradeGateRequestData => ({
+  upgradeIds: [],
 }));

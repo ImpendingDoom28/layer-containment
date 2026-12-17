@@ -30,6 +30,8 @@ export type LevelEntityData = {
   gridSize: number;
   radius: number;
   gridOffset: number;
+  /** World units per grid cell (the game config's `tileSize`). */
+  tileSize: number;
   pathWaypoints: PathWaypoint[][];
   totalWaves: number;
   waveConfigs: WaveConfig[];
@@ -58,6 +60,7 @@ export const levelActions = createActions((world) => ({
         gridSize: data.gridSize,
         radius: data.radius,
         gridOffset: data.gridOffset,
+        tileSize: data.tileSize,
       }),
       LevelPaths(data.pathWaypoints),
       LevelWaves({

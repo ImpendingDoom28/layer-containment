@@ -29,7 +29,7 @@ await page.evaluate(() => {
   const w = window;
   w.__frames = []; // {t, dt, enemies, wave, proj, gate}
   const store = () => w.__stressLevelStore?.getState();
-  const upgradeStore = () => w.__stressUpgradeStore?.getState();
+  const upgradeStore = () => ({ pendingEnemyUpgradeGate: false }); // the gate is a view concern now (no store)
   let prev = performance.now();
   let frameCount = 0;
   // Retain the most recently sampled context between frames so every frame
@@ -45,7 +45,7 @@ await page.evaluate(() => {
     if (frameCount % 15 === 1) {
       try {
         const s = store();
-        if (s) { ctxWave = s.currentWave; ctxProj = s.projectiles.length; }
+        if (s) { ctxWave = w.__stressWave ? w.__stressWave() : 0; ctxProj = s.projectiles.length; }
         const u = upgradeStore();
         ctxGate = u && u.pendingEnemyUpgradeGate ? 1 : 0;
         if (w.__stressLivingCount) ctxEnemies = w.__stressLivingCount();

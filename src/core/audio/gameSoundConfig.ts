@@ -8,6 +8,7 @@ import { GameEvent } from "../../core/types/enums/events";
 import type { CameraMove } from "../../core/keybindingsConstants";
 import type {
   EnemyType,
+  EnemyUpgradeId,
   MoneyChangedData,
   MoneyEarnedData,
   ProjectileType,
@@ -99,6 +100,19 @@ export const SOUND_CONFIGS = defineSoundConfigs(
       category: "sfx",
       spatial: false,
     },
+    // The upgrade gate opening is a view concern (the modal is drawn from the
+    // world's stack + catalog); registered so the `GameEvent` map stays
+    // complete.
+    [GameEvent.UPGRADE_GATE_OPENED]: {
+      category: "sfx",
+      spatial: false,
+    },
+    // The gate closing is a view concern (the mobile controls reappear); no
+    // audio. Registered so the `GameEvent` map stays complete.
+    [GameEvent.UPGRADE_GATE_CLOSED]: {
+      category: "sfx",
+      spatial: false,
+    },
     [GameEvent.GAME_OVER]: {
       category: "sfx",
       spatial: false,
@@ -136,10 +150,6 @@ export const SOUND_CONFIGS = defineSoundConfigs(
       spatial: false,
     },
     [GameEvent.TOUCH_CAMERA_MOVE]: {
-      category: "sfx",
-      spatial: false,
-    },
-    [GameEvent.TOUCH_CAMERA_ROTATE]: {
       category: "sfx",
       spatial: false,
     },
@@ -208,6 +218,10 @@ export type AudioEventDataMap = {
   wave_cleared: {
     clearedAt: number;
   };
+  upgrade_gate_opened: {
+    upgradeIds: EnemyUpgradeId[];
+  };
+  upgrade_gate_closed: Record<string, never>;
   game_over: {
     gameOverType: "loss" | "win";
   };
@@ -244,10 +258,6 @@ export type AudioEventDataMap = {
   touch_camera_move: {
     move: CameraMove;
     down: boolean;
-  };
-  touch_camera_rotate: {
-    deltaX: number;
-    deltaY: number;
   };
 };
 

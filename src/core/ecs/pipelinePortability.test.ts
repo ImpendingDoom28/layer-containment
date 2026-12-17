@@ -71,6 +71,7 @@ describe("ecs pipeline portability (testWorld + one level entity, zero zustand)"
       gridSize: 10,
       radius: 50,
       gridOffset: 0,
+      tileSize: 1,
       pathWaypoints,
       totalWaves: 0,
       waveConfigs: [],

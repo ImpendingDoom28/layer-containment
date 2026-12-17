@@ -19,6 +19,11 @@ type HUDControlsIntroModalProps = {
 type ControlRow = {
   labelKey: string;
   keys: string[];
+  // "keys" renders each entry as a keyboard chip; "prose" renders the entries
+  // as descriptive text (mouse / gesture descriptions). Stated explicitly so a
+  // rebound `Space` / `Escape` / arrow key still renders as a chip instead of
+  // being mistaken for prose by a string-shape guess.
+  kind: "keys" | "prose";
 };
 
 /**
@@ -36,14 +41,22 @@ export const HUDControlsIntroModal: FC<HUDControlsIntroModalProps> = memo(
       {
         labelKey: "controlsIntro.placeTower",
         keys: [t("controlsIntro.clickATile")],
+        kind: "prose",
       },
       {
         labelKey: "controlsIntro.viewOrSellTower",
         keys: [t("controlsIntro.clickATower")],
+        kind: "prose",
       },
       {
-        labelKey: "controlsIntro.rotateCamera",
-        keys: [t("controlsIntro.drag")],
+        labelKey: "controlsIntro.zoomCamera",
+        keys: [t("controlsIntro.scrollWheel")],
+        kind: "prose",
+      },
+      {
+        labelKey: "controlsIntro.edgePan",
+        keys: [t("controlsIntro.screenEdge")],
+        kind: "prose",
       },
     ];
 
@@ -55,12 +68,19 @@ export const HUDControlsIntroModal: FC<HUDControlsIntroModalProps> = memo(
           keybindings.cameraBackward,
           keybindings.cameraLeft,
           keybindings.cameraRight,
-          keybindings.cameraUp,
-          keybindings.cameraDown,
         ],
+        kind: "keys",
       },
-      { labelKey: "controlsIntro.pauseResume", keys: [keybindings.pause] },
-      { labelKey: "controlsIntro.openCloseMenu", keys: [keybindings.menu] },
+      {
+        labelKey: "controlsIntro.pauseResume",
+        keys: [keybindings.pause],
+        kind: "keys",
+      },
+      {
+        labelKey: "controlsIntro.openCloseMenu",
+        keys: [keybindings.menu],
+        kind: "keys",
+      },
     ];
 
     const renderRow = (row: ControlRow) => (
@@ -72,18 +92,28 @@ export const HUDControlsIntroModal: FC<HUDControlsIntroModalProps> = memo(
           {t(row.labelKey as "controlsIntro.placeTower")}
         </UITypography>
         <div className="flex flex-wrap justify-end gap-1">
-          {row.keys.map((key) => (
-            <UITypography
-              key={key}
-              as="kbd"
-              variant="buttons1"
-              className="rounded-none border border-border bg-input/30 px-2 py-0.5"
-            >
-              {/^(Key|Digit|Numpad)/.test(key) || key.includes("+")
-                ? formatKeyCode(key)
-                : key}
-            </UITypography>
-          ))}
+          {row.keys.map((key) =>
+            row.kind === "keys" ? (
+              <UITypography
+                key={key}
+                as="kbd"
+                variant="buttons1"
+                className="rounded-none border border-border bg-input/30 px-2 py-0.5"
+              >
+                {formatKeyCode(key)}
+              </UITypography>
+            ) : (
+              // Descriptive text (wheel / edge gestures) reads as prose, not
+              // a key chip.
+              <UITypography
+                key={key}
+                variant="buttons1"
+                className="text-right text-muted-foreground"
+              >
+                {key}
+              </UITypography>
+            )
+          )}
         </div>
       </div>
     );

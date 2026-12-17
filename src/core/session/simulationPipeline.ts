@@ -7,6 +7,13 @@ export type SimulationPipelineSystems = {
   settleEnemyDeaths: (simulationTimeSeconds: number) => void;
   splitEnemies: () => void;
   pathSwap: (simulationTimeSeconds: number) => void;
+  /**
+   * Advances the speed-ramp tiers (the permanent speed the movement pass
+   * then applies on the same frame). Runs just before `moveEnemies`, like
+   * `pathSwap`, so a step fired this frame already speeds the enemy up on
+   * this frame's movement.
+   */
+  speedRamp: () => void;
   moveEnemies: (frame: SimulationFrame) => void;
   healEnemies: (simulationTimeSeconds: number) => void;
   /**
@@ -22,6 +29,13 @@ export type SimulationPipelineSystems = {
   requestBaseDefeat: () => void;
   resolveBaseDefeat: () => void;
   updateWaves: (frame: SimulationFrame) => void;
+  /**
+   * Folds the `moneyChangedRequest` receipts onto the run entity's `Money`
+   * balance and raises the view-side bus events. Runs after the systems that
+   * raise money receipts (combat, waves) so same-frame changes settle in the
+   * frame they happened.
+   */
+  foldMoney: () => void;
   /**
    * Resolves the wave system's `requestWin` on the IsRun entity. Runs in the
    * same pass, right after `updateWaves`: the request is raised by the wave
@@ -63,6 +77,7 @@ export const runSimulationPipeline = (
   systems.settleEnemyDeaths(frame.simulationTimeSeconds);
   systems.splitEnemies();
   systems.pathSwap(frame.simulationTimeSeconds);
+  systems.speedRamp();
   systems.moveEnemies(frame);
   // The aura tags track the corrupters' positions, so they reconcile on every
   // moved frame — including the ~0.2s movement ease after a pause, when
@@ -74,6 +89,7 @@ export const runSimulationPipeline = (
   }
   systems.updateProjectiles(frame);
   systems.updateWaves(frame);
+  systems.foldMoney();
   systems.resolveWin();
   systems.resolveBaseDefeat();
   systems.applyDamage();

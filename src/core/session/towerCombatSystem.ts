@@ -2,6 +2,7 @@ import type { Entity, World } from "koota";
 import { Vector3 } from "three";
 
 import { computeChainAdditionalHits } from "../chainLightning";
+import { projectileActions } from "../ecs/actions/projectileActions";
 import { getLivingEnemyList } from "../ecs/selectors/enemySnapshots";
 import { EnemyState, IsEnemy } from "../ecs/traits/enemy";
 import {
@@ -27,14 +28,13 @@ import {
   toTowerSnapshot,
 } from "../ecs/traits/tower";
 import { Position } from "../ecs/traits/position";
-import { useGameStore } from "../stores/useGameStore";
+import { IsRun, RunStatus } from "../ecs/traits/gameRun";
 import {
   GameConfigScalars,
   GameConfigTowerTypes,
 } from "../ecs/traits/gameConfig";
 import type {
   Enemy,
-  Projectile,
   TowerConfig,
   TowerType,
 } from "../types/game";
@@ -111,8 +111,6 @@ export const stepYaw = (from: number, to: number, dt: number): number =>
   from +
   normalizeAngleDelta(to - from) * (1 - Math.exp(-TOWER_TURN_LAMBDA * dt));
 
-type FireProjectile = (projectile: Omit<Projectile, "id">) => Projectile;
-
 export type TowerCombatSystem = {
   tick: (frame: SimulationFrame) => void;
   reset: () => void;
@@ -126,7 +124,7 @@ export type TowerCombatSystem = {
 
 export const createTowerCombatSystem = (
   world: World,
-  fireProjectile: FireProjectile
+  getNextProjectileId: (reset?: boolean) => number
 ): TowerCombatSystem => {
   // The 8 per-tower Maps (fireTimes, lastTargets, turretYaws, cachedTargets,
   // repickTimes, deployingTowers, muzzleOffsetsCursor, turretNodes) are gone:
@@ -169,12 +167,12 @@ export const createTowerCombatSystem = (
   const tick = (frame: SimulationFrame) => {
     if (!frame.canResolveGameplay) return;
 
-    // The run status is the game store's live status (the same read as
-    // master); the tower catalog and height are the game config, published on
-    // the world (the simulation reads it from there instead of the game
-    // store).
-    const { gameStatus } = useGameStore.getState();
-    if (gameStatus !== "playing" && gameStatus !== "menu") return;
+    // The run's live status is the `IsRun` entity's `RunStatus` (the
+    // simulation's source of truth; no run entity means the menu). The tower
+    // catalog and height are the game config, published on the world (the
+    // simulation reads it from there instead of the game store).
+    const runStatus = world.queryFirst(IsRun)?.get(RunStatus) ?? "menu";
+    if (runStatus !== "playing" && runStatus !== "menu") return;
     const towerTypes = world.get(GameConfigTowerTypes) ?? null;
     if (cachedTowerTypes !== towerTypes) {
       cachedTowerTypes = towerTypes;
@@ -484,7 +482,8 @@ export const createTowerCombatSystem = (
             planetRadius
           );
 
-          const fired = fireProjectile({
+          projectileActions(world).spawnProjectile({
+            id: getNextProjectileId(),
             towerId: grid.id,
             towerType: grid.type,
             startX: startWorld.x,
@@ -506,7 +505,6 @@ export const createTowerCombatSystem = (
             pierceEnemyIds,
             chainAdditionalHits,
           });
-          if (fired.id <= 0) return;
 
           lastTarget.id = firedTarget.id;
           fireState.lastFireTime = currentTime;

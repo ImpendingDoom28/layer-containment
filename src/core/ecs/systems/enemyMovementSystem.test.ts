@@ -34,6 +34,7 @@ const spawnLevel = (pathWaypoints: PathWaypoint[][], radius = 50): void =>
     gridSize: 10,
     radius,
     gridOffset: 0,
+    tileSize: 1,
     pathWaypoints,
     totalWaves: 0,
     waveConfigs: [],

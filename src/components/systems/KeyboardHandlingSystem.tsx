@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useActions } from "koota/react";
+import { useActions, useQueryFirst, useTrait } from "koota/react";
 
 import { useGameSystem } from "../../core/hooks/useGameSystem";
 import { matchesKeybinding, resolveKeybinding } from "../../core/keybindings";
@@ -10,7 +10,8 @@ import {
   towerTypesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import { moneySelector, useLevelStore } from "../../core/stores/useLevelStore";
+import { IsRun } from "../../core/ecs/traits/gameRun";
+import { Money } from "../../core/ecs/traits/money";
 import {
   keybindingsSelector,
   useSettingsStore,
@@ -43,7 +44,9 @@ export const KeyboardHandlingSystem = ({
     setSelectedTowerTypeToPlaceSelector
   );
   const towerTypes = useGameStore(towerTypesSelector);
-  const money = useLevelStore(moneySelector);
+  // The run's money balance lives on the world (the run entity), like the HUD.
+  const runEntity = useQueryFirst(IsRun);
+  const money = useTrait(runEntity, Money)?.balance ?? 0;
 
   const keybindings = useSettingsStore(keybindingsSelector);
 

@@ -1,8 +1,7 @@
 import { createActions, type Entity, type World } from "koota";
 
 import { useAlmanacStore } from "../../stores/useAlmanacStore";
-import { useLevelStore } from "../../stores/useLevelStore";
-import { useGameStore } from "../../stores/useGameStore";
+import { runMoneyActions } from "./moneyActions";
 import { getLevel } from "../selectors/level";
 import type { Enemy, TowerType } from "../../types/game";
 import {
@@ -25,6 +24,7 @@ import {
   type EnemyMotionData,
   type EnemyStateData,
 } from "../traits/enemy";
+import { IsRun, RunStatus } from "../traits/gameRun";
 import { Position, type PositionData } from "../traits/position";
 import { FacingDirection } from "../traits/facing";
 import {
@@ -40,6 +40,7 @@ import { isBase } from "../traits/base";
 import { damageRequest } from "../traits/damage";
 import { slowRequest } from "../traits/slow";
 import { EnemyPhase } from "../traits/phase";
+import { SpeedRamp } from "../traits/speedRamp";
 
 /** Enemy id → entity registry; internal to the enemy domain. */
 const enemyEntitiesById = new Map<number, Entity>();
@@ -84,6 +85,7 @@ const enemyToState = (enemyData: Enemy): EnemyStateData => ({
   split: enemyData.split,
   phase: enemyData.phase,
   corrupterAura: enemyData.corrupterAura,
+  speedRamp: enemyData.speedRamp,
 });
 
 const enemyToMotion = (enemyData: Enemy): EnemyMotionData => ({
@@ -91,6 +93,7 @@ const enemyToMotion = (enemyData: Enemy): EnemyMotionData => ({
   // Sentinel "no baseline yet" — see lastRegenTick in traits/enemy.ts.
   lastRegenTick: -1,
   hasReachedEnd: false,
+  speedRampDistance: 0,
 });
 
 const enemyToFacing = (
@@ -137,13 +140,12 @@ const enemyToLocomotion = (enemyData: Enemy): EnemyLocomotionData => {
  * ambient kills must not count toward the run's stats.
  */
 const handleEnemyDeath = (world: World, enemy: Enemy): void => {
-  useLevelStore.getState().addMoney(enemy.reward);
-  if (useGameStore.getState().gameStatus !== "menu") {
-    useLevelStore.getState().incrementEnemiesKilled();
-    // Guarded so the main menu (no stats entity) collects nothing.
-    if (world.queryFirst(IsStats)) {
-      world.spawn(moneyEarnedRequest({ amount: enemy.reward }));
-    }
+  runMoneyActions(world).addMoney(enemy.reward);
+  // Guarded so the main menu (no stats entity) collects nothing: the kill
+  // total is derived from the stats entity's per-tower-type breakdown, so no
+  // separate counter is kept.
+  if (world.queryFirst(IsStats)) {
+    world.spawn(moneyEarnedRequest({ amount: enemy.reward }));
   }
   world.spawn(
     enemyKilledReceipt({
@@ -230,10 +232,25 @@ export const enemyActions = createActions((world) => ({
     if (enemyData.phase) {
       entity.add(EnemyPhase);
     }
+    // Same for the speed ramp: only enemies whose config defines one carry
+    // the ability (the SpeedRampSystem advances it; the movement system
+    // applies the permanent tier).
+    if (enemyData.speedRamp) {
+      entity.add(
+        SpeedRamp({
+          config: enemyData.speedRamp,
+          steps: 0,
+        })
+      );
+    }
 
     enemyEntitiesById.set(enemyData.id, entity);
 
-    if (useGameStore.getState().gameStatus === "playing") {
+    // The run's live status (the `IsRun` entity's `RunStatus`) is the
+    // simulation's source of truth for the almanac discovery gate: a run in
+    // progress discovers the enemy type. The store's `gameStatus` is the view
+    // layer's mirror and the simulation never reads it.
+    if ((world.queryFirst(IsRun)?.get(RunStatus) ?? "menu") === "playing") {
       useAlmanacStore.getState().discoverEnemy(enemyData.type);
     }
 

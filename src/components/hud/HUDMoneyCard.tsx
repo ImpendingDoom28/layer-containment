@@ -1,7 +1,9 @@
 import { FC, useEffect, useRef } from "react";
+import { useQueryFirst, useTrait } from "koota/react";
 
 import { useMoneyCounter } from "../../core/hooks/useMoneyCounter";
-import { moneySelector, useLevelStore } from "../../core/stores/useLevelStore";
+import { IsRun } from "../../core/ecs/traits/gameRun";
+import { Money } from "../../core/ecs/traits/money";
 import { GameEvent } from "../../core/types/enums/events";
 import type { MoneyChangedData } from "../../core/types/game";
 import { gameEvents } from "../../utils/eventEmitter";
@@ -22,8 +24,9 @@ type HUDMoneyCardProps = {
  * pure DOM — no 3D cost) and the money's own color briefly changes on every
  * change — gold on a gain, red on a spend.
  *
- * The color change is driven by the `MONEY_CHANGED` game event (the store
- * raises it on every gain/spend), so it is view-side and never touches the
+ * The color change is driven by the `MONEY_CHANGED` game event (the money
+ * system raises it on every gain/spend), so it is view-side and never
+ * touches the simulation. `is-flashing` + `data-money-flash` live on the
  * simulation. `is-flashing` + `data-money-flash` live on the money wrapper;
  * the CSS animates a hue-rotate/saturate/brightness `filter` on it that
  * remaps the green glyphs (icon + number) onto the target color and back.
@@ -36,7 +39,10 @@ export const HUDMoneyCard: FC<HUDMoneyCardProps> = ({
   iconSize,
   className,
 }) => {
-  const money = useLevelStore(moneySelector);
+  // The balance lives on the world (the run entity); the HUD reads it
+  // through `useTrait` instead of the old level-store mirror.
+  const runEntity = useQueryFirst(IsRun);
+  const money = useTrait(runEntity, Money)?.balance ?? 0;
   const displayed = useMoneyCounter(money);
   const flashRef = useRef<HTMLSpanElement | null>(null);
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

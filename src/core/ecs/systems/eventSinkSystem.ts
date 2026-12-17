@@ -16,6 +16,7 @@ import {
   towerSoldReceipt,
   waveClearedPulseReceipt,
   waveStartedReceipt,
+  upgradeGateRequest,
 } from "../traits/event";
 
 /**
@@ -139,6 +140,16 @@ export const runEventSink = (world: World): void => {
     if (d) {
       gameEvents.emit(GameEvent.WAVE_CLEARED, {
         clearedAt: d.clearedAt,
+      });
+    }
+    entity.destroy();
+  }
+
+  for (const entity of world.query(upgradeGateRequest)) {
+    const d = entity.get(upgradeGateRequest);
+    if (d) {
+      gameEvents.emit(GameEvent.UPGRADE_GATE_OPENED, {
+        upgradeIds: d.upgradeIds,
       });
     }
     entity.destroy();

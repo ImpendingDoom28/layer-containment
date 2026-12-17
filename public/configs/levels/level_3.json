@@ -651,7 +651,7 @@
   "projectiles": [],
   "enemyWeights": null,
   "boss": {
-    "name": "The Coil Sentinel",
+    "name": "The Coil Runner",
     "everyNthWave": 4,
     "baseStats": {
       "health": 1400,
@@ -660,6 +660,12 @@
       "healthLoss": 6,
       "reward": 350
     },
-    "hpGrowthPerAppearance": 1.6
+    "hpGrowthPerAppearance": 1.6,
+    "speedRamp": {
+      "tilesPerStep": 5,
+      "baseMultiplier": 1.5,
+      "multiplierGrowth": 1.15,
+      "maxMultiplier": 2.5
+    }
   }
 }

@@ -49,8 +49,11 @@ import {
   GLOW_SHELL_GEOMETRY,
   REGEN_RING_GEOMETRY,
   SHIELD_PLATE_GEOMETRY,
-  STRAP_PLANE_GEOMETRY,
 } from "./primitives/UpgradeVisualGeometries";
+import {
+  STRAP_PLANE_GEOMETRY,
+  getStrapMaterial,
+} from "./primitives/sharedEffectAssets";
 
 type UpgradeEffectProps = {
   enemySize: number;
@@ -88,32 +91,6 @@ const getRegenRingMaterial = (color: string): MeshBasicMaterial => {
   regenRingMaterialCache.set(color, material);
   return material;
 };
-
-/**
- * White-to-transparent fade along the strap length (u=0 is the tail, u=1 the
- * head), so the ribbon melts out behind the enemy. Built once in the browser;
- * in node (RTTR) `document` is absent and the map is simply omitted.
- */
-const createStrapFadeTexture = (): CanvasTexture | null => {
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 8;
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  const gradient = context.createLinearGradient(0, 0, 64, 0);
-  // u=0 is the far tail, u=1 the head (inside the body). Solid from just
-  // behind the body out to a soft point at the far tail, so the ribbon reads
-  // clearly from the top-down camera.
-  gradient.addColorStop(0, "rgba(255,255,255,0)");
-  gradient.addColorStop(0.35, "rgba(255,255,255,1)");
-  gradient.addColorStop(1, "rgba(255,255,255,1)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 64, 8);
-  return new CanvasTexture(canvas);
-};
-
-const STRAP_FADE_TEXTURE = createStrapFadeTexture();
 
 // One material per (color, opacity, intensity): every enemy sharing an
 // upgrade picks the same compiled program; per-enemy animation lives on the
@@ -425,18 +402,6 @@ const getEmissiveMaterial = (
   }
   return material;
 };
-
-// All swift straps are white, so a single shared additive material. The fade
-// map is omitted in node (no canvas) where the straps render solid.
-const STRAP_MATERIAL = new MeshBasicMaterial({
-  color: "#ffffff",
-  transparent: true,
-  opacity: 0.4,
-  blending: AdditiveBlending,
-  depthWrite: false,
-  side: DoubleSide,
-});
-if (STRAP_FADE_TEXTURE) STRAP_MATERIAL.map = STRAP_FADE_TEXTURE;
 
 // One soft radial-gradient sprite shared by every regen glow point (a canvas
 // glow: white core fading to transparent). Lazily created so importing this
@@ -1088,7 +1053,7 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
                 material={getEmissiveMaterial(layout.shieldColor, 0.95, 0.9)}
               />
             )}
-            {strapGeometry && <mesh geometry={strapGeometry} material={STRAP_MATERIAL} />}
+            {strapGeometry && <mesh geometry={strapGeometry} material={getStrapMaterial()} />}
           </group>
         )}
 

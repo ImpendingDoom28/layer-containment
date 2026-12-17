@@ -1,6 +1,6 @@
 import { Object3D } from "three";
 import { type World } from "koota";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   flatCombatPointToWorldPosition,
@@ -8,9 +8,16 @@ import {
 } from "../../utils/planetSurfaceMapping";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { levelActions } from "../ecs/actions/levelActions";
+import { projectileActions } from "../ecs/actions/projectileActions";
 import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
+import { runActions } from "../ecs/actions/runActions";
 import { towerActions } from "../ecs/actions/towerActions";
 import { towerFireReceipt } from "../ecs/traits/event";
+import {
+  IsProjectile,
+  ProjectileState,
+  type ProjectileStateData,
+} from "../ecs/traits/projectile";
 import {
   FireRate,
   IsDisabled,
@@ -26,7 +33,6 @@ import { useGameStore } from "../stores/useGameStore";
 import type {
   Building,
   Enemy,
-  Projectile,
   Tower,
   TowerConfig,
 } from "../types/game";
@@ -36,11 +42,7 @@ import {
   normalizeAngleDelta,
   type TowerCombatSystem,
 } from "./towerCombatSystem";
-
-const fireProjectile = vi.fn((params: Omit<Projectile, "id">) => ({
-  ...params,
-  id: 1,
-}));
+import { createIdCounter } from "../hooks/utils/useNextId";
 
 const basicConfig: TowerConfig = {
   id: "basic",
@@ -95,6 +97,20 @@ const tick = (simulationTimeSeconds: number, canResolveGameplay = true) =>
     canResolveGameplay,
   });
 
+// The tower combat system spawns its projectiles as entities now (the old
+// `fireProjectile` callback is gone), so the tests read the shot state back
+// off the projectile entities.
+const projectileIds = createIdCounter();
+const shots = (): ProjectileStateData[] => {
+  const states: ProjectileStateData[] = [];
+  testWorld
+    .query(IsProjectile, ProjectileState)
+    .readEach(([state]) => {
+      states.push(state);
+    });
+  return states;
+};
+
 // The combat system reads the level's static data (the planet radius, the LOS
 // buildings) from the `IsLevel` entity — the same one the level load spawns.
 const spawnLevel = (buildings: Building[] = []) =>
@@ -102,6 +118,7 @@ const spawnLevel = (buildings: Building[] = []) =>
     gridSize: 8,
     radius: getPlanetRadius(8, 1),
     gridOffset: 0,
+    tileSize: 1,
     pathWaypoints: [],
     totalWaves: 0,
     waveConfigs: [],
@@ -112,14 +129,21 @@ const spawnLevel = (buildings: Building[] = []) =>
   });
 
 beforeEach(() => {
-  fireProjectile.mockClear();
+  projectileActions(testWorld).clearProjectiles();
   enemyActions(testWorld).clearAllEnemies();
   // The fire receipt is drained by the event sink (which this isolated test
   // never runs), so clear it manually to keep the world between tests.
   for (const entity of testWorld.query(towerFireReceipt)) entity.destroy();
+  // The projectiles are entities now: sweep them so a leaked shot from an
+  // earlier test does not skew the shot counts.
+  projectileActions(testWorld).clearProjectiles();
+  // The run's live status is world state now: the combat system gates on the
+  // `IsRun` entity's `RunStatus`, so a leaked run from an earlier test would
+  // change the gate. Sweep it (the spawn below re-seeds nothing; the "menu"
+  // fallback is what these tests exercise).
+  runActions(testWorld).endRun();
   spawnLevel();
   useGameStore.setState({
-    gameStatus: "playing",
     isPageVisible: true,
     towerTypes: { basic: basicConfig } as Record<Tower["type"], TowerConfig>,
     tileSize: 1,
@@ -139,7 +163,7 @@ beforeEach(() => {
     tower.x,
     tower.z
   );
-  combat = createTowerCombatSystem(testWorld, fireProjectile);
+  combat = createTowerCombatSystem(testWorld, projectileIds.getNextId);
 });
 
 describe("createTowerCombatSystem fire timing", () => {
@@ -147,25 +171,25 @@ describe("createTowerCombatSystem fire timing", () => {
     enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
     tick(1);
-    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(shots()).toHaveLength(1);
     tick(2);
-    expect(fireProjectile).toHaveBeenCalledTimes(2);
+    expect(shots()).toHaveLength(2);
     tick(2.4);
-    expect(fireProjectile).toHaveBeenCalledTimes(2);
+    expect(shots()).toHaveLength(2);
     tick(3);
-    expect(fireProjectile).toHaveBeenCalledTimes(3);
+    expect(shots()).toHaveLength(3);
   });
 
   it("freezes cooldowns while gameplay resolution is stopped", () => {
     enemyActions(testWorld).spawnEnemy(makeEnemy(1));
     tick(1);
-    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(shots()).toHaveLength(1);
 
     tick(6, false);
     tick(1);
-    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(shots()).toHaveLength(1);
     tick(2);
-    expect(fireProjectile).toHaveBeenCalledTimes(2);
+    expect(shots()).toHaveLength(2);
   });
 
   it("resets fire and focused-target state between runs", () => {
@@ -180,8 +204,8 @@ describe("createTowerCombatSystem fire timing", () => {
     enemyActions(testWorld).clearAllEnemies();
     enemyActions(testWorld).spawnEnemy({ ...makeEnemy(2), x: 1, z: 1 });
     tick(1.1);
-    expect(fireProjectile).toHaveBeenCalledTimes(2);
-    expect(fireProjectile.mock.calls[1][0].targetId).toBe(2);
+    expect(shots()).toHaveLength(2);
+    expect(shots()[1].targetId).toBe(2);
   });
 });
 
@@ -207,8 +231,8 @@ describe("createTowerCombatSystem line of sight", () => {
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);
 
-    expect(fireProjectile).toHaveBeenCalledTimes(1);
-    expect(fireProjectile.mock.calls[0][0].targetId).toBe(2);
+    expect(shots()).toHaveLength(1);
+    expect(shots()[0].targetId).toBe(2);
   });
 
   it("fires at the nearest enemy when a building is off the sight line", () => {
@@ -217,7 +241,7 @@ describe("createTowerCombatSystem line of sight", () => {
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);
 
-    expect(fireProjectile.mock.calls[0][0].targetId).toBe(1);
+    expect(shots()[0].targetId).toBe(1);
   });
 
   it("does not fire when every in-range enemy is hidden", () => {
@@ -225,7 +249,7 @@ describe("createTowerCombatSystem line of sight", () => {
     enemyActions(testWorld).spawnEnemy(enemyA());
     tick(1);
 
-    expect(fireProjectile).not.toHaveBeenCalled();
+    expect(shots()).toHaveLength(0);
   });
 
   it("checks every building independently", () => {
@@ -234,7 +258,7 @@ describe("createTowerCombatSystem line of sight", () => {
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);
 
-    expect(fireProjectile.mock.calls[0][0].targetId).toBe(2);
+    expect(shots()[0].targetId).toBe(2);
   });
 });
 
@@ -265,7 +289,7 @@ describe("createTowerCombatSystem targeting", () => {
     enemyActions(testWorld).spawnEnemy(enemyB());
     tick(1);
 
-    expect(fireProjectile.mock.calls[0][0].targetId).toBe(targetId);
+    expect(shots()[0].targetId).toBe(targetId);
   });
 
   it("keeps a focused target and falls back when it dies", () => {
@@ -276,13 +300,13 @@ describe("createTowerCombatSystem targeting", () => {
     enemyActions(testWorld).spawnEnemy(enemyB());
 
     tick(1);
-    expect(fireProjectile.mock.calls[0][0].targetId).toBe(1);
+    expect(shots()[0].targetId).toBe(1);
     tick(2);
-    expect(fireProjectile.mock.calls[1][0].targetId).toBe(1);
+    expect(shots()[1].targetId).toBe(1);
 
     enemyActions(testWorld).updateEnemy(1, { health: 0 });
     tick(3);
-    expect(fireProjectile.mock.calls[2][0].targetId).toBe(2);
+    expect(shots()[2].targetId).toBe(2);
   });
 });
 
@@ -397,15 +421,19 @@ describe("createTowerCombatSystem turret aim", () => {
     for (let i = 1; i <= 10; i += 1) {
       tickWithDelta(0.016, i * 0.016);
     }
-    expect(fireProjectile).not.toHaveBeenCalled();
+    expect(shots()).toHaveLength(0);
 
     // Six more frames: the barrel has swung within the tolerance and the
     // first shot goes out at the enemy.
     for (let i = 11; i <= 16; i += 1) {
       tickWithDelta(0.016, i * 0.016);
     }
-    expect(fireProjectile).toHaveBeenCalled();
-    expect(fireProjectile.mock.calls[0][0].targetId).toBe(1);
+    // The fast fire rate (0.01) lets the tower fire every frame once aimed,
+    // so the shot count is the number of frames since the aim settled — the
+    // first shot's target is what the gate is about.
+    const fired = shots();
+    expect(fired.length).toBeGreaterThan(0);
+    expect(fired[0].targetId).toBe(1);
   });
 
   it("spawns the projectile at the barrel tip once the turret node is registered", () => {
@@ -415,10 +443,10 @@ describe("createTowerCombatSystem turret aim", () => {
     enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
 
     tick(1);
-    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(shots()).toHaveLength(1);
 
     const muzzle = basicConfig.muzzle.muzzle!;
-    const shot = fireProjectile.mock.calls[0][0];
+    const shot = shots()[0];
     // The node is at the origin with identity orientation, so the world
     // barrel tip is the local rest muzzle.
     expect(shot.startX).toBeCloseTo(muzzle.x, 5);
@@ -442,9 +470,9 @@ describe("createTowerCombatSystem turret aim", () => {
     enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0)
 
     tick(1);
-    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(shots()).toHaveLength(1);
 
-    const shot = fireProjectile.mock.calls[0][0];
+    const shot = shots()[0];
     const expected = flatCombatPointToWorldPosition(
       tower.x,
       tower.z,
@@ -465,14 +493,14 @@ describe("createTowerCombatSystem disabled gate", () => {
     const entity = findTowerEntityById(testWorld, tower.id);
     entity?.add(IsDisabled());
     tick(1);
-    expect(fireProjectile).not.toHaveBeenCalled();
+    expect(shots()).toHaveLength(0);
     // And it is inert: the sim is not tracking a target for it.
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
 
     // The corrupter leaves: the tag is removed and the tower can fire again.
     entity?.remove(IsDisabled);
     tick(2);
-    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(shots()).toHaveLength(1);
   });
 
   it("releases the picked target the moment a tower that already has one is disabled", () => {
@@ -481,7 +509,7 @@ describe("createTowerCombatSystem disabled gate", () => {
     // The tower acquires and fires at a target, so it holds the `Targeting`
     // relation.
     tick(1);
-    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(shots()).toHaveLength(1);
     expect(combat.hasTowerTarget(tower.id)).toBe(true);
 
     // It enters a corrupter's field while tracking: the gate must drop the
@@ -490,13 +518,13 @@ describe("createTowerCombatSystem disabled gate", () => {
     const entity = findTowerEntityById(testWorld, tower.id);
     entity?.add(IsDisabled());
     tick(2);
-    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(shots()).toHaveLength(1);
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
 
     // Re-enabled, the tower re-selects a valid target and fires again.
     entity?.remove(IsDisabled);
     tick(3);
-    expect(fireProjectile).toHaveBeenCalledTimes(2);
+    expect(shots()).toHaveLength(2);
   });
 });
 
@@ -507,13 +535,13 @@ describe("createTowerCombatSystem deploy gate", () => {
     // A freshly placed tower is marked deploying (its drop is in flight).
     towerActions(testWorld).markTowerDeploying(tower.id, true);
     tick(1);
-    expect(fireProjectile).not.toHaveBeenCalled();
+    expect(shots()).toHaveLength(0);
     // And it is inert: the sim is not tracking a target for it.
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
 
     // The drop settles: the gate clears and the tower can fire again.
     towerActions(testWorld).markTowerDeploying(tower.id, false);
     tick(2);
-    expect(fireProjectile).toHaveBeenCalledTimes(1);
+    expect(shots()).toHaveLength(1);
   });
 });

@@ -116,6 +116,7 @@ const getPrewarmShardMaterial = (): MeshStandardMaterial => {
       flatShading: true,
       transparent: true,
       opacity: 0,
+      depthWrite: false,
     });
   }
   return prewarmShardMaterial;
@@ -260,6 +261,7 @@ export const DustBurstFX: FC<DustBurstFXProps> = memo(
             flatShading: true,
             transparent: true,
             opacity: 0,
+            depthWrite: false,
           })
         ),
       [seeds]

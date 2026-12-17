@@ -52,6 +52,7 @@ export const EmissiveTorus = memo(
               emissiveIntensity={emissiveIntensity}
               transparent
               opacity={opacity}
+              depthWrite={false}
             />
           )}
         </mesh>

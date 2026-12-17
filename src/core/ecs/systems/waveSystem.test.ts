@@ -9,7 +9,7 @@ import { waveActions } from "../actions/waveActions";
 import { getEnemySnapshots } from "../selectors/enemySnapshots";
 import { getTowersFromWorld } from "../selectors/towerSnapshots";
 import { EnemyState, IsBoss, type EnemyStateData } from "../traits/enemy";
-import { IsRun, requestWin } from "../traits/gameRun";
+import { IsRun, requestWin, UpgradeStack } from "../traits/gameRun";
 import {
   IsPendingSpawn,
   IsPortal,
@@ -26,7 +26,8 @@ import { publishGameConfigToWorld } from "../publishGameConfig";
 import { waveClearedPulseReceipt } from "../traits/event";
 import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
-import { useUpgradeStore } from "../../stores/useUpgradeStore";
+import { upgradeActions } from "../actions/upgradeActions";
+import { upgradeGateRequest } from "../traits/event";
 import type {
   BossConfig,
   EnemyConfig,
@@ -39,7 +40,6 @@ import type {
   WaveConfig,
 } from "../../types/game";
 import { getTowerSellPrice } from "../../utils/towerSellPrice";
-import type { SimulationFrame } from "../../session/types";
 import { runWaveSystem } from "./waveSystem";
 
 const armoredUpgrade: EnemyUpgradeConfig = {
@@ -165,6 +165,7 @@ const spawnLevelPlan = (
     gridSize: 10,
     radius: 50,
     gridOffset: 0,
+    tileSize: 1,
     pathWaypoints,
     totalWaves: waveConfigs.length,
     waveConfigs,
@@ -183,8 +184,7 @@ const tick = (simulationTimeSeconds: number, canResolveGameplay = true) =>
       deltaSeconds: 0.05,
       simulationTimeSeconds,
       canResolveGameplay,
-      gameStatus: useGameStore.getState().gameStatus,
-    } as SimulationFrame,
+    },
     () => ++nextId
   );
 
@@ -224,10 +224,12 @@ describe("runWaveSystem", () => {
     // sweep it like the level store's reset does, so every test starts without
     // one (the wave system spawns it on its first tick).
     for (const entity of testWorld.query(IsWaveState)) entity.destroy();
+    // The upgrade-gate receipt is drained by the event sink system, which does
+    // not run in these tests: sweep it so a stale gate from an earlier test
+    // never leaks into the next one's assertions.
+    for (const entity of testWorld.query(upgradeGateRequest)) entity.destroy();
     useLevelStore.getState().resetLevelState(testWorld);
-    useUpgradeStore.getState().resetLevelEnemyUpgrades();
     useGameStore.setState({
-      gameStatus: "playing",
       enemyTypes: {
         basic: basicConfig,
         tank: tankConfig,
@@ -248,6 +250,10 @@ describe("runWaveSystem", () => {
     // production; the tests drive the world directly).
     runActions(testWorld).startRun();
     portalActions(testWorld).spawnPortal(0);
+    // The run's upgrade pick stack rides the run entity now (the world is the
+    // source of truth): clear any leftover picks from earlier tests.
+    const runEntity = testWorld.queryFirst(IsRun);
+    if (runEntity) runEntity.set(UpgradeStack, []);
     nextId = 0;
   });
 
@@ -578,11 +584,15 @@ describe("runWaveSystem", () => {
 
       clearWave1AndOpenGate();
 
-      const { pendingEnemyUpgradeGate, upgradeChoiceOptions } =
-        useUpgradeStore.getState();
-      expect(pendingEnemyUpgradeGate).toBe(true);
-      expect(upgradeChoiceOptions).toContain("slowResistance");
-      expect(upgradeChoiceOptions).toContain("swift");
+      // The gate is a view concern now: the system raises an
+      // `upgradeGateRequest` receipt carrying the catalog (the Unstoppable
+      // option pre-filtered — it only counters a placed slow tower).
+      const receipt = testWorld.queryFirst(upgradeGateRequest);
+      expect(receipt).toBeDefined();
+      expect(receipt?.get(upgradeGateRequest)?.upgradeIds).toContain(
+        "slowResistance"
+      );
+      expect(receipt?.get(upgradeGateRequest)?.upgradeIds).toContain("swift");
     });
 
     it("hides the Unstoppable upgrade when no slow tower is placed", () => {
@@ -610,11 +620,12 @@ describe("runWaveSystem", () => {
 
       clearWave1AndOpenGate();
 
-      const { pendingEnemyUpgradeGate, upgradeChoiceOptions } =
-        useUpgradeStore.getState();
-      expect(pendingEnemyUpgradeGate).toBe(true);
-      expect(upgradeChoiceOptions).not.toContain("slowResistance");
-      expect(upgradeChoiceOptions).toContain("swift");
+      const receipt = testWorld.queryFirst(upgradeGateRequest);
+      expect(receipt).toBeDefined();
+      expect(receipt?.get(upgradeGateRequest)?.upgradeIds).not.toContain(
+        "slowResistance"
+      );
+      expect(receipt?.get(upgradeGateRequest)?.upgradeIds).toContain("swift");
     });
 
     it("raises the wave-cleared pulse receipt exactly once per clear", () => {
@@ -703,7 +714,7 @@ describe("runWaveSystem", () => {
       expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
       // The player picks an upgrade in a reopened gate: the stack key
       // changes, so the queue is rebuilt with the final stack.
-      useUpgradeStore.getState().confirmEnemyUpgradePick("armored");
+      upgradeActions(testWorld).pickUpgrade("armored");
       tick(0.1); // build phase re-runs the (re)build
       expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
       // The rebuilt queue carries the new stack key on every spawn.
@@ -810,7 +821,7 @@ describe("runWaveSystem", () => {
       // The simulation reads the catalog from the world, so the fixture
       // republishes it after the store change (like the level load does).
       publishGameConfigToWorld(testWorld);
-      useUpgradeStore.getState().confirmEnemyUpgradePick("armored");
+      upgradeActions(testWorld).pickUpgrade("armored");
 
       reachWave(4, 1);
       const boss = getBossState();

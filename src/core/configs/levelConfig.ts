@@ -13,6 +13,7 @@ import type {
   PathWaypoint,
   PhaseConfig,
   Projectile,
+  SpeedRampConfig,
   WaterBody,
   WaterBodyConfig,
   WaveConfig,
@@ -53,6 +54,12 @@ const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
 });
 const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> = z.object({
   radius: z.number().positive(),
+});
+export const speedRampConfigSchema: z.ZodType<SpeedRampConfig> = z.object({
+  tilesPerStep: z.number().int().min(1),
+  baseMultiplier: z.number().gt(1),
+  multiplierGrowth: z.number().gt(1),
+  maxMultiplier: z.number().gt(1),
 });
 const projectileTypeSchema = z.enum([
   "aoe",
@@ -183,6 +190,7 @@ const bossConfigSchema: z.ZodType<
       })
     )
     .optional(),
+  speedRamp: speedRampConfigSchema.optional(),
 });
 
 const waveConfigSchema: z.ZodType<WaveConfig> = z.object({
@@ -304,6 +312,7 @@ const enemySchema: z.ZodType<Enemy> = z.object({
   split: splitConfigSchema.optional(),
   phase: phaseConfigSchema.optional(),
   corrupterAura: corrupterAuraConfigSchema.optional(),
+  speedRamp: speedRampConfigSchema.optional(),
 });
 
 const projectileSchema: z.ZodType<Projectile> = z.object({

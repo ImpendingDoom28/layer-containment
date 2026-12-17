@@ -2,24 +2,20 @@ import { useCallback } from "react";
 import { useActions, useWorld } from "koota/react";
 
 import {
-  enemiesKilledSelector,
   isLevelConfigLoadedSelector,
   levelLoadErrorSelector,
-  moneySelector,
   resetLevelStateSelector,
   retryLevelLoadSelector,
   useLevelStore,
 } from "../stores/useLevelStore";
-import {
-  resetLevelEnemyUpgradesSelector,
-  useUpgradeStore,
-} from "../stores/useUpgradeStore";
 import { useQueryFirst, useTrait } from "koota/react";
 
 import {
   IsWaveState,
   WaveReadiness,
 } from "../ecs/traits/wave";
+import { IsRun } from "../ecs/traits/gameRun";
+import { Money } from "../ecs/traits/money";
 import {
   Enemy,
   EnemyType,
@@ -38,16 +34,15 @@ export const useLevelSystem = () => {
   const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
   const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
 
+  // The run's money balance lives on the world (the run entity): the HUD reads
+  // it through `useTrait` instead of the old level-store mirror.
+  const runEntity = useQueryFirst(IsRun);
+  const money = useTrait(runEntity, Money)?.balance ?? 0;
+
   const resetLevelState = useLevelStore(resetLevelStateSelector);
-  const money = useLevelStore(moneySelector);
-  const enemiesKilled = useLevelStore(enemiesKilledSelector);
   const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
   const levelLoadError = useLevelStore(levelLoadErrorSelector);
   const retryLevelLoad = useLevelStore(retryLevelLoadSelector);
-
-  const resetLevelEnemyUpgrades = useUpgradeStore(
-    resetLevelEnemyUpgradesSelector
-  );
 
   const {
     placeTower: placeTowerAction,
@@ -131,16 +126,16 @@ export const useLevelSystem = () => {
     getNextTowerId(true);
     getNextEnemyId(true);
     getNextProjectileId(true);
-    resetLevelEnemyUpgrades();
     // The wave system's derived view state (readiness) is world state now:
     // the wave-state entity is destroyed here (the level store's reset does
     // it) and the next run's first wave-system tick reseeds it ready.
+    // The run's upgrade pick stack rides the `IsRun` entity (torn down with
+    // the run), so no separate reset is needed.
   }, [
     resetLevelState,
     getNextTowerId,
     getNextEnemyId,
     getNextProjectileId,
-    resetLevelEnemyUpgrades,
   ]);
 
   return {
@@ -153,7 +148,6 @@ export const useLevelSystem = () => {
     resetState,
 
     money,
-    enemiesKilled,
     isLevelConfigLoaded,
     levelLoadError,
     retryLevelLoad,

@@ -329,11 +329,11 @@ export const StressLevelScene = () => {
                       gameStatus={gameStatus}
                       onSellTower={sellTower}
                       // Hard-lock the camera for the whole baseline run: while
-                      // the game is "playing", `shouldStopMovement` is false,
-                      // so passing it through would let GameCamera's frame
-                      // clamp the height to 20 and pull the rig's (0, 40, 80)
-                      // vantage back inside the field, breaking the documented
-                      // end-of-map view and the baseline numbers.
+                      // the game is "playing", `shouldStopMovement` is false, so
+                      // passing it through would let GameCamera's frame seat its
+                      // fixed top-down rig over the field and pull the rig's
+                      // (0, 40, 80) vantage back inside the field, breaking the
+                      // documented end-of-map view and the baseline numbers.
                       shouldStopCamera
                     />
                   </GameSessionSystem>

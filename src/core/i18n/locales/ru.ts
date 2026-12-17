@@ -47,6 +47,12 @@ const ruValues = {
     menu: "Открыть / закрыть меню",
     toggleDebug: "Показать отладочную панель",
     rebind: "Переназначить: {{label}}",
+    selectTower1: "Выбрать башню 1",
+    selectTower2: "Выбрать башню 2",
+    selectTower3: "Выбрать башню 3",
+    selectTower4: "Выбрать башню 4",
+    selectTower5: "Выбрать башню 5",
+    selectTower6: "Выбрать башню 6",
   },
   menu: {
     play: "Играть",

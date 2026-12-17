@@ -40,7 +40,7 @@ import {
   GameConfigTowerTypes,
 } from "../traits/gameConfig";
 import { towerPlacedReceipt, towerSoldReceipt } from "../traits/event";
-import { useGameStore } from "../../stores/useGameStore";
+
 import { useLevelStore } from "../../stores/useLevelStore";
 
 /** Tower id → entity registry; internal to the tower domain. */
@@ -234,9 +234,10 @@ export const towerActions = createActions((world) => ({
     // The stats receipt is raised by the stats actions (moneySpentRequest);
     // a no-op when no run is being tracked.
     statsActions(world).recordTowerPurchase(type, cfg.cost);
-    // The placement flow clears the pending shop selection (the view-layer
-    // part of the original `placeTower` hook).
-    useGameStore.getState().setSelectedTowerTypeToPlace(null);
+    // The pending shop selection stays selected after a successful placement
+    // so the player can place several towers of the same type in a row; the
+    // player cancels it themselves (Esc, the Cancel button, or clicking the
+    // selected shop row again).
 
     world.spawn(
       towerPlacedReceipt({

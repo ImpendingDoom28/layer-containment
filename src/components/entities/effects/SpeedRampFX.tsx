@@ -48,7 +48,9 @@ const BASE_STREAK_COUNT = 3;
 // Swift straps use, -1.0 per axis) instead of trailing at staggered tails, so
 // the whole trail reads as one tight bunch of lines hugging the model. The
 // lateral offsets stay inside the body silhouette (+/- 0.5 per axis) so a
-// ribbon's bright band never pokes out sideways of the silhouette.
+// ribbon's bright band never pokes out sideways of the silhouette. The tails
+// are a single fixed value (no staggering): the distance that used to push
+// the ribbons away from the body is the one value that stays constant.
 const STREAK_TAILS: number[] = [1.0, 1.0, 1.0];
 const STREAK_Z: number[] = [-0.4, 0, 0.4];
 // The straps are ground trails: they sit just above the ground plane (the
@@ -65,18 +67,26 @@ const STREAK_WIDTH = 0.21;
 // per-step streaks accumulate.
 const STREAK_BASE_OPACITY = 0.12;
 
-// Every ramp step adds one more streak docked at the body's rear edge (a
-// fixed offset, not a random spot), so the trail visibly grows with each
-// speed-up — the effect keeps accumulating lines the more of the path the
-// enemy covers.
+// Every ramp step adds one more streak docked at the body's rear edge, so the
+// trail visibly grows with each speed-up — the effect keeps accumulating lines
+// the more of the path the enemy covers. The random height and lateral spot
+// still apply; only the tail (the distance away from the body) is fixed.
 const EXTRA_STREAKS_MAX = 24;
-// The fixed lateral offset of each extra streak, in enemy sizes. Cycled by
-// step index so consecutive lines sit side by side across the body's width
-// instead of stacking on top of each other.
-const EXTRA_STREAK_LATERALS: number[] = [-0.35, 0, 0.35];
-// The fixed ground height of every extra streak (flat ribbons just above the
-// ground plane), in enemy sizes.
-const EXTRA_STREAK_HEIGHT = 0.012;
+// The random spot's bounds, in enemy sizes: heights stay near the ground (the
+// straps are flat ribbons) and the lateral (z) offset spreads the lines
+// sideways around the trail axis. The tails are the one fixed value (see
+// EXTRA_STREAK_TAIL below) — the distance that pushes the ribbons away from
+// the body is no longer randomized.
+const EXTRA_STREAK_HEIGHT_MIN = 0.008;
+const EXTRA_STREAK_HEIGHT_MAX = 0.02;
+// Lateral spread stays within the body silhouette (+/- 0.5 per axis): a
+// ribbon whose middle band sits outside that range renders its bright
+// stretch sticking out sideways of the body as a hard slab.
+const EXTRA_STREAK_Z_MIN = -0.42;
+const EXTRA_STREAK_Z_MAX = 0.42;
+// The fixed tail of every extra streak, in enemy sizes: the body's rear edge,
+// the same anchor the base ribbons use.
+const EXTRA_STREAK_TAIL = 1.0;
 // Each new streak is dimmer than the one before it, so the accumulated trail
 // reaches a steady, readable density instead of clipping to white the deeper
 // the enemy gets into its path.
@@ -141,11 +151,12 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
     // (`-1` = not fired yet); a `steps` change re-arms the one-shot.
     const firedForStepRef = useRef(-1);
     const ringStartedAtRef = useRef(-1);
-    // The number of extra (one-per-step) streaks accumulated so far. Each is
-    // docked at the body's rear edge at a fixed lateral offset cycled by step
-    // index (see EXTRA_STREAK_LATERALS), so the trail grows as a fixed row of
-    // lines instead of scattering at random spots.
-    const extraCountRef = useRef(0);
+    // The random spots of the extra (one-per-step) streaks, drawn in random
+    // order so the trail grows organically instead of filling a fixed row.
+    const extraSpotsRef = useRef<
+      { height: number; lateral: number; opacity: number }[]
+    >([]);
+    const extraOrderRef = useRef<number[]>([]);
 
     const rampSpec: DualRingBurstSpec = {
       ...RAMP_SPEC,
@@ -165,11 +176,11 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
       }
       if (groupRef.current) groupRef.current.visible = true;
 
-      // A new tier: fire the one-shot ring and add one more streak docked at
-      // the body's rear edge (the trail accumulates one line per step). The
-      // spawn state (steps = 0, base speed) is recorded as the baseline
-      // without firing — the ring is the per-tier signal, so it only plays
-      // for a step above zero.
+      // A new tier: fire the one-shot ring and roll one more random spot for
+      // the extra streak (the trail accumulates one line per step). The spawn
+      // state (steps = 0, base speed) is recorded as the baseline without
+      // firing — the ring is the per-tier signal, so it only plays for a step
+      // above zero.
       if (ramp.steps !== firedForStepRef.current) {
         const firstStep = firedForStepRef.current < 0;
         firedForStepRef.current = ramp.steps;
@@ -177,10 +188,22 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
           ringStartedAtRef.current = now;
         }
         if (!firstStep && ramp.steps > 0) {
-          extraCountRef.current = Math.min(
-            extraCountRef.current + 1,
-            EXTRA_STREAKS_MAX
-          );
+          const index = extraSpotsRef.current.length;
+          extraSpotsRef.current.push({
+            height:
+              EXTRA_STREAK_HEIGHT_MIN +
+              Math.random() *
+                (EXTRA_STREAK_HEIGHT_MAX - EXTRA_STREAK_HEIGHT_MIN),
+            lateral:
+              EXTRA_STREAK_Z_MIN +
+              Math.random() * (EXTRA_STREAK_Z_MAX - EXTRA_STREAK_Z_MIN),
+            opacity:
+              STREAK_BASE_OPACITY *
+              Math.pow(EXTRA_STREAK_OPACITY_DECAY, index),
+          });
+          extraOrderRef.current = extraSpotsRef.current
+            .map((_, index) => index)
+            .sort(() => Math.random() - 0.5);
         }
       }
 
@@ -201,7 +224,10 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
       const streakFade = reducedMotion ? 1 : Math.min(1, ringProgress * 4);
       const length = STREAK_LENGTH * enemySize;
       const width = STREAK_WIDTH * enemySize;
-      const extraCount = extraCountRef.current;
+      const extraCount = Math.min(
+        extraOrderRef.current.length,
+        EXTRA_STREAKS_MAX
+      );
 
       // Streaks that no step has claimed yet stay hidden: they sit at the
       // group origin with the shared material's base opacity, and additive
@@ -225,27 +251,21 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
         setStreakOpacity(streak, STREAK_BASE_OPACITY * streakFade);
       }
 
-      // The extra (one-per-step) streaks: docked at the body's rear edge at a
-      // fixed lateral offset cycled by step index, so the trail grows as a
-      // fixed row of lines.
+      // The extra (one-per-step) streaks: laid out in random draw order, so
+      // the trail fills in organically as the steps accumulate.
       for (let i = 0; i < extraCount; i++) {
         const streak = streakRefs.current[BASE_STREAK_COUNT + i];
         if (!streak) continue;
-        const tail = STREAK_TAILS[0] * enemySize;
-        const lateral =
-          EXTRA_STREAK_LATERALS[i % EXTRA_STREAK_LATERALS.length] * enemySize;
+        const spot = extraSpotsRef.current[extraOrderRef.current[i]];
+        if (!spot) continue;
+        const tail = EXTRA_STREAK_TAIL * enemySize;
         streak.position.set(
           -(tail + length / 2),
-          EXTRA_STREAK_HEIGHT * enemySize,
-          lateral
+          spot.height * enemySize,
+          spot.lateral * enemySize
         );
         streak.scale.set(length, width, 1);
-        setStreakOpacity(
-          streak,
-          STREAK_BASE_OPACITY *
-            Math.pow(EXTRA_STREAK_OPACITY_DECAY, i) *
-            streakFade
-        );
+        setStreakOpacity(streak, spot.opacity * streakFade);
       }
     });
 

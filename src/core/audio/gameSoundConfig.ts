@@ -107,6 +107,12 @@ export const SOUND_CONFIGS = defineSoundConfigs(
       category: "sfx",
       spatial: false,
     },
+    // The gate closing is a view concern (the mobile controls reappear); no
+    // audio. Registered so the `GameEvent` map stays complete.
+    [GameEvent.UPGRADE_GATE_CLOSED]: {
+      category: "sfx",
+      spatial: false,
+    },
     [GameEvent.GAME_OVER]: {
       category: "sfx",
       spatial: false,
@@ -215,6 +221,7 @@ export type AudioEventDataMap = {
   upgrade_gate_opened: {
     upgradeIds: EnemyUpgradeId[];
   };
+  upgrade_gate_closed: Record<string, never>;
   game_over: {
     gameOverType: "loss" | "win";
   };

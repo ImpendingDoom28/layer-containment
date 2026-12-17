@@ -55,18 +55,28 @@ export const HUDMobileControls: FC = () => {
   const controlScheme = useSettingsStore(controlSchemeSelector);
   // The upgrade gate is a view concern now (the panel opens on the
   // `UPGRADE_GATE_OPENED` bus event); the mobile controls hide while a run's
-  // gate is open, which the panel signals through the same event. The run
-  // entity's presence is the "a run is live" gate for the mobile controls.
-  // The gate's open state is tracked locally from the bus event (the panel
-  // owns the gate), so the mobile controls hide exactly while it is up.
+  // gate is open, which the panel signals through the same event. The gate's
+  // open state is tracked locally from the bus events (the panel owns the
+  // gate): it hides on `UPGRADE_GATE_OPENED` and comes back on
+  // `UPGRADE_GATE_CLOSED` (a confirmed pick) or `LEVEL_ENTERED` (a run reset /
+  // restart), so the controls reappear in later waves.
   const [showUpgradePanel, setShowUpgradePanel] = useState(false);
   useEffect(() => {
-    const unsubscribe = gameEvents.on(
-      GameEvent.UPGRADE_GATE_OPENED,
-      () => setShowUpgradePanel(true)
+    const unsubscribeOpen = gameEvents.on(GameEvent.UPGRADE_GATE_OPENED, () =>
+      setShowUpgradePanel(true)
+    );
+    const unsubscribeClose = gameEvents.on(
+      GameEvent.UPGRADE_GATE_CLOSED,
+      () => setShowUpgradePanel(false)
+    );
+    const unsubscribeLevelEntered = gameEvents.on(
+      GameEvent.LEVEL_ENTERED,
+      () => setShowUpgradePanel(false)
     );
     return () => {
-      unsubscribe();
+      unsubscribeOpen();
+      unsubscribeClose();
+      unsubscribeLevelEntered();
     };
   }, []);
   const { shouldLockCamera } = useGameSystem();

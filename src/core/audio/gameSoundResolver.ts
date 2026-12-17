@@ -56,6 +56,7 @@ export const resolveGameSoundBuffer = async (
     case GameEvent.COMET_IMPACT:
     case GameEvent.WAVE_CLEARED:
     case GameEvent.UPGRADE_GATE_OPENED:
+    case GameEvent.UPGRADE_GATE_CLOSED:
       return null;
     // The comet strike's whoosh spans the whole descent, dying into the
     // impact (matching the FX's ~1.2 s flight).

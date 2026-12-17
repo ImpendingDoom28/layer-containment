@@ -56,6 +56,7 @@ import { getLevel } from "../ecs/selectors/level";
 import { projectileActions } from "../ecs/actions/projectileActions";
 import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
+import { useUpgradeGateStore } from "../stores/useUpgradeGateStore";
 import { runSimulationPipeline } from "./simulationPipeline";
 import { createSimClock } from "./simClock";
 import { createTowerCombatSystem } from "./towerCombatSystem";
@@ -125,6 +126,9 @@ export const createGameSession = ({
     runActions(world).endRun();
     portalActions(world).clearPortals();
     waveActions(world).resetWaveState();
+    // The view-side gate mirror is scoped to the run: a fresh run (or a return
+    // to the menu) must not reopen a gate the previous run left pending.
+    useUpgradeGateStore.getState().resetGate();
     useLevelStore.getState().resetLevelState(world);
     getNextTowerId(true);
     getNextEnemyId(true);

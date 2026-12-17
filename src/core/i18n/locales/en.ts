@@ -37,9 +37,6 @@ export const en = {
     cameraBackward: "Move backward",
     cameraLeft: "Move left",
     cameraRight: "Move right",
-    cameraUp: "Move up",
-    cameraDown: "Move down",
-    rotateCamera: "Rotate camera",
     pause: "Pause / Resume",
     menu: "Open / close menu",
     toggleDebug: "Toggle debug overlay",
@@ -193,8 +190,10 @@ export const en = {
     clickATile: "Click a tile",
     viewOrSellTower: "View or sell a tower",
     clickATower: "Click a tower",
-    rotateCamera: "Rotate the camera",
-    drag: "Drag",
+    zoomCamera: "Zoom the camera",
+    scrollWheel: "Scroll wheel / pinch",
+    edgePan: "Pan the camera",
+    screenEdge: "Move cursor to a screen edge or corner",
     moveCamera: "Move the camera",
     pauseResume: "Pause / Resume",
     openCloseMenu: "Open / close menu",
@@ -450,7 +449,7 @@ export const en = {
   testingLevel: {
     title: "3D Asset Showcase",
     description:
-      "Every enemy, tower and projectile, plus buildings, water, the path, the spawn portal and the end building — and every enemy upgrade at all its tiers (armored, swift, slow-resistance, regenerating, missing-out) plus the reinforcements spawn portals — laid out one tile apart so the whole roster is visible at once. Drag to orbit, scroll to zoom.",
+      "Every enemy, tower and projectile, plus buildings, water, the path, the spawn portal and the end building — and every enemy upgrade at all its tiers (armored, swift, slow-resistance, regenerating, missing-out) plus the reinforcements spawn portals — laid out one tile apart so the whole roster is visible at once. Scroll to zoom.",
     backToMenu: "Back to menu",
   },
   stressLevel: {

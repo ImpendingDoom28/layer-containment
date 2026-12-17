@@ -8,6 +8,7 @@ import { statsActions } from "../ecs/actions/statsActions";
 import { runActions } from "../ecs/actions/runActions";
 import { runMoneyActions } from "../ecs/actions/moneyActions";
 import { runMoneySystem } from "../ecs/systems/moneySystem";
+import { runEventSink } from "../ecs/systems/eventSinkSystem";
 import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
 import { levelActions } from "../ecs/actions/levelActions";
 import { towerActions } from "../ecs/actions/towerActions";
@@ -78,11 +79,18 @@ const seedRun = (balance = 100): void => {
   runMoneyActions(testWorld).startRunMoney(balance);
 };
 
-
 // Folds any pending money receipts so a placement's spend lands on the
 // balance before the assertion reads it (the pipeline's fold step).
 const foldMoney = (): void => {
   runMoneySystem(testWorld);
+};
+
+// Drains the event receipts a placement raised (the pipeline's sink step) so
+// the denial reaches the bus the spy listens on. A placement raises the
+// `uiActionDeniedReceipt` instead of emitting `UI_ACTION_DENIED` directly, so
+// the test models the frame boundary by running the sink once.
+const drainEvents = (): void => {
+  runEventSink(testWorld);
 };
 
 beforeEach(() => {
@@ -153,6 +161,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(3, 3, "basic");
 
+      drainEvents();
       expect(ok).toBe(false);
       expect(deniedSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -173,6 +182,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(3, 3, "basic");
 
+      drainEvents();
       expect(ok).toBe(false);
       expect(deniedSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -195,6 +205,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(0, 0, "basic");
 
+      drainEvents();
       expect(ok).toBe(false);
       expect(deniedSpy).toHaveBeenCalledWith({
         reason: "insufficient_funds",
@@ -214,6 +225,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(0, 0, "laser");
 
+      drainEvents();
       expect(ok).toBe(false);
       expect(deniedSpy).not.toHaveBeenCalled();
     } finally {
@@ -228,6 +240,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(1, 1, "basic");
 
+      drainEvents();
       expect(ok).toBe(true);
       expect(deniedSpy).not.toHaveBeenCalled();
       expect(getTowersFromWorld(testWorld)).toHaveLength(1);
@@ -280,6 +293,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(2, 2, "basic");
 
+      drainEvents();
       expect(ok).toBe(false);
       expect(deniedSpy).toHaveBeenCalledWith({
         reason: "insufficient_funds",

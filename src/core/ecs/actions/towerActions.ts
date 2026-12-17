@@ -2,7 +2,6 @@ import { createActions, type Entity, type World } from "koota";
 import type { Object3D } from "three";
 
 import { tileToWorldCoordinate } from "../../../utils/levelEditor";
-import { gameEvents } from "../../../utils/eventEmitter";
 import { recomputeTowerStatsForWorld } from "../systems/relayBuffSystem";
 import { getTowerPlacementDenyReason } from "../../utils/towerPlacementDenyReason";
 import { getTowerSellPrice } from "../../utils/towerSellPrice";
@@ -34,12 +33,12 @@ import {
 } from "../traits/tower";
 import { Position } from "../traits/position";
 import type { TowerTargeting, TowerType } from "../../types/game";
-import { GameEvent } from "../../types/enums/events";
+import { GameConfigScalars, GameConfigTowerTypes } from "../traits/gameConfig";
 import {
-  GameConfigScalars,
-  GameConfigTowerTypes,
-} from "../traits/gameConfig";
-import { towerPlacedReceipt, towerSoldReceipt } from "../traits/event";
+  towerPlacedReceipt,
+  towerSoldReceipt,
+  uiActionDeniedReceipt,
+} from "../traits/event";
 import { getLevel } from "../selectors/level";
 import { getTowersFromWorld } from "../selectors/towerSnapshots";
 import { getTilePlacementState } from "../../../utils/tilePlacement";
@@ -198,37 +197,26 @@ export const towerActions = createActions((world) => ({
       placementState
     );
     if (denyReason) {
-      const x = tileToWorldCoordinate(
-        gridX,
-        gridSize,
-        scalars.tileSize
+      const x = tileToWorldCoordinate(gridX, gridSize, scalars.tileSize);
+      const z = tileToWorldCoordinate(gridZ, gridSize, scalars.tileSize);
+      // The rejection is a world-state transition: raise the receipt (the
+      // event sink drains it onto the bus in the same frame) instead of
+      // emitting `gameEvents` directly. The scene plays the blocked-tile
+      // ripple only when the rejected action points at an on-field tile (the
+      // ripple reads x/z only), so the position rides only for blocked tiles.
+      world.spawn(
+        uiActionDeniedReceipt({
+          reason: denyReason,
+          towerType: type,
+          elementId: towerShopRowElementId(type),
+          worldPosition: denyReason === "blocked_tile" ? { x, z } : null,
+        })
       );
-      const z = tileToWorldCoordinate(
-        gridZ,
-        gridSize,
-        scalars.tileSize
-      );
-      gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
-        reason: denyReason,
-        towerType: type,
-        elementId: towerShopRowElementId(type),
-        // The scene plays the blocked-tile ripple only when the rejected
-        // action points at an on-field tile (the ripple reads x/z only).
-        worldPosition: denyReason === "blocked_tile" ? { x, z } : undefined,
-      });
       return undefined;
     }
 
-    const x = tileToWorldCoordinate(
-      gridX,
-      gridSize,
-      scalars.tileSize
-    );
-    const z = tileToWorldCoordinate(
-      gridZ,
-      gridSize,
-      scalars.tileSize
-    );
+    const x = tileToWorldCoordinate(gridX, gridSize, scalars.tileSize);
+    const z = tileToWorldCoordinate(gridZ, gridSize, scalars.tileSize);
     const entity = spawnTowerEntity(
       world,
       id,

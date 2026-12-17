@@ -137,12 +137,15 @@ export const CONTROL_SCHEME_PRESETS: Record<
     pause: "Space",
     menu: "Escape",
     toggleDebug: "Ctrl+Shift+Alt+KeyD",
-    selectTower1: "Digit1",
-    selectTower2: "Digit2",
-    selectTower3: "Digit3",
-    selectTower4: "Digit4",
-    selectTower5: "Digit5",
-    selectTower6: "Digit6",
+    // Deliberately off the number row: Digit2/3/4/6/8/9 already drive the
+    // camera in this preset, and a tower hotkey on the same key would select
+    // (or deny) on the same press that moves the camera.
+    selectTower1: "KeyQ",
+    selectTower2: "KeyW",
+    selectTower3: "KeyE",
+    selectTower4: "KeyR",
+    selectTower5: "KeyF",
+    selectTower6: "KeyG",
   },
 };
 

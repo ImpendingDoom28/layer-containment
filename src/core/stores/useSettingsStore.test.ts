@@ -4,6 +4,7 @@ import { useSettingsStore } from "./useSettingsStore";
 import {
   CONTROL_SCHEME_PRESETS,
   DEFAULT_CONTROL_SCHEME,
+  DEFAULT_KEYBINDINGS,
 } from "../keybindingsConstants";
 
 const state = () => useSettingsStore.getState();
@@ -74,5 +75,30 @@ describe("useSettingsStore control scheme", () => {
     state().setKeybinding("pause", "KeyP");
     state().resetKeybindings();
     expect(state().keybindings).toEqual(CONTROL_SCHEME_PRESETS.keyboard);
+  });
+});
+
+describe("useSettingsStore keybindings hydration", () => {
+  // The store initializes every binding key from the active scheme's preset,
+  // so the Settings Controls table (which reads the raw map) always finds a
+  // value for each visible row — including the new tower-hotkey keys.
+  it("initializes every binding key from the preset", () => {
+    const keybindings = useSettingsStore.getState().keybindings;
+    for (const key of Object.keys(DEFAULT_KEYBINDINGS) as Array<
+      keyof typeof DEFAULT_KEYBINDINGS
+    >) {
+      expect(keybindings[key], `keybinding ${key} should be set`).toBeDefined();
+      expect(typeof keybindings[key]).toBe("string");
+    }
+  });
+
+  it("has all six tower-select keys in the keyboard preset", () => {
+    const preset = CONTROL_SCHEME_PRESETS.keyboard;
+    expect(preset.selectTower1).toBe("Digit1");
+    expect(preset.selectTower2).toBe("Digit2");
+    expect(preset.selectTower3).toBe("Digit3");
+    expect(preset.selectTower4).toBe("Digit4");
+    expect(preset.selectTower5).toBe("Digit5");
+    expect(preset.selectTower6).toBe("Digit6");
   });
 });

@@ -100,6 +100,11 @@ export const KeyboardHandlingSystem = ({
         // Tower hotkeys: select the tower bound to the pressed slot (same
         // order the shop renders), or deselect it when it is already selected
         // — mirroring the shop row's click toggle.
+        // Auto-repeat must not toggle or replay the denial feedback while the
+        // key is held (the camera handler keeps its own held-key behavior).
+        if (e.repeat) {
+          return;
+        }
         const slotIndex = TOWER_SELECT_BINDING_KEYS.findIndex((bindingKey) =>
           matchesKeybinding(
             resolveKeybinding(keybindings, KEYBINDING_BY_KEY[bindingKey]),
@@ -110,20 +115,24 @@ export const KeyboardHandlingSystem = ({
           const towerType = getTowerTypeForShopSlot(towerTypes, slotIndex + 1);
           if (towerType) {
             e.preventDefault();
-            // An unaffordable tower is never selected: play the same denial
-            // feedback the shop button gives (row shake + camera shake + cue),
-            // instead of selecting it.
-            const cfg = towerTypes?.[towerType];
-            if (cfg && money < cfg.cost) {
-              gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
-                reason: "insufficient_funds",
-                towerType,
-                elementId: towerShopRowElementId(towerType),
-              });
+            if (selectedTowerType === towerType) {
+              // Deselecting the already-selected tower is always allowed —
+              // even when funds dropped below its cost after a purchase.
+              setSelectedTowerType(null);
             } else {
-              setSelectedTowerType(
-                selectedTowerType === towerType ? null : towerType
-              );
+              // An unaffordable tower is never selected: play the same
+              // denial feedback the shop button gives (row shake + camera
+              // shake + cue), instead of selecting it.
+              const cfg = towerTypes?.[towerType];
+              if (cfg && money < cfg.cost) {
+                gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
+                  reason: "insufficient_funds",
+                  towerType,
+                  elementId: towerShopRowElementId(towerType),
+                });
+              } else {
+                setSelectedTowerType(towerType);
+              }
             }
           }
         }

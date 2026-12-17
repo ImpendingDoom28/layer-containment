@@ -103,7 +103,9 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   const renderTowerButton = (tower: (typeof towerTypesValues)[number]) => {
     const canAfford = money >= tower.cost;
     const isSelected = selectedTowerType === tower.id;
-    const isDisabled = !canAfford;
+    // The selected row stays clickable even when unaffordable, so its hotkey
+    // toggle (deselect) is never blocked by a funds drop after a purchase.
+    const isDisabled = !canAfford && !isSelected;
     const deniedData = canAfford
       ? undefined
       : ({

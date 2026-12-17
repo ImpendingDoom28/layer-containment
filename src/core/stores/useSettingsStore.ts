@@ -12,6 +12,7 @@ import {
   CONTROL_SCHEME_PRESETS,
   CONTROL_SCHEMES,
   DEFAULT_CONTROL_SCHEME,
+  DEFAULT_KEYBINDINGS,
   type ControlSchemeId,
   type KeybindingsConfig,
   type KeybindingKey,
@@ -45,6 +46,28 @@ const normalizeControlScheme = (scheme: unknown): ControlSchemeId =>
   (CONTROL_SCHEMES as readonly string[]).includes(scheme)
     ? (scheme as ControlSchemeId)
     : DEFAULT_CONTROL_SCHEME;
+
+// A profile saved before a binding key existed would otherwise leave that
+// key undefined; the Settings table reads the raw map (only the game handlers
+// go through `resolveKeybinding`), so fill every missing key from the defaults
+// on hydration instead of crashing the Controls section.
+const normalizeKeybindings = (
+  persisted: unknown,
+  scheme: ControlSchemeId
+): KeybindingsConfig => {
+  const stored =
+    typeof persisted === "object" && persisted !== null
+      ? (persisted as Partial<KeybindingsConfig>)
+      : {};
+  const preset = CONTROL_SCHEME_PRESETS[scheme];
+  const result = {} as KeybindingsConfig;
+  for (const key of Object.keys(DEFAULT_KEYBINDINGS) as KeybindingKey[]) {
+    const value = stored[key];
+    result[key] =
+      typeof value === "string" && value.length > 0 ? value : preset[key];
+  }
+  return result;
+};
 
 const DEFAULT_STATE: SettingsStoreState = {
   pauseWhenTabHidden: true,
@@ -107,12 +130,17 @@ export const useSettingsStore = create<SettingsStore>()(
       name: `${GAME_NAME_ID}-settings-v1`,
       merge: (persisted, current) => {
         const persistedState = persisted as Partial<SettingsStoreState>;
+        const controlScheme = normalizeControlScheme(persistedState.controlScheme);
         return {
           ...current,
           ...persistedState,
           // Guard against stale or malformed stored values.
           language: normalizeLanguageId(persistedState.language),
-          controlScheme: normalizeControlScheme(persistedState.controlScheme),
+          controlScheme,
+          keybindings: normalizeKeybindings(
+            persistedState.keybindings,
+            controlScheme
+          ),
           bloomEnabled:
             typeof persistedState.bloomEnabled === "boolean"
               ? persistedState.bloomEnabled

@@ -1,12 +1,22 @@
 import { trait } from "koota";
 
-import type { EnemyUpgradeId } from "../../types/game";
+import type { EnemyUpgradeId, GameStatus } from "../../types/game";
 
 /**
  * Tags the per-run game entity (spawned at run start, destroyed at run end) —
  * the mirror of the per-run `IsStats` entity.
  */
 export const IsRun = trait();
+
+/**
+ * The run's live status (AoS): the simulation's source of truth for "may the
+ * systems resolve gameplay" — the wave system, the tower combat, and the
+ * win/defeat resolvers all read it from the world instead of the game store.
+ * The DOM view layer keeps its own `gameStatus` in the game store (the pause
+ * and game-menu overlays are view concerns); the simulation never reads it.
+ */
+export const RunStatus = trait((): GameStatus => "menu");
+export type RunStatusData = GameStatus;
 
 /**
  * The run's enemy-upgrade pick stack (SoA): the upgrades the player picked

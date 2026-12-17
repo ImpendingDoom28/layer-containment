@@ -9,6 +9,7 @@ import {
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { levelActions } from "../ecs/actions/levelActions";
 import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
+import { runActions } from "../ecs/actions/runActions";
 import { towerActions } from "../ecs/actions/towerActions";
 import { towerFireReceipt } from "../ecs/traits/event";
 import {
@@ -117,9 +118,13 @@ beforeEach(() => {
   // The fire receipt is drained by the event sink (which this isolated test
   // never runs), so clear it manually to keep the world between tests.
   for (const entity of testWorld.query(towerFireReceipt)) entity.destroy();
+  // The run's live status is world state now: the combat system gates on the
+  // `IsRun` entity's `RunStatus`, so a leaked run from an earlier test would
+  // change the gate. Sweep it (the spawn below re-seeds nothing; the "menu"
+  // fallback is what these tests exercise).
+  runActions(testWorld).endRun();
   spawnLevel();
   useGameStore.setState({
-    gameStatus: "playing",
     isPageVisible: true,
     towerTypes: { basic: basicConfig } as Record<Tower["type"], TowerConfig>,
     tileSize: 1,

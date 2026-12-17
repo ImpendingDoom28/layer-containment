@@ -23,8 +23,9 @@ import {
   pauseWhenTabHiddenSelector,
   useSettingsStore,
 } from "../stores/useSettingsStore";
-import { useQueryFirst, useTrait } from "koota/react";
+import { useActions, useQueryFirst, useTrait } from "koota/react";
 
+import { runActions } from "../ecs/actions/runActions";
 import { IsWaveState, WaveReadiness } from "../ecs/traits/wave";
 import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
@@ -43,6 +44,20 @@ export const useGameSystem = () => {
   const setShowSettings = useGameStore(setShowSettingsSelector);
 
   const pauseWhenTabHidden = useSettingsStore(pauseWhenTabHiddenSelector);
+
+  // The run's live status lives on the world (the `IsRun` entity's
+  // `RunStatus`, the simulation's source of truth); the store's `gameStatus`
+  // is the DOM view layer's mirror. The pause / game-menu transitions write
+  // both so the sim gates and the overlays react to the same change.
+  const { setRunStatus } = useActions(runActions);
+
+  const setRunAndStoreStatus = useCallback(
+    (status: Parameters<typeof setRunStatus>[0]) => {
+      setRunStatus(status);
+      setGameStatus(status);
+    },
+    [setRunStatus, setGameStatus]
+  );
 
   // The pause gate reads the wave system's published readiness flag straight
   // from the world (the wave-state entity), not the old wave store.
@@ -96,23 +111,23 @@ export const useGameSystem = () => {
       return;
     }
     if (gameStatus === "playing") {
-      setGameStatus("paused");
+      setRunAndStoreStatus("paused");
       gameEvents.emit(GameEvent.GAME_PAUSED, { gamePausedType: "pause" });
     } else if (gameStatus === "paused") {
-      setGameStatus("playing");
+      setRunAndStoreStatus("playing");
       gameEvents.emit(GameEvent.GAME_RESUMED, { gameResumedType: "resume" });
     }
-  }, [setGameStatus, gameStatus, canPause]);
+  }, [setRunAndStoreStatus, gameStatus, canPause]);
 
   const openGameMenu = useCallback(() => {
     setShowSettings(false);
     setPreviousStatus(gameStatus);
-    setGameStatus("gameMenu");
-  }, [gameStatus, setGameStatus, setPreviousStatus, setShowSettings]);
+    setRunAndStoreStatus("gameMenu");
+  }, [gameStatus, setRunAndStoreStatus, setPreviousStatus, setShowSettings]);
 
   const closeGameMenu = useCallback(() => {
-    setGameStatus(previousStatus ?? "playing");
-  }, [setGameStatus, previousStatus]);
+    setRunAndStoreStatus(previousStatus ?? "playing");
+  }, [setRunAndStoreStatus, previousStatus]);
 
   const toggleDebug = useCallback(() => {
     setDebug(!debug);

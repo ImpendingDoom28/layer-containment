@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { enemyActions } from "../actions/enemyActions";
+import { runActions } from "../actions/runActions";
 import { IsEnemy, requestEnemyDeath } from "../traits/enemy";
 import { EnemyLocomotion } from "../traits/locomotion";
 import { splitRequest } from "../traits/split";
 import { testWorld } from "../world";
-import { useGameStore } from "../../stores/useGameStore";
 import { useLevelStore } from "../../stores/useLevelStore";
 import type { Enemy } from "../../types/game";
 import {
@@ -45,7 +45,9 @@ describe("runEnemyDeathSystem", () => {
   beforeEach(() => {
     enemyActions(testWorld).clearAllEnemies();
     for (const entity of testWorld.query(splitRequest)) entity.destroy();
-    useGameStore.setState({ gameStatus: "playing" });
+    // The run's live status (the almanac gate's source) lives on the world
+    // now: start a run so the spawned enemies count as discovered.
+    runActions(testWorld).startRun();
     useLevelStore.getState().resetLevelState(testWorld);
   });
 

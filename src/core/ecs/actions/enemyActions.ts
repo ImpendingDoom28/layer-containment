@@ -1,7 +1,6 @@
 import { createActions, type Entity, type World } from "koota";
 
 import { useAlmanacStore } from "../../stores/useAlmanacStore";
-import { useGameStore } from "../../stores/useGameStore";
 import { runMoneyActions } from "./moneyActions";
 import { getLevel } from "../selectors/level";
 import type { Enemy, TowerType } from "../../types/game";
@@ -25,6 +24,7 @@ import {
   type EnemyMotionData,
   type EnemyStateData,
 } from "../traits/enemy";
+import { IsRun, RunStatus } from "../traits/gameRun";
 import { Position, type PositionData } from "../traits/position";
 import { FacingDirection } from "../traits/facing";
 import {
@@ -232,7 +232,11 @@ export const enemyActions = createActions((world) => ({
 
     enemyEntitiesById.set(enemyData.id, entity);
 
-    if (useGameStore.getState().gameStatus === "playing") {
+    // The run's live status (the `IsRun` entity's `RunStatus`) is the
+    // simulation's source of truth for the almanac discovery gate: a run in
+    // progress discovers the enemy type. The store's `gameStatus` is the view
+    // layer's mirror and the simulation never reads it.
+    if ((world.queryFirst(IsRun)?.get(RunStatus) ?? "menu") === "playing") {
       useAlmanacStore.getState().discoverEnemy(enemyData.type);
     }
 

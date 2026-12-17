@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
 
 import { enemyActions } from "./enemyActions";
 import { levelActions } from "./levelActions";
+import { runActions } from "./runActions";
 import { statsActions, sweepStatsReceipts } from "./statsActions";
 import { worldBaseActions } from "./baseActions";
 import { getEnemySnapshots } from "../selectors/enemySnapshots";
@@ -98,11 +99,14 @@ describe("enemyActions", () => {
 
   afterEach(() => {
     worldBaseActions(testWorld).removeBase();
-    // Clear any stats entity / receipts and restore the default menu status so
-    // the new stats tests don't leak into other tests.
+    // Clear any stats entity / receipts and the run entity so the new stats
+    // tests don't leak into other tests: the run's live status (the almanac
+    // gate's source) lives on the world now, so a leaked run would change the
+    // gate for the next test.
     for (const entity of [...testWorld.query(IsStats)]) {
       entity.destroy();
     }
+    runActions(testWorld).endRun();
     sweepStatsReceipts(testWorld);
     vi.restoreAllMocks();
     useGameStore.setState({ gameStatus: "menu" });
@@ -455,7 +459,6 @@ describe("enemyActions", () => {
 
   it("handleEnemyDeath raises a moneyEarnedRequest for the reward (non-menu)", () => {
     statsActions(testWorld).startRunStats();
-    useGameStore.setState({ gameStatus: "playing" });
     const enemy = baseEnemy(1, 100);
     enemy.reward = 7;
     enemyActions(testWorld).spawnEnemy(enemy);
@@ -467,7 +470,7 @@ describe("enemyActions", () => {
   });
 
   it("handleEnemyDeath raises no money receipt in the menu (no stats entity)", () => {
-    // No run started: gameStatus is the default "menu".
+    // No run started: the world's run status is the default "menu".
     const enemy = baseEnemy(2, 100);
     enemy.reward = 5;
     enemyActions(testWorld).spawnEnemy(enemy);
@@ -484,7 +487,9 @@ describe("enemyActions.getRemainingEnemyCount (wave-end clarity)", () => {
   let idCounter: number;
 
   beforeEach(() => {
-    useGameStore.setState({ gameStatus: "playing" });
+    // The run's live status (the almanac gate's source) lives on the world
+    // now: start a run so the spawned splitter counts as discovered.
+    runActions(testWorld).startRun();
     useGameStore.setState({
       enemyTypes: {
         splitter: {

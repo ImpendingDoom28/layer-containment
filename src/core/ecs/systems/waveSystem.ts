@@ -4,14 +4,13 @@ import { SLOW_MO_BEAT_SECONDS, SLOW_MO_RATE } from "../../../constants/slowMo";
 import type { EnemyUpgradeId } from "../../types/game";
 import { isRevealSettled } from "../../utils/revealSettle";
 import { getLevel } from "../selectors/level";
-import { useGameStore } from "../../stores/useGameStore";
 import { GameConfigEnemyUpgrades } from "../traits/gameConfig";
 import { WaveCounter } from "../traits/runProgress";
 import type { SimulationFrame } from "../../session/types";
 import { enemyActions } from "../actions/enemyActions";
 import { buildNextWaveQueue } from "../actions/waveActions";
 import { spawnLevelEnemy } from "../spawnLevelEnemy";
-import { IsRun, requestWin } from "../traits/gameRun";
+import { IsRun, requestWin, RunStatus } from "../traits/gameRun";
 import { IsTower, TowerGrid } from "../traits/tower";
 import { upgradeGateRequest, waveClearedPulseReceipt } from "../traits/event";
 import {
@@ -68,12 +67,16 @@ export const runWaveSystem = (
   getNextEnemyId: () => number
 ): void => {
   if (!frame.canResolveGameplay) return;
-  if (useGameStore.getState().gameStatus !== "playing") return;
 
   // `totalWaves` is the level's static data (the `IsLevel` entity);
   // `currentWave` is the run's progress (the `IsRun` entity's `WaveCounter`).
   const level = getLevel(world);
   const runEntity = world.queryFirst(IsRun);
+  // The run's live status (the `IsRun` entity's `RunStatus`) is the
+  // simulation's source of truth: no run entity (or a non-playing status)
+  // means the wave system must not advance. The store's `gameStatus` is the
+  // view layer's mirror and the simulation never reads it.
+  if ((runEntity?.get(RunStatus) ?? "menu") !== "playing") return;
   const currentWave = runEntity?.get(WaveCounter)?.currentWave ?? 0;
   const totalWaves = level?.totalWaves ?? 0;
 

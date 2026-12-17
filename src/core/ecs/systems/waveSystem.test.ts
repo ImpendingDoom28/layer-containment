@@ -40,7 +40,6 @@ import type {
   WaveConfig,
 } from "../../types/game";
 import { getTowerSellPrice } from "../../utils/towerSellPrice";
-import type { SimulationFrame } from "../../session/types";
 import { runWaveSystem } from "./waveSystem";
 
 const armoredUpgrade: EnemyUpgradeConfig = {
@@ -184,8 +183,7 @@ const tick = (simulationTimeSeconds: number, canResolveGameplay = true) =>
       deltaSeconds: 0.05,
       simulationTimeSeconds,
       canResolveGameplay,
-      gameStatus: useGameStore.getState().gameStatus,
-    } as SimulationFrame,
+    },
     () => ++nextId
   );
 
@@ -231,7 +229,6 @@ describe("runWaveSystem", () => {
     for (const entity of testWorld.query(upgradeGateRequest)) entity.destroy();
     useLevelStore.getState().resetLevelState(testWorld);
     useGameStore.setState({
-      gameStatus: "playing",
       enemyTypes: {
         basic: basicConfig,
         tank: tankConfig,

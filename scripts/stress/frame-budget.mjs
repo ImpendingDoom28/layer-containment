@@ -101,13 +101,16 @@ console.log("\n===== RUNNING SIMULATION =====");
 const running = await probe(8);
 console.log(JSON.stringify(running, null, 2));
 
-// Pause the simulation: gameStatus -> "paused" makes every system
-// early-return, but the renderer keeps drawing the (frozen) scene.
-console.log("\n[budget] pausing simulation via game store...");
+// Pause the simulation: the run's live status -> "paused" makes every system
+// early-return, but the renderer keeps drawing the (frozen) scene. The
+// simulation's gates read the world's `RunStatus`, so the pause goes through
+// the debug bridge (which writes the world status and the store mirror); a
+// store-only write would never reach the sim.
+console.log("\n[budget] pausing simulation via the stress debug bridge...");
 const pausedOk = await page.evaluate(() => {
   const gs = window.__stressGameStore?.getState();
   if (!gs || gs.gameStatus !== "playing") return false;
-  gs.setGameStatus("paused");
+  window.__stressSetRunStatus("paused");
   return window.__stressGameStore.getState().gameStatus === "paused";
 });
 if (!pausedOk) throw new Error("could not pause the simulation");
@@ -115,7 +118,7 @@ await page.waitForTimeout(500);
 const paused = await probe(8);
 console.log("\n===== PAUSED SIMULATION =====");
 console.log(JSON.stringify(paused, null, 2));
-await page.evaluate(() => window.__stressGameStore.getState().setGameStatus("playing"));
+await page.evaluate(() => window.__stressSetRunStatus("playing"));
 
 const summary = (r) => ({
   fps: r.fps.toFixed(1),

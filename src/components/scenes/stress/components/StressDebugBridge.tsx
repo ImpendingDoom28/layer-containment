@@ -2,6 +2,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useActions, useWorld } from "koota/react";
 import { useEffect, useRef } from "react";
 import { enemyActions } from "../../../../core/ecs/actions/enemyActions";
+import { runActions } from "../../../../core/ecs/actions/runActions";
 import { IsRun } from "../../../../core/ecs/traits/gameRun";
 import { WaveCounter } from "../../../../core/ecs/traits/runProgress";
 import { IsStats, KillsByTowerType } from "../../../../core/ecs/traits/stats";
@@ -16,6 +17,7 @@ import { useLevelStore } from "../../../../core/stores/useLevelStore";
 export const StressDebugBridge = () => {
   const { scene, gl } = useThree();
   const { getLivingEnemyCount } = useActions(enemyActions);
+  const { setRunStatus } = useActions(runActions);
   const world = useWorld();
   // The default directional shadow camera only covers a ~10x10-unit patch at
   // the origin of this ~32-unit planet, so the shadow pass costs a full extra
@@ -29,6 +31,14 @@ export const StressDebugBridge = () => {
     w["__stressGameStore"] = useGameStore;
     w["__stressLevelStore"] = useLevelStore;
     w["__stressLivingCount"] = getLivingEnemyCount;
+    // The run's live status is world state now: the profiling scripts pause
+    // the simulation through this bridge (which writes both the world's
+    // `RunStatus` and the store's `gameStatus` mirror) instead of the store,
+    // whose write would never reach the simulation's gates.
+    w["__stressSetRunStatus"] = (status: Parameters<typeof setRunStatus>[0]) => {
+      setRunStatus(status);
+      useGameStore.getState().setGameStatus(status);
+    };
     // The run's wave counter and kill total live on the world now (the wave
     // system and the stats entity); the profiling scripts read them through
     // these getters instead of the old store mirrors.

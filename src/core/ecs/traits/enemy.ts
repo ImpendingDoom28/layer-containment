@@ -72,6 +72,11 @@ export type EnemyStateData = {
    * (the speed tier permanently rises every N tiles of path covered).
    */
   speedRamp?: SpeedRampConfig;
+  /**
+   * Optional GLB override for this enemy's body (the level boss carries its
+   * own; absent = the type's default model from `ENEMY_MODELS`).
+   */
+  model?: { url: string; node: string };
 };
 
 export const createDefaultEnemyState = (): EnemyStateData => ({
@@ -167,4 +172,5 @@ export const toEnemySnapshot = (
   phase: state.phase,
   corrupterAura: state.corrupterAura,
   speedRamp: state.speedRamp,
+  model: state.model,
 });

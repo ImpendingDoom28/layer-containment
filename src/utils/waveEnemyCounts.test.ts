@@ -8,6 +8,7 @@ import type {
 import {
   applyEnemyUpgradeCounts,
   applyWaveEnemyCountMultiplier,
+  buildWaveQueue,
   buildWaveSpawnQueue,
   getWaveCountMultiplierForStack,
 } from "./waveEnemyCounts";
@@ -370,5 +371,51 @@ describe("buildWaveSpawnQueue (portal assignment)", () => {
     ).toHaveLength(3);
     expect(q.filter((i) => i.type === "fast" && i.pathIndex === 0)).toHaveLength(1);
     expect(q.filter((i) => i.type === "fast" && i.pathIndex === 1)).toHaveLength(4);
+  });
+});
+
+describe("buildWaveQueue (boss)", () => {
+  const waveConfigs = Array.from({ length: 4 }, () => ({
+    totalEnemies: 1,
+    enemies: [{ type: "basic" as const, count: 1, spawnInterval: 0.5 }],
+  }));
+
+  it("carries the boss's model override into the queue", () => {
+    const boss = {
+      name: "The Coil Runner",
+      everyNthWave: 4,
+      baseStats: {
+        health: 1400,
+        speed: 0.8,
+        size: 1.6,
+        healthLoss: 6,
+        reward: 350,
+      },
+      model: { url: "assets/models/coil_runner.glb?v=1", node: "Enemy_Coil_Runner_ROOT" },
+    };
+    const q = buildWaveQueue(4, [], waveConfigs, 8, 1, boss, null);
+    expect(q).not.toBeNull();
+    const bossItem = q![0];
+    expect(bossItem.boss?.model).toEqual(boss.model);
+    // The boss is unshifted to the front (order 0, delay 0).
+    expect(bossItem.type).toBe("tank");
+    expect(bossItem.delaySeconds).toBe(0);
+  });
+
+  it("omits the model when the boss does not define one", () => {
+    const boss = {
+      name: "Colossus",
+      everyNthWave: 4,
+      baseStats: {
+        health: 1000,
+        speed: 0.6,
+        size: 1.4,
+        healthLoss: 5,
+        reward: 250,
+      },
+    };
+    const q = buildWaveQueue(4, [], waveConfigs, 8, 1, boss, null);
+    expect(q).not.toBeNull();
+    expect(q![0].boss?.model).toBeUndefined();
   });
 });

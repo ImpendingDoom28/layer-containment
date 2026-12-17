@@ -108,4 +108,25 @@ describe("loadGameConfig", () => {
     if (!result.success) return;
     expect(result.data.enemyTypes.basic?.speedRamp).toEqual(speedRamp);
   });
+
+  it("preserves model on an enemyTypes entry", async () => {
+    // The schema must declare `model` on `enemyTypes`: Zod's default object
+    // parse strips undeclared keys, so without it a parsed entry would lose
+    // the body-model override (the spawn reads `enemyConfig.model`).
+    const gameConfigSchema = await freshGameConfigSchema();
+    const base = JSON.parse(rawConfig.toString());
+    const model = { url: "assets/models/coil_runner.glb?v=1", node: "Enemy_Coil_Runner_ROOT" };
+    const withModel = {
+      ...base,
+      enemyTypes: {
+        ...base.enemyTypes,
+        basic: { ...base.enemyTypes.basic, model },
+      },
+    };
+
+    const result = gameConfigSchema.safeParse(withModel);
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.enemyTypes.basic?.model).toEqual(model);
+  });
 });

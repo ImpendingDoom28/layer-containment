@@ -40,6 +40,7 @@ export type SpawnLevelEnemyOverrides = Partial<
     | "color"
     | "phase"
     | "speedRamp"
+    | "model"
   >
 > & {
   /** Tags the spawned entity with `IsBoss` (the HUD boss bar watches for it). */
@@ -158,6 +159,9 @@ export const spawnLevelEnemy = (
     // Same for the speed ramp: the boss (or any caller) can grant one the
     // base type does not define (the Sector 3 "Coil Runner" boss).
     speedRamp: overrides?.speedRamp ?? enemyConfig.speedRamp,
+    // And the same for the body model: the level boss carries its own GLB
+    // (the Sector 3 "Coil Runner"); absent = the type's default model.
+    model: overrides?.model ?? enemyConfig.model,
   };
 
   const entity = enemyActions(world).spawnEnemy(enemy);

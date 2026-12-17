@@ -656,11 +656,15 @@
     "baseStats": {
       "health": 1400,
       "speed": 0.8,
-      "size": 1.6,
+      "size": 1.4,
       "healthLoss": 6,
       "reward": 350
     },
     "hpGrowthPerAppearance": 1.6,
+    "model": {
+      "url": "assets/models/coil_runner.glb?v=1",
+      "node": "Enemy_Coil_Runner_ROOT"
+    },
     "speedRamp": {
       "tilesPerStep": 5,
       "baseMultiplier": 1.5,

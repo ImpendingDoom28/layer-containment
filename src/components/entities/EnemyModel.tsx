@@ -88,6 +88,11 @@ type EnemyModelProps = {
   size: number;
   fallback: ReactNode;
   onModelReady?: (object: Object3D | null) => void;
+  /**
+   * Optional GLB override for this enemy's body (the level boss carries its
+   * own model; absent = the type's default from `ENEMY_MODELS`).
+   */
+  model?: EnemyModelSpec;
 };
 
 /**
@@ -98,8 +103,8 @@ type EnemyModelProps = {
  * is the enemy body radius; `type` picks the model from `ENEMY_MODELS`.
  */
 export const EnemyModel: FC<EnemyModelProps> = memo(
-  ({ type, size, fallback, onModelReady }) => {
-    const model: EnemyModelSpec = ENEMY_MODELS[type];
+  ({ type, size, fallback, onModelReady, model: modelOverride }) => {
+    const model: EnemyModelSpec = modelOverride ?? ENEMY_MODELS[type];
     const prepare = useCallback(
       (source: Object3D) =>
         prepareModel(source, size * 2, ENEMY_MODEL_ROTATION_Y),

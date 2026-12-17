@@ -67,6 +67,9 @@ const STATIC_ASSETS = [
   "assets/models/tankee.glb?v=2",
   "assets/models/phantom.glb?v=6",
   "assets/models/corrupter.glb?v=1",
+  // The Sector 3 boss's body model (level_3.json boss.model.url) — precached
+  // so a fresh install can render the Coil Runner offline before it spawns.
+  "assets/models/coil_runner.glb?v=1",
   // Terrain rubble props.
   "assets/models/rubble_1.glb",
   "assets/models/rubble_2.glb",

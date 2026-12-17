@@ -370,7 +370,7 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows the speed-ramp enemy with its acceleration config", () => {
-    // The showcase stands the speed-ramp enemy in the enemy row (grid 11,3),
+    // The showcase stands the speed-ramp enemy in the enemy row (grid 10,3),
     // to the right of the splitter, so the frozen snapshot shows the same
     // "Sprinter" body the Coil Runner boss uses its ability on.
     const sprinter = level.enemies.find((e) => e.speedRamp);
@@ -378,6 +378,29 @@ describe("3D asset showcase level", () => {
     expect(sprinter!.id).toBe(23);
     expect(sprinter!.type).toBe("tank");
     expect(sprinter!.speedRamp).toEqual({
+      tilesPerStep: 5,
+      baseMultiplier: 1.5,
+      multiplierGrowth: 1.15,
+      maxMultiplier: 2.5,
+    });
+  });
+
+  it("shows the Coil Runner boss with its model override and speed ramp", () => {
+    // The showcase stands the level 3 boss ("The Coil Runner") in the enemy
+    // row (grid 12,3, right of the Sprinter) with its own body GLB and the
+    // speed-ramp ability it spawns with, so the frozen snapshot shows the boss
+    // model next to the tankee it overrides.
+    const boss = level.enemies.find((e) => e.model);
+    expect(boss).toBeTruthy();
+    expect(boss!.id).toBe(24);
+    expect(boss!.type).toBe("tank");
+    expect(boss!.name).toBe("Coil Runner");
+    expect(boss!.size).toBe(1.4);
+    expect(boss!.model).toEqual({
+      url: "assets/models/coil_runner.glb?v=1",
+      node: "Enemy_Coil_Runner_ROOT",
+    });
+    expect(boss!.speedRamp).toEqual({
       tilesPerStep: 5,
       baseMultiplier: 1.5,
       multiplierGrowth: 1.15,

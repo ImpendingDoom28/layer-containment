@@ -50,6 +50,7 @@ const copyEnemyFromRow = (
   // never serve stale values across a type change.
   enemy.corrupterAura = state.corrupterAura;
   enemy.speedRamp = state.speedRamp;
+  enemy.model = state.model;
 };
 
 const enemyRegistry = createWorldRegistry<number, Enemy, EnemyRow>({

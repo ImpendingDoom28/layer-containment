@@ -73,12 +73,17 @@ const projectileTypeSchema = z.enum([
 const waterShapeSchema = z.enum(["box", "cylinder"]);
 const buildingShapeSchema = z.enum(["box", "cylinder", "rubble"]);
 
-// A building's optional 3D model override (`{ url, node }`, like the tower and
-// boss models); absent = the default kit model for the building's shape.
-const buildingModelSchema = z.object({
+// An optional `{ url, node }` GLB override shared by the building, boss and
+// enemy configs (the level boss and the showcase enemies carry their own body
+// model; absent = the type/shape's default model).
+const modelSchema = z.object({
   url: z.string(),
   node: z.string(),
 });
+
+// A building's optional 3D model override (`{ url, node }`, like the tower and
+// boss models); absent = the default kit model for the building's shape.
+const buildingModelSchema = modelSchema;
 
 // The building's render style: the shared game-kit GLB model ("kit", default)
 // or the old plain colored primitive ("primitive"). Render-only.
@@ -153,10 +158,7 @@ const waveEnemyGroupSchema = z.object({
   pathIndex: z.number().int().min(0).optional(),
 });
 
-const bossModelSchema = z.object({
-  url: z.string(),
-  node: z.string(),
-});
+const bossModelSchema = modelSchema;
 
 // `everyNthWave` has `.default(4)`, so it is optional on the schema's input
 // side but required on its output side — the input type must reflect that,
@@ -313,6 +315,7 @@ const enemySchema: z.ZodType<Enemy> = z.object({
   phase: phaseConfigSchema.optional(),
   corrupterAura: corrupterAuraConfigSchema.optional(),
   speedRamp: speedRampConfigSchema.optional(),
+  model: modelSchema.optional(),
 });
 
 const projectileSchema: z.ZodType<Projectile> = z.object({

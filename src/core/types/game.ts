@@ -314,6 +314,11 @@ export type EnemyConfig = {
   corrupterAura?: CorrupterAuraConfig;
   /** Present on speed-ramp enemies: permanently faster every N tiles of path covered. */
   speedRamp?: SpeedRampConfig;
+  /**
+   * Optional GLB override for this enemy's body (the level boss carries its
+   * own; absent = the type's default model from `ENEMY_MODELS`).
+   */
+  model?: { url: string; node: string };
 };
 
 // Enemy instance

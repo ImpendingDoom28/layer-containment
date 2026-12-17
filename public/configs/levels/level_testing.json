@@ -181,6 +181,35 @@
       }
     },
     {
+      "id": 24,
+      "type": "tank",
+      "name": "Coil Runner",
+      "health": 1400,
+      "speed": 0.8,
+      "reward": 350,
+      "color": "#6366f1",
+      "size": 1.6,
+      "healthLoss": 6,
+      "maxHealth": 1400,
+      "pathProgress": 0.5,
+      "pathIndex": 0,
+      "gridX": 12,
+      "gridZ": 3,
+      "x": 2.5,
+      "z": -6.5,
+      "upgrades": [],
+      "speedRamp": {
+        "tilesPerStep": 5,
+        "baseMultiplier": 1.5,
+        "multiplierGrowth": 1.15,
+        "maxMultiplier": 2.5
+      },
+      "model": {
+        "url": "assets/models/coil_runner.glb?v=1",
+        "node": "Enemy_Coil_Runner_ROOT"
+      }
+    },
+    {
       "id": 6,
       "type": "basic",
       "name": "Troop",

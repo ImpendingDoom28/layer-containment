@@ -106,6 +106,8 @@ export type BossSpawnStats = {
   reward: number;
   pathSwap?: { atProgress: number; targetPathIndex: number }[];
   speedRamp?: SpeedRampConfig;
+  /** The boss's own body GLB (absent = the tank type's tankee model). */
+  model?: { url: string; node: string };
 };
 
 export type WaveQueuePlanItem = {
@@ -232,7 +234,7 @@ export const buildWaveQueue = (
   }));
 
   if (boss && isBossWave(boss, wave)) {
-    const { baseStats, name, pathSwap, speedRamp } = boss;
+    const { baseStats, name, pathSwap, speedRamp, model } = boss;
     // A rule is active only from its `minAppearance`-th boss appearance
     // (1-based), so later appearances gain extra crosses without affecting
     // the earlier, simpler ones.
@@ -263,6 +265,7 @@ export const buildWaveQueue = (
           ? { pathSwap: activePathSwap }
           : {}),
         ...(speedRamp ? { speedRamp } : {}),
+        ...(model ? { model } : {}),
       },
     });
   }

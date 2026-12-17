@@ -645,6 +645,10 @@
     "pathSwap": [
       { "atProgress": 0.3636, "targetPathIndex": 1 },
       { "atProgress": 0.6, "targetPathIndex": 0, "minAppearance": 2 }
-    ]
+    ],
+    "model": {
+      "url": "assets/models/ferryman.glb?v=1",
+      "node": "Enemy_Ferryman_ROOT"
+    }
   }
 }

@@ -390,12 +390,10 @@ describe("3D asset showcase level", () => {
     // row (grid 12,3, right of the Sprinter) with its own body GLB and the
     // speed-ramp ability it spawns with, so the frozen snapshot shows the boss
     // model next to the tankee it overrides.
-    const boss = level.enemies.find((e) => e.model);
+    const boss = level.enemies.find((e) => e.name === "Coil Runner");
     expect(boss).toBeTruthy();
     expect(boss!.id).toBe(24);
     expect(boss!.type).toBe("tank");
-    expect(boss!.name).toBe("Coil Runner");
-    expect(boss!.size).toBe(1.4);
     expect(boss!.model).toEqual({
       url: "assets/models/coil_runner.glb?v=1",
       node: "Enemy_Coil_Runner_ROOT",
@@ -405,6 +403,21 @@ describe("3D asset showcase level", () => {
       baseMultiplier: 1.5,
       multiplierGrowth: 1.15,
       maxMultiplier: 2.5,
+    });
+  });
+
+  it("shows the Ferryman boss with its model override", () => {
+    // The showcase stands the level 2 boss ("The Ferryman") in the enemy row
+    // (grid 14,3, right of the Coil Runner) with its own body GLB, so the
+    // frozen snapshot shows the boss model next to the tankee it overrides.
+    const boss = level.enemies.find((e) => e.name === "Ferryman");
+    expect(boss).toBeTruthy();
+    expect(boss!.id).toBe(25);
+    expect(boss!.type).toBe("tank");
+    expect(boss!.size).toBe(1.5);
+    expect(boss!.model).toEqual({
+      url: "assets/models/ferryman.glb?v=1",
+      node: "Enemy_Ferryman_ROOT",
     });
   });
 

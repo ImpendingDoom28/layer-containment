@@ -1,10 +1,10 @@
 import { World } from "koota";
 
+import { runActions } from "../actions/runActions";
 import { statsActions } from "../actions/statsActions";
 import { requestBaseDefeat } from "../traits/base";
 import { IsRun, requestWin, RunStatus } from "../traits/gameRun";
 import { gameOverReceipt, gameWonReceipt } from "../traits/event";
-import { useGameStore } from "../../stores/useGameStore";
 
 export const runWinSystem = (world: World) => {
   const run = world.queryFirst(IsRun, requestWin);
@@ -15,11 +15,11 @@ export const runWinSystem = (world: World) => {
   // at the pass start, so a terminal outcome raised earlier in the same pass
   // (the win resolver above) must still be seen — otherwise a same-pass
   // defeat request would re-resolve "playing" and emit a second terminal
-  // receipt. The store's `gameStatus` is the view layer's mirror: the sim
-  // writes it so the DOM overlays react to the transition.
+  // receipt. `setRunStatus` is the single projection: it writes the world's
+  // `RunStatus` and mirrors it onto the store's `gameStatus`, so the DOM
+  // overlays react to the transition.
   if ((run.get(RunStatus) ?? "menu") === "playing") {
-    run.set(RunStatus, "won");
-    useGameStore.getState().setGameStatus("won");
+    runActions(world).setRunStatus("won");
     // Signal the run ended; the stats system flushes the receipts raised in
     // this same frame so the end screen freezes a complete snapshot.
     statsActions(world).markRunEnded();
@@ -39,8 +39,7 @@ export const runBaseDefeatSystem = (world: World) => {
   // overwritten by a defeat resolution.
   const run = world.queryFirst(IsRun);
   if ((run?.get(RunStatus) ?? "menu") === "playing") {
-    run?.set(RunStatus, "gameOver");
-    useGameStore.getState().setGameStatus("gameOver");
+    runActions(world).setRunStatus("gameOver");
     // Signal the run ended; the stats system flushes the receipts raised in
     // this same frame so the end screen freezes a complete snapshot.
     statsActions(world).markRunEnded();

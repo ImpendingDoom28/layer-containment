@@ -201,7 +201,6 @@ export const towerBaseRadiusSelector = (state: GameStore) =>
   state.towerBaseRadius;
 export const towerSellPriceMultiplierSelector = (state: GameStore) =>
   state.towerSellPriceMultiplier;
-export const setGameStatusSelector = (state: GameStore) => state.setGameStatus;
 export const setPreviousStatusSelector = (state: GameStore) =>
   state.setPreviousStatus;
 export const setDebugSelector = (state: GameStore) => state.setDebug;

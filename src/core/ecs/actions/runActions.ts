@@ -2,6 +2,7 @@ import { createActions } from "koota";
 
 import { IsRun, RunStatus, UpgradeStack } from "../traits/gameRun";
 import { WaveCounter } from "../traits/runProgress";
+import { useGameStore } from "../../stores/useGameStore";
 import type { GameStatus } from "../../types/game";
 
 /**
@@ -25,6 +26,10 @@ export const runActions = createActions((world) => ({
     // "playing". The AoS spawn-with-value syntax (`RunStatus("playing")`)
     // applies the value at spawn, so the first frame never sees the "menu"
     // default.
+    // The store's `gameStatus` mirror is established by `startNewRun` (the
+    // lifecycle write that runs before this spawn); every later status
+    // transition goes through `setRunStatus` — the single projection that
+    // keeps the world and the store in sync.
     world.spawn(
       IsRun,
       WaveCounter({ currentWave: 0 }),
@@ -33,11 +38,20 @@ export const runActions = createActions((world) => ({
     );
   },
 
-  /** Sets the run's live status on the run entity (a no-op when no run). */
+  /**
+   * Sets the run's live status — the single projection between the world and
+   * the DOM view layer. Writes the `IsRun` entity's `RunStatus` (the
+   * simulation's source of truth) and mirrors it onto the game store's
+   * `gameStatus` (the DOM overlays' reactive source) in the same call, so the
+   * sim gates and the overlays move together. A no-op when no run entity
+   * exists (the menu state has no world counterpart and is written directly
+   * by the session).
+   */
   setRunStatus: (status: GameStatus): void => {
     const run = world.queryFirst(IsRun);
     if (!run) return;
     run.set(RunStatus, status);
+    useGameStore.getState().setGameStatus(status);
   },
 
   endRun: (): void => {

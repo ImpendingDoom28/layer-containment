@@ -32,12 +32,14 @@ export const StressDebugBridge = () => {
     w["__stressLevelStore"] = useLevelStore;
     w["__stressLivingCount"] = getLivingEnemyCount;
     // The run's live status is world state now: the profiling scripts pause
-    // the simulation through this bridge (which writes both the world's
-    // `RunStatus` and the store's `gameStatus` mirror) instead of the store,
-    // whose write would never reach the simulation's gates.
-    w["__stressSetRunStatus"] = (status: Parameters<typeof setRunStatus>[0]) => {
+    // the simulation through this bridge. `setRunStatus` is the single
+    // projection — it writes the world's `RunStatus` and mirrors it onto the
+    // store's `gameStatus` — so the bridge no longer needs a second store
+    // write whose value would never reach the simulation's gates on its own.
+    w["__stressSetRunStatus"] = (
+      status: Parameters<typeof setRunStatus>[0]
+    ) => {
       setRunStatus(status);
-      useGameStore.getState().setGameStatus(status);
     };
     // The run's wave counter and kill total live on the world now (the wave
     // system and the stats entity); the profiling scripts read them through

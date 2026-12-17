@@ -28,8 +28,8 @@ export const HUDBossBar: FC = () => {
   const boss = useBossInfo();
 
   const hasPhase = !!boss?.phase;
-  // The sim-time poll runs only while a phased boss is on the field; a
-  // non-phased boss (or no boss) renders no countdown (and no rAF loop).
+  // The sim-time poll runs only while a phased boss is on the field; other
+  // bosses render no countdown (and no rAF loop).
   const simTime = useSimTimeRaf(hasPhase);
 
   if (!boss || boss.maxHealth <= 0) return null;

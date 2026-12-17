@@ -165,6 +165,7 @@ const spawnLevelPlan = (
     gridSize: 10,
     radius: 50,
     gridOffset: 0,
+    tileSize: 1,
     pathWaypoints,
     totalWaves: waveConfigs.length,
     waveConfigs,

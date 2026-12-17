@@ -9,6 +9,7 @@ import type {
   SplitConfig,
 } from "../types/game";
 import { loadFile } from "../../utils/fileLoader";
+import { speedRampConfigSchema } from "./levelConfig";
 
 const towerTargetingSchema = z.enum([
   "nearest",
@@ -128,6 +129,10 @@ const enemyConfigSchema: z.ZodType<EnemyConfig> = z.object({
   split: splitConfigSchema.optional(),
   phase: phaseConfigSchema.optional(),
   corrupterAura: corrupterAuraConfigSchema.optional(),
+  // Kept so a parsed `enemyTypes` entry preserves the ability (Zod's default
+  // object parse would otherwise strip the undeclared key, and the type's
+  // config is the default the spawn reads).
+  speedRamp: speedRampConfigSchema.optional(),
 });
 
 const enemyUpgradeTierSchema = z.object({

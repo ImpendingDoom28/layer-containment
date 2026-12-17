@@ -270,6 +270,9 @@ export const runWaveSystem = (
             ...(data.boss.pathSwap
               ? { pathSwap: { swaps: data.boss.pathSwap } }
               : {}),
+            ...(data.boss.speedRamp
+              ? { speedRamp: data.boss.speedRamp }
+              : {}),
           }
         : undefined
     );

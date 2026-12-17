@@ -1,6 +1,9 @@
 import type { World } from "koota";
 
-import { getPositionAlongMultiplePaths, getPathDirection } from "../../../utils/pathUtils";
+import {
+  getPositionAlongMultiplePaths,
+  getPathDirection,
+} from "../../../utils/pathUtils";
 import { getLevel } from "../selectors/level";
 import { EnemyMotion, EnemyState } from "../traits/enemy";
 import { FacingDirection } from "../traits/facing";

@@ -5,6 +5,10 @@ import { EnemyMotion, EnemyState } from "../traits/enemy";
 import { EnemyPhase } from "../traits/phase";
 import { EnemySlow } from "../traits/slow";
 import { PathSwap } from "../traits/pathSwap";
+import {
+  getSpeedRampMultiplier,
+  SpeedRamp,
+} from "../traits/speedRamp";
 import { Position } from "../traits/position";
 import { FacingDirection } from "../traits/facing";
 import { effectActions } from "../actions/effectActions";
@@ -109,10 +113,23 @@ export const runEnemyMovementSystem = (
         if (phase?.isPhased && state.phase) {
           effectiveSpeed *= state.phase.phaseSpeedMultiplier;
         }
+        // A speed-ramp tier (the SpeedRampSystem advances it from the covered
+        // distance) multiplies the enemy's speed permanently — the increase
+        // never decays, so the enemy keeps moving with the new speed for the
+        // rest of the round. Slow and phase multiply on top of it.
+        const ramp = entity.get(SpeedRamp);
+        if (ramp) {
+          effectiveSpeed *= getSpeedRampMultiplier(ramp.config, ramp.steps);
+        }
 
         const path = pathWaypoints[state.pathIndex];
         const pathLength = path ? getPathLength(path) : 0;
         if (pathLength > 0) {
+          // The movement pass is the only thing that moves enemies, so this
+          // is the exact distance traveled this frame — the accumulator the
+          // SpeedRampSystem reads (a frozen enemy never reaches this line, so
+          // a telegraph holds its distance too).
+          motion.speedRampDistance += effectiveSpeed * delta;
           motion.pathProgress += (effectiveSpeed * delta) / pathLength;
         }
 

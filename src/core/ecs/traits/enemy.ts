@@ -8,6 +8,7 @@ import type {
   EnemyUpgradeStack,
   HealPulseConfig,
   PhaseConfig,
+  SpeedRampConfig,
   SplitConfig,
 } from "../../types/game";
 import type { PositionData } from "./position";
@@ -66,6 +67,11 @@ export type EnemyStateData = {
    * inside it (the CorrupterAuraSystem owns the `IsDisabled` tags).
    */
   corrupterAura?: CorrupterAuraConfig;
+  /**
+   * Present on speed-ramp enemies: the rule set the SpeedRampSystem reads
+   * (the speed tier permanently rises every N tiles of path covered).
+   */
+  speedRamp?: SpeedRampConfig;
 };
 
 export const createDefaultEnemyState = (): EnemyStateData => ({
@@ -107,6 +113,17 @@ export const EnemyMotion = trait({
   lastRegenTick: -1,
   /** Guards the reach-end effect/callback against re-firing each frame. */
   hasReachedEnd: false,
+  /**
+   * Distance (world units) traveled along the enemy's own path since it
+   * spawned, accumulated per frame by the movement system (the only system
+   * that moves enemies, so the accumulator is exact: a frozen enemy advances
+   * it not at all, and a path-swap rescales it to the new path's distance
+   * for the same progress fraction instead of counting the re-assignment as
+   * travel). The SpeedRampSystem reads it as the basis of its step counter.
+   * Kept on this hot trait (not on the cold `SpeedRamp`) so per-frame writes
+   * never re-render its subscribers; only ramp tiers touch the cold trait.
+   */
+  speedRampDistance: 0,
 });
 
 export type EnemyMotionData = TraitRecord<typeof EnemyMotion>;
@@ -115,6 +132,7 @@ export const createDefaultEnemyMotion = (): EnemyMotionData => ({
   pathProgress: 0,
   lastRegenTick: -1,
   hasReachedEnd: false,
+  speedRampDistance: 0,
 });
 
 /** Pure mapping from the ECS state to the domain snapshot. */
@@ -148,4 +166,5 @@ export const toEnemySnapshot = (
   split: state.split,
   phase: state.phase,
   corrupterAura: state.corrupterAura,
+  speedRamp: state.speedRamp,
 });

@@ -7,6 +7,13 @@ export type SimulationPipelineSystems = {
   settleEnemyDeaths: (simulationTimeSeconds: number) => void;
   splitEnemies: () => void;
   pathSwap: (simulationTimeSeconds: number) => void;
+  /**
+   * Advances the speed-ramp tiers (the permanent speed the movement pass
+   * then applies on the same frame). Runs just before `moveEnemies`, like
+   * `pathSwap`, so a step fired this frame already speeds the enemy up on
+   * this frame's movement.
+   */
+  speedRamp: () => void;
   moveEnemies: (frame: SimulationFrame) => void;
   healEnemies: (simulationTimeSeconds: number) => void;
   /**
@@ -63,6 +70,7 @@ export const runSimulationPipeline = (
   systems.settleEnemyDeaths(frame.simulationTimeSeconds);
   systems.splitEnemies();
   systems.pathSwap(frame.simulationTimeSeconds);
+  systems.speedRamp();
   systems.moveEnemies(frame);
   // The aura tags track the corrupters' positions, so they reconcile on every
   // moved frame — including the ~0.2s movement ease after a pause, when

@@ -29,6 +29,7 @@ export const EmissiveParticleSphere = forwardRef<
           emissiveIntensity={emissiveIntensity}
           transparent
           opacity={opacity}
+          depthWrite={false}
         />
       )}
     </mesh>

@@ -62,6 +62,7 @@ export const MedicHealBurstEffect: FC<MedicHealBurstEffectProps> = memo(
           emissiveIntensity: 0.35,
           transparent: true,
           opacity: 0,
+          depthWrite: false,
         }),
       [color]
     );

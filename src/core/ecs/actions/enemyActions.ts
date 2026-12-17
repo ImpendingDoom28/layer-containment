@@ -40,6 +40,7 @@ import { isBase } from "../traits/base";
 import { damageRequest } from "../traits/damage";
 import { slowRequest } from "../traits/slow";
 import { EnemyPhase } from "../traits/phase";
+import { SpeedRamp } from "../traits/speedRamp";
 
 /** Enemy id → entity registry; internal to the enemy domain. */
 const enemyEntitiesById = new Map<number, Entity>();
@@ -84,6 +85,7 @@ const enemyToState = (enemyData: Enemy): EnemyStateData => ({
   split: enemyData.split,
   phase: enemyData.phase,
   corrupterAura: enemyData.corrupterAura,
+  speedRamp: enemyData.speedRamp,
 });
 
 const enemyToMotion = (enemyData: Enemy): EnemyMotionData => ({
@@ -91,6 +93,7 @@ const enemyToMotion = (enemyData: Enemy): EnemyMotionData => ({
   // Sentinel "no baseline yet" — see lastRegenTick in traits/enemy.ts.
   lastRegenTick: -1,
   hasReachedEnd: false,
+  speedRampDistance: 0,
 });
 
 const enemyToFacing = (
@@ -229,6 +232,17 @@ export const enemyActions = createActions((world) => ({
     // its first pass, so the trait here is just the "has the behavior" marker.
     if (enemyData.phase) {
       entity.add(EnemyPhase);
+    }
+    // Same for the speed ramp: only enemies whose config defines one carry
+    // the ability (the SpeedRampSystem advances it; the movement system
+    // applies the permanent tier).
+    if (enemyData.speedRamp) {
+      entity.add(
+        SpeedRamp({
+          config: enemyData.speedRamp,
+          steps: 0,
+        })
+      );
     }
 
     enemyEntitiesById.set(enemyData.id, entity);

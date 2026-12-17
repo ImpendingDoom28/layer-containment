@@ -27,6 +27,7 @@ import { runPathSwapSystem } from "../ecs/systems/pathSwapSystem";
 import { runQuestSystem } from "../ecs/systems/questSystem";
 import { runPhaseSystem } from "../ecs/systems/phaseSystem";
 import { runSlowSystem } from "../ecs/systems/slowSystem";
+import { runSpeedRampSystem } from "../ecs/systems/speedRampSystem";
 import { runStatsSystem } from "../ecs/systems/statsSystem";
 import { runWaveSystem } from "../ecs/systems/waveSystem";
 import { isBase, requestBaseDefeat } from "../ecs/traits/base";
@@ -261,6 +262,7 @@ export const createGameSession = ({
     splitEnemies: () => runEnemySplitSystem(world, getNextEnemyId),
     pathSwap: (time: number) =>
       runPathSwapSystem(world, { simulationTimeSeconds: time }),
+    speedRamp: () => runSpeedRampSystem(world),
     moveEnemies: (frame: SimulationFrame) =>
       runEnemyMovementSystem(
         world,

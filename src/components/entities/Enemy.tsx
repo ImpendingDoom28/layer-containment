@@ -49,6 +49,7 @@ import { FacingDirection } from "../../core/ecs/traits/facing";
 import { EnemySlow } from "../../core/ecs/traits/slow";
 import { Position } from "../../core/ecs/traits/position";
 import { PathSwap } from "../../core/ecs/traits/pathSwap";
+import { SpeedRamp } from "../../core/ecs/traits/speedRamp";
 import { useSimulationClock } from "../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../core/hooks/useReducedMotion";
 import { CorrupterAuraRing } from "./effects/CorrupterAuraRing";
@@ -56,6 +57,7 @@ import { HitFlash } from "./effects/HitFlash";
 import { PhaseGlow } from "./effects/PhaseGlow";
 import { MedicHealBurstEffect } from "./effects/MedicHealBurstEffect";
 import { PathSwapEffect } from "./effects/PathSwapEffect";
+import { SpeedRampFX } from "./effects/SpeedRampFX";
 import { SlowEffect } from "./effects/SlowEffect";
 import { UpgradeEffect } from "./effects/UpgradeEffect";
 import { EnemyLocomotion } from "./EnemyLocomotion";
@@ -228,6 +230,10 @@ export const Enemy: FC<EnemyProps> = memo(
     // mirroring the isSlowed slow-effect mount.
     const [hasPathSwap, setHasPathSwap] = useState(false);
     const hasPathSwapRef = useRef(false);
+    // The speed-ramp effect is mounted only while the SpeedRamp trait is
+    // present, mirroring the path-swap mount above.
+    const [hasSpeedRamp, setHasSpeedRamp] = useState(false);
+    const hasSpeedRampRef = useRef(false);
     const prevHealthRef = useRef(snapshot?.health ?? 0);
     const hitFlashRef = useRef(0);
     // The portal pop-out (see `useFrame` below): the sim-time the pop started
@@ -382,6 +388,13 @@ export const Enemy: FC<EnemyProps> = memo(
       if (hasPathSwapRef.current !== hasPathSwapNow) {
         hasPathSwapRef.current = hasPathSwapNow;
         setHasPathSwap(hasPathSwapNow);
+      }
+
+      const speedRamp = entity.get(SpeedRamp);
+      const hasSpeedRampNow = !!speedRamp;
+      if (hasSpeedRampRef.current !== hasSpeedRampNow) {
+        hasSpeedRampRef.current = hasSpeedRampNow;
+        setHasSpeedRamp(hasSpeedRampNow);
       }
 
       // Portal pop-out (see the constants above): a portal-born enemy scales
@@ -774,6 +787,16 @@ export const Enemy: FC<EnemyProps> = memo(
             The body blinks in sync with the wind-up (see useFrame below). */}
         {hasPathSwap && (
           <PathSwapEffect entity={entity} enemySize={size} />
+        )}
+
+        {/* Speed-ramp visual (mounted while the trait is present: the enemy
+            fires a ring burst + speed streaks on each permanent speed-up). */}
+        {hasSpeedRamp && (
+          <SpeedRampFX
+            entity={entity}
+            enemySize={size}
+            color={snapshot.color}
+          />
         )}
 
         {snapshot.healPulse && (

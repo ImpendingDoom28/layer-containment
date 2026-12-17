@@ -49,6 +49,7 @@ const copyEnemyFromRow = (
   // swapped for a type without an aura), mirroring how the static fields above
   // never serve stale values across a type change.
   enemy.corrupterAura = state.corrupterAura;
+  enemy.speedRamp = state.speedRamp;
 };
 
 const enemyRegistry = createWorldRegistry<number, Enemy, EnemyRow>({

@@ -27,6 +27,7 @@ export type LevelData = {
   gridSize: number;
   radius: number;
   gridOffset: number;
+  tileSize: number;
   pathWaypoints: PathWaypoint[][];
   totalWaves: number;
   waveConfigs: WaveConfig[];
@@ -62,6 +63,7 @@ export const getLevel = (world: World): LevelData | null => {
     gridSize: grid.gridSize,
     radius: grid.radius,
     gridOffset: grid.gridOffset,
+    tileSize: grid.tileSize,
     pathWaypoints: paths,
     totalWaves: waves.totalWaves,
     waveConfigs: waves.waveConfigs,

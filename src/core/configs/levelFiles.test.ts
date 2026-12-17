@@ -407,9 +407,10 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows the Ferryman boss with its model override", () => {
-    // The showcase stands the level 2 boss ("The Ferryman") in the enemy row
-    // (grid 14,3, right of the Coil Runner) with its own body GLB, so the
-    // frozen snapshot shows the boss model next to the tankee it overrides.
+    // The showcase stands the level 2 boss ("The Ferryman") at the far end of
+    // the enemy row (grid 19,1, clear of the Coil Runner and the Troops) with
+    // its own body GLB, so the frozen snapshot shows the boss model next to
+    // the tankee it overrides without any bodies intersecting.
     const boss = level.enemies.find((e) => e.name === "Ferryman");
     expect(boss).toBeTruthy();
     expect(boss!.id).toBe(25);

@@ -115,16 +115,29 @@ export const BUILDING_MODELS: Record<BuildingShape, BuildingModelSpec> = {
 // preloaded once the config has loaded — `GamePage` awaits them via
 // `getAreModelsLoaded`, which receives their URLs at that point.
 
-// The models known at module load: every enemy, the player base, and the
-// rubble props (all static — no config lookup — so they preload with the
-// enemies, which also keeps the level editor, which has no loading gate, from
-// ever showing the base's primitive fallback or the props' box fallback for
-// long).
+// Boss body models are level-config-driven (`boss.model`), so their URLs are
+// not known at module load — but they are the only models a boss render shows,
+// and the first boss appearance would otherwise start its GLB load on demand
+// and show the tank type's fallback sphere until it settles (service-worker
+// precaching does not populate the parsed `useGLTF` cache). They are shipped
+// as a fixed set, so listing them here preloads them at boot and folds them
+// into the readiness check alongside the enemies and base.
+const BOSS_MODEL_URLS = [
+  "assets/models/ferryman.glb?v=1",
+  "assets/models/coil_runner.glb?v=1",
+] as const;
+
+// The models known at module load: every enemy, the player base, the rubble
+// props, and the boss body models (all static — no config lookup — so they
+// preload with the enemies, which also keeps the level editor, which has no
+// loading gate, from ever showing the base's primitive fallback or the props'
+// box fallback for long).
 const BOOT_MODEL_URLS = [
   ...Object.values(ENEMY_MODELS).map((model) => model.url),
   BASE_MODEL.url,
   ...RUBBLE_MODELS.map((model) => model.url),
   ...Object.values(BUILDING_MODELS).map((model) => model.url),
+  ...BOSS_MODEL_URLS,
 ];
 
 // Kick off the enemy and base GLB downloads the moment the module is first

@@ -370,7 +370,7 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows the speed-ramp enemy with its acceleration config", () => {
-    // The showcase stands the speed-ramp enemy in the enemy row (grid 11,3),
+    // The showcase stands the speed-ramp enemy in the enemy row (grid 10,3),
     // to the right of the splitter, so the frozen snapshot shows the same
     // "Sprinter" body the Coil Runner boss uses its ability on.
     const sprinter = level.enemies.find((e) => e.speedRamp);

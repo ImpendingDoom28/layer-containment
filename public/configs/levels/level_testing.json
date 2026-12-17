@@ -168,9 +168,9 @@
       "maxHealth": 200,
       "pathProgress": 0.5,
       "pathIndex": 0,
-      "gridX": 11,
+      "gridX": 10,
       "gridZ": 3,
-      "x": 1.5,
+      "x": 0.5,
       "z": -6.5,
       "upgrades": [],
       "speedRamp": {

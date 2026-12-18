@@ -18,12 +18,20 @@ import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
  * materials are shared by every instance of a model and must never be mutated),
  * and all clones share one compiled program via `customProgramCacheKey`, so the
  * cost is one extra material instance per model, not one shader compile.
+ *
+ * three.js's `Material.clone()` does **not** carry `onBeforeCompile` /
+ * `customProgramCacheKey` over to the copy, so a material cloned *after* the
+ * grain was applied (the enemy spawn-in / phase fades clone the body's
+ * materials for per-instance opacity) would silently lose the grain. To keep it
+ * continuous, the grain is flagged on the material's `userData` (which three
+ * *does* copy, via JSON) and `reattachGrain` re-injects the shader in place on
+ * any cloned material that carries the flag.
  */
 const GRAIN_CACHE_KEY = "model_surface_grain";
+const GRAIN_FLAG = "lc_surface_grain";
 
-const applyGrain = (material: MeshStandardMaterial): MeshStandardMaterial => {
-  const mat = material.clone();
-  mat.onBeforeCompile = (shader) => {
+const injectGrainShader = (material: MeshStandardMaterial): void => {
+  material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
       `#include <common>
@@ -73,7 +81,13 @@ ${TERRAIN_NOISE_GLSL}`
 }`
     );
   };
-  mat.customProgramCacheKey = () => GRAIN_CACHE_KEY;
+  material.customProgramCacheKey = () => GRAIN_CACHE_KEY;
+};
+
+const applyGrain = (material: MeshStandardMaterial): MeshStandardMaterial => {
+  const mat = material.clone();
+  mat.userData[GRAIN_FLAG] = true;
+  injectGrainShader(mat);
   return mat;
 };
 
@@ -97,6 +111,21 @@ const getGrainMaterial = (
     grainMaterialCache.set(key, grain);
   }
   return grain;
+};
+
+/**
+ * Re-injects the grain shader onto a material that was cloned *after* the grain
+ * was applied (the enemy spawn-in / phase fades clone the body's materials for
+ * per-instance opacity, and three.js's `Material.clone()` drops the shader).
+ * The grain is flagged on `userData` — which three *does* copy — so this is a
+ * cheap in-place re-attach that keeps the weathered look continuous across the
+ * fade. No-op for materials that never carried grain, so it is safe to call on
+ * every cloned slot.
+ */
+export const reattachGrain = (material: MeshStandardMaterial): void => {
+  if (material.userData && material.userData[GRAIN_FLAG] === true) {
+    injectGrainShader(material);
+  }
 };
 
 /**

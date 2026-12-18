@@ -27,6 +27,7 @@ import { useActions } from "koota/react";
 
 import { effectActions } from "../../core/ecs/actions/effectActions";
 import { getPositionAlongMultiplePaths } from "../../utils/pathUtils";
+import { reattachGrain } from "../../utils/modelSurfaceGrain";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import { GUIDebugInfo } from "../gui/GUIDebugInfo";
 import { useLevelStatics } from "../../core/hooks/useLevelStatics";
@@ -453,6 +454,9 @@ export const Enemy: FC<EnemyProps> = memo(
               if (!mesh.material || mesh.material === flashMaterial) return;
               const original = mesh.material;
               const clone = original.clone();
+              // three.js's clone() drops the grain shader; re-attach it so the
+              // weathered look stays continuous through the spawn fade.
+              if (clone instanceof MeshStandardMaterial) reattachGrain(clone);
               mesh.material = clone;
               entries.push({ object, original, clone });
             });
@@ -556,6 +560,9 @@ export const Enemy: FC<EnemyProps> = memo(
             if (!mesh.material || mesh.material === flashMaterial) return;
             const original = mesh.material;
             const clone = original.clone();
+            // three.js's clone() drops the grain shader; re-attach it so the
+            // weathered look stays continuous through the phase fade.
+            if (clone instanceof MeshStandardMaterial) reattachGrain(clone);
             mesh.material = clone;
             entries.push({ object, original, clone });
           });

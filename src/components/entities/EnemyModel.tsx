@@ -15,7 +15,13 @@ import {
   type EnemyModelSpec,
 } from "../../constants/models";
 import type { EnemyType } from "../../core/types/game";
+import {
+  unifiedEnergyAccentsSelector,
+  useSettingsStore,
+} from "../../core/stores/useSettingsStore";
 import { bakeStaticModel } from "../../utils/bakeStaticModel";
+import { unifyEnergyAccents } from "../../utils/unifyEnergyAccents";
+import { applyModelSurfaceGrain } from "../../utils/modelSurfaceGrain";
 import { ModelLoader } from "./ModelLoader";
 
 // Shared, cached scratch vectors for the one-time recenter math (enemies
@@ -105,10 +111,22 @@ type EnemyModelProps = {
 export const EnemyModel: FC<EnemyModelProps> = memo(
   ({ type, size, fallback, onModelReady, model: modelOverride }) => {
     const model: EnemyModelSpec = modelOverride ?? ENEMY_MODELS[type];
+    // The unified-energy setting recolors the model's emissive accents toward
+    // the planet's cyan ramp; read it here so the prepare callback re-runs when
+    // the setting flips (the model is rebuilt, not mutated in place).
+    const unifiedEnergy = useSettingsStore(unifiedEnergyAccentsSelector);
     const prepare = useCallback(
-      (source: Object3D) =>
-        prepareModel(source, size * 2, ENEMY_MODEL_ROTATION_Y),
-      [size]
+      (source: Object3D) => {
+        const group = prepareModel(source, size * 2, ENEMY_MODEL_ROTATION_Y);
+        if (unifiedEnergy) {
+          unifyEnergyAccents(group);
+        }
+        // The shared regolith grain weathers the armor so the enemy reads as
+        // stone sitting on the planet.
+        applyModelSurfaceGrain(group);
+        return group;
+      },
+      [size, unifiedEnergy]
     );
     return (
       <ModelLoader

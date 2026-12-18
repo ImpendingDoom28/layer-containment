@@ -11,6 +11,12 @@ import {
 } from "three";
 
 import type { TowerModelSpec, TowerType } from "../../core/types/game";
+import {
+  unifiedEnergyAccentsSelector,
+  useSettingsStore,
+} from "../../core/stores/useSettingsStore";
+import { unifyEnergyAccents } from "../../utils/unifyEnergyAccents";
+import { applyModelSurfaceGrain } from "../../utils/modelSurfaceGrain";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import { ModelLoader } from "./ModelLoader";
 
@@ -229,9 +235,22 @@ type TowerModelProps = {
  */
 export const TowerModel: FC<TowerModelProps> = memo(
   ({ type, model, size, variant = "solid", fallback, onModelReady }) => {
+    // The unified-energy setting recolors the model's emissive accents toward
+    // the planet's cyan ramp; read it here so the prepare callback re-runs when
+    // the setting flips (the model is rebuilt, not mutated in place).
+    const unifiedEnergy = useSettingsStore(unifiedEnergyAccentsSelector);
     const prepare = useCallback(
       (source: Object3D) => {
         const group = prepareTowerModel(source, size);
+        if (unifiedEnergy && variant === "solid") {
+          unifyEnergyAccents(group);
+        }
+        if (variant === "solid") {
+          // The shared regolith grain weathers the armor so the tower reads as
+          // stone sitting on the planet; skipped for the ghost preview (its
+          // materials are re-pointed below anyway).
+          applyModelSurfaceGrain(group);
+        }
         if (variant !== "solid") {
           const materials = getPreviewMaterials(source, type, variant);
           // Re-attach by index in the same traverse order buildGhostMaterials
@@ -249,7 +268,7 @@ export const TowerModel: FC<TowerModelProps> = memo(
         }
         return group;
       },
-      [size, variant, type],
+      [size, variant, type, unifiedEnergy],
     );
     return (
       <ModelLoader

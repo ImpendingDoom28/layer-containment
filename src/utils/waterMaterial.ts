@@ -138,7 +138,9 @@ export const createWaterMaterial = (
   const mat = new MeshStandardMaterial({
     color: params.color,
     emissive: new Color(params.glow),
-    emissiveIntensity: 0.14,
+    // A deep-pool glow, not neon: the emissive is dimmed toward the body color
+    // so the water reads as lit-from-within depth rather than a glowing slab.
+    emissiveIntensity: 0.07,
     metalness: 0.28,
     roughness: 0.18,
   });
@@ -187,7 +189,7 @@ ${WATER_FRAGMENT_GLSL}`
     shader.fragmentShader = shader.fragmentShader.replace(
       "vec3 totalEmissiveRadiance = emissive;",
       `float waterR = waterRipple( vWaterWorldPos.xz );
- vec3 totalEmissiveRadiance = emissive * ( 0.6 + 0.7 * waterR ) + uWaterGlow * waterR * 0.25;`
+ vec3 totalEmissiveRadiance = emissive * ( 0.6 + 0.7 * waterR ) + uWaterGlow * waterR * 0.12;`
     );
 
     shader.fragmentShader = shader.fragmentShader.replace(

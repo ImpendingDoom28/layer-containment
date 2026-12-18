@@ -275,6 +275,9 @@ export const Enemy: FC<EnemyProps> = memo(
     // lighting every same-colored enemy at once. Emissive is kept dim so the
     // flash reads as a white highlight instead of a hot white blob — with the
     // bloom pass on, a full-intensity white emissive blows out and over-glow.
+    // The peak opacity is the per-enemy `hitFlash.peakOpacity` override (the
+    // decay curve is unchanged); absent = the shared default.
+    const flashPeakOpacity = snapshot?.hitFlash?.peakOpacity ?? 0.65;
     const flashMaterial = useMemo(
       () =>
         new MeshStandardMaterial({
@@ -701,7 +704,7 @@ export const Enemy: FC<EnemyProps> = memo(
       if (hitFlashRef.current > 0.004) {
         // Peak opacity kept below full so the flash never reads as a solid
         // white block (and, with bloom, never over-glow).
-        flashMaterial.opacity = hitFlashRef.current * 0.65;
+        flashMaterial.opacity = hitFlashRef.current * flashPeakOpacity;
         if (hitMarkerRef.current) hitMarkerRef.current.visible = true;
         hitFlashRef.current = Math.max(
           0,
@@ -827,6 +830,7 @@ export const Enemy: FC<EnemyProps> = memo(
             <HitFlash
               markerRef={hitMarkerRef}
               flashMaterial={flashMaterial}
+              markerScale={snapshot.hitFlash?.markerScale}
               body={
                 <EnemyModel
                   type={snapshot.type}

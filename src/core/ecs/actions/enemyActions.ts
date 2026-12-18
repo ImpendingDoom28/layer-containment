@@ -87,6 +87,7 @@ const enemyToState = (enemyData: Enemy): EnemyStateData => ({
   corrupterAura: enemyData.corrupterAura,
   speedRamp: enemyData.speedRamp,
   model: enemyData.model,
+  hitFlash: enemyData.hitFlash,
 });
 
 const enemyToMotion = (enemyData: Enemy): EnemyMotionData => ({

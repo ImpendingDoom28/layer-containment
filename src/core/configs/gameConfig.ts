@@ -9,7 +9,11 @@ import type {
   SplitConfig,
 } from "../types/game";
 import { loadFile } from "../../utils/fileLoader";
-import { speedRampConfigSchema, modelSchema } from "./levelConfig";
+import {
+  speedRampConfigSchema,
+  modelSchema,
+  hitFlashConfigSchema,
+} from "./levelConfig";
 
 const towerTargetingSchema = z.enum([
   "nearest",
@@ -137,6 +141,10 @@ const enemyConfigSchema: z.ZodType<EnemyConfig> = z.object({
   // override (the spawn reads `enemyConfig.model` as the default the boss
   // override falls back to); Zod's default parse would otherwise strip it.
   model: modelSchema.optional(),
+  // Kept so a parsed `enemyTypes` entry preserves the optional hit-flash
+  // tuning (the spawn reads `enemyConfig.hitFlash` as the default the boss
+  // override falls back to); Zod's default parse would otherwise strip it.
+  hitFlash: hitFlashConfigSchema.optional(),
 });
 
 const enemyUpgradeTierSchema = z.object({

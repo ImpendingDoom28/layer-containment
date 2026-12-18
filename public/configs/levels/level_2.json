@@ -649,6 +649,10 @@
     "model": {
       "url": "assets/models/ferryman.glb?v=2",
       "node": "Enemy_Ferryman_ROOT"
+    },
+    "hitFlash": {
+      "markerScale": 1.0,
+      "peakOpacity": 0.28
     }
   }
 }

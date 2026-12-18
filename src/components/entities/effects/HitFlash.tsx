@@ -17,11 +17,13 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// The hit marker is a slightly larger copy of the body, re-pointed at the
-// per-enemy flash material, so its shape always matches the body: a sphere
+// The default hit marker is a slightly larger copy of the body, re-pointed at
+// the per-enemy flash material, so its shape always matches the body: a sphere
 // body gets a sphere, the Wraith drone a Wraith-shaped envelope, a future box
-// model a box — no per-model support code.
-const FLASH_SCALE = 1.12;
+// model a box — no per-model support code. The scale is a prop (the per-enemy
+// `hitFlash.markerScale` override): a large dark body can carry a flush shell
+// (scale 1) that reads as a thin rim instead of a full-body white block.
+const DEFAULT_FLASH_SCALE = 1.12;
 
 type FlashMarker = {
   root: Object3D;
@@ -33,14 +35,18 @@ type FlashMarker = {
 const _toLocal = new Matrix4();
 const _partMatrix = new Matrix4();
 
-const buildFlashMarker = (body: Object3D, flashMaterial: Material): FlashMarker => {
+const buildFlashMarker = (
+  body: Object3D,
+  flashMaterial: Material,
+  flashScale: number
+): FlashMarker => {
   const clone = body.clone(true);
   // Scale the whole rendered transform (position + scale) about the body
   // center so the envelope grows around the body. For the Wraith the body
   // group is recentered via its position, so scaling only the group's scale
   // would leave the offset unscaled and shift the shell off-center.
-  clone.position.multiplyScalar(FLASH_SCALE);
-  clone.scale.multiplyScalar(FLASH_SCALE);
+  clone.position.multiplyScalar(flashScale);
+  clone.scale.multiplyScalar(flashScale);
   clone.updateWorldMatrix(true, true);
 
   // The marker is static for its whole lifetime (the parent only toggles
@@ -86,6 +92,12 @@ type HitFlashProps = {
   flashMaterial: Material;
   /** Receives the current marker so the parent can toggle `visible` on hits. */
   markerRef?: { current: Object3D | null };
+  /**
+   * Multiplier on the marker's size about the body center (the per-enemy
+   * `hitFlash.markerScale` override; absent = the default slightly-larger
+   * scale). `1` = a shell flush with the body surface.
+   */
+  markerScale?: number;
 };
 
 /**
@@ -107,11 +119,13 @@ export const HitFlash: FC<HitFlashProps> = ({
   body,
   flashMaterial,
   markerRef,
+  markerScale,
 }) => {
   const bodyContainerRef = useRef<Group>(null);
   const markerRefLocal = useRef<Object3D>(null);
   const [marker, setMarker] = useState<FlashMarker | null>(null);
   const bodyKeyRef = useRef("");
+  const flashScale = markerScale ?? DEFAULT_FLASH_SCALE;
 
   const rebuildMarker = () => {
     const container = bodyContainerRef.current;
@@ -119,7 +133,7 @@ export const HitFlash: FC<HitFlashProps> = ({
     const bodyNode = container.children[0];
     if (bodyNode.uuid === bodyKeyRef.current) return;
     bodyKeyRef.current = bodyNode.uuid;
-    setMarker(() => buildFlashMarker(bodyNode, flashMaterial));
+    setMarker(() => buildFlashMarker(bodyNode, flashMaterial, flashScale));
   };
 
   // Runs after the body's commit so the marker can be built from the body

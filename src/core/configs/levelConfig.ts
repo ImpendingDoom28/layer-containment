@@ -10,6 +10,7 @@ import type {
   CorrupterAuraConfig,
   Enemy,
   EnemyUpgradeStack,
+  HitFlashConfig,
   PathWaypoint,
   PhaseConfig,
   Projectile,
@@ -54,6 +55,14 @@ const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
 });
 const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> = z.object({
   radius: z.number().positive(),
+});
+// Per-enemy hit-flash tuning (the marker `HitFlash` builds from the body).
+// Both fields are optional: absent = the shared defaults (a full-body white
+// overlay at the marker's default scale and peak opacity). A level boss (or
+// any spawn override) can carry its own to soften the flash on a large body.
+export const hitFlashConfigSchema: z.ZodType<HitFlashConfig> = z.object({
+  markerScale: z.number().positive().optional(),
+  peakOpacity: z.number().min(0).max(1).optional(),
 });
 export const speedRampConfigSchema: z.ZodType<SpeedRampConfig> = z.object({
   tilesPerStep: z.number().int().min(1),
@@ -193,6 +202,7 @@ const bossConfigSchema: z.ZodType<
     )
     .optional(),
   speedRamp: speedRampConfigSchema.optional(),
+  hitFlash: hitFlashConfigSchema.optional(),
 });
 
 const waveConfigSchema: z.ZodType<WaveConfig> = z.object({

@@ -282,6 +282,7 @@ export const runWaveSystem = (
               ? { speedRamp: data.boss.speedRamp }
               : {}),
             ...(data.boss.model ? { model: data.boss.model } : {}),
+            ...(data.boss.hitFlash ? { hitFlash: data.boss.hitFlash } : {}),
           }
         : undefined
     );

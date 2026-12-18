@@ -36,11 +36,12 @@ export type SpawnLevelEnemyOverrides = Partial<
     | "size"
     | "healthLoss"
     | "reward"
-    | "name"
-    | "color"
-    | "phase"
-    | "speedRamp"
-    | "model"
+  | "name"
+  | "color"
+  | "phase"
+  | "speedRamp"
+  | "model"
+  | "hitFlash"
   >
 > & {
   /** Tags the spawned entity with `IsBoss` (the HUD boss bar watches for it). */
@@ -162,6 +163,10 @@ export const spawnLevelEnemy = (
     // And the same for the body model: the level boss carries its own GLB
     // (the Sector 3 "Coil Runner"); absent = the type's default model.
     model: overrides?.model ?? enemyConfig.model,
+    // And the same for the hit-flash tuning: the level boss can carry its own
+    // (the full-body white overlay reads as a solid block on a large hull);
+    // absent = the type's default (the shared defaults).
+    hitFlash: overrides?.hitFlash ?? enemyConfig.hitFlash,
   };
 
   const entity = enemyActions(world).spawnEnemy(enemy);

@@ -34,7 +34,11 @@ import {
   pathWaypointsSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
-import { tileSizeSelector, useGameStore } from "../../core/stores/useGameStore";
+import {
+  pathYOffsetSelector,
+  tileSizeSelector,
+  useGameStore,
+} from "../../core/stores/useGameStore";
 import {
   flatFieldToSphereSurface,
   getBillboardLocalQuaternion,
@@ -148,6 +152,7 @@ export const Enemy: FC<EnemyProps> = memo(
     const pathWaypoints = useLevelStore(pathWaypointsSelector);
     const gridSize = useLevelStore(gridSizeSelector);
     const tileSize = useGameStore(tileSizeSelector);
+    const pathYOffset = useGameStore(pathYOffsetSelector);
     const radius = useMemo(
       () => getPlanetRadius(gridSize, tileSize),
       [gridSize, tileSize]
@@ -514,10 +519,16 @@ export const Enemy: FC<EnemyProps> = memo(
       // The contact-shadow decal shares the pop-out's counter-scale: it sits
       // in the group's frame (which scales 0.03 → 1 during the pop), so it is
       // scaled back by the same factor to keep its world size while the body
-      // grows out of the portal.
+      // grows out of the portal. The group's own Y position is also compensated
+      // for the parent scale and the spawn lift, so the decal stays on the
+      // receiving surface (the path / tile) instead of floating through the air
+      // while the body grows.
       if (contactShadowRef.current && meshRef.current) {
         const bodyScale = meshRef.current.scale.x;
         contactShadowRef.current.scale.setScalar(1 / bodyScale);
+        contactShadowRef.current.position.y =
+          (-size / 2 + pathYOffset + 0.02 - spawnInLiftRef.current) /
+          bodyScale;
       }
 
       // The Phantom's phase fade: while `isPhased` (toggled by the PhaseSystem)
@@ -774,10 +785,14 @@ export const Enemy: FC<EnemyProps> = memo(
             group's own frame (the group origin is the body center, lifted
             `size/2` above the feet), offset down to the feet and counter-
             scaled against the portal pop-out so the decal keeps its world
-            size while the body grows out of the portal. */}
+            size while the body grows out of the portal. The offset clears the
+            path strip's rendered top (the path sits `pathYOffset` above the
+            waypoint with a 0.02-tall slab, so its top is `pathYOffset + 0.01`),
+            plus a small clearance, so the decal reads on the path instead of
+            being hidden under it. */}
         <group
           ref={contactShadowRef}
-          position={[0, -size / 2, 0]}
+          position={[0, -size / 2 + pathYOffset + 0.02, 0]}
         >
           <ContactShadow radius={size * 0.85} position={[0, 0.02, 0]} />
         </group>

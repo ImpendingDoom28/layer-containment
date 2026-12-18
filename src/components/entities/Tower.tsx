@@ -486,14 +486,15 @@ export const Tower: FC<TowerProps> = memo(
               }
         }
       >
+        {/* Contact shadow: grounds the tower on the tile. It lives in the
+            footing group (not the drop group) so it stays tile-anchored while
+            the placement drop animates the model down from above. */}
+        <ContactShadow radius={towerBaseRadius * 1.5} position={[0, 0.02, 0]} />
         {/* The drop group wraps the model (and its firing feedback): a
             freshly placed tower animates this group down from above on
             placement. The selection indicators below stay anchored to the
             tile and do not drop. */}
         <group ref={onDropGroupRef}>
-          {/* Contact shadow: grounds the tower on the tile (anchored to the
-              tile, so it does not ride the placement drop). */}
-          <ContactShadow radius={towerBaseRadius * 1.5} position={[0, 0.02, 0]} />
           <TowerModel
             type={tower.type}
             model={tower.model}

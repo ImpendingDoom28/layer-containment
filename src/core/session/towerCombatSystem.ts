@@ -1,4 +1,4 @@
-import type { Entity, World } from "koota";
+import { cacheQuery, type Entity, Not, type World } from "koota";
 import { Vector3 } from "three";
 
 import { computeChainAdditionalHits } from "../chainLightning";
@@ -33,11 +33,7 @@ import {
   GameConfigScalars,
   GameConfigTowerTypes,
 } from "../ecs/traits/gameConfig";
-import type {
-  Enemy,
-  TowerConfig,
-  TowerType,
-} from "../types/game";
+import type { Enemy, TowerConfig, TowerType } from "../types/game";
 import { towerFireReceipt } from "../ecs/traits/event";
 import {
   findEnemiesInLine,
@@ -85,6 +81,25 @@ export const TOWER_TURN_LAMBDA = 8;
 // — well inside the aim tolerance and the enemy size, so a cached pick is
 // never visibly wrong.
 export const TOWER_TARGET_REPICK_INTERVAL = 0.15;
+
+// The tower query, cached at module scope (the README's `cacheQuery` pattern):
+// it runs every frame over every tower, and the cached ref skips the per-call
+// query hashing. Relays are excluded at the query level (the `Not` modifier):
+// they are buff sources, not attackers.
+const towerQuery = cacheQuery(
+  IsTower,
+  Not(RelayBuffSource),
+  TowerGrid,
+  Position,
+  FireRate,
+  TowerFireState,
+  RepickTime,
+  LastTarget,
+  TurretYaw,
+  MuzzleCursor,
+  TowerTargetingTrait,
+  TowerEffectiveStats
+);
 
 // Wrap a yaw difference to the shortest arc in (-PI, PI], so comparing
 // e.g. -170 deg against +170 deg reads as a 20 deg turn, not 340.
@@ -207,23 +222,12 @@ export const createTowerCombatSystem = (
     const currentTime = frame.simulationTimeSeconds;
 
     // Towers are entities now: one query over `IsTower` instead of the store's
-    // `towers` array. The relay's behavior is its `RelayBuffSource` trait
-    // (it never fires), checked as a trait instead of a `type === "relay"`
-    // branch.
+    // `towers` array. Relays are buff sources (their behavior is the
+    // `RelayBuffSource` trait), not attackers: the `Not` modifier excludes them
+    // at the query level instead of a `type === "relay"` branch or an in-loop
+    // trait check.
     world
-      .query(
-        IsTower,
-        TowerGrid,
-        Position,
-        FireRate,
-        TowerFireState,
-        RepickTime,
-        LastTarget,
-        TurretYaw,
-        MuzzleCursor,
-        TowerTargetingTrait,
-        TowerEffectiveStats
-      )
+      .query(towerQuery)
       .updateEach(
         (
           [
@@ -242,10 +246,6 @@ export const createTowerCombatSystem = (
         ) => {
           const cfg = cachedTowerTypes?.[grid.type];
           if (!cfg) return;
-
-          // A relay is a buff source (its behavior is the `RelayBuffSource`
-          // trait), not an attacker.
-          if (entity.has(RelayBuffSource)) return;
 
           // A tower mid-deploy (its placement drop still in flight) does not
           // fire or track — the mass has not finished settling.

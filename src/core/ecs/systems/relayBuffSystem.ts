@@ -1,4 +1,4 @@
-import type { Entity, World } from "koota";
+import { cacheQuery, type Entity, Not, type World } from "koota";
 
 import {
   IsTower,
@@ -28,6 +28,19 @@ import type { TowerConfig } from "../../types/game";
  * stay at its base values (it never attacks).
  */
 
+// Relays are excluded at the query level (the `Not` modifier): they never
+// attack, so nothing reads their effective stats (the combat query excludes
+// them the same way), and skipping them saves the per-relay base-stat write.
+// The query is cached at module scope (the README's `cacheQuery` pattern):
+// the recompute runs on every tower-set change, and the cached ref skips the
+// per-call query hashing.
+const attackingTowerQuery = cacheQuery(
+  IsTower,
+  Not(RelayBuffSource),
+  TowerEffectiveStats,
+  TowerGrid
+);
+
 const recomputeTowerStats = (world: World): void => {
   // The tower catalog is the game config, published on the world (the sim
   // reads it from there instead of the game store).
@@ -41,54 +54,51 @@ const recomputeTowerStats = (world: World): void => {
     gridX: number;
     gridZ: number;
   }> = [];
-  world.query(IsTower, RelayBuffSource, TowerGrid).updateEach(
-    ([_source, grid], entity) => {
+  world
+    .query(IsTower, RelayBuffSource, TowerGrid)
+    .updateEach(([_source, grid], entity) => {
       relaySources.push({
         entity,
         source: _source,
         gridX: grid.gridX,
         gridZ: grid.gridZ,
       });
-    }
-  );
+    });
 
-  world.query(IsTower, TowerEffectiveStats, TowerGrid).updateEach(
-    ([stats, grid], entity) => {
-      const cfg = towerTypes?.[grid.type] as TowerConfig | undefined;
-      let damageMultiplier = 1;
-      let rangeMultiplier = 1;
+  world.query(attackingTowerQuery).updateEach(([stats, grid], entity) => {
+    const cfg = towerTypes?.[grid.type] as TowerConfig | undefined;
+    let damageMultiplier = 1;
+    let rangeMultiplier = 1;
 
-      // Only non-relay towers take the buff (relays don't attack).
-      if (grid.type !== "relay" && cfg) {
-        const adjacent = relaySources
-          .filter(
-            (s) =>
-              s.source !== undefined &&
-              s.entity !== entity &&
-              isAdjacent4(grid.gridX, grid.gridZ, s.gridX, s.gridZ)
-          )
-          .sort((a, b) => {
-            const idA = (a.entity.get(TowerGrid)?.id ?? 0);
-            const idB = (b.entity.get(TowerGrid)?.id ?? 0);
-            return idA - idB;
-          });
+    if (cfg) {
+      const adjacent = relaySources
+        .filter(
+          (s) =>
+            s.source !== undefined &&
+            s.entity !== entity &&
+            isAdjacent4(grid.gridX, grid.gridZ, s.gridX, s.gridZ)
+        )
+        .sort((a, b) => {
+          const idA = a.entity.get(TowerGrid)?.id ?? 0;
+          const idB = b.entity.get(TowerGrid)?.id ?? 0;
+          return idA - idB;
+        });
 
-        let damageBonus = 0;
-        let rangeBonus = 0;
-        for (let i = 0; i < adjacent.length; i++) {
-          const source = adjacent[i].source;
-          const w = source.diminishingFactor ** i;
-          damageBonus += source.damageFraction * w;
-          rangeBonus += source.rangeFraction * w;
-        }
-        damageMultiplier = 1 + damageBonus;
-        rangeMultiplier = 1 + rangeBonus;
+      let damageBonus = 0;
+      let rangeBonus = 0;
+      for (let i = 0; i < adjacent.length; i++) {
+        const source = adjacent[i].source;
+        const w = source.diminishingFactor ** i;
+        damageBonus += source.damageFraction * w;
+        rangeBonus += source.rangeFraction * w;
       }
-
-      stats.damage = (cfg?.damage ?? 0) * damageMultiplier;
-      stats.range = (cfg?.range ?? 0) * rangeMultiplier;
+      damageMultiplier = 1 + damageBonus;
+      rangeMultiplier = 1 + rangeBonus;
     }
-  );
+
+    stats.damage = (cfg?.damage ?? 0) * damageMultiplier;
+    stats.range = (cfg?.range ?? 0) * rangeMultiplier;
+  });
 };
 
 /**

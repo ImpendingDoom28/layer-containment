@@ -228,7 +228,7 @@
       "z": -8.5,
       "upgrades": [],
       "model": {
-        "url": "assets/models/ferryman.glb?v=1",
+        "url": "assets/models/ferryman.glb?v=2",
         "node": "Enemy_Ferryman_ROOT"
       }
     },

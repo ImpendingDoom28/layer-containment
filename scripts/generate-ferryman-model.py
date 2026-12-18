@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 # Generates `public/assets/models/ferryman.glb` — the Sector 2 "Ferryman"
 # boss model: a machine ferryman that punts across the front. The body is a
-# low graphite ferry hull with a rising bow, carrying twin side pontoons with
-# indigo energy float strips (the two mirror-symmetric approaches — the
-# path-swap cross lands the boss on the mirrored pontoon side), a hooded
-# central cabin with an indigo visor (the hooded ferryman silhouette), a tall
-# punt-pole rising from the stern with a lantern at its tip (the pole is the
-# mechanism that pushes the boat across the front — the visual the path-swap
-# ability reads as), and a hover glow keel under the hull.
+# proper ferry boat: a wide shallow hull with vertical gunwale walls, a raised
+# prow and a squared stern transom (deliberately NOT the Coil Runner's tapered
+# runner slab), a steel deck trimmed with indigo rails (the top-down identity),
+# twin side pontoons with indigo float strips (the two mirror-symmetric
+# approaches — the path-swap cross lands the boss on the mirrored pontoon
+# side), a hooded cabin crouched on the stern deck with an indigo visor (the
+# hooded ferryman silhouette), a punt-pole leaning back mid-stroke with its
+# lantern overhanging the stern (the pole is the mechanism that pushes the
+# boat across the front — the visual the path-swap ability reads as), and a
+# hover glow keel under the hull.
 #
 # The GLB is assembled byte-by-byte in pure Python (math + struct), re-parsed
 # in-place as a self-check — the same pipeline as `generate-coil-runner-model.py`,
@@ -64,103 +67,109 @@ def frustumZ(node, mat, x0b, x1b, y0b, y1b, z0, x0t, x1t, y0t, y1t, z1):
     top = [(x0t,y0t,z1),(x1t,y0t,z1),(x1t,y1t,z1),(x0t,y1t,z1)]
     return hexa(node, mat, bot, top)
 
-def frustumY(node, mat, x0b, x1b, z0b, z1b, y0, x0t, x1t, z0t, z1t, y1):
-    """A tapered square prism along +Y: base square at y0, tip square at y1,
-    centered on x/z (the vertical version of `frustumZ` — the punt-pole)."""
-    bot = [(x0b,y0,z0b),(x1b,y0,z0b),(x1b,y0,z1b),(x0b,y0,z1b)]
-    top = [(x0t,y1,z0t),(x1t,y1,z0t),(x1t,y1,z1t),(x0t,y1,z1t)]
+def boxSkew(node, mat, x0, x1, y0, y1, z0, z1, slope):
+    """A box sheared along Z: every vertex shifts by `slope * (y - y0)`, so a
+    tall column leans toward -Z for a negative slope (the leaning punt-pole)."""
+    def pt(x, y, z): return (x, y, z + slope * (y - y0))
+    bot = [pt(x0,y0,z0), pt(x1,y0,z0), pt(x1,y0,z1), pt(x0,y0,z1)]
+    top = [pt(x0,y1,z0), pt(x1,y1,z0), pt(x1,y1,z1), pt(x0,y1,z1)]
     return hexa(node, mat, bot, top)
 
-# ---- HULL : the low graphite ferry body with a rising bow ----
-# The main hull: a tapered slab, wider at the stern (where the pole and the
-# stern castle sit), narrowing toward the bow. y 0.10..0.34.
+# ---- HULL : the ferry boat — a wide shallow hull with vertical sides ----
+# Deliberately not a tapered runner slab (that silhouette is the Coil
+# Runner's): the hull reads as a boat from the top-down game camera — a flat
+# bottom, vertical gunwale walls, a raised pointed prow and a squared stern.
+# The flat bottom slab (y 0.08..0.14).
+box("HULL", "graphite", -0.34, 0.34, 0.08, 0.14, -0.52, 0.40)
+# The side walls rising to the gunwale (y 0.30), full length amidships.
+for side in (1, -1):
+    x0, x1 = side*0.26, side*0.34
+    box("HULL", "graphite", min(x0,x1), max(x0,x1), 0.14, 0.30, -0.52, 0.40)
+# The prow: a wedge rising above the gunwale from the hull's nose to a blunt
+# tip (the ferry's bow cutting the front), z 0.40..0.58.
 frustumZ("HULL", "graphite",
-    -0.26, 0.26,    # base half-width at the stern (z0)
-    0.10, 0.34,     # base y range
-    -0.55,          # stern z
-    -0.14, 0.14,    # tip half-width at the bow (z1)
-    0.14, 0.30,     # tip y range
-    0.40)           # bow z
-# The prow: a wedge continuing the taper, rising and narrowing to a blunt tip
-# (the ferry's bow cutting the front).
-frustumZ("HULL", "graphite",
-    -0.14, 0.14,    # base half-width (meets the hull bow)
-    0.14, 0.30,     # base y range
+    -0.26, 0.26,    # base half-width (meets the hull nose)
+    0.14, 0.30,     # base y range (gunwale height)
     0.40,           # base z
     -0.05, 0.05,    # tip half-width
-    0.20, 0.36,     # tip y range (rises toward the bow tip)
-    0.62)           # tip z
-# Stern castle: a raised block at the rear (the pole mounts on it).
-box("HULL", "graphite", -0.26, 0.26, 0.10, 0.42, -0.60, -0.55)
-# Indigo identity stripes on the deck (the tank type's color — the game
-# camera is top-down, so the Ferryman's color reads from above, not from the
-# sides). Two segments flanking the hood: the stern deck (castle → hood) and
-# the bow deck (hood → prow), each a thin raised strip riding the hull's
-# sloping top (the hull deck slopes from y 0.34 at the stern to 0.30 at the
-# bow, so the strips step down with it).
-box("HULL", "energy", -0.035, 0.035, 0.335, 0.375, -0.55, -0.32)
-box("HULL", "energy", -0.035, 0.035, 0.295, 0.335, 0.10, 0.40)
+    0.22, 0.42,     # tip y range (rises toward the prow tip)
+    0.58)           # tip z
+# The stem post: a thin vertical blade at the prow's tip, topped with an
+# emissive cap (the ferry's figurehead light).
+box("HULL", "steel", -0.025, 0.025, 0.14, 0.50, 0.54, 0.60)
+box("HULL", "energy", -0.03, 0.03, 0.50, 0.545, 0.535, 0.605)
+# The stern transom: a squared raised block at the rear (the pole plants on
+# the deck just before it).
+box("HULL", "graphite", -0.30, 0.30, 0.14, 0.34, -0.58, -0.52)
+box("HULL", "energy", -0.24, 0.24, 0.34, 0.355, -0.575, -0.525)
 
-# ---- PONTOONS : the twin side pods — the two mirror-symmetric approaches ----
-# Two slender steel pods flanking the hull, each with an indigo energy float
-# strip on its outer face. The ferryman's path-swap cross lands it on the
-# mirrored pontoon side of the other approach, so the pods read as the two
-# fronts it ferries between.
+# ---- DECK : the steel deck plate with the indigo trim (top-down identity) ----
+# The tank type's color reads from above, so the deck carries the indigo: a
+# keel line down the centerline and rails along both gunwale tops.
+box("DECK", "steel", -0.26, 0.26, 0.14, 0.165, -0.52, 0.40)
+box("DECK", "energy", -0.03, 0.03, 0.165, 0.185, -0.46, 0.36)
 for side in (1, -1):
-    x0, x1 = side*0.30, side*0.44
-    box("PONTOONS", "steel", min(x0,x1), max(x0,x1), 0.08, 0.22, -0.45, 0.38)
-    # Energy float strip on the pontoon's top face (the top-down camera reads
-    # the two approaches from above — the strips are the Ferryman's signature
-    # indigo from the game camera). The strip sits centered on the pontoon's
-    # width, just above its top face (y 0.22).
-    fx0, fx1 = side*0.345, side*0.395
-    box("PONTOONS", "energy", min(fx0,fx1), max(fx0,fx1), 0.22, 0.245, -0.35, 0.28)
-# Cross-beams joining the pods to the hull (fore and aft).
-box("PONTOONS", "steel", -0.30, 0.30, 0.14, 0.20, -0.30, -0.24)
-box("PONTOONS", "steel", -0.30, 0.30, 0.14, 0.20, 0.18, 0.24)
+    x0, x1 = side*0.26, side*0.34
+    box("DECK", "energy", min(x0,x1), max(x0,x1), 0.30, 0.318, -0.52, 0.40)
+
+# ---- PONTOONS : the twin side floats — the two mirror-symmetric approaches ----
+# Two steel floats flanking the hull, each with an indigo energy strip along
+# its top. The ferryman's path-swap cross lands it on the mirrored pontoon
+# side of the other approach, so the floats read as the two fronts it ferries
+# between.
+for side in (1, -1):
+    cx = side*0.47
+    frustumZ("PONTOONS", "steel",
+        cx-0.07, cx+0.07,   # base half-width (stern end)
+        0.05, 0.20,         # y range
+        -0.48,              # base z
+        cx-0.045, cx+0.045, # tip half-width (bow end)
+        0.06, 0.18,         # tip y range
+        0.42)               # tip z
+    box("PONTOONS", "energy", cx-0.035, cx+0.035, 0.20, 0.225, -0.36, 0.30)
+# Cross-beams joining the floats to the hull (fore and aft).
+box("PONTOONS", "steel", -0.34, 0.34, 0.09, 0.15, -0.30, -0.24)
+box("PONTOONS", "steel", -0.34, 0.34, 0.09, 0.15, 0.16, 0.22)
 
 # ---- HOOD : the hooded cabin — the ferryman's silhouette ----
-# A wedge hood tapering toward the front (the hooded figure), with an indigo
-# visor strip on its front face and a steel crest ridge on top.
+# A wedge hood crouched on the stern deck, tapering toward the front (the
+# hooded figure bent over the pole), with an indigo visor on its front face
+# and a steel crest + beacon on top.
 frustumZ("HOOD", "armor",
-    -0.20, 0.20,    # base half-width (rear)
-    0.34, 0.56,     # base y range
-    -0.32,          # base z
-    -0.08, 0.08,    # tip half-width (front)
-    0.38, 0.50,     # tip y range
-    0.10)           # tip z
+    -0.18, 0.18,    # base half-width (rear)
+    0.165, 0.46,    # base y range (sits on the deck)
+    -0.36,          # base z
+    -0.07, 0.07,    # tip half-width (front)
+    0.20, 0.36,     # tip y range
+    -0.04)          # tip z
 # Visor: the emissive strip across the hood's front face.
-box("HOOD", "energy", -0.10, 0.10, 0.42, 0.47, 0.10, 0.13)
+box("HOOD", "energy", -0.09, 0.09, 0.24, 0.30, -0.04, -0.01)
 # Crest ridge along the hood's top.
-box("HOOD", "steel", -0.02, 0.02, 0.56, 0.60, -0.30, 0.05)
+box("HOOD", "steel", -0.02, 0.02, 0.46, 0.50, -0.34, -0.10)
 # Beacon: a small emissive crystal on the crest (the Ferryman's mast light —
 # visible from the top-down game camera as the boss's indigo signature).
-box("HOOD", "energy", -0.03, 0.03, 0.60, 0.66, -0.18, -0.12)
+box("HOOD", "energy", -0.03, 0.03, 0.50, 0.56, -0.24, -0.18)
 
-# ---- POLE : the punt-pole — the mechanism that pushes the boat across ----
-# A tall vertical staff rising from the stern castle, tapering slightly toward
-# its tip. The path-swap telegraph/arrival reads as the ferryman punting the
-# boat across the front with this pole.
-frustumY("POLE", "steel",
-    -0.035, 0.035,  # base half-width (x)
-    -0.415, -0.345, # base z range (on the stern castle)
-    0.40,           # base y (meets the castle)
-    -0.02, 0.02,    # tip half-width (x)
-    -0.40, -0.36,   # tip z range
-    0.95)           # tip y
-# Pole collar: a small steel band where the pole meets the castle.
-box("POLE", "steel", -0.05, 0.05, 0.40, 0.44, -0.43, -0.33)
+# ---- POLE : the punt-pole — leaning back mid-stroke ----
+# A tapered staff rising from the stern deck and sheared toward -Z (the
+# punting stroke). The path-swap telegraph/arrival reads as the ferryman
+# pushing the boat across the front with this pole.
+POLE_SLOPE = -0.16   # aft lean: dz per unit of height
+boxSkew("POLE", "steel", -0.035, 0.035, 0.16, 0.82, -0.505, -0.435, POLE_SLOPE)
+# Pole collar: a small steel band where the pole plants on the deck.
+boxSkew("POLE", "steel", -0.05, 0.05, 0.16, 0.21, -0.52, -0.42, POLE_SLOPE)
 
 # ---- LANTERN : the ferry light at the pole's tip ----
-# A small emissive cube (the lantern) with a cap above it — the light the
-# ferryman steers by; the path-swap wind-up ring reads as the lantern flaring.
-box("LANTERN", "energy", -0.045, 0.045, 0.95, 1.05, -0.425, -0.335)
-box("LANTERN", "armor", -0.055, 0.055, 1.05, 1.08, -0.435, -0.325)
+# The lantern hangs at the leaning pole's tip, overhanging the stern — the
+# light the ferryman steers by; the path-swap wind-up ring reads as the
+# lantern flaring.
+box("LANTERN", "energy", -0.045, 0.045, 0.82, 0.91, -0.625, -0.535)
+box("LANTERN", "armor", -0.055, 0.055, 0.91, 0.94, -0.635, -0.525)
 
 # ---- KEEL : the hover glow under the hull ----
 # A thin emissive strip under the hull's belly (the hover light — the ferry
 # glides over the board rather than rolling on it).
-box("KEEL", "energy", -0.12, 0.12, 0.055, 0.09, -0.45, 0.30)
+box("KEEL", "energy", -0.14, 0.14, 0.045, 0.075, -0.44, 0.32)
 
 MATS = [
     {"name": "graphite", "pbrMetallicRoughness": {"baseColorFactor": [0.035, 0.043, 0.047, 1], "metallicFactor": 0.72, "roughnessFactor": 0.38}},
@@ -186,7 +195,7 @@ def accessor(vals, is_pos=False):
     return idx
 
 tri_total = 0
-for nm in ["HULL", "PONTOONS", "HOOD", "POLE", "LANTERN", "KEEL"]:
+for nm in ["HULL", "DECK", "PONTOONS", "HOOD", "POLE", "LANTERN", "KEEL"]:
     prims = []
     for mat in sorted(PARTS[nm], key=lambda m: MI[m]):
         P, Nn = [], []

@@ -123,7 +123,7 @@ export const BUILDING_MODELS: Record<BuildingShape, BuildingModelSpec> = {
 // as a fixed set, so listing them here preloads them at boot and folds them
 // into the readiness check alongside the enemies and base.
 const BOSS_MODEL_URLS = [
-  "assets/models/ferryman.glb?v=1",
+  "assets/models/ferryman.glb?v=2",
   "assets/models/coil_runner.glb?v=1",
 ] as const;
 

@@ -417,7 +417,7 @@ describe("3D asset showcase level", () => {
     expect(boss!.type).toBe("tank");
     expect(boss!.size).toBe(1.5);
     expect(boss!.model).toEqual({
-      url: "assets/models/ferryman.glb?v=1",
+      url: "assets/models/ferryman.glb?v=2",
       node: "Enemy_Ferryman_ROOT",
     });
   });

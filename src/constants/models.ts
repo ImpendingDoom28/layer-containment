@@ -116,37 +116,40 @@ export const BUILDING_MODELS: Record<BuildingShape, BuildingModelSpec> = {
 // `getAreModelsLoaded`, which receives their URLs at that point.
 
 // Boss body models are level-config-driven (`boss.model`), so their URLs are
-// not known at module load — but they are the only models a boss render shows,
-// and the first boss appearance would otherwise start its GLB load on demand
-// and show the tank type's fallback sphere until it settles (service-worker
-// precaching does not populate the parsed `useGLTF` cache). They are shipped
-// as a fixed set, so listing them here preloads them at boot and folds them
-// into the readiness check alongside the enemies and base.
+// not known at module load. They are shipped as a fixed set, so they preload
+// at boot — but they are deliberately NOT part of the readiness gate: a boss
+// only spawns at wave 4, long after the loading screen dismisses, so it is
+// never on the board at the first visible frame and gating on it would only
+// delay the loading screen (and a stalled boss download would hold every
+// level, even ones with no boss). The boot preload caches the GLB well before
+// the first boss render, so the boss never shows its fallback sphere.
 const BOSS_MODEL_URLS = [
   "assets/models/ferryman.glb?v=2",
   "assets/models/coil_runner.glb?v=1",
 ] as const;
 
-// The models known at module load: every enemy, the player base, the rubble
-// props, and the boss body models (all static — no config lookup — so they
-// preload with the enemies, which also keeps the level editor, which has no
-// loading gate, from ever showing the base's primitive fallback or the props'
-// box fallback for long).
+// The models the readiness gate waits on: every enemy, the player base, the
+// rubble props, and the building kits (all static — no config lookup — so they
+// also keep the level editor, which has no loading gate, from ever showing the
+// base's primitive fallback or the props' box fallback for long). The boss
+// models are preloaded but not gated (see above).
 const BOOT_MODEL_URLS = [
   ...Object.values(ENEMY_MODELS).map((model) => model.url),
   BASE_MODEL.url,
   ...RUBBLE_MODELS.map((model) => model.url),
   ...Object.values(BUILDING_MODELS).map((model) => model.url),
-  ...BOSS_MODEL_URLS,
 ];
 
-// Kick off the enemy and base GLB downloads the moment the module is first
-// evaluated (app boot, outside the Canvas) so the first wave of any enemy type
-// and the base at every path end never suspend the whole scene into the
-// loading screen. Guarded for the node test environment, which has no network
-// and never mounts the game scene.
+// Everything preloaded at boot: the gated set plus the boss models.
+const PRELOAD_MODEL_URLS = [...BOOT_MODEL_URLS, ...BOSS_MODEL_URLS];
+
+// Kick off the enemy, base, and boss GLB downloads the moment the module is
+// first evaluated (app boot, outside the Canvas) so the first wave of any
+// enemy type, the base at every path end, and the first boss render never
+// suspend the whole scene into the loading screen. Guarded for the node test
+// environment, which has no network and never mounts the game scene.
 if (!import.meta.env["VITEST"]) {
-  for (const url of BOOT_MODEL_URLS) {
+  for (const url of PRELOAD_MODEL_URLS) {
     useGLTF.preload(url);
   }
 }

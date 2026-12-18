@@ -11,6 +11,7 @@ import { runActions } from "../ecs/actions/runActions";
 import { statsActions } from "../ecs/actions/statsActions";
 import { waveActions } from "../ecs/actions/waveActions";
 import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
+import { getLevel } from "../ecs/selectors/level";
 import { isBase } from "../ecs/traits/base";
 import { damageRequest } from "../ecs/traits/damage";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
@@ -314,7 +315,6 @@ describe("createGameSession lifecycle", () => {
     expect(session.isRunStarting).toBe(true);
     expect(useGameStore.getState().gameStatus).toBe("playing");
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
-    expect(useLevelStore.getState().gridSize).toBe(0);
     expect(testWorld.queryFirst(isBase)).toBeUndefined();
 
     resolveLevel(makeLevel());
@@ -322,7 +322,9 @@ describe("createGameSession lifecycle", () => {
 
     expect(session.isRunStarting).toBe(false);
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(true);
-    expect(useLevelStore.getState().gridSize).toBe(8);
+    // The level's statics live on the world's `IsLevel` entity now (the store
+    // keeps no mirror), so the load's grid size is read off the entity.
+    expect(getLevel(testWorld)?.gridSize).toBe(8);
     expect(testWorld.queryFirst(isBase)).toBeDefined();
   });
 

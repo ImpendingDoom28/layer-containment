@@ -270,8 +270,19 @@ describe("runWaveSystem", () => {
     });
     // The simulation reads the game config from the world (the store stays
     // the view layer's copy), so the fixture publishes it like the level
-    // store's `initializeLevelState` does.
-    publishGameConfigToWorld(testWorld);
+    // store's `initializeLevelState` does (the config is a parameter now —
+    // the ECS core reads no store).
+    publishGameConfigToWorld(testWorld, {
+      towerTypes: { slow: slowConfig } as Record<TowerType, TowerConfig>,
+      enemyTypes: {
+        basic: basicConfig,
+        tank: tankConfig,
+      } as Record<EnemyType, EnemyConfig>,
+      enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
+      tileSize: 1,
+      towerSellPriceMultiplier: 1,
+      towerHeight: 1,
+    });
     // `currentWave` is the run's progress (the `IsRun` entity's wave
     // counter); the wave plan lives on the level entity.
     spawnLevelPlan(defaultWaveConfigs);
@@ -594,8 +605,21 @@ describe("runWaveSystem", () => {
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
       // The simulation reads the catalog from the world, so the fixture
-      // republishes it after the store change (like the level load does).
-      publishGameConfigToWorld(testWorld);
+      // republishes it after the store change (the config is a parameter now).
+      publishGameConfigToWorld(testWorld, {
+        towerTypes: { slow: slowConfig } as Record<TowerType, TowerConfig>,
+        enemyTypes: {
+          basic: basicConfig,
+          tank: tankConfig,
+        } as Record<EnemyType, EnemyConfig>,
+        enemyUpgrades: {
+          swift: swiftUpgrade,
+          slowResistance: slowResistanceUpgrade,
+        } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
+        tileSize: 1,
+        towerSellPriceMultiplier: 1,
+        towerHeight: 1,
+      });
       // A slow tower as an ECS entity: the wave system's gate reads the
       // world, not the store mirror.
       towerActions(testWorld).spawnTower(100, "slow", 0, 0, 0, 0);
@@ -632,8 +656,21 @@ describe("runWaveSystem", () => {
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
       // The simulation reads the catalog from the world, so the fixture
-      // republishes it after the store change (like the level load does).
-      publishGameConfigToWorld(testWorld);
+      // republishes it after the store change (the config is a parameter now).
+      publishGameConfigToWorld(testWorld, {
+        towerTypes: { slow: slowConfig } as Record<TowerType, TowerConfig>,
+        enemyTypes: {
+          basic: basicConfig,
+          tank: tankConfig,
+        } as Record<EnemyType, EnemyConfig>,
+        enemyUpgrades: {
+          swift: swiftUpgrade,
+          slowResistance: slowResistanceUpgrade,
+        } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
+        tileSize: 1,
+        towerSellPriceMultiplier: 1,
+        towerHeight: 1,
+      });
       // No tower entity in the world (the `beforeEach` cleared them).
 
       spawnLevelPlan([
@@ -664,8 +701,20 @@ describe("runWaveSystem", () => {
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
       // The simulation reads the catalog from the world, so the fixture
-      // republishes it after the store change (like the level load does).
-      publishGameConfigToWorld(testWorld);
+      // republishes it after the store change (the config is a parameter now).
+      publishGameConfigToWorld(testWorld, {
+        towerTypes: { slow: slowConfig } as Record<TowerType, TowerConfig>,
+        enemyTypes: {
+          basic: basicConfig,
+          tank: tankConfig,
+        } as Record<EnemyType, EnemyConfig>,
+        enemyUpgrades: {
+          swift: swiftUpgrade,
+        } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
+        tileSize: 1,
+        towerSellPriceMultiplier: 1,
+        towerHeight: 1,
+      });
       // The receipts are drained by the event sink (which the tests do not
       // run): clear any earlier test's leftovers first.
       for (const entity of testWorld.query(waveClearedPulseReceipt)) {
@@ -850,8 +899,21 @@ describe("runWaveSystem", () => {
         enemyUpgrades: { armored: armoredUpgrade } as never,
       });
       // The simulation reads the catalog from the world, so the fixture
-      // republishes it after the store change (like the level load does).
-      publishGameConfigToWorld(testWorld);
+      // republishes it after the store change (the config is a parameter now).
+      publishGameConfigToWorld(testWorld, {
+        towerTypes: { slow: slowConfig } as Record<TowerType, TowerConfig>,
+        enemyTypes: {
+          basic: basicConfig,
+          tank: tankConfig,
+        } as Record<EnemyType, EnemyConfig>,
+        enemyUpgrades: { armored: armoredUpgrade } as Record<
+          EnemyUpgradeId,
+          EnemyUpgradeConfig
+        >,
+        tileSize: 1,
+        towerSellPriceMultiplier: 1,
+        towerHeight: 1,
+      });
       upgradeActions(testWorld).pickUpgrade("armored");
 
       reachWave(4, 1);

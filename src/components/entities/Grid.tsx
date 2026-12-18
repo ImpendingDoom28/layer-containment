@@ -13,13 +13,10 @@ import {
   tileSizeSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import {
-  setHoveredTileSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
 import { TowerType } from "../../core/types/game";
 import { useSelectedTower } from "../../core/hooks/useSelectedTower";
 import { towerActions } from "../../core/ecs/actions/towerActions";
+import { useSetHoveredTile } from "../../core/hooks/useSetHoveredTile";
 
 type GridProps = {
   placeTower: (gridX: number, gridZ: number, towerType: TowerType) => void;
@@ -42,8 +39,11 @@ export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) 
   const gameStatus = useGameStore(gameStatusSelector);
   const selectedTower = useSelectedTower();
   const tileSize = useGameStore(tileSizeSelector);
-  const setHoveredTile = useLevelStore(setHoveredTileSelector);
   const { selectTower } = useActions(towerActions);
+  // Hover is world state now: the pick surface writes the `HoveredTile`
+  // trait on the world (the overlays and tile tints read it back through
+  // `useTrait`), so the grid no longer mirrors it through the level store.
+  const setHoveredTile = useSetHoveredTile();
 
   const onTileClick = useCallback(
     (gridX: number, gridZ: number) => {

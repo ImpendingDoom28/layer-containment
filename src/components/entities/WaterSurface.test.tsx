@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { BoxGeometry, type MeshStandardMaterial, type Group, type Mesh } from "three";
 
 import { useGameStore } from "../../core/stores/useGameStore";
-import { useLevelStore } from "../../core/stores/useLevelStore";
 import { useLevelEditorStore } from "../../core/stores/useLevelEditorStore";
 import { levelActions } from "../../core/ecs/actions/levelActions";
 import { testWorld } from "../../core/ecs/world";
@@ -38,11 +37,10 @@ const partialVariantCode = WATER_VARIANTS.indexOf("corner-nw");
 
 const setupStores = () => {
   useGameStore.setState({ tileSize, pathYOffset });
-  useLevelStore.setState({ gridSize });
   useLevelEditorStore.setState({ hoveredTile: null });
   // The tile reads the level's statics from the world's `IsLevel` entity now
   // (the simulation and the view read the same source), so the test spawns
-  // the level entity with the same grid size the store carries.
+  // the level entity with the grid size it needs.
   levelActions(testWorld).spawnLevelEntity({
     run: 1,
     gridSize,

@@ -2,11 +2,13 @@ import type { World } from "koota";
 
 import { GameEvent } from "../../types/enums/events";
 import { gameEvents } from "../../../utils/eventEmitter";
+import { useAlmanacStore } from "../../stores/useAlmanacStore";
 import {
   baseDamageReceipt,
   enemyDodgedReceipt,
   enemyKilledReceipt,
   enemyReachedEndReceipt,
+  enemyDiscoveredReceipt,
   gameOverReceipt,
   gameWonReceipt,
   projectileExplosionReceipt,
@@ -214,6 +216,17 @@ export const runEventSink = (world: World): void => {
         // tile; an unaffordable denial carries no position.
         worldPosition: d.worldPosition ?? undefined,
       });
+    }
+    entity.destroy();
+  }
+
+  // The almanac is a persisted view-layer record (localStorage), so the sim's
+  // spawn action raises a receipt instead of writing the store: the sink owns
+  // the only projection from world state to that store.
+  for (const entity of world.query(enemyDiscoveredReceipt)) {
+    const d = entity.get(enemyDiscoveredReceipt);
+    if (d) {
+      useAlmanacStore.getState().discoverEnemy(d.enemyType);
     }
     entity.destroy();
   }

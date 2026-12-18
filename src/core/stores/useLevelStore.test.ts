@@ -4,8 +4,9 @@ import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 import type { LevelConfigData } from "../configs/levelConfig";
 import { world } from "../ecs/world";
-import { CometReveal, IsLevel } from "../ecs/traits/level";
+import { CometReveal, IsLevel, LevelBlockage } from "../ecs/traits/level";
 import { LevelQuests } from "../ecs/traits/quest";
+import { getTilePlacementState } from "../../utils/tilePlacement";
 import { useGameStore } from "./useGameStore";
 import { useLevelStore } from "./useLevelStore";
 
@@ -163,7 +164,7 @@ describe("useLevelStore level load", () => {
   });
 });
 
-describe("useLevelStore tile blockage cache", () => {
+describe("useLevelStore tile blockage on the level entity", () => {
   afterEach(() => {
     useLevelStore.getState().resetLevelState(world);
     useGameStore.setState({
@@ -174,10 +175,14 @@ describe("useLevelStore tile blockage cache", () => {
     });
   });
 
-  it("is null before a level loads", () => {
-    expect(state().tileBlockage).toBe(null);
-    // The placement check stays usable (and unblocked) pre-load.
-    expect(state().getTilePlacementState(0, 0).isBlocked).toBe(false);
+  it("has no level entity (and no blockage) before a level loads", () => {
+    expect(world.queryFirst(IsLevel)).toBeUndefined();
+    // The placement check stays usable (and unblocked) pre-load: with no
+    // blockage and no towers, every tile is free.
+    expect(
+      getTilePlacementState({ gridX: 0, gridZ: 0, blockage: null, towers: [] })
+        .isBlocked
+    ).toBe(false);
   });
 
   it("is precomputed on level load and drives the placement check", () => {
@@ -186,12 +191,24 @@ describe("useLevelStore tile blockage cache", () => {
 
     state().initializeLevelState(world, levelData, 1);
 
-    expect(state().tileBlockage).not.toBe(null);
+    // The blockage rides the world's `IsLevel` entity now (the store keeps no
+    // mirror), so the load's precomputed masks are read off the entity.
+    const blockage = world.queryFirst(IsLevel)?.get(LevelBlockage) ?? null;
+    expect(blockage).not.toBe(null);
     // Tile (2,2) holds the level's spawn waypoint (0,1) at its corner, so it
     // is blocked by the precomputed path mask alone (no tower placed).
-    expect(state().getTilePlacementState(2, 2).isOnPath).toBe(true);
-    expect(state().getTilePlacementState(2, 2).isBlocked).toBe(true);
+    expect(
+      getTilePlacementState({ gridX: 2, gridZ: 2, blockage, towers: [] })
+        .isOnPath
+    ).toBe(true);
+    expect(
+      getTilePlacementState({ gridX: 2, gridZ: 2, blockage, towers: [] })
+        .isBlocked
+    ).toBe(true);
     // A tile far from the path is free until a tower lands on it.
-    expect(state().getTilePlacementState(0, 0).isBlocked).toBe(false);
+    expect(
+      getTilePlacementState({ gridX: 0, gridZ: 0, blockage, towers: [] })
+        .isBlocked
+    ).toBe(false);
   });
 });

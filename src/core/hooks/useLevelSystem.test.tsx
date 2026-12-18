@@ -102,10 +102,6 @@ beforeEach(() => {
   // The placement validation reads the run's money balance from the world, so
   // every test starts with a run carrying the old store fixture's grant.
   seedRun(100);
-  useLevelStore.setState({
-    gridSize: 8,
-    pathWaypoints: [],
-  });
   // The placement validation reads the level's statics (grid size, blockage)
   // from the world's `IsLevel` entity now, so the fixture spawns one on
   // `testWorld` (the hook under test acts on that world).
@@ -136,8 +132,17 @@ beforeEach(() => {
     towerHeight: 1,
   });
   // The simulation reads the tower catalog from the world, so the fixture
-  // publishes it after the store change (like the level load does).
-  publishGameConfigToWorld(testWorld);
+  // publishes it after the store change (the config is a parameter now).
+  publishGameConfigToWorld(testWorld, {
+    towerTypes: {
+      basic: makeTowerConfig("basic", 10),
+    } as Record<TowerType, TowerConfig>,
+    enemyTypes: null,
+    enemyUpgrades: null,
+    tileSize: 1,
+    towerSellPriceMultiplier: 1,
+    towerHeight: 1,
+  });
 
   gameEvents.on(GameEvent.UI_ACTION_DENIED, (data) => deniedSpy(data));
 });

@@ -10,6 +10,7 @@ import { useLevelStore } from "../../core/stores/useLevelStore";
 import { useGameStore } from "../../core/stores/useGameStore";
 import { EntityIdProvider } from "../../core/contexts/EntityIdContext";
 import { world } from "../../core/ecs/world";
+import { getLevel } from "../../core/ecs/selectors/level";
 import type { LevelConfigData } from "../../core/configs/levelConfig";
 
 const levelConfigMock = vi.fn();
@@ -135,7 +136,9 @@ describe("LevelSystem load failure", () => {
 
       await flushLoad();
       expect(useLevelStore.getState().isLevelConfigLoaded).toBe(true);
-      expect(useLevelStore.getState().gridSize).toBe(8);
+      // The level's statics live on the world's `IsLevel` entity now (the
+      // store keeps no mirror), so the load's grid size is read off the entity.
+      expect(getLevel(world)?.gridSize).toBe(8);
     } finally {
       flushEffects();
     }

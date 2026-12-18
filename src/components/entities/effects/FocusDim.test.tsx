@@ -9,7 +9,6 @@ import { levelActions } from "../../../core/ecs/actions/levelActions";
 import { towerActions } from "../../../core/ecs/actions/towerActions";
 import { testWorld } from "../../../core/ecs/world";
 import { useGameStore } from "../../../core/stores/useGameStore";
-import { useLevelStore } from "../../../core/stores/useLevelStore";
 import { getPlanetRadius } from "../../../utils/planetSurfaceMapping";
 
 // IS_REACT_ACT_ENVIRONMENT is not typed on globalThis
@@ -60,7 +59,6 @@ const spawnSelectedTower = (range: number, damage: number): number => {
       relay: { range: 0 },
     } as never,
   });
-  useLevelStore.setState({ gridSize: 4 });
   const id = 1;
   towerActions(testWorld).spawnTower(id, "basic", 0, 0, 0, 0, false);
   return id;
@@ -69,7 +67,6 @@ const spawnSelectedTower = (range: number, damage: number): number => {
 describe("FocusDim", () => {
   beforeEach(() => {
     towerActions(testWorld).clearAllTowers();
-    useLevelStore.setState({ gridSize: 4 });
     useGameStore.setState({
       tileSize: 1,
       towerTypes: {
@@ -79,7 +76,7 @@ describe("FocusDim", () => {
     });
     // The dim reads the level's grid size from the world's `IsLevel` entity
     // (the simulation and the view read the same source), so the test spawns
-    // the level entity with the same grid size the store carries.
+    // the level entity with the grid size it needs.
     levelActions(testWorld).spawnLevelEntity({
       run: 1,
       gridSize: 4,
@@ -103,7 +100,6 @@ describe("FocusDim", () => {
   afterEach(() => {
     towerActions(testWorld).clearAllTowers();
     useGameStore.setState({ tileSize: 0, towerTypes: null });
-    useLevelStore.setState({ gridSize: 0 });
     levelActions(testWorld).removeLevelEntity();
   });
 

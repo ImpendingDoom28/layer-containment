@@ -319,6 +319,36 @@ export type EnemyConfig = {
    * own; absent = the type's default model from `ENEMY_MODELS`).
    */
   model?: { url: string; node: string };
+  /**
+   * Optional hit-flash tuning for this enemy type (the generic per-enemy flash
+   * override; the level boss can carry its own on top of the type's). Absent =
+   * the shared defaults (a full-body white overlay).
+   */
+  hitFlash?: HitFlashConfig;
+};
+
+/**
+ * Per-enemy tuning of the hit-flash overlay (the marker `HitFlash` builds from
+ * the body). Absent = the shared defaults (a full-body white overlay at the
+ * marker's default scale and peak opacity). A level boss (or any spawn
+ * override) can carry its own to soften the flash on a large body: the full-body
+ * white shell reads as a solid white block on a big dark hull, where a thin
+ * rim (a smaller `markerScale`) or a fainter `peakOpacity` reads as a hit
+ * highlight instead.
+ */
+export type HitFlashConfig = {
+  /**
+   * Multiplier on the flash marker's size about the body center (the marker is
+   * a copy of the body's own meshes). `1` = a shell flush with the body surface
+   * (reads as a thin rim); the default is slightly larger than the body so the
+   * shell is visible from every angle.
+   */
+  markerScale?: number;
+  /**
+   * Peak opacity of the flash overlay (the decay curve is unchanged: the flash
+   * ramps to this value on a hit and decays from it). Lower = a fainter flash.
+   */
+  peakOpacity?: number;
 };
 
 // Enemy instance
@@ -455,6 +485,13 @@ export type BossConfig = {
    * walks at its base speed.
    */
   speedRamp?: SpeedRampConfig;
+  /**
+   * Optional hit-flash tuning for the boss: the full-body white overlay reads
+   * as a solid white block on a large dark hull, so a boss can carry its own
+   * (a thinner rim via `markerScale`, a fainter flash via `peakOpacity`).
+   * Absent = the shared defaults.
+   */
+  hitFlash?: HitFlashConfig;
 };
 
 // Wave configuration

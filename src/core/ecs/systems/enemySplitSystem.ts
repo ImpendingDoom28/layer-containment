@@ -3,7 +3,7 @@ import type { World } from "koota";
 import { enemyActions } from "../actions/enemyActions";
 import { GameConfigEnemyTypes } from "../traits/gameConfig";
 import { splitRequest, type SplitRequestData } from "../traits/split";
-import type { Enemy } from "../../types/game";
+import type { Enemy, HitFlashConfig } from "../../types/game";
 
 /** Children keep the parent's speed but are visibly weaker: less HP, smaller. */
 const CHILD_HEALTH_FRACTION = 0.3;
@@ -38,7 +38,7 @@ const clampChildProgress = (value: number) =>
 const buildSplitChild = (
   id: number,
   request: SplitRequestData,
-  enemyTypes: Record<string, { name: string }> | null
+  enemyTypes: Record<string, { name: string; hitFlash?: HitFlashConfig }> | null
 ): Enemy => {
   const config = enemyTypes?.[request.type];
   const name = config?.name ?? request.type;
@@ -65,6 +65,10 @@ const buildSplitChild = (
     x: request.x,
     z: request.z,
     upgrades: [],
+    // The child inherits the type's hit-flash tuning (a configured flash
+    // applies to the shrapnel too); the `split` config is deliberately not
+    // carried, so a child can never split again.
+    hitFlash: config?.hitFlash,
   };
 };
 

@@ -7,6 +7,7 @@ import type {
   EnemyUpgradeId,
   EnemyUpgradeStack,
   HealPulseConfig,
+  HitFlashConfig,
   PhaseConfig,
   SpeedRampConfig,
   SplitConfig,
@@ -77,6 +78,11 @@ export type EnemyStateData = {
    * own; absent = the type's default model from `ENEMY_MODELS`).
    */
   model?: { url: string; node: string };
+  /**
+   * Optional hit-flash tuning (the generic per-enemy flash override; the level
+   * boss can carry its own on top of the type's). Absent = the shared defaults.
+   */
+  hitFlash?: HitFlashConfig;
 };
 
 export const createDefaultEnemyState = (): EnemyStateData => ({
@@ -173,4 +179,5 @@ export const toEnemySnapshot = (
   corrupterAura: state.corrupterAura,
   speedRamp: state.speedRamp,
   model: state.model,
+  hitFlash: state.hitFlash,
 });

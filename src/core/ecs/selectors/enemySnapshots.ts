@@ -57,6 +57,10 @@ const copyEnemyFromRow = (
   enemy.corrupterAura = state.corrupterAura;
   enemy.speedRamp = state.speedRamp;
   enemy.model = state.model;
+  // Same treatment for the hit-flash tuning: a replacement without tuning
+  // clears the old value (a reused id swapped for a type without a flash
+  // override must not keep the previous type's).
+  enemy.hitFlash = state.hitFlash;
 };
 
 const enemyRegistry = createWorldRegistry<number, Enemy, EnemyRow>({

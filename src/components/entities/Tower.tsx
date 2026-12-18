@@ -25,6 +25,7 @@ import { GUIDebugInfo } from "../gui/GUIDebugInfo";
 import { DeadZoneDisc } from "./effects/DeadZoneDisc";
 import { RangeFadeWall } from "./effects/RangeFadeWall";
 import { RangeRing } from "./effects/RangeRing";
+import { ContactShadow } from "./effects/ContactShadow";
 import { TowerDischargeFX } from "./effects/TowerDischargeFX";
 import { TowerFireFX } from "./effects/TowerFireFX";
 import { registerTowerIdleAnimation } from "./effects/towerIdleRig";
@@ -490,6 +491,9 @@ export const Tower: FC<TowerProps> = memo(
             placement. The selection indicators below stay anchored to the
             tile and do not drop. */}
         <group ref={onDropGroupRef}>
+          {/* Contact shadow: grounds the tower on the tile (anchored to the
+              tile, so it does not ride the placement drop). */}
+          <ContactShadow radius={towerBaseRadius * 1.5} position={[0, 0.02, 0]} />
           <TowerModel
             type={tower.type}
             model={tower.model}

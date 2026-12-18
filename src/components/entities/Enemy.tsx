@@ -53,6 +53,7 @@ import { SpeedRamp } from "../../core/ecs/traits/speedRamp";
 import { useSimulationClock } from "../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../core/hooks/useReducedMotion";
 import { CorrupterAuraRing } from "./effects/CorrupterAuraRing";
+import { ContactShadow } from "./effects/ContactShadow";
 import { HitFlash } from "./effects/HitFlash";
 import { PhaseGlow } from "./effects/PhaseGlow";
 import { MedicHealBurstEffect } from "./effects/MedicHealBurstEffect";
@@ -209,6 +210,10 @@ export const Enemy: FC<EnemyProps> = memo(
     // group is lifted `size/2`) and is counter-scaled against the portal pop-out
     // so the radius-2 boundary is visible at full size from the first frame.
     const auraRef = useRef<Group>(null);
+    // The contact-shadow decal's group: counter-scaled against the portal
+    // pop-out in useFrame (below) so the decal keeps its world size while the
+    // body grows out of the portal, exactly like the corrupter's aura ring.
+    const contactShadowRef = useRef<Group>(null);
     const healthBarRef = useRef<Group>(null);
     const fillBarRef = useRef<Mesh>(null);
     // The hit marker: `HitFlash` wraps the body and renders a hidden clone of
@@ -506,6 +511,15 @@ export const Enemy: FC<EnemyProps> = memo(
         auraRef.current.scale.setScalar(1 / bodyScale);
       }
 
+      // The contact-shadow decal shares the pop-out's counter-scale: it sits
+      // in the group's frame (which scales 0.03 → 1 during the pop), so it is
+      // scaled back by the same factor to keep its world size while the body
+      // grows out of the portal.
+      if (contactShadowRef.current && meshRef.current) {
+        const bodyScale = meshRef.current.scale.x;
+        contactShadowRef.current.scale.setScalar(1 / bodyScale);
+      }
+
       // The Phantom's phase fade: while `isPhased` (toggled by the PhaseSystem)
       // the body fades to a translucent ghost, solid it fades back to full
       // opacity. Same clone-once/restore-on-settle pattern as the spawn pop-out
@@ -756,6 +770,17 @@ export const Enemy: FC<EnemyProps> = memo(
 
     return (
       <group ref={meshRef} userData={{ culledEntity: true }}>
+        {/* Contact shadow: grounds the enemy on the surface. It sits in the
+            group's own frame (the group origin is the body center, lifted
+            `size/2` above the feet), offset down to the feet and counter-
+            scaled against the portal pop-out so the decal keeps its world
+            size while the body grows out of the portal. */}
+        <group
+          ref={contactShadowRef}
+          position={[0, -size / 2, 0]}
+        >
+          <ContactShadow radius={size * 0.85} position={[0, 0.02, 0]} />
+        </group>
         {/* Upgrade indicators: one glyph per pick (1 pick = 1 glyph) */}
         {(snapshot.upgradeStacks?.length ?? 0) > 0 && (
           <UpgradeEffect

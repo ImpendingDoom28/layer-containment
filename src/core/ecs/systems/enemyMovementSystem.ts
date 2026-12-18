@@ -1,14 +1,11 @@
-import type { World } from "koota";
+import { cacheQuery, type World } from "koota";
 import { Vector3 } from "three";
 
 import { EnemyMotion, EnemyState } from "../traits/enemy";
 import { EnemyPhase } from "../traits/phase";
 import { EnemySlow } from "../traits/slow";
 import { PathSwap } from "../traits/pathSwap";
-import {
-  getSpeedRampMultiplier,
-  SpeedRamp,
-} from "../traits/speedRamp";
+import { getSpeedRampMultiplier, SpeedRamp } from "../traits/speedRamp";
 import { Position } from "../traits/position";
 import { FacingDirection } from "../traits/facing";
 import { effectActions } from "../actions/effectActions";
@@ -28,6 +25,16 @@ import { getLevel } from "../selectors/level";
  * stays visually smooth.
  */
 const REGEN_TICK_INTERVAL = 0.1;
+
+// The movement query, cached at module scope (the README's `cacheQuery`
+// pattern): it runs every frame over every enemy, and the cached ref skips the
+// per-call query hashing.
+const enemyMovementQuery = cacheQuery(
+  EnemyState,
+  EnemyMotion,
+  Position,
+  FacingDirection
+);
 
 // Module-level scratch vectors: a single world, single system instance,
 // so they are safe to share.
@@ -83,7 +90,7 @@ export const runEnemyMovementSystem = (
   const reachedEndIds: number[] = [];
 
   world
-    .query(EnemyState, EnemyMotion, Position, FacingDirection)
+    .query(enemyMovementQuery)
     .updateEach(([state, motion, position, facing], entity) => {
       if (state.health <= 0) return;
 

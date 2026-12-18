@@ -1,4 +1,4 @@
-import type { AnyPlayableLevelId } from "../../constants/playableLevels";
+import type { AnyPlayableLevelId, PlayableLevelId } from "../../constants/playableLevels";
 import {
   loadLevelConfigFile,
   type LevelConfigData,
@@ -35,6 +35,7 @@ import { runSpeedRampSystem } from "../ecs/systems/speedRampSystem";
 import { runStatsSystem } from "../ecs/systems/statsSystem";
 import { runWaveSystem } from "../ecs/systems/waveSystem";
 import { isBase, requestBaseDefeat } from "../ecs/traits/base";
+import { getLevelIndex, markLevelBeaten } from "../levelProgression";
 import {
   baseDamageReceipt,
   enemyDodgedReceipt,
@@ -299,8 +300,16 @@ export const createGameSession = ({
     // Resolves the win the wave system requested this pass (same tick the
     // completion budget elapses — see `resolveWin` in the pipeline). The
     // resolvers gate on the game store's live status (not the frame's), so a
-    // same-pass win still blocks a same-pass defeat resolution.
-    resolveWin: () => runWinSystem(world),
+    // same-pass win still blocks a same-pass defeat resolution. A resolved win
+    // on a playable level records it as beaten, which unlocks the next level
+    // in the picker (the level-progress flag; non-playable levels are skipped).
+    resolveWin: () => {
+      runWinSystem(world);
+      if (currentLevelId) {
+        const index = getLevelIndex(currentLevelId as PlayableLevelId);
+        if (index >= 0) markLevelBeaten(index);
+      }
+    },
     resolveBaseDefeat: () => runBaseDefeatSystem(world),
     applyDamage: () => runDamageSystem(world),
     requestBaseDefeat: () => {

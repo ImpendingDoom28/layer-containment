@@ -71,6 +71,7 @@ const ICON_NAMES = {
   Heart: 1,
   HeartPulse: 1,
   Keyboard: 1,
+  Lock: 1,
   Menu: 1,
   MousePointer2: 1,
   Mountain: 1,

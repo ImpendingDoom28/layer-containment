@@ -65,6 +65,7 @@ const ICONS = {
   Heart: "heart",
   HeartPulse: "heart-pulse",
   Keyboard: "keyboard",
+  Lock: "lock",
   Menu: "menu",
   MousePointer2: "mouse-pointer-2",
   Mountain: "mountain",

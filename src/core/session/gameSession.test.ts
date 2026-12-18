@@ -28,6 +28,7 @@ import {
   moneyEarnedRequest,
 } from "../ecs/traits/stats";
 import { waveStartedReceipt } from "../ecs/traits/event";
+import { getBeatenLevelIndex } from "../levelProgression";
 import { testWorld } from "../ecs/world";
 import { createIdCounter } from "../hooks/utils/useNextId";
 import { useGameStore } from "../stores/useGameStore";
@@ -466,5 +467,53 @@ describe("createGameSession pipeline integration", () => {
     session.tick({ ...frame, simulationTimeSeconds: 2 });
     expect(useGameStore.getState().gameStatus).toBe("gameOver");
     expect(testWorld.queryFirst(IsStats)).toBeDefined();
+  });
+});
+
+describe("createGameSession level progression", () => {
+  beforeEach(() => {
+    const map = new Map<string, string>();
+    Object.defineProperty(globalThis, "localStorage", {
+      value: {
+        getItem: (key: string) => map.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          map.set(key, value);
+        },
+        removeItem: (key: string) => {
+          map.delete(key);
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  it("marks the level beaten on a win", async () => {
+    const { session } = makeSession();
+    await session.startRun("level_1");
+    session.startWave();
+    session.tick(frame); // the single enemy spawns
+
+    enemyActions(testWorld).removeEnemy(
+      getEnemySnapshots(testWorld)[0].id,
+      false
+    );
+    session.tick({ ...frame, simulationTimeSeconds: 1.4 });
+    session.tick({ ...frame, simulationTimeSeconds: 2 });
+
+    expect(useGameStore.getState().gameStatus).toBe("won");
+    expect(getBeatenLevelIndex()).toBe(0);
+  });
+
+  it("does not mark the level beaten on a defeat", async () => {
+    const { session } = makeSession();
+    await session.startRun("level_1");
+    testWorld.queryFirst(isBase)!.add(damageRequest({ amount: 37 }));
+
+    session.tick(frame);
+    session.tick({ ...frame, simulationTimeSeconds: 2 });
+
+    expect(useGameStore.getState().gameStatus).toBe("gameOver");
+    expect(getBeatenLevelIndex()).toBe(0);
   });
 });

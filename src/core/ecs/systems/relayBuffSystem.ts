@@ -24,8 +24,11 @@ import type { TowerConfig } from "../../types/game";
  * mid-add at that point), so the recompute must run on a settled world, not
  * from a query event.
  *
- * A tower only picks up buffs from *adjacent* relays; a relay's own stats
- * stay at its base values (it never attacks).
+ * A tower only picks up buffs from *adjacent* relays. Relays are excluded from
+ * the recompute (the `Not` modifier below): they never attack, nothing reads
+ * their effective stats, so a relay's `TowerEffectiveStats` keeps its default
+ * `{ damage: 0, range: 0 }` rather than being written its configured base
+ * values.
  */
 
 // Relays are excluded at the query level (the `Not` modifier): they never

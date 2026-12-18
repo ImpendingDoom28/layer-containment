@@ -21,12 +21,9 @@ import {
   towerTypesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import {
-  hoveredTileSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
 import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
+import { useHoveredTile } from "../../core/hooks/useHoveredTile";
 import { getTilePlacementState } from "../../utils/tilePlacement";
 import { getEffectiveTowerCombatStats } from "../../core/relayBuffs";
 import type { Tower } from "../../core/types/game";
@@ -73,7 +70,9 @@ export const PlacementHighlightOverlay: FC = memo(() => {
   // simulation and the view read the same source).
   const { gridSize, blockage: tileBlockage } = useLevelStatics();
   const towers = useTowerSnapshots();
-  const hoveredTile = useLevelStore(hoveredTileSelector);
+  // Hover is world state now: the pick surface writes the `HoveredTile`
+  // trait on the world; this reads it back (no store mirror).
+  const hoveredTile = useHoveredTile();
 
   const validColor = useMemo(() => {
     const c = new Color(getCssColorValue("scene-hp-high"));

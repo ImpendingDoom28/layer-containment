@@ -15,13 +15,10 @@ import {
   tileSizeSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import {
-  hoveredTileSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
 import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import { useSelectedTower } from "../../core/hooks/useSelectedTower";
 import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
+import { useHoveredTile } from "../../core/hooks/useHoveredTile";
 import type { Tower } from "../../core/types/game";
 import { tileToWorldCoordinate } from "../../utils/levelEditor";
 import {
@@ -168,7 +165,9 @@ export const RelayBuffPreviewOverlay: FC = memo(() => {
   // simulation and the view read the same source).
   const { gridSize, blockage: tileBlockage } = useLevelStatics();
   const towers = useTowerSnapshots();
-  const hoveredTile = useLevelStore(hoveredTileSelector);
+  // Hover is world state now: the pick surface writes the `HoveredTile`
+  // trait on the world; this reads it back (no store mirror).
+  const hoveredTile = useHoveredTile();
 
   const hoveredTilePlacementState =
     hoveredTile !== null

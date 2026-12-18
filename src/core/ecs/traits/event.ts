@@ -247,3 +247,17 @@ export const uiActionDeniedReceipt = trait((): UiActionDeniedReceiptData => ({
   elementId: "",
   worldPosition: null,
 }));
+
+/**
+ * An enemy type entered the field during a live run: the spawn action raises
+ * this receipt (the almanac is a persisted view-layer record — a localStorage
+ * zustand store — so the simulation must not write it directly), and the event
+ * sink drains it and calls `useAlmanacStore.discoverEnemy`. The gate itself
+ * (a run in progress) stays in the spawn action: it reads the `IsRun` entity's
+ * `RunStatus`, which is world state.
+ */
+export type EnemyDiscoveredData = { enemyType: EnemyType };
+
+export const enemyDiscoveredReceipt = trait((): EnemyDiscoveredData => ({
+  enemyType: "basic",
+}));

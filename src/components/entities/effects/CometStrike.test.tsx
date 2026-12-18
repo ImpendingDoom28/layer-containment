@@ -208,11 +208,12 @@ describe("CometStrike", () => {
 
   it("does not arm a stale reveal from a previous level after a reset", async () => {
     // A level was loaded (e.g. the menu's ambient level), then a reset clears
-    // the store (gridSize → 0). Mounting must not arm a strike for the stale
-    // level (its reveal, if any, has a different run id and is already inert).
+    // the world (the `IsLevel` entity is torn down). Mounting must not arm a
+    // strike for the stale level (its reveal, if any, has a different run id
+    // and is already inert).
     useLevelStore.getState().initializeLevelState(world, levelData, 1);
     useLevelStore.getState().resetLevelState(world);
-    expect(useLevelStore.getState().gridSize).toBe(0);
+    expect(world.queryFirst(IsLevel)).toBeUndefined();
 
     const before = fxCount();
     const renderer = await ReactThreeTestRenderer.create(

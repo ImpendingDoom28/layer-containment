@@ -117,8 +117,20 @@ describe("runPortalNextEnemySizeSystem", () => {
       enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
     });
     // The simulation reads the enemy catalog from the world, so the fixture
-    // publishes it like the level load does.
-    publishGameConfigToWorld(testWorld);
+    // publishes it like the level load does (the config is a parameter now).
+    publishGameConfigToWorld(testWorld, {
+      towerTypes: null,
+      enemyTypes: {
+        basic: enemyType("basic", 0.4),
+        fast: enemyType("fast", 0.3),
+        tank: enemyType("tank", 0.55),
+        medic: enemyType("medic", 0.35),
+      } as Record<EnemyType, EnemyConfig>,
+      enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
+      tileSize: 1,
+      towerSellPriceMultiplier: 1,
+      towerHeight: 1,
+    });
   });
 
   /** The published per-portal previews (the wave-state entity's trait). */

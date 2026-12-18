@@ -55,8 +55,17 @@ describe("runMainMenuAmbientSpawnSystem", () => {
       enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
     });
     // The simulation reads the enemy catalog from the world, so the fixture
-    // publishes it after the store change (like the level load does).
-    publishGameConfigToWorld(testWorld);
+    // publishes it after the store change (the config is a parameter now).
+    publishGameConfigToWorld(testWorld, {
+      towerTypes: null,
+      enemyTypes: {
+        basic: basicConfig,
+      } as Record<EnemyType, EnemyConfig>,
+      enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
+      tileSize: 1,
+      towerSellPriceMultiplier: 1,
+      towerHeight: 1,
+    });
     // A single path so the ambient enemies have somewhere to walk, and a
     // weighted table (all basic) so the type pick is deterministic. Both are
     // the level's static data, read by the system from the `IsLevel` entity

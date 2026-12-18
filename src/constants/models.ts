@@ -21,31 +21,31 @@ export type EnemyModelSpec = {
 // regexes match on the path and ignore the query).
 export const ENEMY_MODELS = {
   basic: {
-    url: "assets/models/troop.glb?v=2",
+    url: "assets/models/troop.glb?v=3",
     node: "Enemy_Basic_ROOT",
   },
   fast: {
-    url: "assets/models/wraith.glb?v=3",
+    url: "assets/models/wraith.glb?v=4",
     node: "Enemy_Fast_ROOT",
   },
   medic: {
-    url: "assets/models/medic.glb?v=2",
+    url: "assets/models/medic.glb?v=3",
     node: "Enemy_Medic_ROOT",
   },
   splitter: {
-    url: "assets/models/splitter.glb?v=2",
+    url: "assets/models/splitter.glb?v=3",
     node: "Enemy_Splitter_ROOT",
   },
   tank: {
-    url: "assets/models/tankee.glb?v=2",
+    url: "assets/models/tankee.glb?v=3",
     node: "Enemy_Tank_ROOT",
   },
   phantom: {
-    url: "assets/models/phantom.glb?v=6",
+    url: "assets/models/phantom.glb?v=7",
     node: "Enemy_Phantom_ROOT",
   },
   corrupter: {
-    url: "assets/models/corrupter.glb?v=1",
+    url: "assets/models/corrupter.glb?v=2",
     node: "Enemy_Corrupter_ROOT",
   },
 } as const satisfies Record<EnemyType, EnemyModelSpec>;
@@ -79,7 +79,7 @@ export const RUBBLE_MODELS: readonly RubbleModelSpec[] = [
 // transform is already the one the scene wants (grounded at y = 0, centered
 // on x/z), so `EndBuilding` renders it as-is (see `prepareBaseModel`).
 export const BASE_MODEL: EnemyModelSpec = {
-  url: "assets/models/player_base.glb?v=2",
+  url: "assets/models/player_base.glb?v=3",
   node: "Player_Base_ROOT",
 };
 
@@ -98,13 +98,13 @@ export type BuildingModelSpec = {
 };
 
 export const BUILDING_MODELS: Record<BuildingShape, BuildingModelSpec> = {
-  box: { url: "assets/models/building_box.glb?v=3", node: "Building_Box_ROOT" },
+  box: { url: "assets/models/building_box.glb?v=4", node: "Building_Box_ROOT" },
   cylinder: {
-    url: "assets/models/building_cylinder.glb?v=3",
+    url: "assets/models/building_cylinder.glb?v=4",
     node: "Building_Cylinder_ROOT",
   },
   rubble: {
-    url: "assets/models/building_rubble.glb?v=3",
+    url: "assets/models/building_rubble.glb?v=4",
     node: "Building_Rubble_ROOT",
   },
 };

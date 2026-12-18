@@ -23,7 +23,7 @@ import {
   towerTypesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import { gridSizeSelector, useLevelStore } from "../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import {
   flatFieldToSphereSurface,
   getPlanetRadius,
@@ -64,7 +64,9 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({ onSell }) => {
   const towerHeight = useGameStore(towerHeightSelector);
   const towerBaseRadius = useGameStore(towerBaseRadiusSelector);
   const tileSize = useGameStore(tileSizeSelector);
-  const gridSize = useLevelStore(gridSizeSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source).
+  const { gridSize } = useLevelStatics();
 
   // The selection is the `IsSelectedTower` tag in the world; the snapshot
   // re-derives when the tag or the `TowerTargeting` trait changes, so the

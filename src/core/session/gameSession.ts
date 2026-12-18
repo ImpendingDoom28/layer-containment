@@ -46,6 +46,7 @@ import {
   towerFireReceipt,
   towerPlacedReceipt,
   towerSoldReceipt,
+  uiActionDeniedReceipt,
   upgradeGateRequest,
   waveStartedReceipt,
 } from "../ecs/traits/event";
@@ -111,6 +112,7 @@ export const createGameSession = ({
       gameWonReceipt,
       gameOverReceipt,
       upgradeGateRequest,
+      uiActionDeniedReceipt,
     ]) {
       for (const entity of world.query(receipt)) {
         entity.destroy();

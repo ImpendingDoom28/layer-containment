@@ -14,6 +14,7 @@ import {
   towerFireReceipt,
   towerPlacedReceipt,
   towerSoldReceipt,
+  uiActionDeniedReceipt,
   waveClearedPulseReceipt,
   waveStartedReceipt,
   upgradeGateRequest,
@@ -197,6 +198,21 @@ export const runEventSink = (world: World): void => {
     if (d) {
       gameEvents.emit(GameEvent.GAME_OVER, {
         gameOverType: d.gameOverType,
+      });
+    }
+    entity.destroy();
+  }
+
+  for (const entity of world.query(uiActionDeniedReceipt)) {
+    const d = entity.get(uiActionDeniedReceipt);
+    if (d) {
+      gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
+        reason: d.reason,
+        towerType: d.towerType,
+        elementId: d.elementId,
+        // The ripple reads x/z only when the denial points at an on-field
+        // tile; an unaffordable denial carries no position.
+        worldPosition: d.worldPosition ?? undefined,
       });
     }
     entity.destroy();

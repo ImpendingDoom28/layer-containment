@@ -5,16 +5,25 @@ import type {
   Building,
   EnemyType,
   PathWaypoint,
+  Projectile,
   WaveConfig,
+  CanyonConfig,
+  WaterBody,
 } from "../../types/game";
+import type { TileBlockage } from "../../../utils/tilePlacement";
 import {
   IsLevel,
   LevelBoss,
   LevelBuildings,
+  LevelBlockage,
+  LevelCanyons,
   LevelEnemyWeights,
   LevelGrid,
+  LevelProjectiles,
   LevelPaths,
+  LevelRun,
   LevelWaves,
+  LevelWaters,
 } from "../traits/level";
 
 /**
@@ -24,6 +33,8 @@ import {
  * a `testWorld` + one `spawnLevelEntity` call needs no zustand.
  */
 export type LevelData = {
+  /** The load's monotonic id (the level store's `levelEnterRun` counter). */
+  run: number;
   gridSize: number;
   radius: number;
   gridOffset: number;
@@ -34,6 +45,10 @@ export type LevelData = {
   boss: BossConfig | null;
   buildings: Building[];
   enemyWeights: Record<EnemyType, number> | null;
+  waters: WaterBody[];
+  canyons: CanyonConfig[];
+  blockage: TileBlockage | null;
+  projectiles: Projectile[];
 };
 
 /**
@@ -49,17 +64,27 @@ export const getLevel = (world: World): LevelData | null => {
   const boss = entity.get(LevelBoss);
   const buildings = entity.get(LevelBuildings);
   const enemyWeights = entity.get(LevelEnemyWeights);
+  const waters = entity.get(LevelWaters);
+  const canyons = entity.get(LevelCanyons);
+  const blockage = entity.get(LevelBlockage);
+  const projectiles = entity.get(LevelProjectiles);
+  const run = entity.get(LevelRun)?.run ?? 0;
   if (
     !grid ||
     !paths ||
     !waves ||
     boss === undefined ||
     buildings === undefined ||
-    enemyWeights === undefined
+    enemyWeights === undefined ||
+    waters === undefined ||
+    canyons === undefined ||
+    blockage === undefined ||
+    projectiles === undefined
   ) {
     return null;
   }
   return {
+    run,
     gridSize: grid.gridSize,
     radius: grid.radius,
     gridOffset: grid.gridOffset,
@@ -70,5 +95,9 @@ export const getLevel = (world: World): LevelData | null => {
     boss,
     buildings,
     enemyWeights,
+    waters,
+    canyons,
+    blockage,
+    projectiles,
   };
 };

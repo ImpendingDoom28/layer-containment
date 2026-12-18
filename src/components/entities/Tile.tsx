@@ -13,10 +13,7 @@ import {
   tileSizeSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import {
-  gridSizeSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import {
   createEditorTileHoveredSelector,
   useLevelEditorStore,
@@ -119,7 +116,10 @@ export const Tile: FC<TileProps> = memo(
     const isEditorTileHovered = useLevelEditorStore(
       createEditorTileHoveredSelector(gridX, gridZ)
     );
-    const storeGridSize = useLevelStore(gridSizeSelector);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source); the prop still wins for
+    // the editor, which passes its draft grid.
+    const { gridSize: storeGridSize } = useLevelStatics();
 
     const gridSize = gridSizeProp ?? storeGridSize;
 

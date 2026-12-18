@@ -31,6 +31,7 @@ const path: PathWaypoint[][] = [
  */
 const spawnLevel = (pathWaypoints: PathWaypoint[][], radius = 50): void =>
   levelActions(testWorld).spawnLevelEntity({
+    run: 1,
     gridSize: 10,
     radius,
     gridOffset: 0,
@@ -41,6 +42,10 @@ const spawnLevel = (pathWaypoints: PathWaypoint[][], radius = 50): void =>
     boss: null,
     buildings: [],
     enemyWeights: null,
+    waters: [],
+    canyons: [],
+    blockage: null,
+    projectiles: [],
     quests: [],
   });
 

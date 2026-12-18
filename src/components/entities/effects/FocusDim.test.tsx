@@ -5,10 +5,12 @@ import type { Mesh } from "three";
 import { WorldProvider } from "koota/react";
 
 import { FocusDim, FocusDimPrewarm } from "./FocusDim";
+import { levelActions } from "../../../core/ecs/actions/levelActions";
 import { towerActions } from "../../../core/ecs/actions/towerActions";
 import { testWorld } from "../../../core/ecs/world";
 import { useGameStore } from "../../../core/stores/useGameStore";
 import { useLevelStore } from "../../../core/stores/useLevelStore";
+import { getPlanetRadius } from "../../../utils/planetSurfaceMapping";
 
 // IS_REACT_ACT_ENVIRONMENT is not typed on globalThis
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -75,12 +77,34 @@ describe("FocusDim", () => {
         relay: { range: 0 },
       } as never,
     });
+    // The dim reads the level's grid size from the world's `IsLevel` entity
+    // (the simulation and the view read the same source), so the test spawns
+    // the level entity with the same grid size the store carries.
+    levelActions(testWorld).spawnLevelEntity({
+      run: 1,
+      gridSize: 4,
+      radius: getPlanetRadius(4, 1),
+      gridOffset: 0,
+      tileSize: 1,
+      pathWaypoints: [],
+      totalWaves: 0,
+      waveConfigs: [],
+      boss: null,
+      buildings: [],
+      enemyWeights: null,
+      waters: [],
+      canyons: [],
+      blockage: null,
+      projectiles: [],
+      quests: [],
+    });
   });
 
   afterEach(() => {
     towerActions(testWorld).clearAllTowers();
     useGameStore.setState({ tileSize: 0, towerTypes: null });
     useLevelStore.setState({ gridSize: 0 });
+    levelActions(testWorld).removeLevelEntity();
   });
 
   it("mounts a fullscreen overlay (a single 3-vertex clip-space triangle)", async () => {

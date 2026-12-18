@@ -5,17 +5,12 @@ import { UICard, UICardContent, UICardHeader } from "../ui/UICard";
 import { UITypography } from "../ui/UITypography";
 import { GUIWrapper } from "./GUIWrapper";
 import {
-  bossSelector,
-  pathWaypointsSelector,
-  totalWavesSelector,
-  useLevelStore,
-  waveConfigsSelector,
-} from "../../core/stores/useLevelStore";
-import {
   enemyTypesSelector,
   enemyUpgradesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
+import { IsLevel, LevelBoss, LevelWaves } from "../../core/ecs/traits/level";
 import { UpgradeStack } from "../../core/ecs/traits/gameRun";
 import {
   discoveredEnemiesSelector,
@@ -116,15 +111,20 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
   const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
   const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
   const revealSettled = waveReadiness?.revealSettled ?? true;
-  const pathWaypoints = useLevelStore(pathWaypointsSelector);
-  const totalWaves = useLevelStore(totalWavesSelector);
-  const waveConfigs = useLevelStore(waveConfigsSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source): the paths, the wave plan
+  // and the boss all come off the level entity.
+  const levelEntity = useQueryFirst(IsLevel);
+  const { pathWaypoints } = useLevelStatics();
+  const levelWaves = useTrait(levelEntity, LevelWaves);
+  const totalWaves = levelWaves?.totalWaves ?? 0;
+  const waveConfigs = levelWaves?.waveConfigs ?? [];
   // The run's wave counter lives on the `IsRun` entity now (the wave system
   // and the wave actions read/write it from the world).
   const runEntity = useQueryFirst(IsRun);
   const waveCounter = useTrait(runEntity, WaveCounter);
   const currentWave = waveCounter?.currentWave ?? 0;
-  const boss = useLevelStore(bossSelector);
+  const boss = useTrait(levelEntity, LevelBoss) ?? null;
 
   const enemyTypes = useGameStore(enemyTypesSelector);
   const enemyUpgrades = useGameStore(enemyUpgradesSelector);

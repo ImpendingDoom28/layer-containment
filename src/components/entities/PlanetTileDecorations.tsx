@@ -31,10 +31,7 @@ import {
 } from "../../utils/planetSurfaceMapping";
 import type { TileOccupancyMasks } from "../../utils/tileOccupancy";
 import { tileToWorldCoordinate } from "../../utils/levelEditor";
-import {
-  gridSizeSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import { tileSizeSelector, useGameStore } from "../../core/stores/useGameStore";
 import { ModelLoadErrorBoundary } from "./ModelLoadErrorBoundary";
 import { getCssColorValue } from "../ui/lib/cssUtils";
@@ -353,7 +350,10 @@ export const PlanetTileDecorations: FC<PlanetTileDecorationsProps> = memo(
     surfaceTopHeight = 0,
   }) => {
     const tileSize = useGameStore(tileSizeSelector);
-    const storeGridSize = useLevelStore(gridSizeSelector);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source); the prop still wins for
+    // the editor, which passes its draft grid.
+    const { gridSize: storeGridSize } = useLevelStatics();
     const gridSize = gridSizeProp ?? storeGridSize;
 
     const instancesPerVariant = useMemo(

@@ -1,4 +1,4 @@
-import type { World } from "koota";
+import { cacheQuery, type World } from "koota";
 import { Vector3 } from "three";
 
 import { findEnemiesInRange } from "../../../utils/mathUtils";
@@ -18,6 +18,12 @@ import {
   ProjectileState,
   type ProjectileStateData,
 } from "../traits/projectile";
+
+// The projectile query, cached at module scope (the README's `cacheQuery`
+// pattern): it runs every frame over every in-flight projectile (the sim
+// steps them, the view's instanced pool reads them), and the cached ref skips
+// the per-call query hashing. Exported so the view layer reuses the same ref.
+export const projectileQuery = cacheQuery(IsProjectile, ProjectileState);
 
 /**
  * The projectile simulation: steps every in-flight projectile (straight
@@ -412,7 +418,10 @@ const stepProjectile = (
     const prevY = projectile.currentY;
     const prevZ = projectile.currentZ;
 
-    projectile.arcT = Math.min(projectile.arcT + delta, projectile.arcFlightTime);
+    projectile.arcT = Math.min(
+      projectile.arcT + delta,
+      projectile.arcFlightTime
+    );
     const u =
       projectile.arcFlightTime > 0
         ? projectile.arcT / projectile.arcFlightTime
@@ -563,7 +572,7 @@ export const runProjectiles = (
   };
 
   const actions = projectileActions(world);
-  world.query(IsProjectile, ProjectileState).updateEach(([state]) => {
+  world.query(projectileQuery).updateEach(([state]) => {
     if (state.projectileType === "beam") {
       stepBeam(state, ctx);
     } else {

@@ -31,8 +31,8 @@ import {
 import { patchEmissiveByInstanceColor } from "../../utils/instancedEmissivePatch";
 import { patchInstancedTrailFade } from "../../utils/instancedTrailFadePatch";
 import { getCssColorValue } from "../../components/ui/lib/cssUtils";
-import { IsProjectile } from "../ecs/traits/projectile";
-import { ProjectileState, type ProjectileStateData } from "../ecs/traits/projectile";
+import { projectileQuery } from "../ecs/systems/projectileSystem";
+import { type ProjectileStateData } from "../ecs/traits/projectile";
 import { useInstancedEntity } from "./useInstancedEntity";
 import { useReducedMotion } from "./useReducedMotion";
 
@@ -122,8 +122,14 @@ const buildRocketGeometry = (): THREE.BufferGeometry => {
     ROCKET_FIN_LENGTH,
     ROCKET_BODY_RADIUS * 1.4
   );
-  finLeft.translate(-ROCKET_BODY_RADIUS - ROCKET_FIN_THICKNESS * 0.5, ROCKET_BODY_LENGTH * 0.5, 0);
-  const finRight = finLeft.clone().translate(ROCKET_BODY_RADIUS + ROCKET_FIN_THICKNESS, 0, 0);
+  finLeft.translate(
+    -ROCKET_BODY_RADIUS - ROCKET_FIN_THICKNESS * 0.5,
+    ROCKET_BODY_LENGTH * 0.5,
+    0
+  );
+  const finRight = finLeft
+    .clone()
+    .translate(ROCKET_BODY_RADIUS + ROCKET_FIN_THICKNESS, 0, 0);
   const merged = mergeGeometries([body, nose, finLeft, finRight], false);
   if (!merged) throw new Error("Failed to merge rocket geometry");
   return merged;
@@ -402,15 +408,29 @@ const createChainArcPool = (
     items.push({
       root,
       core: Array.from({ length: ARC_TOTAL_SEGMENTS }, () => ({
-        x1: 0, y1: 0, z1: 0, x2: 0, y2: 0, z2: 0,
+        x1: 0,
+        y1: 0,
+        z1: 0,
+        x2: 0,
+        y2: 0,
+        z2: 0,
       })),
       glow: Array.from({ length: ARC_TOTAL_SEGMENTS }, () => ({
-        x1: 0, y1: 0, z1: 0, x2: 0, y2: 0, z2: 0,
+        x1: 0,
+        y1: 0,
+        z1: 0,
+        x2: 0,
+        y2: 0,
+        z2: 0,
       })),
       color: new THREE.Color(defaultColor),
       legs: Array.from({ length: ARC_MAX_LEGS }, () => ({
-        startX: 0, startY: 0, startZ: 0,
-        endX: 0, endY: 0, endZ: 0,
+        startX: 0,
+        startY: 0,
+        startZ: 0,
+        endX: 0,
+        endY: 0,
+        endZ: 0,
         completed: false,
       })),
       legCount: 0,
@@ -512,9 +532,13 @@ const writeArcSegments = (
     let pz = dirX;
     const pLen = Math.hypot(px, py, pz);
     if (pLen > 1e-6) {
-      px /= pLen; py /= pLen; pz /= pLen;
+      px /= pLen;
+      py /= pLen;
+      pz /= pLen;
     } else {
-      px = 1; py = 0; pz = 0;
+      px = 1;
+      py = 0;
+      pz = 0;
     }
     const qx = dirY * pz - dirZ * py;
     const qy = dirZ * px - dirX * pz;
@@ -523,7 +547,8 @@ const writeArcSegments = (
     // Per-leg jitter: the base seed keeps the leg's crackle stable across
     // frames at a given flicker tick, and the salt keeps each leg's wobble
     // independent of the others.
-    let seed = (Math.floor(time * ARC_FLICKER_HZ) * 2654435761 + seedSalt * 40503) >>> 0;
+    let seed =
+      (Math.floor(time * ARC_FLICKER_HZ) * 2654435761 + seedSalt * 40503) >>> 0;
     if (seed === 0) seed = 0x9e3779b9;
     const rand = (): number => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -544,7 +569,8 @@ const writeArcSegments = (
       const oy = (rand() - 0.5) * 2 * wobble * 0.45;
       const oz = (rand() - 0.5) * 2 * wobble;
       vx[i] = leg.startX + dx * t + px * ox + qx * oz;
-      vy[i] = leg.startY + dy * t + py * oy + qy * oz + (i === 0 ? ARC_TAIL_LIFT : 0);
+      vy[i] =
+        leg.startY + dy * t + py * oy + qy * oz + (i === 0 ? ARC_TAIL_LIFT : 0);
       vz[i] = leg.startZ + dz * t + pz * ox + qz * oz;
     }
     // The leg's end is snapped exactly (the struck enemy, or the bolt head),
@@ -555,11 +581,19 @@ const writeArcSegments = (
 
     for (let i = 0; i < ARC_LEG_SEGMENTS; i += 1) {
       const seg = item.core[mainSegOffset + i];
-      seg.x1 = vx[i]; seg.y1 = vy[i]; seg.z1 = vz[i];
-      seg.x2 = vx[i + 1]; seg.y2 = vy[i + 1]; seg.z2 = vz[i + 1];
+      seg.x1 = vx[i];
+      seg.y1 = vy[i];
+      seg.z1 = vz[i];
+      seg.x2 = vx[i + 1];
+      seg.y2 = vy[i + 1];
+      seg.z2 = vz[i + 1];
       const g = item.glow[mainSegOffset + i];
-      g.x1 = seg.x1; g.y1 = seg.y1; g.z1 = seg.z1;
-      g.x2 = seg.x2; g.y2 = seg.y2; g.z2 = seg.z2;
+      g.x1 = seg.x1;
+      g.y1 = seg.y1;
+      g.z1 = seg.z1;
+      g.x2 = seg.x2;
+      g.y2 = seg.y2;
+      g.z2 = seg.z2;
     }
     mainSegOffset += ARC_LEG_SEGMENTS;
 
@@ -568,14 +602,14 @@ const writeArcSegments = (
     // per frame, so the little forks flicker like real lightning.
     if (branchSlot < ARC_BRANCH_COUNT) {
       const base = 2 + Math.floor(rand() * (ARC_LEG_SEGMENTS - 3));
-      let bdx =
-        px * (rand() - 0.5) * 2 + qx * (rand() - 0.5) * 2 + dirX * 0.1;
+      let bdx = px * (rand() - 0.5) * 2 + qx * (rand() - 0.5) * 2 + dirX * 0.1;
       let bdy =
         py * (rand() - 0.5) * 2 + qy * (rand() - 0.5) * 2 + ARC_BRANCH_UPLIFT;
-      let bdz =
-        pz * (rand() - 0.5) * 2 + qz * (rand() - 0.5) * 2 + dirZ * 0.1;
+      let bdz = pz * (rand() - 0.5) * 2 + qz * (rand() - 0.5) * 2 + dirZ * 0.1;
       const bLen = Math.hypot(bdx, bdy, bdz) || 1;
-      bdx /= bLen; bdy /= bLen; bdz /= bLen;
+      bdx /= bLen;
+      bdy /= bLen;
+      bdz /= bLen;
       const stepLen =
         ARC_BRANCH_STEP_MIN +
         rand() * (ARC_BRANCH_STEP_MAX - ARC_BRANCH_STEP_MIN);
@@ -591,12 +625,22 @@ const writeArcSegments = (
         const ny = by + bdy * stepLen * (1 - s * 0.15);
         const nz = bz + bdz * stepLen * (1 - s * 0.15);
         const seg = item.core[branchBase + s];
-        seg.x1 = bx; seg.y1 = by; seg.z1 = bz;
-        seg.x2 = nx; seg.y2 = ny; seg.z2 = nz;
+        seg.x1 = bx;
+        seg.y1 = by;
+        seg.z1 = bz;
+        seg.x2 = nx;
+        seg.y2 = ny;
+        seg.z2 = nz;
         const g = item.glow[branchBase + s];
-        g.x1 = seg.x1; g.y1 = seg.y1; g.z1 = seg.z1;
-        g.x2 = seg.x2; g.y2 = seg.y2; g.z2 = seg.z2;
-        bx = nx; by = ny; bz = nz;
+        g.x1 = seg.x1;
+        g.y1 = seg.y1;
+        g.z1 = seg.z1;
+        g.x2 = seg.x2;
+        g.y2 = seg.y2;
+        g.z2 = seg.z2;
+        bx = nx;
+        by = ny;
+        bz = nz;
       }
       branchSlot += 1;
       mainSegOffset += ARC_BRANCH_SEGMENTS;
@@ -622,11 +666,19 @@ const writeArcSegments = (
   const written = mainSegOffset;
   for (let i = written; i < ARC_TOTAL_SEGMENTS; i += 1) {
     const c = item.core[i];
-    c.x1 = 0; c.y1 = 0; c.z1 = 0;
-    c.x2 = 0; c.y2 = 0; c.z2 = 0;
+    c.x1 = 0;
+    c.y1 = 0;
+    c.z1 = 0;
+    c.x2 = 0;
+    c.y2 = 0;
+    c.z2 = 0;
     const g = item.glow[i];
-    g.x1 = 0; g.y1 = 0; g.z1 = 0;
-    g.x2 = 0; g.y2 = 0; g.z2 = 0;
+    g.x1 = 0;
+    g.y1 = 0;
+    g.z1 = 0;
+    g.x2 = 0;
+    g.y2 = 0;
+    g.z2 = 0;
   }
   return written;
 };
@@ -656,17 +708,13 @@ const syncArcBuffers = (
   ): void => {
     if (!geometry) return;
     const start = geometry.getAttribute("instanceStart") as
-      | THREE.InterleavedBufferAttribute
-      | undefined;
+      THREE.InterleavedBufferAttribute | undefined;
     const end = geometry.getAttribute("instanceEnd") as
-      | THREE.InterleavedBufferAttribute
-      | undefined;
+      THREE.InterleavedBufferAttribute | undefined;
     const cStart = geometry.getAttribute("instanceColorStart") as
-      | THREE.InterleavedBufferAttribute
-      | undefined;
+      THREE.InterleavedBufferAttribute | undefined;
     const cEnd = geometry.getAttribute("instanceColorEnd") as
-      | THREE.InterleavedBufferAttribute
-      | undefined;
+      THREE.InterleavedBufferAttribute | undefined;
     if (!start || !end || !cStart || !cEnd) return;
     // instanceStart (offset 0) and instanceEnd (offset 3) share one
     // stride-6 interleaved buffer, so the per-segment layout is
@@ -684,8 +732,7 @@ const syncArcBuffers = (
       const isBranch = inLeg >= ARC_LEG_SEGMENTS;
       const mix = isBranch
         ? branchDim
-        : legRootDim +
-          (1 - legRootDim) * (inLeg + 1) / ARC_LEG_SEGMENTS;
+        : legRootDim + ((1 - legRootDim) * (inLeg + 1)) / ARC_LEG_SEGMENTS;
       const r = item.color.r * mix * brightness;
       const g = item.color.g * mix * brightness;
       const b = item.color.b * mix * brightness;
@@ -777,10 +824,7 @@ const advanceChainArcLeg = (
 };
 
 /** Final flash: the head reached the last enemy; the whole channel brightens. */
-const beginArcFinalFlash = (
-  pool: ChainArcPool | null,
-  index: number
-): void => {
+const beginArcFinalFlash = (pool: ChainArcPool | null, index: number): void => {
   if (!pool || index < 0 || !pool.used.has(index)) return;
   const item = pool.items[index];
   item.finalFlash = ARC_FINAL_FLASH_FRAMES;
@@ -804,8 +848,7 @@ const updateChainArcFinalFlash = (
 ): void => {
   if (!pool || index < 0 || !pool.used.has(index)) return;
   const item = pool.items[index];
-  const flash =
-    1 + 1.2 * (item.finalFlash / ARC_FINAL_FLASH_FRAMES);
+  const flash = 1 + 1.2 * (item.finalFlash / ARC_FINAL_FLASH_FRAMES);
   if (item.finalFlash > 0) item.finalFlash -= 1;
   const jitterTime = reducedMotion ? index * 7.13 + 1.7 : time;
   const written = writeArcSegments(item, headX, headY, headZ, jitterTime);
@@ -878,11 +921,7 @@ const setBoltDirection = (
 ): THREE.Vector3 => {
   const speed = Math.hypot(velocityX, velocityY, velocityZ);
   if (speed > 1e-6) {
-    tempDirection.set(
-      velocityX / speed,
-      velocityY / speed,
-      velocityZ / speed
-    );
+    tempDirection.set(velocityX / speed, velocityY / speed, velocityZ / speed);
   } else {
     tempDirection.set(0, 1, 0);
   }
@@ -1031,11 +1070,7 @@ const driveProjectilePose = (
       headX,
       headY,
       headZ,
-      setBoltDirection(
-        state.velocityX,
-        state.velocityY,
-        state.velocityZ
-      )
+      setBoltDirection(state.velocityX, state.velocityY, state.velocityZ)
     );
     return;
   }
@@ -1044,11 +1079,7 @@ const driveProjectilePose = (
     // The nose points along the travel direction (the finite-difference
     // velocity the sim stores), so the rocket tilts over its apex and
     // nose-dives into the impact.
-    const speed = Math.hypot(
-      state.velocityX,
-      state.velocityY,
-      state.velocityZ
-    );
+    const speed = Math.hypot(state.velocityX, state.velocityY, state.velocityZ);
     if (speed > 1e-6) {
       tempDirection.set(
         state.velocityX / speed,
@@ -1165,8 +1196,6 @@ export const useInstancedProjectiles = (
     [beamEmissiveIntensity, defaultColor]
   );
 
-
-
   // Solid projectiles cast shadows onto the ground/path below them. Beams are
   // instant light effects (no travel to shadow) and trails are additive glow,
   // so neither gets castShadow.
@@ -1209,8 +1238,12 @@ export const useInstancedProjectiles = (
       if (first) {
         const core = first.root.children[0] as THREE.Object3D | undefined;
         const glow = first.root.children[1] as THREE.Object3D | undefined;
-        (core as { material?: THREE.Material } | undefined)?.material?.dispose();
-        (glow as { material?: THREE.Material } | undefined)?.material?.dispose();
+        (
+          core as { material?: THREE.Material } | undefined
+        )?.material?.dispose();
+        (
+          glow as { material?: THREE.Material } | undefined
+        )?.material?.dispose();
       }
     },
     [chainArcPool]
@@ -1377,15 +1410,12 @@ export const useInstancedProjectiles = (
       // A chain bolt grabs its carried light slot; a full light pool (rare —
       // only under a heavy chain volley) degrades gracefully to an unlit bolt.
       const lightIndex =
-        visualPool === "bolt"
-          ? chainLightPool.acquire(color)
-          : -1;
+        visualPool === "bolt" ? chainLightPool.acquire(color) : -1;
 
       // …and its lightning arc: the visible bolt. A full arc pool (only under
       // a very heavy chain volley) degrades gracefully to a headless bolt —
       // it still flies, homes, and hits, just without the visible channel.
-      const arcIndex =
-        visualPool === "bolt" ? chainArcPool.acquire(color) : -1;
+      const arcIndex = visualPool === "bolt" ? chainArcPool.acquire(color) : -1;
 
       const pooledProjectile: PooledProjectile = {
         entity,
@@ -1514,7 +1544,14 @@ export const useInstancedProjectiles = (
         trailPool.setColor(pooledProjectile.trailInstanceIndex, color);
       }
     },
-    [chainArcPool, chainLightPool, defaultColor, pools, projectileSize, reducedMotion]
+    [
+      chainArcPool,
+      chainLightPool,
+      defaultColor,
+      pools,
+      projectileSize,
+      reducedMotion,
+    ]
   );
 
   // Sync the view to the projectile entities: release the slots of entities
@@ -1532,7 +1569,7 @@ export const useInstancedProjectiles = (
       // into a slot an expired projectile just vacated (a full pool) must be
       // able to acquire that freed slot in this same sync.
       const liveEntities = new Set<Entity>();
-      world.query(IsProjectile, ProjectileState).readEach((_, entity) => {
+      world.query(projectileQuery).readEach((_, entity) => {
         liveEntities.add(entity);
       });
       for (const [entity, pooled] of projectiles) {
@@ -1541,7 +1578,7 @@ export const useInstancedProjectiles = (
         projectiles.delete(entity);
       }
 
-      world.query(IsProjectile, ProjectileState).readEach(([state], entity) => {
+      world.query(projectileQuery).readEach(([state], entity) => {
         const pooled = projectiles.get(entity);
         if (pooled) {
           driveProjectilePose(state, pooled, {
@@ -1577,7 +1614,7 @@ export const useInstancedProjectiles = (
 
   const getActiveProjectiles = useCallback((): ProjectileStateData[] => {
     const states: ProjectileStateData[] = [];
-    world.query(IsProjectile, ProjectileState).readEach(([state]) => {
+    world.query(projectileQuery).readEach(([state]) => {
       states.push(state);
     });
     return states;

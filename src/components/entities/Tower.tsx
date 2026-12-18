@@ -34,10 +34,7 @@ import { getPlacementDropHeight } from "./effects/towerPlacementRig";
 import { TowerModel } from "./TowerModel";
 import { Vector3D } from "../../core/types/utils";
 import { getCssColorValue } from "../ui/lib/cssUtils";
-import {
-  gridSizeSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import {
   selectedTowerTypeToPlaceSelector,
   tileSizeSelector,
@@ -146,7 +143,9 @@ export const Tower: FC<TowerProps> = memo(
       : undefined;
     const towerBaseRadius = useGameStore(towerBaseRadiusSelector);
     const towerHeight = useGameStore(towerHeightSelector);
-    const gridSize = useLevelStore(gridSizeSelector);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source).
+    const { gridSize } = useLevelStatics();
     const tileSize = useGameStore(tileSizeSelector);
     // While the player is placing a tower, the model's overhanging parts (long
     // barrels on basic/laser, the wide aoe base) must not swallow the click

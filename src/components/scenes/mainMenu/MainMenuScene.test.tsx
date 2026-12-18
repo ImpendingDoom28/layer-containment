@@ -21,6 +21,7 @@ import { enemyActions } from "../../../core/ecs/actions/enemyActions";
 import { testWorld } from "../../../core/ecs/world";
 import { useLevelStore } from "../../../core/stores/useLevelStore";
 import { useGameStore } from "../../../core/stores/useGameStore";
+import { CometReveal, IsLevel, LevelRun } from "../../../core/ecs/traits/level";
 import { MainMenuScene } from "./MainMenuScene";
 
 // The scene's visual children are not under test; the test renderer cannot
@@ -110,10 +111,10 @@ describe("MainMenuScene shared scene wiring", () => {
   });
 
   // The ambient spawns leave entities in the shared test world and the test
-  // arms a comet reveal in the level store; keep both clean between tests.
+  // arms a comet reveal on the level entity; keep both clean between tests.
   beforeEach(() => {
     enemyActions(testWorld).clearAllEnemies();
-    useLevelStore.getState().setCometReveal(null);
+    testWorld.queryFirst(IsLevel)?.set(CometReveal, null);
   });
 
   const mountScene = async () => {
@@ -187,12 +188,12 @@ describe("MainMenuScene shared scene wiring", () => {
     try {
       const clock = clockRef.current as Clock;
       clock.elapsedTime = 0;
-      const run = useLevelStore.getState().levelEnterRun;
+      const run = testWorld.queryFirst(IsLevel)?.get(LevelRun)?.run ?? 0;
 
       // The comet reveal is armed by the scene's `CometStrike` orchestrator
       // (mocked here), so arm it directly: the comet is in flight and the
       // spawn portals are not on the ground yet.
-      useLevelStore.getState().setCometReveal({ run, phase: "armed" });
+      testWorld.queryFirst(IsLevel)?.set(CometReveal, { run, phase: "armed" });
 
       // Long past the 0.5-2s spawn interval: without the gate the menu would
       // already be spawning.
@@ -203,7 +204,7 @@ describe("MainMenuScene shared scene wiring", () => {
       // with the impact's simulation time (the same clock the scene's spawn
       // timer reads). The portals rise out of the scorch for 1.0s plus a
       // 0.3s settle buffer, so they settle at sim time 4.3.
-      useLevelStore.getState().setCometReveal({
+      testWorld.queryFirst(IsLevel)?.set(CometReveal, {
         run,
         phase: "revealed",
         revealedAt: 3.0,

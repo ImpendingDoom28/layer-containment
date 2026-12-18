@@ -11,7 +11,6 @@ import {
   isPageVisibleSelector,
   previousStatusSelector,
   setDebugSelector,
-  setGameStatusSelector,
   setIsPageVisibleSelector,
   setPreviousStatusSelector,
   setShowSettingsSelector,
@@ -36,7 +35,6 @@ export const useGameSystem = () => {
   const debug = useGameStore(debugSelector);
   const isGameConfigLoaded = useGameStore(isGameConfigLoadedSelector);
   const isPageVisible = useGameStore(isPageVisibleSelector);
-  const setGameStatus = useGameStore(setGameStatusSelector);
   const setPreviousStatus = useGameStore(setPreviousStatusSelector);
   const setDebug = useGameStore(setDebugSelector);
   const initializeGameState = useGameStore(initializeGameStateSelector);
@@ -46,18 +44,12 @@ export const useGameSystem = () => {
   const pauseWhenTabHidden = useSettingsStore(pauseWhenTabHiddenSelector);
 
   // The run's live status lives on the world (the `IsRun` entity's
-  // `RunStatus`, the simulation's source of truth); the store's `gameStatus`
-  // is the DOM view layer's mirror. The pause / game-menu transitions write
-  // both so the sim gates and the overlays react to the same change.
+  // `RunStatus`, the simulation's source of truth). `setRunStatus` is the
+  // single projection: it writes the world trait and mirrors it onto the
+  // store's `gameStatus` (the DOM overlays' reactive source) in one call, so
+  // the pause / game-menu transitions move the sim gates and the overlays
+  // together without a second write here.
   const { setRunStatus } = useActions(runActions);
-
-  const setRunAndStoreStatus = useCallback(
-    (status: Parameters<typeof setRunStatus>[0]) => {
-      setRunStatus(status);
-      setGameStatus(status);
-    },
-    [setRunStatus, setGameStatus]
-  );
 
   // The pause gate reads the wave system's published readiness flag straight
   // from the world (the wave-state entity), not the old wave store.
@@ -111,23 +103,23 @@ export const useGameSystem = () => {
       return;
     }
     if (gameStatus === "playing") {
-      setRunAndStoreStatus("paused");
+      setRunStatus("paused");
       gameEvents.emit(GameEvent.GAME_PAUSED, { gamePausedType: "pause" });
     } else if (gameStatus === "paused") {
-      setRunAndStoreStatus("playing");
+      setRunStatus("playing");
       gameEvents.emit(GameEvent.GAME_RESUMED, { gameResumedType: "resume" });
     }
-  }, [setRunAndStoreStatus, gameStatus, canPause]);
+  }, [setRunStatus, gameStatus, canPause]);
 
   const openGameMenu = useCallback(() => {
     setShowSettings(false);
     setPreviousStatus(gameStatus);
-    setRunAndStoreStatus("gameMenu");
-  }, [gameStatus, setRunAndStoreStatus, setPreviousStatus, setShowSettings]);
+    setRunStatus("gameMenu");
+  }, [gameStatus, setRunStatus, setPreviousStatus, setShowSettings]);
 
   const closeGameMenu = useCallback(() => {
-    setRunAndStoreStatus(previousStatus ?? "playing");
-  }, [setRunAndStoreStatus, previousStatus]);
+    setRunStatus(previousStatus ?? "playing");
+  }, [setRunStatus, previousStatus]);
 
   const toggleDebug = useCallback(() => {
     setDebug(!debug);

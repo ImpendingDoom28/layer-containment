@@ -6,10 +6,7 @@ import {
   shadowsEnabledSelector,
   useSettingsStore,
 } from "../../../core/stores/useSettingsStore";
-import {
-  gridSizeSelector,
-  useLevelStore,
-} from "../../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import {
   tileSizeSelector,
   useGameStore,
@@ -61,7 +58,7 @@ const FOG_DENSITY = 0.012;
  */
 export const Light: FC = () => {
   const shadowsEnabled = useSettingsStore(shadowsEnabledSelector);
-  const gridSize = useLevelStore(gridSizeSelector);
+  const { gridSize } = useLevelStatics();
   const tileSize = useGameStore(tileSizeSelector);
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);

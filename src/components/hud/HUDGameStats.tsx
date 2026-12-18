@@ -8,10 +8,7 @@ import { useIsMobile } from "../../core/hooks/useIsMobile";
 import type { GameStatus } from "../../core/types/game";
 import { UITypography } from "../ui/UITypography";
 import { UICard, UICardContent } from "../ui/UICard";
-import {
-  totalWavesSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { IsLevel, LevelWaves } from "../../core/ecs/traits/level";
 import { useQueryFirst, useTrait } from "koota/react";
 
 import { IsRun } from "../../core/ecs/traits/gameRun";
@@ -41,7 +38,12 @@ export const HUDGameStats: FC<HUDGameStatsProps> = ({
   onOpenGameMenu,
 }) => {
   const { t } = useTranslation();
-  const totalWaves = useLevelStore(totalWavesSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source): the wave plan comes off
+  // the level entity.
+  const levelEntity = useQueryFirst(IsLevel);
+  const levelWaves = useTrait(levelEntity, LevelWaves);
+  const totalWaves = levelWaves?.totalWaves ?? 0;
   // The run's wave counter lives on the `IsRun` entity now (the wave system
   // and the wave actions read/write it from the world).
   const runEntity = useQueryFirst(IsRun);

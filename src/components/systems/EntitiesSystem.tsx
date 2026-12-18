@@ -1,13 +1,12 @@
 import { FC, memo, useCallback } from "react";
-import { useActions } from "koota/react";
+import { useActions, useQueryFirst, useTrait } from "koota/react";
 
 import { TowerSystem } from "./TowerSystem";
 import { Building } from "../entities/Building";
 import { BuildingIdleAnimation } from "../entities/effects/BuildingIdleAnimation";
+import { IsLevel, LevelBlockage, LevelBuildings } from "../../core/ecs/traits/level";
 import {
-  buildingsSelector,
   hoveredTileSelector,
-  tileBlockageSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
 import { getTilePlacementState } from "../../utils/tilePlacement";
@@ -51,10 +50,14 @@ export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
     const { selectTower } = useActions(towerActions);
     const selectedTower = useSelectedTower();
 
-    const buildings = useLevelStore(buildingsSelector);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source): the buildings and the
+    // precomputed tile blockage come off the level entity.
+    const levelEntity = useQueryFirst(IsLevel);
+    const buildings = useTrait(levelEntity, LevelBuildings) ?? [];
+    const tileBlockage = useTrait(levelEntity, LevelBlockage) ?? null;
     const towers = useTowerSnapshots();
     const hoveredTile = useLevelStore(hoveredTileSelector);
-    const tileBlockage = useLevelStore(tileBlockageSelector);
 
     // Static blockage is precomputed per level load; only the tower check is
     // dynamic, so this is an O(1) mask read plus a small tower scan.

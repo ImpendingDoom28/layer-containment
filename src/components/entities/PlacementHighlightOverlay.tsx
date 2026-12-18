@@ -22,11 +22,10 @@ import {
   useGameStore,
 } from "../../core/stores/useGameStore";
 import {
-  gridSizeSelector,
   hoveredTileSelector,
-  tileBlockageSelector,
   useLevelStore,
 } from "../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
 import { getTilePlacementState } from "../../utils/tilePlacement";
 import { getEffectiveTowerCombatStats } from "../../core/relayBuffs";
@@ -70,11 +69,11 @@ export const PlacementHighlightOverlay: FC = memo(() => {
   const tileSize = useGameStore(tileSizeSelector);
   const pathYOffset = useGameStore(pathYOffsetSelector);
 
-  const gridSize = useLevelStore(gridSizeSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source).
+  const { gridSize, blockage: tileBlockage } = useLevelStatics();
   const towers = useTowerSnapshots();
   const hoveredTile = useLevelStore(hoveredTileSelector);
-
-  const tileBlockage = useLevelStore(tileBlockageSelector);
 
   const validColor = useMemo(() => {
     const c = new Color(getCssColorValue("scene-hp-high"));

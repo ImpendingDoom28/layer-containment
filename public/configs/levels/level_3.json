@@ -662,7 +662,7 @@
     },
     "hpGrowthPerAppearance": 1.6,
     "model": {
-      "url": "assets/models/coil_runner.glb?v=1",
+      "url": "assets/models/coil_runner.glb?v=2",
       "node": "Enemy_Coil_Runner_ROOT"
     },
     "speedRamp": {

@@ -2,6 +2,7 @@ import type {
   BossConfig,
   EnemyUpgradeConfig,
   EnemyUpgradeId,
+  HitFlashConfig,
   SpeedRampConfig,
   WaveConfig,
   WaveEnemyGroup,
@@ -108,6 +109,8 @@ export type BossSpawnStats = {
   speedRamp?: SpeedRampConfig;
   /** The boss's own body GLB (absent = the tank type's tankee model). */
   model?: { url: string; node: string };
+  /** The boss's hit-flash tuning (absent = the shared defaults). */
+  hitFlash?: HitFlashConfig;
 };
 
 export type WaveQueuePlanItem = {
@@ -234,7 +237,7 @@ export const buildWaveQueue = (
   }));
 
   if (boss && isBossWave(boss, wave)) {
-    const { baseStats, name, pathSwap, speedRamp, model } = boss;
+    const { baseStats, name, pathSwap, speedRamp, model, hitFlash } = boss;
     // A rule is active only from its `minAppearance`-th boss appearance
     // (1-based), so later appearances gain extra crosses without affecting
     // the earlier, simpler ones.
@@ -266,6 +269,7 @@ export const buildWaveQueue = (
           : {}),
         ...(speedRamp ? { speedRamp } : {}),
         ...(model ? { model } : {}),
+        ...(hitFlash ? { hitFlash } : {}),
       },
     });
   }

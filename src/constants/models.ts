@@ -21,31 +21,31 @@ export type EnemyModelSpec = {
 // regexes match on the path and ignore the query).
 export const ENEMY_MODELS = {
   basic: {
-    url: "assets/models/troop.glb?v=2",
+    url: "assets/models/troop.glb?v=3",
     node: "Enemy_Basic_ROOT",
   },
   fast: {
-    url: "assets/models/wraith.glb?v=3",
+    url: "assets/models/wraith.glb?v=4",
     node: "Enemy_Fast_ROOT",
   },
   medic: {
-    url: "assets/models/medic.glb?v=2",
+    url: "assets/models/medic.glb?v=3",
     node: "Enemy_Medic_ROOT",
   },
   splitter: {
-    url: "assets/models/splitter.glb?v=2",
+    url: "assets/models/splitter.glb?v=3",
     node: "Enemy_Splitter_ROOT",
   },
   tank: {
-    url: "assets/models/tankee.glb?v=2",
+    url: "assets/models/tankee.glb?v=3",
     node: "Enemy_Tank_ROOT",
   },
   phantom: {
-    url: "assets/models/phantom.glb?v=6",
+    url: "assets/models/phantom.glb?v=7",
     node: "Enemy_Phantom_ROOT",
   },
   corrupter: {
-    url: "assets/models/corrupter.glb?v=1",
+    url: "assets/models/corrupter.glb?v=2",
     node: "Enemy_Corrupter_ROOT",
   },
 } as const satisfies Record<EnemyType, EnemyModelSpec>;
@@ -79,7 +79,7 @@ export const RUBBLE_MODELS: readonly RubbleModelSpec[] = [
 // transform is already the one the scene wants (grounded at y = 0, centered
 // on x/z), so `EndBuilding` renders it as-is (see `prepareBaseModel`).
 export const BASE_MODEL: EnemyModelSpec = {
-  url: "assets/models/player_base.glb?v=2",
+  url: "assets/models/player_base.glb?v=3",
   node: "Player_Base_ROOT",
 };
 
@@ -98,13 +98,13 @@ export type BuildingModelSpec = {
 };
 
 export const BUILDING_MODELS: Record<BuildingShape, BuildingModelSpec> = {
-  box: { url: "assets/models/building_box.glb?v=3", node: "Building_Box_ROOT" },
+  box: { url: "assets/models/building_box.glb?v=4", node: "Building_Box_ROOT" },
   cylinder: {
-    url: "assets/models/building_cylinder.glb?v=3",
+    url: "assets/models/building_cylinder.glb?v=4",
     node: "Building_Cylinder_ROOT",
   },
   rubble: {
-    url: "assets/models/building_rubble.glb?v=3",
+    url: "assets/models/building_rubble.glb?v=4",
     node: "Building_Rubble_ROOT",
   },
 };
@@ -115,11 +115,24 @@ export const BUILDING_MODELS: Record<BuildingShape, BuildingModelSpec> = {
 // preloaded once the config has loaded — `GamePage` awaits them via
 // `getAreModelsLoaded`, which receives their URLs at that point.
 
-// The models known at module load: every enemy, the player base, and the
-// rubble props (all static — no config lookup — so they preload with the
-// enemies, which also keeps the level editor, which has no loading gate, from
-// ever showing the base's primitive fallback or the props' box fallback for
-// long).
+// Boss body models are level-config-driven (`boss.model`), so their URLs are
+// not known at module load. They are shipped as a fixed set, so they preload
+// at boot — but they are deliberately NOT part of the readiness gate: a boss
+// only spawns at wave 4, long after the loading screen dismisses, so it is
+// never on the board at the first visible frame and gating on it would only
+// delay the loading screen (and a stalled boss download would hold every
+// level, even ones with no boss). The boot preload caches the GLB well before
+// the first boss render, so the boss never shows its fallback sphere.
+const BOSS_MODEL_URLS = [
+  "assets/models/ferryman.glb?v=2",
+  "assets/models/coil_runner.glb?v=1",
+] as const;
+
+// The models the readiness gate waits on: every enemy, the player base, the
+// rubble props, and the building kits (all static — no config lookup — so they
+// also keep the level editor, which has no loading gate, from ever showing the
+// base's primitive fallback or the props' box fallback for long). The boss
+// models are preloaded but not gated (see above).
 const BOOT_MODEL_URLS = [
   ...Object.values(ENEMY_MODELS).map((model) => model.url),
   BASE_MODEL.url,
@@ -127,13 +140,16 @@ const BOOT_MODEL_URLS = [
   ...Object.values(BUILDING_MODELS).map((model) => model.url),
 ];
 
-// Kick off the enemy and base GLB downloads the moment the module is first
-// evaluated (app boot, outside the Canvas) so the first wave of any enemy type
-// and the base at every path end never suspend the whole scene into the
-// loading screen. Guarded for the node test environment, which has no network
-// and never mounts the game scene.
+// Everything preloaded at boot: the gated set plus the boss models.
+const PRELOAD_MODEL_URLS = [...BOOT_MODEL_URLS, ...BOSS_MODEL_URLS];
+
+// Kick off the enemy, base, and boss GLB downloads the moment the module is
+// first evaluated (app boot, outside the Canvas) so the first wave of any
+// enemy type, the base at every path end, and the first boss render never
+// suspend the whole scene into the loading screen. Guarded for the node test
+// environment, which has no network and never mounts the game scene.
 if (!import.meta.env["VITEST"]) {
-  for (const url of BOOT_MODEL_URLS) {
+  for (const url of PRELOAD_MODEL_URLS) {
     useGLTF.preload(url);
   }
 }

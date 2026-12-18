@@ -1,4 +1,4 @@
-import type { World } from "koota";
+import { cacheQuery, type World } from "koota";
 
 import type { Enemy } from "../../types/game";
 import {
@@ -13,6 +13,12 @@ import { Position, type PositionData } from "../traits/position";
 import { createWorldRegistry } from "../../../utils/worldRegistry";
 
 type EnemyRow = [EnemyStateData, EnemyMotionData, PositionData];
+
+// The hot enemy query, cached at module scope (the README's `cacheQuery`
+// pattern): the registry refresh and the snapshot reads run every frame (tower
+// targeting, projectile homing), and the cached ref skips the per-call query
+// hashing.
+const enemyQuery = cacheQuery(IsEnemy, EnemyState, EnemyMotion, Position);
 
 const copyEnemyFromRow = (
   enemy: Enemy,
@@ -54,7 +60,7 @@ const copyEnemyFromRow = (
 };
 
 const enemyRegistry = createWorldRegistry<number, Enemy, EnemyRow>({
-  query: (world) => world.query(IsEnemy, EnemyState, EnemyMotion, Position),
+  query: (world) => world.query(enemyQuery),
   key: ([state]) => state.id,
   create: ([state, motion, position]) =>
     toEnemySnapshot(state, motion, position),
@@ -63,22 +69,18 @@ const enemyRegistry = createWorldRegistry<number, Enemy, EnemyRow>({
 
 export const getEnemySnapshots = (world: World): Enemy[] => {
   const enemies: Enemy[] = [];
-  world
-    .query(IsEnemy, EnemyState, EnemyMotion, Position)
-    .readEach(([state, motion, position]) => {
-      enemies.push(toEnemySnapshot(state, motion, position));
-    });
+  world.query(enemyQuery).readEach(([state, motion, position]) => {
+    enemies.push(toEnemySnapshot(state, motion, position));
+  });
   return enemies;
 };
 
 export const getEnemiesById = (world: World): Map<number, Enemy> => {
   const byId = new Map<number, Enemy>();
-  world
-    .query(IsEnemy, EnemyState, EnemyMotion, Position)
-    .readEach(([state, motion, position]) => {
-      const enemy = toEnemySnapshot(state, motion, position);
-      byId.set(enemy.id, enemy);
-    });
+  world.query(enemyQuery).readEach(([state, motion, position]) => {
+    const enemy = toEnemySnapshot(state, motion, position);
+    byId.set(enemy.id, enemy);
+  });
   return byId;
 };
 

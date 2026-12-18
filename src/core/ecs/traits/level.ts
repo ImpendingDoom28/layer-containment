@@ -3,10 +3,14 @@ import { trait } from "koota";
 import type {
   BossConfig,
   Building,
+  CanyonConfig,
   EnemyType,
   PathWaypoint,
+  Projectile,
   WaveConfig,
+  WaterBody,
 } from "../../types/game";
+import type { TileBlockage } from "../../../utils/tilePlacement";
 
 /**
  * Tags the single level entity: the level's static, load-time data that the
@@ -97,3 +101,67 @@ export const LevelEnemyWeights = trait(
   (): Record<EnemyType, number> | null => null
 );
 export type LevelEnemyWeightsData = Record<EnemyType, number> | null;
+
+/**
+ * AoS: the level's water bodies with recalculated world coordinates (the
+ * same recalculation the level store performs at load: `gridX`/`gridZ` cells
+ * baked into world-space positions). The view's `Ground`, `WaterBasin`,
+ * `WaterSurface` and the occupancy masks read them from here instead of the
+ * level store — the world is the single source of truth for the level's
+ * statics, sim and view alike.
+ */
+export const LevelWaters = trait((): WaterBody[] => []);
+export type LevelWatersData = WaterBody[];
+
+/**
+ * AoS: the level's canyon tiles (`gridX`/`gridZ` cells). The view's
+ * `CanyonBasin`, `CanyonTile` and the occupancy masks read them from here.
+ */
+export const LevelCanyons = trait((): CanyonConfig[] => []);
+export type LevelCanyonsData = CanyonConfig[];
+
+/**
+ * AoS: the precomputed static tile blockage (paths, water, canyons,
+ * buildings) for the loaded level. Built once per load by
+ * `initializeLevelState` and stamped here, so the tower placement action and
+ * the placement overlay read O(1) masks from the world instead of the level
+ * store's copy (and the action becomes testable on a plain `testWorld`).
+ */
+export const LevelBlockage = trait((): TileBlockage | null => null);
+export type LevelBlockageData = TileBlockage | null;
+
+/**
+ * AoS: the level's showcase projectiles (the testing level's static row —
+ * the frozen visuals the live instanced pool does not draw, since no tower
+ * fires them). The `StaticProjectiles` renderer reads them from here instead
+ * of the level store — the world is the single source of truth for the
+ * level's statics, sim and view alike.
+ */
+export const LevelProjectiles = trait((): Projectile[] => []);
+export type LevelProjectilesData = Projectile[];
+
+/**
+ * SoA: the load's monotonic id (the level store's `levelEnterRun` counter),
+ * stamped here so the world-side reveal gate can match a reveal's `run`
+ * against the current load without reading the store. Every (re)load gets a
+ * fresh id, so a stale reveal left by a previous scene can never match.
+ */
+export const LevelRun = trait({ run: 0 });
+
+/**
+ * AoS: the level's comet reveal — `null` when no reveal is in flight, else
+ * the load's `run`, its `phase` (`armed` = the comet is still in flight,
+ * `revealed` = it has struck and the portals are rising) and the view-clock
+ * time the impact landed (`revealedAt`). The `CometStrike` orchestrator arms
+ * it and flips it to `revealed`; the wave-1 gate (`revealSettle`) and the
+ * main-menu ambient spawner read it to hold the first spawns until the
+ * portals have settled. Torn down with the level entity, so a stale reveal
+ * from a previous load can never leak into the next one.
+ */
+export type CometReveal = {
+  run: number;
+  phase: "armed" | "revealed";
+  revealedAt?: number;
+};
+export const CometReveal = trait((): CometReveal | null => null);
+export type CometRevealData = CometReveal | null;

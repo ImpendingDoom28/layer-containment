@@ -68,6 +68,7 @@ describe("ecs pipeline portability (testWorld + one level entity, zero zustand)"
     // The single `spawnLevelEntity` call is the entire level setup: the paths,
     // grid, and radius are published on the world entity, nothing else.
     levelActions(testWorld).spawnLevelEntity({
+      run: 1,
       gridSize: 10,
       radius: 50,
       gridOffset: 0,
@@ -78,6 +79,10 @@ describe("ecs pipeline portability (testWorld + one level entity, zero zustand)"
       boss: null,
       buildings: [],
       enemyWeights: null,
+      waters: [],
+      canyons: [],
+      blockage: null,
+      projectiles: [],
       quests: [],
     });
   });

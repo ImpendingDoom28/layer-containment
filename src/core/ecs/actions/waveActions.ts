@@ -8,7 +8,7 @@ import { getLevel } from "../selectors/level";
 import { runPortalNextEnemySizeSystem } from "../systems/portalNextEnemySizeSystem";
 import { GameConfigEnemyUpgrades } from "../traits/gameConfig";
 import { IsRun, UpgradeStack } from "../traits/gameRun";
-import { useLevelStore } from "../../stores/useLevelStore";
+import { CometReveal, IsLevel, LevelRun } from "../traits/level";
 import { WaveCounter } from "../traits/runProgress";
 import { IsTower, PlacedBetweenWaves } from "../traits/tower";
 import {
@@ -134,9 +134,14 @@ export const waveActions = createActions((world) => ({
     // is false (`runWaveSystem` keeps that in sync with the settle timer
     // every frame), but this early return also guards any programmatic start.
     if (currentWave === 0) {
-      const { cometReveal, levelEnterRun } = useLevelStore.getState();
+      const levelEntity = world.queryFirst(IsLevel);
+      const cometReveal = levelEntity?.get(CometReveal) ?? null;
+      const levelRun = levelEntity?.get(LevelRun)?.run ?? 0;
+      // A stale reveal from a previous level (a different run id) must not
+      // hold this level's wave 1 — it belongs to a level that is no longer
+      // loaded.
       const currentReveal =
-        cometReveal && cometReveal.run === levelEnterRun ? cometReveal : null;
+        cometReveal && cometReveal.run === levelRun ? cometReveal : null;
       const readiness = world.queryFirst(IsWaveState)?.get(WaveReadiness);
       // `armed` (comet in flight) is always blocked; after the impact, only
       // start once the portals have settled (`revealSettled`, maintained by

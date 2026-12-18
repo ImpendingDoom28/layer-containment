@@ -90,6 +90,7 @@ describe("runPortalNextEnemySizeSystem", () => {
     // The system reads the level's paths from the `IsLevel` entity (no store
     // in the sim).
     levelActions(testWorld).spawnLevelEntity({
+      run: 1,
       gridSize: 10,
       radius: 50,
       gridOffset: 0,
@@ -100,6 +101,10 @@ describe("runPortalNextEnemySizeSystem", () => {
       boss: null,
       buildings: [],
       enemyWeights: null,
+      waters: [],
+      canyons: [],
+      blockage: null,
+      projectiles: [],
       quests: [],
     });
     useGameStore.setState({

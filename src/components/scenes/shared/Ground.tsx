@@ -7,11 +7,7 @@ import {
   SphereGeometry,
 } from "three";
 
-import {
-  canyonsSelector,
-  gridSizeSelector,
-  useLevelStore,
-} from "../../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import {
   tileSizeSelector,
   useGameStore,
@@ -392,8 +388,11 @@ export const Ground: FC<GroundProps> = memo(
     canyons: canyonsProp,
     waters: watersProp,
   }: GroundProps) => {
-    const storeGridSize = useLevelStore(gridSizeSelector);
-    const storeCanyons = useLevelStore(canyonsSelector);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source); the props still win for
+    // the editor, which passes its draft level.
+    const { gridSize: storeGridSize, canyons: storeCanyons } =
+      useLevelStatics();
     const tileSize = useGameStore(tileSizeSelector);
     const gridSize = gridSizeProp ?? storeGridSize;
     const canyons = canyonsProp ?? storeCanyons;

@@ -4,7 +4,7 @@ import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 import type { LevelConfigData } from "../configs/levelConfig";
 import { world } from "../ecs/world";
-import { IsLevel } from "../ecs/traits/level";
+import { CometReveal, IsLevel } from "../ecs/traits/level";
 import { LevelQuests } from "../ecs/traits/quest";
 import { useGameStore } from "./useGameStore";
 import { useLevelStore } from "./useLevelStore";
@@ -56,7 +56,7 @@ const levelData: LevelConfigData = {
   enemyWeights: null,
 };
 
-describe("useLevelStore comet reveal", () => {
+describe("useLevelStore level load", () => {
   let unsubscribe: (() => void) | undefined;
   const received: LevelEnteredData[] = [];
 
@@ -99,8 +99,9 @@ describe("useLevelStore comet reveal", () => {
     ]);
     // The store does not arm the reveal itself — the scene's CometStrike
     // orchestrator does, so a level loaded by a scene without a comet (the
-    // testing level) is unaffected.
-    expect(useLevelStore.getState().cometReveal).toBe(null);
+    // testing level) is unaffected. The reveal now lives on the world's
+    // `IsLevel` entity, so the store field is gone.
+    expect(world.queryFirst(IsLevel)?.get(CometReveal)).toBe(null);
   });
 
   it("bumps the load id per load and keeps it monotonic across resetLevelState", () => {
@@ -113,12 +114,10 @@ describe("useLevelStore comet reveal", () => {
     expect(runA).toBe(baseline + 1);
 
     // A reset preserves the monotonic id (so a restart gets a fresh id) and
-    // clears any in-flight reveal.
-    useLevelStore.getState().setCometReveal({ run: runA, phase: "armed" });
-    expect(useLevelStore.getState().cometReveal?.phase).toBe("armed");
+    // tears down the level entity (with its reveal).
     useLevelStore.getState().resetLevelState(world);
     expect(useLevelStore.getState().levelEnterRun).toBe(runA);
-    expect(useLevelStore.getState().cometReveal).toBe(null);
+    expect(world.queryFirst(IsLevel)).toBeUndefined();
 
     // The next load gets a strictly higher id, so a restart replays the
     // comet reveal even on the same level.

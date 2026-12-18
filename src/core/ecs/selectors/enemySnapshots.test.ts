@@ -8,6 +8,7 @@ import { refreshEnemyRegistry } from "./enemySnapshots";
 
 const basicLevel = () =>
   levelActions(testWorld).spawnLevelEntity({
+    run: 1,
     gridSize: 8,
     radius: 50,
     gridOffset: 0,
@@ -23,6 +24,10 @@ const basicLevel = () =>
     boss: null,
     buildings: [],
     enemyWeights: null,
+    waters: [],
+    canyons: [],
+    blockage: null,
+    projectiles: [],
     quests: [],
   });
 

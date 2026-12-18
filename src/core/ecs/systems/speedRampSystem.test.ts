@@ -57,6 +57,7 @@ const makeEnemy = (id: number, overrides: Partial<Enemy> = {}): Enemy => ({
 
 const spawnLevel = (): void =>
   levelActions(testWorld).spawnLevelEntity({
+    run: 1,
     gridSize: 10,
     radius: 50,
     gridOffset: 0,
@@ -67,6 +68,10 @@ const spawnLevel = (): void =>
     boss: null,
     buildings: [],
     enemyWeights: null,
+    waters: [],
+    canyons: [],
+    blockage: null,
+    projectiles: [],
     quests: [],
   });
 

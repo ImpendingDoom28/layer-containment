@@ -3,8 +3,8 @@ import { useEffect, useRef } from "react";
 
 import { enemyActions } from "../../../../core/ecs/actions/enemyActions";
 import { useGameStore } from "../../../../core/stores/useGameStore";
-import { useLevelStore } from "../../../../core/stores/useLevelStore";
 import { IsRun } from "../../../../core/ecs/traits/gameRun";
+import { IsLevel, LevelProjectiles, LevelWaves } from "../../../../core/ecs/traits/level";
 import { WaveCounter } from "../../../../core/ecs/traits/runProgress";
 import { world } from "../../../../core/ecs/world";
 import { isBase } from "../../../../core/ecs/traits/base";
@@ -51,7 +51,11 @@ export const StressOverlay = ({
     const tick = () => {
       const s = statsRef.current;
       const gameStatus = useGameStore.getState().gameStatus;
-      const level = useLevelStore.getState();
+      // The level's statics live on the world's `IsLevel` entity now (the
+      // simulation and the view read the same source).
+      const levelEntity = world.queryFirst(IsLevel);
+      const levelWaves = levelEntity?.get(LevelWaves);
+      const levelProjectiles = levelEntity?.get(LevelProjectiles);
       // The run's wave counter lives on the `IsRun` entity now (the wave
       // system and the wave actions read/write it from the world).
       const currentWave = world.queryFirst(IsRun)?.get(WaveCounter)
@@ -75,11 +79,11 @@ export const StressOverlay = ({
       const lines = [
         `STATUS       ${gameStatus}`,
         `RUN          ${runCount + 1}`,
-        `WAVE         ${currentWave}/${level.totalWaves}`,
+        `WAVE         ${currentWave}/${levelWaves?.totalWaves ?? 0}`,
         `ENEMIES      ${enemiesAlive} alive`,
         `KILLED       ${killed}`,
         `TOWERS       ${towersAlive}`,
-        `PROJECTILES  ${level.projectiles.length}`,
+        `PROJECTILES  ${levelProjectiles?.length ?? 0}`,
         `BASE HP      ${
           baseHealth
             ? `${baseHealth.currentHealth}/${baseHealth.maxHealth}`

@@ -8,10 +8,7 @@ import {
   towerTypesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import {
-  totalWavesSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { IsLevel, LevelWaves } from "../../core/ecs/traits/level";
 import { useQuests } from "../../core/hooks/useQuests";
 import { useQueryFirst, useTrait } from "koota/react";
 
@@ -73,7 +70,12 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
   // show up in the stats table automatically.
   const towerTypes = useGameStore(towerTypesSelector);
   const enemyTypes = useGameStore(enemyTypesSelector);
-  const totalWaves = useLevelStore(totalWavesSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source): the wave plan comes off
+  // the level entity.
+  const levelEntity = useQueryFirst(IsLevel);
+  const levelWaves = useTrait(levelEntity, LevelWaves);
+  const totalWaves = levelWaves?.totalWaves ?? 0;
   const { quests: questConfigs, counters: questCounters } = useQuests();
 
   // Keep the overlay mounted through its exit animation: `hasOpened` stays

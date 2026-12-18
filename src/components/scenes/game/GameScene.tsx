@@ -18,14 +18,7 @@ import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { FocusDim } from "../../entities/effects/FocusDim";
 import { PlanetVeins } from "../../entities/effects/PlanetVeins";
-import {
-  canyonsSelector,
-  gridOffsetSelector,
-  gridSizeSelector,
-  pathWaypointsSelector,
-  useLevelStore,
-  watersSelector,
-} from "../../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import {
   pathWidthSelector,
   pathYOffsetSelector,
@@ -55,11 +48,11 @@ export const GameScene: React.FC<GameSceneProps> = ({
   gameStatus,
   onSellTower,
 }) => {
-  const pathWaypoints = useLevelStore(pathWaypointsSelector);
-  const gridSize = useLevelStore(gridSizeSelector);
-  const waters = useLevelStore(watersSelector);
-  const canyons = useLevelStore(canyonsSelector);
-  const gridOffset = useLevelStore(gridOffsetSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source); the level store keeps only
+  // the load lifecycle (error, retry, hover, comet reveal).
+  const { gridSize, gridOffset, pathWaypoints, waters, canyons } =
+    useLevelStatics();
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
   const pathYOffset = useGameStore(pathYOffsetSelector);

@@ -2,7 +2,6 @@ import { createActions, type Entity, type World } from "koota";
 import type { Object3D } from "three";
 
 import { tileToWorldCoordinate } from "../../../utils/levelEditor";
-import { gameEvents } from "../../../utils/eventEmitter";
 import { recomputeTowerStatsForWorld } from "../systems/relayBuffSystem";
 import { getTowerPlacementDenyReason } from "../../utils/towerPlacementDenyReason";
 import { getTowerSellPrice } from "../../utils/towerSellPrice";
@@ -34,14 +33,15 @@ import {
 } from "../traits/tower";
 import { Position } from "../traits/position";
 import type { TowerTargeting, TowerType } from "../../types/game";
-import { GameEvent } from "../../types/enums/events";
+import { GameConfigScalars, GameConfigTowerTypes } from "../traits/gameConfig";
 import {
-  GameConfigScalars,
-  GameConfigTowerTypes,
-} from "../traits/gameConfig";
-import { towerPlacedReceipt, towerSoldReceipt } from "../traits/event";
-
-import { useLevelStore } from "../../stores/useLevelStore";
+  towerPlacedReceipt,
+  towerSoldReceipt,
+  uiActionDeniedReceipt,
+} from "../traits/event";
+import { getLevel } from "../selectors/level";
+import { getTowersFromWorld } from "../selectors/towerSnapshots";
+import { getTilePlacementState } from "../../../utils/tilePlacement";
 
 /** Tower id → entity registry; internal to the tower domain. */
 const towerEntitiesById = new Map<number, Entity>();
@@ -175,50 +175,47 @@ export const towerActions = createActions((world) => ({
     const cfg = (world.get(GameConfigTowerTypes) ?? null)?.[type] ?? null;
     if (!cfg || !scalars) return undefined;
 
-    // The balance lives on the run entity (the world is the source of truth);
-    // the store keeps only the static placement data (grid size, blockage).
+    // The balance lives on the run entity and the placement statics (grid
+    // size, blockage) on the level entity — the world is the source of truth
+    // for both now, so the placement check reads them from there instead of
+    // the level store's cache.
     // The check reads the balance *after* the receipts already raised this
     // frame (a second placement in the same frame must see the first one's
     // committed debit), so `getEffectiveBalance` — not the raw balance.
     const balance = getEffectiveBalance(world);
-    const levelStore = useLevelStore.getState();
-    const placementState = levelStore.getTilePlacementState(gridX, gridZ);
+    const level = getLevel(world);
+    const gridSize = level?.gridSize ?? 0;
+    const placementState = getTilePlacementState({
+      gridX,
+      gridZ,
+      blockage: level?.blockage ?? null,
+      towers: getTowersFromWorld(world),
+    });
     const denyReason = getTowerPlacementDenyReason(
       balance >= cfg.cost,
       placementState
     );
     if (denyReason) {
-      const x = tileToWorldCoordinate(
-        gridX,
-        levelStore.gridSize,
-        scalars.tileSize
+      const x = tileToWorldCoordinate(gridX, gridSize, scalars.tileSize);
+      const z = tileToWorldCoordinate(gridZ, gridSize, scalars.tileSize);
+      // The rejection is a world-state transition: raise the receipt (the
+      // event sink drains it onto the bus in the same frame) instead of
+      // emitting `gameEvents` directly. The scene plays the blocked-tile
+      // ripple only when the rejected action points at an on-field tile (the
+      // ripple reads x/z only), so the position rides only for blocked tiles.
+      world.spawn(
+        uiActionDeniedReceipt({
+          reason: denyReason,
+          towerType: type,
+          elementId: towerShopRowElementId(type),
+          worldPosition: denyReason === "blocked_tile" ? { x, z } : null,
+        })
       );
-      const z = tileToWorldCoordinate(
-        gridZ,
-        levelStore.gridSize,
-        scalars.tileSize
-      );
-      gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
-        reason: denyReason,
-        towerType: type,
-        elementId: towerShopRowElementId(type),
-        // The scene plays the blocked-tile ripple only when the rejected
-        // action points at an on-field tile (the ripple reads x/z only).
-        worldPosition: denyReason === "blocked_tile" ? { x, z } : undefined,
-      });
       return undefined;
     }
 
-    const x = tileToWorldCoordinate(
-      gridX,
-      levelStore.gridSize,
-      scalars.tileSize
-    );
-    const z = tileToWorldCoordinate(
-      gridZ,
-      levelStore.gridSize,
-      scalars.tileSize
-    );
+    const x = tileToWorldCoordinate(gridX, gridSize, scalars.tileSize);
+    const z = tileToWorldCoordinate(gridZ, gridSize, scalars.tileSize);
     const entity = spawnTowerEntity(
       world,
       id,

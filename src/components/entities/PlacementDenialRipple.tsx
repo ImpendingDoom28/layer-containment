@@ -17,12 +17,7 @@ import {
   towerHeightSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import {
-  buildingsSelector,
-  gridSizeSelector,
-  pathWaypointsSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
 import { useNextId } from "../../core/hooks/utils/useNextId";
 import { DeniedPlacementRippleFX } from "./effects/DeniedPlacementRippleFX";
@@ -134,10 +129,10 @@ type DeniedPlacementRipple = {
  * listen to), one-shot, and capped by `MAX_ACTIVE_RIPPLES`.
  */
 export const PlacementDenialRipple = memo(() => {
-  const gridSize = useLevelStore(gridSizeSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source).
+  const { gridSize, buildings, pathWaypoints } = useLevelStatics();
   const towers = useTowerSnapshots();
-  const buildings = useLevelStore(buildingsSelector);
-  const pathWaypoints = useLevelStore(pathWaypointsSelector);
   const tileSize = useGameStore(tileSizeSelector);
   const towerHeight = useGameStore(towerHeightSelector);
   const { getNextId } = useNextId();

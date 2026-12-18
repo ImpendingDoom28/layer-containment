@@ -14,10 +14,8 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import {
-  projectilesSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { IsLevel, LevelProjectiles } from "../../core/ecs/traits/level";
+import { useQueryFirst, useTrait } from "koota/react";
 import type { Projectile as ProjectileInstance } from "../../core/types/game";
 
 // Shared unit geometries, scaled per instance: a unit sphere (single/aoe
@@ -104,7 +102,11 @@ type StaticProjectilesProps = {
  */
 export const StaticProjectiles: FC<StaticProjectilesProps> = memo(
   ({ yOffset = 0.5 }) => {
-    const projectiles = useLevelStore(projectilesSelector);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source): the showcase projectiles
+    // come off the level entity.
+    const levelEntity = useQueryFirst(IsLevel);
+    const projectiles = useTrait(levelEntity, LevelProjectiles) ?? [];
 
     return (
       <group name="static-projectiles">

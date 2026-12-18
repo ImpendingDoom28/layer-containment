@@ -116,7 +116,7 @@ export const runWaveSystem = (
   // production the two clocks coincide, so the fallback keeps this exact.
   const revealSettled =
     currentWave === 0
-      ? isRevealSettled(frame.viewTimeSeconds ?? frame.simulationTimeSeconds)
+      ? isRevealSettled(world, frame.viewTimeSeconds ?? frame.simulationTimeSeconds)
       : true;
   // The derived view state (the readiness flags) is published on a dedicated
   // wave-state entity (the `IsWaveState` tag + the `WaveReadiness` SoA); the

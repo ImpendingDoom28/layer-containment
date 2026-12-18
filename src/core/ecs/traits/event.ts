@@ -17,9 +17,11 @@ import type {
  * projects it onto the event bus that the audio and FX consumers subscribe to.
  *
  * Every receipt is a world-state transition the sim owns: a kill, a leak, a
- * dodge, a base hit, a wave start, a tower place/sell, a win, a loss.
- * View-driven signals that are not world state (money, level enter, pause,
- * UI, touch, the comet impact) stay direct emits.
+ * dodge, a base hit, a wave start, a tower place/sell, a win, a loss, a
+ * rejected placement. View-driven signals that are not world state (money,
+ * level enter, pause, button/touch UI, the comet impact) stay direct emits —
+ * including the UI denials the view raises itself; only the placement action's
+ * rejections (world state) ride a receipt.
  *
  * All receipts are AoS (a fresh payload object per entity): several carry a
  * nested `worldPosition` (or an optional one) and SoA traits hold primitives
@@ -222,4 +224,26 @@ export type UpgradeGateRequestData = { upgradeIds: EnemyUpgradeId[] };
 
 export const upgradeGateRequest = trait((): UpgradeGateRequestData => ({
   upgradeIds: [],
+}));
+
+/**
+ * A player action the simulation rejected (an unaffordable or blocked tower
+ * placement): the placement action raises this receipt instead of emitting
+ * `UI_ACTION_DENIED` directly, and the event sink drains it (the audio, HUD
+ * shake, and ripple consumers keep listening on the bus). View-driven denials
+ * that are not world state (button presses, hold-button feedback) stay direct
+ * emits — see the header comment.
+ */
+export type UiActionDeniedReceiptData = {
+  reason: "insufficient_funds" | "blocked_tile";
+  towerType: TowerType;
+  elementId: string;
+  worldPosition: { x: number; z: number } | null;
+};
+
+export const uiActionDeniedReceipt = trait((): UiActionDeniedReceiptData => ({
+  reason: "insufficient_funds",
+  towerType: "basic",
+  elementId: "",
+  worldPosition: null,
 }));

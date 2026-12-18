@@ -8,7 +8,9 @@ import { statsActions } from "../ecs/actions/statsActions";
 import { runActions } from "../ecs/actions/runActions";
 import { runMoneyActions } from "../ecs/actions/moneyActions";
 import { runMoneySystem } from "../ecs/systems/moneySystem";
+import { runEventSink } from "../ecs/systems/eventSinkSystem";
 import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
+import { levelActions } from "../ecs/actions/levelActions";
 import { towerActions } from "../ecs/actions/towerActions";
 import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { moneySpentRequest } from "../ecs/traits/stats";
@@ -21,6 +23,7 @@ import type { TowerConfig, TowerType } from "../types/game";
 import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 import { tileToWorldCoordinate } from "../../utils/levelEditor";
+import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import type { LevelSystem } from "./useLevelSystem";
 import { useLevelSystem } from "./useLevelSystem";
 
@@ -43,12 +46,11 @@ const makeTowerConfig = (id: TowerType, cost: number): TowerConfig => ({
   muzzle: { turretNode: "Azimuth", muzzle: { x: 0, y: 0.3731, z: 1.071 } },
 });
 
-// Spawns a tower entity on the singleton game `world` — the store's
-// `getTilePlacementState` reads tower occupancy from that world, so a fixture
-// tower that must block placement lives there (the hook under test acts on
-// `testWorld`).
+// Spawns a tower entity on `testWorld` — the placement check reads tower
+// occupancy from the world the action runs on, so a fixture tower that must
+// block placement lives there (the hook under test acts on `testWorld`).
 const spawnTowerOnGameWorld = (id: number, gridX: number, gridZ: number) => {
-  towerActions(world).spawnTower(
+  towerActions(testWorld).spawnTower(
     id,
     "basic",
     gridX,
@@ -77,18 +79,24 @@ const seedRun = (balance = 100): void => {
   runMoneyActions(testWorld).startRunMoney(balance);
 };
 
-
 // Folds any pending money receipts so a placement's spend lands on the
 // balance before the assertion reads it (the pipeline's fold step).
 const foldMoney = (): void => {
   runMoneySystem(testWorld);
 };
 
+// Drains the event receipts a placement raised (the pipeline's sink step) so
+// the denial reaches the bus the spy listens on. A placement raises the
+// `uiActionDeniedReceipt` instead of emitting `UI_ACTION_DENIED` directly, so
+// the test models the frame boundary by running the sink once.
+const drainEvents = (): void => {
+  runEventSink(testWorld);
+};
+
 beforeEach(() => {
   deniedSpy.mockClear();
-  // Both worlds are module singletons: `world`'s fixture towers and
-  // `testWorld`'s placed towers leak across tests, so clear them every time.
-  towerActions(world).clearAllTowers();
+  // Both worlds are module singletons: `testWorld`'s placed towers and
+  // fixture towers leak across tests, so clear them every time.
   towerActions(testWorld).clearAllTowers();
   useLevelStore.getState().resetLevelState(world);
   // The placement validation reads the run's money balance from the world, so
@@ -97,6 +105,27 @@ beforeEach(() => {
   useLevelStore.setState({
     gridSize: 8,
     pathWaypoints: [],
+  });
+  // The placement validation reads the level's statics (grid size, blockage)
+  // from the world's `IsLevel` entity now, so the fixture spawns one on
+  // `testWorld` (the hook under test acts on that world).
+  levelActions(testWorld).spawnLevelEntity({
+    run: 1,
+    gridSize: 8,
+    radius: getPlanetRadius(8, 1),
+    gridOffset: 0,
+    tileSize: 1,
+    pathWaypoints: [],
+    totalWaves: 0,
+    waveConfigs: [],
+    boss: null,
+    buildings: [],
+    enemyWeights: null,
+    waters: [],
+    canyons: [],
+    blockage: null,
+    projectiles: [],
+    quests: [],
   });
   useGameStore.setState({
     towerTypes: {
@@ -107,10 +136,8 @@ beforeEach(() => {
     towerHeight: 1,
   });
   // The simulation reads the tower catalog from the world, so the fixture
-  // publishes it after the store change (like the level load does). Both
-  // worlds: the hook acts on `testWorld`, the fixture towers live on `world`.
+  // publishes it after the store change (like the level load does).
   publishGameConfigToWorld(testWorld);
-  publishGameConfigToWorld(world);
 
   gameEvents.on(GameEvent.UI_ACTION_DENIED, (data) => deniedSpy(data));
 });
@@ -134,6 +161,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(3, 3, "basic");
 
+      drainEvents();
       expect(ok).toBe(false);
       expect(deniedSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -154,6 +182,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(3, 3, "basic");
 
+      drainEvents();
       expect(ok).toBe(false);
       expect(deniedSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -176,6 +205,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(0, 0, "basic");
 
+      drainEvents();
       expect(ok).toBe(false);
       expect(deniedSpy).toHaveBeenCalledWith({
         reason: "insufficient_funds",
@@ -195,6 +225,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(0, 0, "laser");
 
+      drainEvents();
       expect(ok).toBe(false);
       expect(deniedSpy).not.toHaveBeenCalled();
     } finally {
@@ -209,6 +240,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(1, 1, "basic");
 
+      drainEvents();
       expect(ok).toBe(true);
       expect(deniedSpy).not.toHaveBeenCalled();
       expect(getTowersFromWorld(testWorld)).toHaveLength(1);
@@ -261,6 +293,7 @@ describe("useLevelSystem.placeTower denial feedback", () => {
     try {
       const ok = system.placeTower(2, 2, "basic");
 
+      drainEvents();
       expect(ok).toBe(false);
       expect(deniedSpy).toHaveBeenCalledWith({
         reason: "insufficient_funds",

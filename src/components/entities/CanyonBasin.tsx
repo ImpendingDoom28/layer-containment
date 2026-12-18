@@ -6,11 +6,7 @@ import {
   MeshStandardMaterial,
 } from "three";
 
-import {
-  canyonsSelector,
-  gridSizeSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import { tileSizeSelector, useGameStore } from "../../core/stores/useGameStore";
 import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import {
@@ -58,8 +54,11 @@ export type CanyonBasinProps = {
 
 export const CanyonBasin: FC<CanyonBasinProps> = memo(
   ({ canyons: canyonsProp, gridSize: gridSizeProp }: CanyonBasinProps) => {
-    const storeCanyons = useLevelStore(canyonsSelector);
-    const storeGridSize = useLevelStore(gridSizeSelector);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source); the props still win for
+    // the editor, which passes its draft level.
+    const { gridSize: storeGridSize, canyons: storeCanyons } =
+      useLevelStatics();
     const canyons = canyonsProp ?? storeCanyons;
     const gridSize = gridSizeProp ?? storeGridSize;
     const tileSize = useGameStore(tileSizeSelector);

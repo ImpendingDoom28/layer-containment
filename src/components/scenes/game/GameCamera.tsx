@@ -7,11 +7,7 @@ import {
   Vector3,
 } from "three";
 import { PerspectiveCamera } from "@react-three/drei";
-import {
-  gridOffsetSelector,
-  gridSizeSelector,
-  useLevelStore,
-} from "../../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import {
   tileSizeSelector,
   useGameStore,
@@ -119,9 +115,10 @@ export const GameCamera = ({
   shouldStopCamera,
   paused,
 }: GameCameraProps) => {
-  const gridSize = useLevelStore(gridSizeSelector);
+  // The level's statics live on the world's `IsLevel` entity now (the
+  // simulation and the view read the same source).
+  const { gridSize, gridOffset } = useLevelStatics();
   const tileSize = useGameStore(tileSizeSelector);
-  const gridOffset = useLevelStore(gridOffsetSelector);
 
   const { camera, gl } = useThree();
   const moveState = useRef({

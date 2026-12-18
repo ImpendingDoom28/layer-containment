@@ -2,11 +2,7 @@ import { FC, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import { DoubleSide, Mesh, MeshStandardMaterial } from "three";
 
-import {
-  gridSizeSelector,
-  useLevelStore,
-  watersSelector,
-} from "../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import { tileSizeSelector, useGameStore } from "../../core/stores/useGameStore";
 import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import {
@@ -40,8 +36,10 @@ export type WaterBasinProps = {
 
 export const WaterBasin: FC<WaterBasinProps> = memo(
   ({ waters: watersProp, gridSize: gridSizeProp }: WaterBasinProps) => {
-    const storeWaters = useLevelStore(watersSelector);
-    const storeGridSize = useLevelStore(gridSizeSelector);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source); the props still win for
+    // callers that pass their own level data.
+    const { gridSize: storeGridSize, waters: storeWaters } = useLevelStatics();
     const waters = watersProp ?? storeWaters;
     const gridSize = gridSizeProp ?? storeGridSize;
     const tileSize = useGameStore(tileSizeSelector);

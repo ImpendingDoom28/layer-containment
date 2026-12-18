@@ -17,23 +17,15 @@ import { freezeSubtree } from "../../utils/freezeSubtree";
 import { createPathMaterial } from "../../utils/pathMaterial";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import { GUINextWavePreview } from "../gui/GUINextWavePreview";
-import {
-  cometRevealSelector,
-  gridSizeSelector,
-  levelEnterRunSelector,
-  pathWaypointsSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
+import { CometReveal, IsLevel, LevelRun } from "../../core/ecs/traits/level";
 import {
   pathWidthSelector,
   pathYOffsetSelector,
   tileSizeSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
-import {
-  IsWaveState,
-  PortalNextEnemySize,
-} from "../../core/ecs/traits/wave";
+import { IsWaveState, PortalNextEnemySize } from "../../core/ecs/traits/wave";
 import { IsRun, UpgradeStack } from "../../core/ecs/traits/gameRun";
 import type { PathWaypoint } from "../../core/types/game";
 import { countUpgradePicks } from "../../utils/enemyUpgradeTierEffects";
@@ -86,12 +78,19 @@ export const Path: FC<PathProps> = memo(
     gridSize: gridSizeProp,
     showEndpoints = true,
   }) => {
-    const storePathWaypoints = useLevelStore(pathWaypointsSelector);
-    const storeGridSize = useLevelStore(gridSizeSelector);
+    // The level's statics live on the world's `IsLevel` entity now (the
+    // simulation and the view read the same source); the props still win for
+    // callers that pass their own level data.
+    const { gridSize: storeGridSize, pathWaypoints: storePathWaypoints } =
+      useLevelStatics();
     const pathWaypoints = pathWaypointsProp ?? storePathWaypoints;
     const gridSize = gridSizeProp ?? storeGridSize;
-    const cometReveal = useLevelStore(cometRevealSelector);
-    const levelEnterRun = useLevelStore(levelEnterRunSelector);
+    // The comet reveal is world state too: the `CometStrike` orchestrator
+    // writes it onto the `IsLevel` entity and the portals read it here, so a
+    // stale reveal from a previous scene can never match the level's `run`.
+    const levelEntity = useQueryFirst(IsLevel);
+    const cometReveal = useTrait(levelEntity, CometReveal) ?? null;
+    const levelRun = useTrait(levelEntity, LevelRun)?.run ?? 0;
     const tileSize = useGameStore(tileSizeSelector);
     const pathYOffset = useGameStore(pathYOffsetSelector);
     const pathWidth = useGameStore(pathWidthSelector);
@@ -396,7 +395,7 @@ export const Path: FC<PathProps> = memo(
             // to the current load (`run` matches the level's id), so a stale
             // reveal left behind by a previous scene is ignored.
             entry={
-              cometReveal !== null && cometReveal.run === levelEnterRun
+              cometReveal !== null && cometReveal.run === levelRun
                 ? { run: cometReveal.run, phase: cometReveal.phase }
                 : null
             }

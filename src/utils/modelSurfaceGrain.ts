@@ -77,17 +77,40 @@ ${TERRAIN_NOISE_GLSL}`
   return mat;
 };
 
+// One grain clone per source material, keyed by uuid, cached for the session
+// (the same lifetime as the cached GLTF). The clone carries the grain shader,
+// so re-using it across instances means the shader compiles once and every
+// model of a type shares the same weathered look — and toggling a setting that
+// rebuilds the model re-points at the same clone instead of leaking a fresh one
+// per instance. Survives the session, never disposed (the R3F `<primitive>`
+// never disposes its children); bounded by the number of distinct non-emissive
+// GLB materials (a handful).
+const grainMaterialCache = new Map<string, MeshStandardMaterial>();
+
+const getGrainMaterial = (
+  original: MeshStandardMaterial
+): MeshStandardMaterial => {
+  const key = original.uuid;
+  let grain = grainMaterialCache.get(key);
+  if (!grain) {
+    grain = applyGrain(original);
+    grainMaterialCache.set(key, grain);
+  }
+  return grain;
+};
+
 /**
  * Applies the shared regolith grain to every mesh on `root` (a prepared model
- * clone). Each material is cloned first, so the GLTF's shared materials are
- * never mutated — the clone only takes a reference to the (cloned) material.
- * Emissive-bearing materials (the per-type "energy" accents) are skipped: the
- * grain is for the physical armor, and the energy strips must stay clean so the
- * palette discipline reads clearly. Returns the number of materials treated.
+ * clone). Each material is re-pointed at a per-source-material grain clone
+ * (cached for the session), so the GLTF's shared materials are never mutated —
+ * the clone only takes a reference to the (cached) grain material. Emissive-
+ * bearing materials (the per-type "energy" accents) are skipped: the grain is
+ * for the physical armor, and the energy strips must stay clean so the palette
+ * discipline reads clearly. Returns the number of distinct source materials
+ * treated, so callers can skip the pass when nothing matched.
  */
 export const applyModelSurfaceGrain = (root: Object3D): number => {
-  const treated = new Map<MeshStandardMaterial, MeshStandardMaterial>();
-  let count = 0;
+  const treated = new Set<string>();
   root.traverse((obj) => {
     const mesh = obj as { isMesh?: boolean; material?: unknown };
     if (!mesh.isMesh) return;
@@ -104,15 +127,10 @@ export const applyModelSurfaceGrain = (root: Object3D): number => {
       ) {
         return material;
       }
-      let clone = treated.get(material);
-      if (!clone) {
-        clone = applyGrain(material);
-        treated.set(material, clone);
-      }
-      return clone;
+      treated.add(material.uuid);
+      return getGrainMaterial(material);
     });
     mesh.material = Array.isArray(mesh.material) ? remapped : remapped[0];
-    count += 1;
   });
-  return count;
+  return treated.size;
 };

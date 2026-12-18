@@ -40,6 +40,7 @@ import { isBase } from "../traits/base";
 import { damageRequest } from "../traits/damage";
 import { slowRequest } from "../traits/slow";
 import { EnemyPhase } from "../traits/phase";
+import { EnemyRegeneration } from "../traits/regeneration";
 import { SpeedRamp } from "../traits/speedRamp";
 
 /** Enemy id → entity registry; internal to the enemy domain. */
@@ -92,8 +93,6 @@ const enemyToState = (enemyData: Enemy): EnemyStateData => ({
 
 const enemyToMotion = (enemyData: Enemy): EnemyMotionData => ({
   pathProgress: enemyData.pathProgress,
-  // Sentinel "no baseline yet" — see lastRegenTick in traits/enemy.ts.
-  lastRegenTick: -1,
   hasReachedEnd: false,
   speedRampDistance: 0,
 });
@@ -233,6 +232,13 @@ export const enemyActions = createActions((world) => ({
     // its first pass, so the trait here is just the "has the behavior" marker.
     if (enemyData.phase) {
       entity.add(EnemyPhase);
+    }
+    // Same for the regenerating tick state: only enemies whose config defines
+    // a `regeneration` carry it (the EnemyRegenerationSystem baselines the
+    // timestamp on its first pass, so the trait is the "has the behavior"
+    // marker); the flat HP/sec rate stays on the cold `EnemyState`.
+    if (enemyData.regeneration !== undefined && enemyData.regeneration > 0) {
+      entity.add(EnemyRegeneration);
     }
     // Same for the speed ramp: only enemies whose config defines one carry
     // the ability (the SpeedRampSystem advances it; the movement system

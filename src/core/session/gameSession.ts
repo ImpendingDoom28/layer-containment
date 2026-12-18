@@ -18,6 +18,7 @@ import { runDamageSystem } from "../ecs/systems/damageSystem";
 import { runEventSink } from "../ecs/systems/eventSinkSystem";
 import { runEnemyDeathSystem } from "../ecs/systems/enemyDeathSystem";
 import { runEnemyMovementSystem } from "../ecs/systems/enemyMovementSystem";
+import { runEnemyRegenerationSystem } from "../ecs/systems/enemyRegenerationSystem";
 import { runEnemySplitSystem } from "../ecs/systems/enemySplitSystem";
 import {
   runBaseDefeatSystem,
@@ -278,6 +279,7 @@ export const createGameSession = ({
           canFinish: frame.canResolveGameplay,
         }
       ),
+    regenEnemies: (time: number) => runEnemyRegenerationSystem(world, time),
     healEnemies: (time: number) => runMedicHealPulseSystem(world, time),
     corrupterAura: () => runCorrupterAuraSystem(world),
     fireTowers: towerCombat.tick,

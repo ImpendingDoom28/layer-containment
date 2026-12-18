@@ -15,6 +15,14 @@ export type SimulationPipelineSystems = {
    */
   speedRamp: () => void;
   moveEnemies: (frame: SimulationFrame) => void;
+  /**
+   * Ticks the regenerating enemies' health on the simulation clock. Runs in
+   * the gameplay-resolvable group, before `moveEnemies` (the regen tick is a
+   * cold `EnemyState` write that stays off the movement pass's hot path) and
+   * before the tower fire / damage pass (a healed enemy must not be hit below
+   * the health it just recovered).
+   */
+  regenEnemies: (simulationTimeSeconds: number) => void;
   healEnemies: (simulationTimeSeconds: number) => void;
   /**
    * Projects the Corrupters' fields onto the tower set (adds/removes
@@ -71,6 +79,7 @@ export const runSimulationPipeline = (
     // freezes on pause, like slow expiry and heal pulses) and before movement
     // so the frame's movement uses the fresh solid/phase speed.
     systems.applyPhase(frame.simulationTimeSeconds);
+    systems.regenEnemies(frame.simulationTimeSeconds);
     systems.healEnemies(frame.simulationTimeSeconds);
   }
   systems.applyEffects();

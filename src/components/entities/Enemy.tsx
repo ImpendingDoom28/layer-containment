@@ -244,10 +244,15 @@ export const Enemy: FC<EnemyProps> = memo(
           phaseMaterialRefs.current = null;
         }
         phaseFadingRef.current = false;
+        // Only an *interrupted* pop-out needs its transform reset: a spawn that
+        // already settled keeps its completed stamp and rest pose, so restarting
+        // it would replay the pop on a walking enemy.
+        if (spawnInFadingRef.current) {
+          spawnInStartRef.current = -1;
+          spawnInLiftRef.current = 0;
+          if (meshRef.current) meshRef.current.scale.setScalar(1);
+        }
         spawnInFadingRef.current = false;
-        spawnInStartRef.current = -1;
-        spawnInLiftRef.current = 0;
-        if (meshRef.current) meshRef.current.scale.setScalar(1);
       }
       bodyModelRef.current = object;
     }, []);

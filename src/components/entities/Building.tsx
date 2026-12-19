@@ -10,7 +10,6 @@ import {
 import { BUILDING_MODELS } from "../../constants/models";
 import type { Building as BuildingInstance } from "../../core/types/game";
 import { bakeStaticModel } from "../../utils/bakeStaticModel";
-import { applyModelSurfaceGrain } from "../../utils/modelSurfaceGrain";
 import { GUIDebugInfo } from "../gui/GUIDebugInfo";
 import { ModelLoader } from "./ModelLoader";
 import { PrimitiveBuilding } from "./PrimitiveBuilding";
@@ -120,9 +119,6 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
         height,
         yawForBuilding(building.id)
       );
-      // The shared regolith grain weathers the building's armor so it reads as
-      // stone sitting on the planet, matching the terrain tiles.
-      applyModelSurfaceGrain(group);
       return group;
     },
     [width, depth, height, building.id]

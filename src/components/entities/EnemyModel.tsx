@@ -21,7 +21,6 @@ import {
 } from "../../core/stores/useSettingsStore";
 import { bakeStaticModel } from "../../utils/bakeStaticModel";
 import { unifyEnergyAccents } from "../../utils/unifyEnergyAccents";
-import { applyModelSurfaceGrain } from "../../utils/modelSurfaceGrain";
 import { ModelLoader } from "./ModelLoader";
 
 // Shared, cached scratch vectors for the one-time recenter math (enemies
@@ -121,9 +120,6 @@ export const EnemyModel: FC<EnemyModelProps> = memo(
         if (unifiedEnergy) {
           unifyEnergyAccents(group);
         }
-        // The shared regolith grain weathers the armor so the enemy reads as
-        // stone sitting on the planet.
-        applyModelSurfaceGrain(group);
         return group;
       },
       [size, unifiedEnergy]

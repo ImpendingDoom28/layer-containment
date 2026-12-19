@@ -16,7 +16,6 @@ import {
   useSettingsStore,
 } from "../../core/stores/useSettingsStore";
 import { unifyEnergyAccents } from "../../utils/unifyEnergyAccents";
-import { applyModelSurfaceGrain } from "../../utils/modelSurfaceGrain";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import { ModelLoader } from "./ModelLoader";
 
@@ -244,12 +243,6 @@ export const TowerModel: FC<TowerModelProps> = memo(
         const group = prepareTowerModel(source, size);
         if (unifiedEnergy && variant === "solid") {
           unifyEnergyAccents(group);
-        }
-        if (variant === "solid") {
-          // The shared regolith grain weathers the armor so the tower reads as
-          // stone sitting on the planet; skipped for the ghost preview (its
-          // materials are re-pointed below anyway).
-          applyModelSurfaceGrain(group);
         }
         if (variant !== "solid") {
           const materials = getPreviewMaterials(source, type, variant);

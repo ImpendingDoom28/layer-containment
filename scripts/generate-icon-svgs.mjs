@@ -106,6 +106,7 @@ const COLOR_VARIANTS = {
   Gauge: ["orange"],
   Ghost: ["muted"],
   Heart: ["muted"],
+  Lock: ["muted"],
   HeartPulse: ["green", "yellow", "red"],
   Keyboard: ["primary"],
   Pencil: ["muted"],

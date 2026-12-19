@@ -306,6 +306,30 @@ describe("enemyMovementSystem", () => {
     expect(getEnemySnapshots(testWorld)[0]?.health).toBe(100);
   });
 
+  it("does not bank healing while the enemy sits at full health", () => {
+    // A full-health enemy's regen is skipped every frame, so the baseline
+    // must still advance — otherwise the next injury heals for all the
+    // idle time in one burst (the stacking bug).
+    const entity = enemyActions(testWorld).spawnEnemy(
+      makeEnemy(1, { health: 100, maxHealth: 100, regeneration: 10 })
+    );
+
+    // t=0: baseline established at 0 (full health, no heal).
+    run(0.2, 0);
+    expect(motionOf(entity).lastRegenTick).toBeCloseTo(0);
+
+    // The enemy idles at full health for 5s: the baseline keeps advancing
+    // with it (the regen block is gated on `health < maxHealth`).
+    run(0.2, 5);
+    expect(motionOf(entity).lastRegenTick).toBeCloseTo(5);
+
+    // t=5.15: injured down to 80, then healed — 10 * 0.15 = 1.5, NOT the
+    // 5s of banking the stale baseline would have credited.
+    enemyActions(testWorld).damageEnemy(1, 20);
+    run(0.2, 5.15);
+    expect(stateOf(entity).health).toBeCloseTo(81.5);
+  });
+
   it("does not heal a mid-simulation spawn for time before it spawned", () => {
     // Simulation time is already at 30s when this injured regenerating
     // enemy spawns. The first movement pass must only establish the

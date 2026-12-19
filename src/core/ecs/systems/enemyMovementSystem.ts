@@ -204,19 +204,24 @@ export const runEnemyMovementSystem = (
       // Regeneration: discrete ticks on the cold trait. The first pass
       // (lastRegenTick = -1) only establishes the baseline at the current
       // simulation time — no healing for time before the enemy spawned.
-      if (
-        state.regeneration &&
-        state.regeneration > 0 &&
-        state.health < state.maxHealth
-      ) {
+      // The baseline must advance on every tick even at full health: with
+      // the heal gated on `health < maxHealth` alone, a full-health enemy
+      // would freeze the baseline, and the next injury would heal for all
+      // the idle time in one burst.
+      if (state.regeneration && state.regeneration > 0) {
         if (motion.lastRegenTick < 0) {
           motion.lastRegenTick = effectiveTime;
         } else {
           const elapsed = effectiveTime - motion.lastRegenTick;
           if (elapsed >= REGEN_TICK_INTERVAL) {
             motion.lastRegenTick = effectiveTime;
-            const healAmount = state.regeneration * elapsed;
-            state.health = Math.min(state.maxHealth, state.health + healAmount);
+            if (state.health < state.maxHealth) {
+              const healAmount = state.regeneration * elapsed;
+              state.health = Math.min(
+                state.maxHealth,
+                state.health + healAmount
+              );
+            }
           }
         }
       }

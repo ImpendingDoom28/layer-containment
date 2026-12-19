@@ -18,14 +18,6 @@ import {
 import { flatFieldToSphereSurface } from "../../../utils/planetSurfaceMapping";
 import { getLevel } from "../selectors/level";
 
-/**
- * Regeneration is applied as discrete ticks (<= 10 per second) instead of
- * every frame. A health write is a cold-trait change event, so ticking at
- * 10 Hz keeps per-frame work off the hottest path while the health bar
- * stays visually smooth.
- */
-const REGEN_TICK_INTERVAL = 0.1;
-
 // The movement query, cached at module scope (the README's `cacheQuery`
 // pattern): it runs every frame over every enemy, and the cached ref skips the
 // per-call query hashing.
@@ -196,35 +188,10 @@ export const runEnemyMovementSystem = (
           state.pathIndex,
           motion.pathProgress
         );
-        position.x = waypoint.x;
-        position.y = waypoint.y;
-        position.z = waypoint.z;
-      }
-
-      // Regeneration: discrete ticks on the cold trait. The first pass
-      // (lastRegenTick = -1) only establishes the baseline at the current
-      // simulation time — no healing for time before the enemy spawned.
-      // The baseline must advance on every tick even at full health: with
-      // the heal gated on `health < maxHealth` alone, a full-health enemy
-      // would freeze the baseline, and the next injury would heal for all
-      // the idle time in one burst.
-      if (state.regeneration && state.regeneration > 0) {
-        if (motion.lastRegenTick < 0) {
-          motion.lastRegenTick = effectiveTime;
-        } else {
-          const elapsed = effectiveTime - motion.lastRegenTick;
-          if (elapsed >= REGEN_TICK_INTERVAL) {
-            motion.lastRegenTick = effectiveTime;
-            if (state.health < state.maxHealth) {
-              const healAmount = state.regeneration * elapsed;
-              state.health = Math.min(
-                state.maxHealth,
-                state.health + healAmount
-              );
-            }
-          }
+          position.x = waypoint.x;
+          position.y = waypoint.y;
+          position.z = waypoint.z;
         }
-      }
     });
 
   for (const id of reachedEndIds) {

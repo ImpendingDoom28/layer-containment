@@ -10,9 +10,10 @@ import { trait, type TraitRecord } from "koota";
  * `nextTransitionAt` is the pause-adjusted simulation timestamp of the next
  * solid↔phase flip; `-1` means "no baseline yet" — the first PhaseSystem pass
  * sets it to `spawnTime + solidSeconds` without flipping, mirroring the
- * `lastRegenTick` sentinel (a `0` baseline would credit a mid-game spawn with a
- * full solid window before it exists). While already phased it holds the
- * timestamp of the return to solid; the boss bar renders it as the countdown.
+ * `lastRegenTick` sentinel on `EnemyRegeneration` (a `0` baseline would credit
+ * a mid-game spawn with a full solid window before it exists). While already
+ * phased it holds the timestamp of the return to solid; the boss bar renders it
+ * as the countdown.
  */
 export const EnemyPhase = trait({
   isPhased: false,

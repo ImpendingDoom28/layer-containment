@@ -272,82 +272,6 @@ describe("enemyMovementSystem", () => {
     expect(motionOf(entity).pathProgress).toBe(progressBefore);
   });
 
-  it("applies regeneration as discrete ticks capped at max health", () => {
-    const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { health: 50, regeneration: 10, pathProgress: 0, x: 0 })
-    );
-
-    // t=0: first pass only establishes the regen baseline (lastRegenTick
-    // -1 -> 0), no heal.
-    run(0.2, 0);
-    expect(stateOf(entity).health).toBe(50);
-
-    // t=0.15: 0.15s elapsed >= 0.1 tick interval -> heal 10 * 0.15 = 1.5.
-    run(0.2, 0.15);
-    expect(stateOf(entity).health).toBeCloseTo(51.5);
-    expect(motionOf(entity).lastRegenTick).toBeCloseTo(0.15);
-
-    // t=0.24: only 0.09s since last tick -> no heal yet.
-    run(0.01, 0.24);
-    expect(stateOf(entity).health).toBeCloseTo(51.5);
-  });
-
-  it("caps regeneration at max health", () => {
-    enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { health: 99, regeneration: 10 })
-    );
-
-    // First pass establishes the baseline at t=0.15 (no heal yet).
-    run(0.2, 0.15);
-    expect(getEnemySnapshots(testWorld)[0]?.health).toBe(99);
-
-    // Second pass: 0.15s elapsed -> heal 1.5, capped at max health 100.
-    run(0.2, 0.3);
-    expect(getEnemySnapshots(testWorld)[0]?.health).toBe(100);
-  });
-
-  it("does not bank healing while the enemy sits at full health", () => {
-    // A full-health enemy's regen is skipped every frame, so the baseline
-    // must still advance — otherwise the next injury heals for all the
-    // idle time in one burst (the stacking bug).
-    const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { health: 100, maxHealth: 100, regeneration: 10 })
-    );
-
-    // t=0: baseline established at 0 (full health, no heal).
-    run(0.2, 0);
-    expect(motionOf(entity).lastRegenTick).toBeCloseTo(0);
-
-    // The enemy idles at full health for 5s: the baseline keeps advancing
-    // with it (the regen block is gated on `health < maxHealth`).
-    run(0.2, 5);
-    expect(motionOf(entity).lastRegenTick).toBeCloseTo(5);
-
-    // t=5.15: injured down to 80, then healed — 10 * 0.15 = 1.5, NOT the
-    // 5s of banking the stale baseline would have credited.
-    enemyActions(testWorld).damageEnemy(1, 20);
-    run(0.2, 5.15);
-    expect(stateOf(entity).health).toBeCloseTo(81.5);
-  });
-
-  it("does not heal a mid-simulation spawn for time before it spawned", () => {
-    // Simulation time is already at 30s when this injured regenerating
-    // enemy spawns. The first movement pass must only establish the
-    // baseline — healing 10/s for 30s would instantly max its health.
-    const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { health: 50, regeneration: 10 })
-    );
-
-    run(0.2, 30);
-
-    expect(stateOf(entity).health).toBe(50);
-    expect(motionOf(entity).lastRegenTick).toBeCloseTo(30);
-
-    // Subsequent ticks heal normally: 30.15 -> 0.15s elapsed, heal 1.5.
-    run(0.2, 30.15);
-    expect(stateOf(entity).health).toBeCloseTo(51.5);
-  });
-
   it("keeps the facing aligned to the direction of travel", () => {
     const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
@@ -415,35 +339,5 @@ describe("enemyMovementSystem", () => {
     // At the jump time the telegraph has expired, so the enemy moves again.
     run(0.2, 1.2);
     expect(motionOf(entity).pathProgress).toBeCloseTo((10 * 0.2) / 10, 5);
-  });
-
-  it("keeps regeneration ticking while a path-swap telegraph is freezing movement", () => {
-    const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { health: 50, regeneration: 10, pathProgress: 0, x: 0 })
-    );
-    // A pending cross: the jump fires at t = 0.2, so the enemy stands still
-    // until then (and would otherwise keep walking).
-    entity.add(
-      PathSwap({
-        swaps: [],
-        nextSwap: 0,
-        telegraphReadyAt: 0.2,
-        lastCrossAt: 0,
-      })
-    );
-
-    // t=0: frozen, establishes the regen baseline (no heal).
-    run(0.2, 0);
-    expect(motionOf(entity).pathProgress).toBe(0);
-    expect(stateOf(entity).health).toBe(50);
-
-    // t=0.1: still frozen — the enemy holds, but healing keeps ticking.
-    run(0.2, 0.1);
-    expect(motionOf(entity).pathProgress).toBe(0);
-    expect(stateOf(entity).health).toBeCloseTo(51); // 10 * 0.1s
-
-    // The freeze ends at t=0.2: the enemy walks again.
-    run(0.2, 0.3);
-    expect(motionOf(entity).pathProgress).toBeGreaterThan(0);
   });
 });

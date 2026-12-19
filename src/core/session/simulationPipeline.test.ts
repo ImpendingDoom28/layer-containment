@@ -21,6 +21,7 @@ const createSystems = (calls: string[]): SimulationPipelineSystems => ({
   pathSwap: () => calls.push("path-swap"),
   speedRamp: () => calls.push("speed-ramp"),
   moveEnemies: () => calls.push("movement"),
+  regenEnemies: () => calls.push("regen"),
   healEnemies: () => calls.push("heal"),
   corrupterAura: () => calls.push("corrupter-aura"),
   fireTowers: () => calls.push("towers"),
@@ -44,6 +45,7 @@ describe("runSimulationPipeline", () => {
     expect(calls).toEqual([
       "slow",
       "phase",
+      "regen",
       "heal",
       "effects",
       "death",

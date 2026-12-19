@@ -15,6 +15,9 @@ export const en = {
     motionBlur: "Motion blur (camera)",
     motionBlurHint:
       "A light radial smear while you move the camera, so fast moves feel physical instead of teleporting. Automatically off on software (CPU) renderers and under reduced motion.",
+    unifiedEnergy: "Unified energy accents",
+    unifiedEnergyHint:
+      "Recolors every tower and enemy glow to the planet's cyan energy ramp, so all the powered elements speak one language instead of thirteen. Off keeps the per-type colors.",
     language: "Language",
     audio: "Audio",
     mute: "Mute",

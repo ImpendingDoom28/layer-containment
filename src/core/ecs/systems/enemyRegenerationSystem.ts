@@ -27,7 +27,9 @@ const enemyRegenerationQuery = cacheQuery(EnemyState, EnemyRegeneration);
  * healing, so an enemy never heals for time before it spawned. The baseline
  * must advance on every frame even at full health — gating the heal on
  * `health < maxHealth` alone would freeze the baseline, and the next injury
- * would heal for all the idle time in one burst.
+ * would heal for all the idle time in one burst. A frame that spans several
+ * whole intervals applies one pulse per interval and keeps the fractional
+ * remainder on the baseline, so a stalled frame never drops pulses.
  *
  * `updateEach` persists the in-place mutation of the iterated records (koota
  * re-writes the state objects it handed to the callback after it runs), so the
@@ -57,10 +59,16 @@ export const runEnemyRegenerationSystem = (
       const elapsed = effectiveTime - regen.lastRegenTick;
       if (elapsed < interval) return;
 
-      regen.lastRegenTick = effectiveTime;
+      // A stalled frame can span several whole intervals (the simulation
+      // forwards effective time without substeps), so apply one pulse per
+      // elapsed interval and keep the fractional remainder on the baseline —
+      // consuming the whole elapsed period would silently drop the extra
+      // pulses.
+      const pulses = Math.floor(elapsed / interval);
+      regen.lastRegenTick += pulses * interval;
       if (state.health >= state.maxHealth) return;
 
-      const healAmount = state.maxHealth * percent;
+      const healAmount = state.maxHealth * percent * pulses;
       state.health = Math.min(state.maxHealth, state.health + healAmount);
     });
 };

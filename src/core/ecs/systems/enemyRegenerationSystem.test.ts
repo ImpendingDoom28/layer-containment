@@ -55,6 +55,26 @@ describe("enemyRegenerationSystem", () => {
     expect(entity.get(EnemyState)!.health).toBeCloseTo(60);
   });
 
+  it("applies one pulse per elapsed whole interval on a delayed pass", () => {
+    // A stalled frame can span several intervals: the system must heal one
+    // pulse per elapsed whole interval and keep the fractional remainder on
+    // the baseline (consuming the whole elapsed period would drop pulses).
+    const entity = enemyActions(testWorld).spawnEnemy(
+      makeEnemy(1, { health: 50, regenPercent: 0.05, regenInterval: 2.5 })
+    );
+
+    runEnemyRegenerationSystem(testWorld, 0);
+    // 6.3s elapsed = 2 whole intervals (5s) + 1.3s remainder: heal 2 * 5 = 10,
+    // baseline advances to 5 (not 6.3), so the next pulse lands at 7.5.
+    runEnemyRegenerationSystem(testWorld, 6.3);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(60);
+    expect(entity.get(EnemyRegeneration)!.lastRegenTick).toBeCloseTo(5);
+
+    runEnemyRegenerationSystem(testWorld, 7.5);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(65);
+    expect(entity.get(EnemyRegeneration)!.lastRegenTick).toBeCloseTo(7.5);
+  });
+
   it("caps the heal at max health", () => {
     const entity = enemyActions(testWorld).spawnEnemy(
       makeEnemy(1, { health: 99, regenPercent: 0.05, regenInterval: 2.5 })

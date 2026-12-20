@@ -9,6 +9,26 @@ import { CONTROLS_INTRO_SEEN_KEY } from "./fixtures/navigation";
 import { CI_EXPECT_TIMEOUT_MS } from "./ciOptions";
 import { expect, test } from "./test";
 
+// Dismisses the title screen (any key press fades it out and starts the camera
+// flight). The update-ready reload guard can re-mount the intro after a single
+// dismissal (the reload mounts a fresh document whose intro has not been
+// dismissed yet), so retry the press until the intro is actually hidden — the
+// wait is bounded by the overall timeout, and a re-mounted intro simply gets
+// another press.
+const dismissIntro = async (page: Page) => {
+  const intro = page.getByTestId("main-menu-intro");
+  await expect
+    .poll(
+      async () => {
+        if (!(await intro.isVisible().catch(() => false))) return true;
+        await page.keyboard.press("Space");
+        return false;
+      },
+      { timeout: 30_000 }
+    )
+    .toBe(true);
+};
+
 // PWA: manifest + icon links in the shell, and service worker registration
 // in a production build. This suite runs against `vite preview` (see
 // pwa/playwright.config.ts), where the SW registration guard (production +
@@ -152,8 +172,7 @@ const bootMenu = async (page: Page) => {
   const play = page.getByRole("button", { name: "Play" });
   await expect(intro.or(play)).toBeVisible({ timeout: 30_000 });
   if (await intro.isVisible().catch(() => false)) {
-    await page.keyboard.press("Space");
-    await expect(intro).toBeHidden({ timeout: 30_000 });
+    await dismissIntro(page);
   }
   await expect(play).toBeVisible({ timeout: 30_000 });
 };
@@ -352,8 +371,7 @@ test.describe("PWA versioned cache and updates", () => {
     const play = page.getByRole("button", { name: "Play" });
     await expect(intro.or(play)).toBeVisible({ timeout: 30_000 });
     if (await intro.isVisible().catch(() => false)) {
-      await page.keyboard.press("Space");
-      await expect(intro).toBeHidden({ timeout: 30_000 });
+      await dismissIntro(page);
     }
 
     // Start a run. The v1 Play button is only visible on the plain main menu

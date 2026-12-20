@@ -24,24 +24,26 @@ const {
 // surface turns beneath the logo (the planet reads as rotating).
 const TITLE_ORBIT_SPEED = 0.03;
 
-const easeInOutCubic = (value: number): number =>
-  value < 0.5
-    ? 4 * value * value * value
-    : 1 - Math.pow(-2 * value + 2, 3) / 2;
+// Smoothstep-style ease with zero slope at both ends (3t² - 2t³). Used for the
+// flight's ease-in and ease-out segments.
+const easeSmooth = (value: number): number =>
+  value * value * (3 - 2 * value);
 
 // Piecewise progress: ease in over the first `easeStart`, cruise through the
-// middle at full speed, ease out over the last `easeEnd`. Keeps the camera
-// from starting or landing at a jarring velocity.
+// middle at full speed, ease out over the last `easeEnd`. The three segments
+// are joined with matching slopes (all zero at the ease ends, all 1 in the
+// cruise) so the camera neither starts nor lands at a jarring velocity, and
+// there are no abrupt speed changes at the segment boundaries.
 const flightProgress = (raw: number): number => {
   const easedSpan = 1 - easeStart - easeEnd;
   if (raw <= easeStart) {
-    return easeStart * easeInOutCubic(raw / easeStart);
+    return easeStart * easeSmooth(raw / easeStart);
   }
   if (raw <= easeStart + easedSpan) {
     return easeStart + (raw - easeStart);
   }
   const tail = (raw - easeStart - easedSpan) / easeEnd;
-  return easeStart + easedSpan + easeEnd * easeInOutCubic(tail);
+  return easeStart + easedSpan + easeEnd * (1 - easeSmooth(1 - tail));
 };
 
 export const MainMenuCamera: FC = () => {
@@ -72,6 +74,19 @@ export const MainMenuCamera: FC = () => {
     camera.position.set(startRadius, startHeight, 0);
     camera.lookAt(0, 0, 0);
   }, [camera]);
+
+  // Reduced motion skips the whole title sequence: no drift, no flight. As
+  // soon as the game is ready, snap the camera to the orbit pose and finish
+  // the intro without waiting for input, so the menu appears on its own.
+  useEffect(() => {
+    if (!reducedMotion) return;
+    const { radius, height } = MAIN_MENU_CAMERA_CONFIG;
+    angleRef.current = 0;
+    camera.position.set(radius, height, 0);
+    camera.lookAt(0, 0, 0);
+    useMainMenuIntroStore.getState().startIntroFlight();
+    useMainMenuIntroStore.getState().markIntroFinished();
+  }, [reducedMotion, camera]);
 
   // Reset the flight clock whenever the player dismisses the title screen.
   useEffect(() => {
@@ -117,16 +132,6 @@ export const MainMenuCamera: FC = () => {
       camera.position.z = Math.sin(angleRef.current) * startRadius;
       camera.position.y = startHeight;
       camera.lookAt(0, 0, 0);
-      return;
-    }
-
-    // Reduced motion: no flight — snap straight to the orbit pose and let
-    // the menu appear at once.
-    if (reducedMotion) {
-      angleRef.current = 0;
-      camera.position.set(radius, height, 0);
-      camera.lookAt(0, 0, 0);
-      useMainMenuIntroStore.getState().markIntroFinished();
       return;
     }
 

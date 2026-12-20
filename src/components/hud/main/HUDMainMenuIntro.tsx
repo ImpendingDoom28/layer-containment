@@ -114,6 +114,15 @@ export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
     };
   }, [isExiting, reducedMotion, notifyExited]);
 
+  // Under reduced motion the camera has already snapped to the orbit pose and
+  // the intro is finished without any input (see MainMenuCamera), so this
+  // overlay must not linger waiting for a dismiss that will never come.
+  useEffect(() => {
+    if (introFinished) {
+      notifyExited();
+    }
+  }, [introFinished, notifyExited]);
+
   const handleAnimationEnd = useCallback(
     (event: AnimationEvent<HTMLDivElement>) => {
       if (
@@ -165,13 +174,13 @@ export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
         <div className="flex flex-col items-center gap-2">
           <UITypography
             variant="h1"
-            className="text-center text-5xl font-extralight tracking-[0.35em] md:text-7xl"
+            className="text-center text-2xl font-extralight tracking-[0.35em] sm:text-5xl md:text-7xl"
           >
             {title[0]?.toUpperCase()}
           </UITypography>
           <UITypography
             variant="h1"
-            className="text-center text-5xl font-extralight tracking-[0.35em] text-primary md:text-7xl"
+            className="text-center text-2xl font-extralight tracking-[0.35em] text-primary sm:text-5xl md:text-7xl"
           >
             {title[1]?.toUpperCase() ?? ""}
           </UITypography>

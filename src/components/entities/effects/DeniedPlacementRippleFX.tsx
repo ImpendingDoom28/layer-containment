@@ -10,7 +10,6 @@ import {
   type Group,
 } from "three";
 
-import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import { getCssColorValue } from "../../ui/lib/cssUtils";
 
@@ -108,16 +107,18 @@ type DeniedPlacementRippleFXProps = {
  * Played alongside the existing camera/HUD denial shake and noise cue.
  *
  * The X is one additive shader plane (a unit disc, laid on the planet surface
- * above the tile's top surface), animated in `useFrame` on the pause-aware
- * simulation clock — the effect freezes with the world on pause. The plane is
- * raycast-disabled and mounted only for the ~0.5 s of the effect, so it costs
- * nothing while idle. Under `prefers-reduced-motion` it holds a static pose
- * (the X still shows why the tile is blocked, nothing animates), then fades
- * out and finishes like the animated version.
+ * above the tile's top surface), animated in `useFrame` on the wall clock —
+ * denial feedback is not world motion, so it always plays out within ~0.5 s of
+ * real time even while the world is stopped (paused), where the simulation
+ * clock freezes and would otherwise leave the X stuck at progress 0 (invisible
+ * until resume). The plane is raycast-disabled and mounted only for the ~0.5 s
+ * of the effect, so it costs nothing while idle. Under
+ * `prefers-reduced-motion` it holds a static pose (the X still shows why the
+ * tile is blocked, nothing animates), then fades out and finishes like the
+ * animated version.
  */
 export const DeniedPlacementRippleFX: FC<DeniedPlacementRippleFXProps> = memo(
   ({ position, quaternion, tileSize, onComplete }) => {
-    const { getSimulationTime } = useSimulationClock();
     const reducedMotion = useReducedMotion();
 
     const groupRef = useRef<Group>(null);
@@ -164,10 +165,14 @@ export const DeniedPlacementRippleFX: FC<DeniedPlacementRippleFXProps> = memo(
 
     useFrame((state) => {
       if (doneRef.current) return;
-      const simTime = getSimulationTime(state.clock.elapsedTime);
+      // Wall-clock time, not the pause-aware simulation clock: the X must
+      // always play out within ~0.5 s of real time, even while the world is
+      // stopped (the sim clock freezes there, which would leave the X stuck
+      // at progress 0 — invisible — until the player resumes).
+      const now = state.clock.elapsedTime;
 
-      startTimeRef.current ??= simTime;
-      const elapsed = simTime - startTimeRef.current;
+      startTimeRef.current ??= now;
+      const elapsed = now - startTimeRef.current;
 
       if (reducedMotion) {
         // Static mid-dissolve pose: the X shows, nothing animates; it is

@@ -102,7 +102,6 @@ export const HUDLevelPicker: FC<HUDLevelPickerProps> = ({
           </UITypography>
         )}
         {entries?.map(({ id, data }, index) => {
-          const waveCount = data.waveConfigs.length;
           const title = data.label.trim() || data.name.trim() || id;
           const description = data.description.trim();
           const unlocked = isLevelUnlocked(index);
@@ -162,14 +161,16 @@ export const HUDLevelPicker: FC<HUDLevelPickerProps> = ({
                         {title}
                       </UITypography>
                     </UICardTitle>
-                    {description ? (
+                    {unlocked && description ? (
                       <UICardDescription className="p-0 line-clamp-2">
                         {description}
                       </UICardDescription>
                     ) : null}
-                    <UICardDescription className="p-0">
-                      {t("menu.waves", { count: waveCount })}
-                    </UICardDescription>
+                    {unlocked && (
+                      <UICardDescription className="p-0">
+                        {t("menu.waves", { count: data.waveConfigs.length })}
+                      </UICardDescription>
+                    )}
                   </div>
                 </UICardContent>
               </UICard>

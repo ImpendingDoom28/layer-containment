@@ -106,8 +106,10 @@ export const EnemyModel: FC<EnemyModelProps> = memo(
   ({ type, size, fallback, onModelReady, model: modelOverride }) => {
     const model: EnemyModelSpec = modelOverride ?? ENEMY_MODELS[type];
     const prepare = useCallback(
-      (source: Object3D) =>
-        prepareModel(source, size * 2, ENEMY_MODEL_ROTATION_Y),
+      (source: Object3D) => {
+        const group = prepareModel(source, size * 2, ENEMY_MODEL_ROTATION_Y);
+        return group;
+      },
       [size]
     );
     return (

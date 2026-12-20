@@ -1,7 +1,7 @@
 import { FC, useEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
-import { DirectionalLight, PCFSoftShadowMap } from "three";
+import { DirectionalLight, FogExp2, PCFSoftShadowMap } from "three";
 
 import {
   shadowsEnabledSelector,
@@ -28,6 +28,15 @@ const SHADOW_MAP_SIZE = 2048;
 const HEMISPHERE_SKY_COLOR = "#2b6f80";
 const HEMISPHERE_GROUND_COLOR = "#4a4a52";
 const RIM_LIGHT_COLOR = "#7fb4ff";
+
+// Aerial perspective: a faint horizon haze so the planet's far rim fades
+// toward the sky instead of meeting it at a hard edge. Exponential fog (not
+// linear) so the density stays low across the board — the play area (10–26
+// units from the camera) barely tints, while the far rim (40+ units) softens
+// into the sky. The color is the sky's own cyan, dimmed toward the horizon so
+// it reads as distance, not a fog machine.
+const FOG_COLOR = "#1d4e5c";
+const FOG_DENSITY = 0.012;
 
 // The kit's machinery materials are metallic (graphite 0.72 / machined edges
 // 0.78 / base gunmetal 0.82), and a metal with no environment to reflect
@@ -81,9 +90,21 @@ export const Light: FC = () => {
   const { gridSize } = useLevelStatics();
   const tileSize = useGameStore(tileSizeSelector);
   const gl = useThree((state) => state.gl);
+  const scene = useThree((state) => state.scene);
 
   // One-shot probe (memoised): the rasterizer never changes at runtime.
   const softwareRenderer = useMemo(() => isSoftwareRenderer(), []);
+
+  // The horizon haze is attached to the scene (not a JSX element): R3F's
+  // <fog> attaches by name, but an explicit attach here keeps the fog's
+  // lifecycle tied to this component's mount/unmount across scene changes.
+  useEffect(() => {
+    const fog = new FogExp2(FOG_COLOR, FOG_DENSITY);
+    scene.fog = fog;
+    return () => {
+      scene.fog = null;
+    };
+  }, [scene]);
 
   // Off until the level store is populated (gridSize 0 would give a
   // degenerate, zero-size shadow camera).

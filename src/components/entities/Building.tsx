@@ -111,14 +111,16 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
   // on x/z, so the group only carries the position.
   const spec = model ?? BUILDING_MODELS[shape];
   const prepare = useCallback(
-    (source: Object3D) =>
-      prepareBuildingModel(
+    (source: Object3D) => {
+      const group = prepareBuildingModel(
         source,
         width,
         depth,
         height,
         yawForBuilding(building.id)
-      ),
+      );
+      return group;
+    },
     [width, depth, height, building.id]
   );
 

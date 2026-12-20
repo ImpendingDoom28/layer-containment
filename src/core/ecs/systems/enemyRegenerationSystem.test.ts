@@ -31,9 +31,9 @@ describe("enemyRegenerationSystem", () => {
     enemyActions(testWorld).clearAllEnemies();
   });
 
-  it("heals a percent of max health every interval, capped at max health", () => {
+  it("heals a percent of max health plus flat HP every second", () => {
     const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { health: 50, regenPercent: 0.05, regenInterval: 2.5 })
+      makeEnemy(1, { health: 50, regenPercent: 0.05, regenFlat: 2.5 })
     );
 
     // t=0: first pass only establishes the regen baseline (lastRegenTick
@@ -41,46 +41,17 @@ describe("enemyRegenerationSystem", () => {
     runEnemyRegenerationSystem(testWorld, 0);
     expect(entity.get(EnemyState)!.health).toBe(50);
 
-    // t=2.4: only 2.4s since the baseline < 2.5 interval -> no heal yet.
-    runEnemyRegenerationSystem(testWorld, 2.4);
-    expect(entity.get(EnemyState)!.health).toBe(50);
-
-    // t=2.5: 2.5s elapsed >= interval -> heal 5% of 100 max health = 5.
-    runEnemyRegenerationSystem(testWorld, 2.5);
-    expect(entity.get(EnemyState)!.health).toBeCloseTo(55);
-    expect(entity.get(EnemyRegeneration)!.lastRegenTick).toBeCloseTo(2.5);
-
-    // t=5.0: the next pulse heals another 5.
-    runEnemyRegenerationSystem(testWorld, 5);
-    expect(entity.get(EnemyState)!.health).toBeCloseTo(60);
-  });
-
-  it("heals the flat HP/s rate continuously on top of the pulse", () => {
-    const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, {
-        health: 50,
-        regenPercent: 0.05,
-        regenInterval: 2.5,
-        regenFlat: 2.5,
-      })
-    );
-
-    // t=0: both baselines established, no heal.
-    runEnemyRegenerationSystem(testWorld, 0);
-    expect(entity.get(EnemyState)!.health).toBe(50);
-
-    // t=1.0: no pulse yet (interval 2.5), but the flat rate heals 2.5 * 1.0.
+    // t=1.0: 1s elapsed -> heal 5% of 100 max health (5) + 2.5 flat = 7.5.
     runEnemyRegenerationSystem(testWorld, 1);
-    expect(entity.get(EnemyState)!.health).toBeCloseTo(52.5);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(57.5);
+    expect(entity.get(EnemyRegeneration)!.lastRegenTick).toBeCloseTo(1);
 
-    // t=2.5: the pulse lands (5) on top of the flat rate's extra 1.5s (3.75).
+    // t=2.5: another 1.5s -> heal 7.5 + 3.75 = 11.25 more.
     runEnemyRegenerationSystem(testWorld, 2.5);
-    expect(entity.get(EnemyState)!.health).toBeCloseTo(61.25);
-    expect(entity.get(EnemyRegeneration)!.lastRegenTick).toBeCloseTo(2.5);
-    expect(entity.get(EnemyRegeneration)!.lastFlatRegenTick).toBeCloseTo(2.5);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(68.75);
   });
 
-  it("heals the flat rate without a percent pulse when only regenFlat is set", () => {
+  it("heals the flat rate when only regenFlat is set", () => {
     const entity = enemyActions(testWorld).spawnEnemy(
       makeEnemy(1, { health: 50, regenFlat: 5 })
     );
@@ -88,46 +59,52 @@ describe("enemyRegenerationSystem", () => {
     runEnemyRegenerationSystem(testWorld, 0);
     expect(entity.get(EnemyState)!.health).toBe(50);
 
-    // t=2.0: 5 HP/s * 2.0s = 10, no pulse.
+    // t=2.0: 5 HP/s * 2.0s = 10.
     runEnemyRegenerationSystem(testWorld, 2);
     expect(entity.get(EnemyState)!.health).toBeCloseTo(60);
   });
 
-  it("applies one pulse per elapsed whole interval on a delayed pass", () => {
-    // A stalled frame can span several intervals: the system must heal one
-    // pulse per elapsed whole interval and keep the fractional remainder on
-    // the baseline (consuming the whole elapsed period would drop pulses).
+  it("heals the percent rate when only regenPercent is set", () => {
     const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { health: 50, regenPercent: 0.05, regenInterval: 2.5 })
+      makeEnemy(1, { health: 50, regenPercent: 0.1 })
     );
 
     runEnemyRegenerationSystem(testWorld, 0);
-    // 6.3s elapsed = 2 whole intervals (5s) + 1.3s remainder: heal 2 * 5 = 10,
-    // baseline advances to 5 (not 6.3), so the next pulse lands at 7.5.
-    runEnemyRegenerationSystem(testWorld, 6.3);
-    expect(entity.get(EnemyState)!.health).toBeCloseTo(60);
-    expect(entity.get(EnemyRegeneration)!.lastRegenTick).toBeCloseTo(5);
+    expect(entity.get(EnemyState)!.health).toBe(50);
 
-    runEnemyRegenerationSystem(testWorld, 7.5);
-    expect(entity.get(EnemyState)!.health).toBeCloseTo(65);
-    expect(entity.get(EnemyRegeneration)!.lastRegenTick).toBeCloseTo(7.5);
+    // t=3.0: 10% of 100 max health per second * 3s = 30.
+    runEnemyRegenerationSystem(testWorld, 3);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(80);
+  });
+
+  it("heals continuously across a long delayed frame", () => {
+    // A stalled frame spans several seconds: the heal is proportional to the
+    // elapsed time, so a 5s gap heals 5s worth in one pass.
+    const entity = enemyActions(testWorld).spawnEnemy(
+      makeEnemy(1, { health: 50, regenPercent: 0.05, regenFlat: 2.5 })
+    );
+
+    runEnemyRegenerationSystem(testWorld, 0);
+    // 5s elapsed: 5 * (5% of 100 + 2.5) = 5 * 7.5 = 37.5.
+    runEnemyRegenerationSystem(testWorld, 5);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(87.5);
   });
 
   it("caps the heal at max health", () => {
     const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { health: 99, regenPercent: 0.05, regenInterval: 2.5 })
+      makeEnemy(1, { health: 99, regenPercent: 0.05, regenFlat: 2.5 })
     );
 
     // First pass establishes the baseline at t=0 (no heal yet).
     runEnemyRegenerationSystem(testWorld, 0);
     expect(entity.get(EnemyState)!.health).toBe(99);
 
-    // Second pass: 2.5s elapsed -> heal 5, capped at max health 100.
-    runEnemyRegenerationSystem(testWorld, 2.5);
+    // Second pass: 1s elapsed -> heal 7.5, capped at max health 100.
+    runEnemyRegenerationSystem(testWorld, 1);
     expect(entity.get(EnemyState)!.health).toBe(100);
   });
 
-  it("scales the heal with the enemy's max health", () => {
+  it("scales the percent heal with the enemy's max health", () => {
     // The percent is of max health, not of the current health: a tanky
     // enemy heals the same absolute amount as a basic one at the same tier.
     const tank = enemyActions(testWorld).spawnEnemy(
@@ -135,12 +112,13 @@ describe("enemyRegenerationSystem", () => {
         health: 100,
         maxHealth: 200,
         regenPercent: 0.05,
-        regenInterval: 2.5,
+        regenFlat: 2.5,
       })
     );
     runEnemyRegenerationSystem(testWorld, 0);
-    runEnemyRegenerationSystem(testWorld, 2.5);
-    expect(tank.get(EnemyState)!.health).toBeCloseTo(110);
+    // 2s: 2 * (10 + 2.5) = 25.
+    runEnemyRegenerationSystem(testWorld, 2);
+    expect(tank.get(EnemyState)!.health).toBeCloseTo(125);
   });
 
   it("does not bank healing while the enemy sits at full health", () => {
@@ -148,7 +126,7 @@ describe("enemyRegenerationSystem", () => {
     // must still advance — otherwise the next injury heals for all the
     // idle time in one burst (the stacking bug).
     const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { health: 100, maxHealth: 100, regenPercent: 0.05, regenInterval: 2.5 })
+      makeEnemy(1, { health: 100, maxHealth: 100, regenPercent: 0.05, regenFlat: 2.5 })
     );
 
     // t=0: baseline established at 0 (full health, no heal).
@@ -160,23 +138,20 @@ describe("enemyRegenerationSystem", () => {
     runEnemyRegenerationSystem(testWorld, 10);
     expect(entity.get(EnemyRegeneration)!.lastRegenTick).toBeCloseTo(10);
 
-    // Injured down to 80 right after a baseline: the next pulse lands at the
-    // next interval boundary (t=12.5), healing one pulse worth (5) — NOT the
-    // 10s of banking the stale baseline would have credited, and not a heal
-    // 0.1s after the injury either (the pulse period is the tier's interval).
+    // Injured down to 80 right after a baseline: the next pass heals only
+    // the elapsed time since the injury (0.1s -> 0.75), not the 10s of
+    // banking the stale baseline would have credited.
     enemyActions(testWorld).damageEnemy(1, 20);
     runEnemyRegenerationSystem(testWorld, 10.1);
-    expect(entity.get(EnemyState)!.health).toBeCloseTo(80);
-    runEnemyRegenerationSystem(testWorld, 12.5);
-    expect(entity.get(EnemyState)!.health).toBeCloseTo(85);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(80.75);
   });
 
   it("does not heal a mid-simulation spawn for time before it spawned", () => {
     // Simulation time is already at 30s when this injured regenerating
     // enemy spawns. The first system pass must only establish the
-    // baseline — healing 5% per 2.5s for 30s would max its health out.
+    // baseline — healing 7.5/s for 30s would max its health out.
     const entity = enemyActions(testWorld).spawnEnemy(
-      makeEnemy(1, { health: 50, regenPercent: 0.05, regenInterval: 2.5 })
+      makeEnemy(1, { health: 50, regenPercent: 0.05, regenFlat: 2.5 })
     );
 
     runEnemyRegenerationSystem(testWorld, 30);
@@ -184,9 +159,9 @@ describe("enemyRegenerationSystem", () => {
     expect(entity.get(EnemyState)!.health).toBe(50);
     expect(entity.get(EnemyRegeneration)!.lastRegenTick).toBeCloseTo(30);
 
-    // Subsequent pulses heal normally: 32.5 -> 2.5s elapsed, heal 5.
-    runEnemyRegenerationSystem(testWorld, 32.5);
-    expect(entity.get(EnemyState)!.health).toBeCloseTo(55);
+    // Subsequent heals scale with the elapsed time: 31 -> 1s, heal 7.5.
+    runEnemyRegenerationSystem(testWorld, 31);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(57.5);
   });
 
   it("is a no-op for an enemy without the regeneration trait", () => {

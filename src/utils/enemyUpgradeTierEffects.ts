@@ -14,9 +14,7 @@ export type TieredUpgradeEffect = {
   spawnIntervalReduction?: number;
   /** Regenerating: fraction of max health healed per tick. */
   regenPercent?: number;
-  /** Regenerating: seconds between heals (the tick period). */
-  regenInterval?: number;
-  /** Regenerating: flat HP/sec healed on top of the percent pulse. */
+  /** Regenerating: flat HP/sec healed on top of the percent rate. */
   regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
@@ -77,8 +75,6 @@ export const getTieredUpgradeEffect = (
       t.spawnIntervalReduction > 0 && { spawnIntervalReduction: t.spawnIntervalReduction }),
     ...(t.regenPercent !== undefined &&
       t.regenPercent > 0 && { regenPercent: t.regenPercent }),
-    ...(t.regenInterval !== undefined &&
-      t.regenInterval > 0 && { regenInterval: t.regenInterval }),
     ...(t.regenFlat !== undefined &&
       t.regenFlat > 0 && { regenFlat: t.regenFlat }),
     ...(t.slowResistance !== undefined &&
@@ -131,9 +127,8 @@ export const formatTieredUpgradeSummary = (
   }
   if (e.regenPercent !== undefined && e.regenPercent > 0) {
     parts.push(
-      i18n.t("upgrade.regen", {
+      i18n.t("upgrade.regenPercent", {
         percent: Math.round(e.regenPercent * 1000) / 10,
-        interval: e.regenInterval !== undefined ? e.regenInterval.toFixed(1) : "?",
       })
     );
   }
@@ -166,7 +161,6 @@ export type UpgradeTotalEffect = {
   countMultiplier?: number;
   spawnIntervalReduction?: number;
   regenPercent?: number;
-  regenInterval?: number;
   regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
@@ -197,8 +191,6 @@ export const getTotalUpgradeEffectForStack = (
       }),
     ...(top.regenPercent !== undefined &&
       top.regenPercent > 0 && { regenPercent: top.regenPercent }),
-    ...(top.regenInterval !== undefined &&
-      top.regenInterval > 0 && { regenInterval: top.regenInterval }),
     ...(top.regenFlat !== undefined &&
       top.regenFlat > 0 && { regenFlat: top.regenFlat }),
     ...(top.slowResistance !== undefined &&

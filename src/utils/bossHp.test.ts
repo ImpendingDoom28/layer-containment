@@ -119,9 +119,9 @@ const enemyUpgrades: Record<EnemyUpgradeId, EnemyUpgradeConfig> = {
     description: "",
     displayRank: 2,
     tiers: [
-      { regenPercent: 0.05, regenInterval: 2.5, regenFlat: 2.5, rewardMultiplier: 1.075 },
-      { regenPercent: 0.1, regenInterval: 5, regenFlat: 5, rewardMultiplier: 1.05 },
-      { regenPercent: 0.15, regenInterval: 10, regenFlat: 7.5, rewardMultiplier: 1.0725 },
+      { regenPercent: 0.05, regenFlat: 2.5, rewardMultiplier: 1.075 },
+      { regenPercent: 0.1, regenFlat: 5, rewardMultiplier: 1.05 },
+      { regenPercent: 0.15, regenFlat: 7.5, rewardMultiplier: 1.0725 },
     ],
     indicatorColor: "#22c55e",
   },

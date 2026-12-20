@@ -236,7 +236,7 @@ const ruValues = {
     speed: "+{{percent}}% скорости",
     count: "+{{percent}}% врагов",
     spawnInterval: "-{{seconds}}с к интервалу спавна",
-    regen: "+{{percent}}% ХП каждые {{interval}}с",
+    regenPercent: "+{{percent}}% ХП/с",
     regenFlat: "+{{amount}} ХП/с",
     slowImmune: "Иммунитет к замедлению",
     slowResistance: "+{{percent}}% сопротивления замедлению",
@@ -472,7 +472,7 @@ const ruValues = {
     regenerating: {
       name: "Регенерация",
       description:
-        "Восстанавливает 5% максимального здоровья каждые 2,5 с, плюс 2,5 ХП/с. Ур. II: 10% каждые 5 с и 5 ХП/с, ур. III: 15% каждые 10 с и 7,5 ХП/с.",
+        "Восстанавливает 5% максимального здоровья и 2,5 ХП каждую секунду. Ур. II: 10% и 5 ХП, ур. III: 15% и 7,5 ХП.",
     },
     reinforcements: {
       name: "Подкрепления",

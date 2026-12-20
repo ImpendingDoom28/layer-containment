@@ -54,11 +54,9 @@ export type EnemyStateData = {
   pathIndex: number;
   upgrades: EnemyUpgradeId[];
   upgradeStacks?: EnemyUpgradeStack[];
-  /** Regenerating: fraction of max health healed per tick (0-1). */
+  /** Regenerating: fraction of max health healed per second (0-1). */
   regenPercent?: number;
-  /** Regenerating: seconds between heals (the tick period). */
-  regenInterval?: number;
-  /** Regenerating: flat HP/sec healed on top of the percent pulse. */
+  /** Regenerating: flat HP/sec healed on top of the percent rate. */
   regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
@@ -167,7 +165,6 @@ export const toEnemySnapshot = (
   upgrades: state.upgrades,
   upgradeStacks: state.upgradeStacks,
   regenPercent: state.regenPercent,
-  regenInterval: state.regenInterval,
   regenFlat: state.regenFlat,
   slowResistance: state.slowResistance,
   dodgeChance: state.dodgeChance,

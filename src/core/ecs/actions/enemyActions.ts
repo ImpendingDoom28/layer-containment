@@ -79,7 +79,6 @@ const enemyToState = (enemyData: Enemy): EnemyStateData => ({
     ? enemyData.upgradeStacks.map((stack) => ({ ...stack }))
     : undefined,
   regenPercent: enemyData.regenPercent,
-  regenInterval: enemyData.regenInterval,
   regenFlat: enemyData.regenFlat,
   slowResistance: enemyData.slowResistance,
   dodgeChance: enemyData.dodgeChance,
@@ -238,17 +237,14 @@ export const enemyActions = createActions((world) => ({
     // Same for the regenerating tick state: only enemies whose config defines
     // a `regeneration` carry it (the EnemyRegenerationSystem baselines the
     // timestamp on its first pass, so the trait is the "has the behavior"
-    // marker); the heal fraction, tick period and flat rate stay on the cold
-    // `EnemyState`. The trait is added when either heal source is present —
-    // the percent pulse or the flat HP/s rate.
-    const hasPercentPulse =
-      enemyData.regenPercent !== undefined &&
-      enemyData.regenPercent > 0 &&
-      enemyData.regenInterval !== undefined &&
-      enemyData.regenInterval > 0;
+    // marker); the heal rates stay on the cold `EnemyState`. The trait is
+    // added when either heal source is present — the percent rate or the
+    // flat HP/s rate.
+    const hasPercentRate =
+      enemyData.regenPercent !== undefined && enemyData.regenPercent > 0;
     const hasFlatRate =
       enemyData.regenFlat !== undefined && enemyData.regenFlat > 0;
-    if (hasPercentPulse || hasFlatRate) {
+    if (hasPercentRate || hasFlatRate) {
       entity.add(EnemyRegeneration);
     }
     // Same for the speed ramp: only enemies whose config defines one carry

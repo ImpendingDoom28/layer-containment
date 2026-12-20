@@ -62,6 +62,7 @@ export const en = {
     deployDescription: "Select a theater of operations. Tap a sector to begin.",
     loadingSectors: "Loading sectors…",
     failedToLoadLevels: "Failed to load levels",
+    levelLocked: "Locked — beat the previous level to unlock",
     waves: "{{count}} wave",
     waves_other: "{{count}} waves",
   },

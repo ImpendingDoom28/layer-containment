@@ -1,7 +1,12 @@
 import { FC, useEffect, useMemo, useRef } from "react";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
-import { DirectionalLight, FogExp2, PCFSoftShadowMap } from "three";
+import {
+  DirectionalLight,
+  FogExp2,
+  PCFSoftShadowMap,
+  PerspectiveCamera,
+} from "three";
 
 import {
   shadowsEnabledSelector,
@@ -37,6 +42,14 @@ const RIM_LIGHT_COLOR = "#7fb4ff";
 // it reads as distance, not a fog machine.
 const FOG_COLOR = "#1d4e5c";
 const FOG_DENSITY = 0.012;
+
+// The menu's title pose floats the camera far above the planet (the whole
+// sphere is framed, ~600+ units out), where a constant 0.012 exponential fog
+// would haze the entire planet into a flat cyan blob — the fog only earns its
+// keep as the board's horizon rim. Below this distance the board's haze is
+// unchanged; from here up the density tapers to zero (the board still keeps
+// its horizon rim, but the whole-planet view stays crisp).
+const FOG_FADE_START_DISTANCE = 120;
 
 // The kit's machinery materials are metallic (graphite 0.72 / machined edges
 // 0.78 / base gunmetal 0.82), and a metal with no environment to reflect
@@ -98,13 +111,28 @@ export const Light: FC = () => {
   // The horizon haze is attached to the scene (not a JSX element): R3F's
   // <fog> attaches by name, but an explicit attach here keeps the fog's
   // lifecycle tied to this component's mount/unmount across scene changes.
+  const fogRef = useRef<FogExp2 | null>(null);
   useEffect(() => {
     const fog = new FogExp2(FOG_COLOR, FOG_DENSITY);
     scene.fog = fog;
+    fogRef.current = fog;
     return () => {
       scene.fog = null;
+      fogRef.current = null;
     };
   }, [scene]);
+
+  // Taper the haze out with camera distance (see FOG_FADE_START_DISTANCE).
+  useFrame(({ camera }) => {
+    const fog = fogRef.current;
+    if (!fog) return;
+    const distance =
+      camera instanceof PerspectiveCamera
+        ? Math.max(camera.position.y, 0)
+        : camera.position.y;
+    const fade = 1 - Math.min(distance / FOG_FADE_START_DISTANCE, 1);
+    fog.density = FOG_DENSITY * fade;
+  });
 
   // Off until the level store is populated (gridSize 0 would give a
   // degenerate, zero-size shadow camera).

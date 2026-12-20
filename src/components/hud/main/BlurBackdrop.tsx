@@ -1,4 +1,4 @@
-import { FC, useLayoutEffect, useState } from "react";
+import { FC, useEffect, useState } from "react";
 import { cn, twTranslateXPercentFromViewportWidth } from "../../ui/lib/twUtils";
 import {
   UI_BLUR_COLLAPSE_DURATION_MS,
@@ -8,7 +8,6 @@ import {
 type BlurBackdropProps = {
   isMenu: boolean;
   blurDimensions: { width: string; height: string };
-  setBlurDimensions: (dimensions: { width: string; height: string }) => void;
   menuRef: React.RefObject<HTMLDivElement | null>;
   hasInteracted: boolean;
   fading?: boolean;
@@ -18,7 +17,6 @@ type BlurBackdropProps = {
 export const BlurBackdrop: FC<BlurBackdropProps> = ({
   isMenu,
   blurDimensions,
-  setBlurDimensions,
   menuRef,
   hasInteracted,
   fading = false,
@@ -28,26 +26,19 @@ export const BlurBackdrop: FC<BlurBackdropProps> = ({
   const [blurTranslateReferenceWidthPx, setBlurTranslateReferenceWidthPx] =
     useState(0);
 
-  useLayoutEffect(() => {
-    const updateLayoutMetrics = () => {
+  useEffect(() => {
+    // The menu's dimensions are measured by the `useBlurBackdrop` hook (its
+    // callback ref + ResizeObserver); this component only tracks the viewport
+    // width that drives the blur layer's translate reference.
+    const onResize = () => {
       setViewportWidthPx(window.innerWidth);
-      if (menuRef.current) {
-        const h = menuRef.current.clientHeight;
-        const w = menuRef.current.clientWidth;
-
-        setBlurTranslateReferenceWidthPx(h);
-        setBlurDimensions({
-          width: `${h}px`,
-          height: `${w}px`,
-        });
-      }
+      const menu = menuRef.current;
+      if (menu) setBlurTranslateReferenceWidthPx(menu.clientHeight);
     };
-
-    updateLayoutMetrics();
-    window.addEventListener("resize", updateLayoutMetrics);
-    return () => window.removeEventListener("resize", updateLayoutMetrics);
-    // Recalculate the dimensions when the menu is interacted with
-  }, [menuRef, setBlurDimensions, hasInteracted]);
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [menuRef]);
 
   const handleTransitionEnd = (
     event: React.TransitionEvent<HTMLDivElement>

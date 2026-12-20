@@ -15,6 +15,16 @@ import { freezeSubtree } from "../../../utils/freezeSubtree";
 import { getCssColorValue } from "../../ui/lib/cssUtils";
 
 const SKYBOX_RADIUS = 100;
+// The main menu's title pose floats the camera far above the planet (the
+// whole sphere is framed, ~600+ units out). The skybox is a fixed-radius
+// sphere at the origin, so from that distance the camera would sit outside it
+// and the gradient would vanish (and the stars, which depth-test, would fall
+// behind the camera). The sky sphere therefore scales with the camera's
+// distance from the origin, staying a few units beyond the camera at every
+// pose. The star field keeps its own fixed radius and scales by the same
+// factor, so the stars stay proportionally placed around the sky.
+const SKYBOX_MIN_SCALE = 1;
+const SKYBOX_MARGIN = 8;
 const STAR_MIN_SIZE = 0.04;
 const STAR_MAX_SIZE = 0.16;
 const STAR_DRIFT_SPEED = 0.006;
@@ -202,6 +212,15 @@ export const Skybox: FC<SkyboxProps> = memo(
           Math.tan(
             MathUtils.degToRad((state.camera as PerspectiveCamera).fov) * 0.5
           ));
+      // Keep the sky sphere outside the camera: the skybox group is frozen
+      // (freezeSubtree), so the scale is written directly onto the object
+      // rather than through a state hook.
+      const distance = state.camera.position.length();
+      const scale = Math.max(
+        SKYBOX_MIN_SCALE,
+        (distance + SKYBOX_MARGIN) / SKYBOX_RADIUS
+      );
+      groupRef.current?.scale.setScalar(scale);
     });
 
     const groupRef = useRef<Group>(null);

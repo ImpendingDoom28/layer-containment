@@ -26,7 +26,7 @@ type HUDSidePanelProps = {
   side?: "left" | "right";
   closing?: boolean;
   onExited?: () => void;
-  menuRef?: React.RefObject<HTMLDivElement | null>;
+  menuRef?: React.Ref<HTMLDivElement>;
 };
 
 export const HUDSidePanel: FC<HUDSidePanelProps> = ({

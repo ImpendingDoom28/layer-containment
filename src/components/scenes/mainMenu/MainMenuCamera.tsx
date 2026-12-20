@@ -1,6 +1,8 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { FC, useEffect, useRef } from "react";
+import { PerspectiveCamera as ThreePerspectiveCamera } from "three";
 
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import {
   introFinishedSelector,
@@ -10,45 +12,37 @@ import {
 import {
   MAIN_MENU_CAMERA_CONFIG,
   MAIN_MENU_INTRO_CAMERA_CONFIG,
+  getMenuTitleHeight,
+  getMenuTitleRadius,
 } from "./constants";
 
-const {
-  startHeight,
-  startRadius,
-  durationSeconds,
-  easeStart,
-  easeEnd,
-} = MAIN_MENU_INTRO_CAMERA_CONFIG;
+const { durationSeconds } = MAIN_MENU_INTRO_CAMERA_CONFIG;
 
 // Slow drift around the planet's pole while the title screen is up, so the
 // surface turns beneath the logo (the planet reads as rotating).
 const TITLE_ORBIT_SPEED = 0.03;
 
-// Smoothstep-style ease with zero slope at both ends (3t² - 2t³). Used for the
-// flight's ease-in and ease-out segments.
-const easeSmooth = (value: number): number =>
-  value * value * (3 - 2 * value);
+// The camera's far plane: the title pose floats ~600+ units above the planet
+// (the whole sphere is framed), so the default far plane (1000) would clip the
+// planet's far side. The R3F default camera is built with the fov this menu
+// frames against, so only the far plane needs widening.
+const CAMERA_FAR = 3000;
 
-// Piecewise progress: ease in over the first `easeStart`, cruise through the
-// middle at full speed, ease out over the last `easeEnd`. The three segments
-// are joined with matching slopes (all zero at the ease ends, all 1 in the
-// cruise) so the camera neither starts nor lands at a jarring velocity, and
-// there are no abrupt speed changes at the segment boundaries.
-const flightProgress = (raw: number): number => {
-  const easedSpan = 1 - easeStart - easeEnd;
-  if (raw <= easeStart) {
-    return easeStart * easeSmooth(raw / easeStart);
-  }
-  if (raw <= easeStart + easedSpan) {
-    return easeStart + (raw - easeStart);
-  }
-  const tail = (raw - easeStart - easedSpan) / easeEnd;
-  return easeStart + easedSpan + easeEnd * (1 - easeSmooth(1 - tail));
+// Quintic smootherstep (6t⁵ − 15t⁴ + 10t³): zero slope AND zero curvature at
+// both ends, so the flight neither starts nor lands with a jerk and the whole
+// descent reads as one continuous glide instead of a piecewise ease-cruise-
+// ease profile with visible speed bumps at the segment boundaries.
+const smootherstep = (value: number): number => {
+  const t = Math.min(Math.max(value, 0), 1);
+  return t * t * t * (t * (t * 6 - 15) + 10);
 };
 
 export const MainMenuCamera: FC = () => {
   const { camera } = useThree();
   const reducedMotion = useReducedMotion();
+  // The planet's radius drives the title pose (the whole-sphere framing): the
+  // board is 1/20 of the planet radius, so the pose scales with the level.
+  const { radius: planetRadius } = useLevelStatics();
   const introStarted = useMainMenuIntroStore(introStartedSelector);
   const introFinished = useMainMenuIntroStore(introFinishedSelector);
   // The flight runs on wall-clock time, not the accumulated frame delta: a
@@ -63,17 +57,32 @@ export const MainMenuCamera: FC = () => {
     radius: number;
     height: number;
   } | null>(null);
-  const timeRef = useRef(0);
   // The orbit phase continues from wherever the flight left the camera, so
   // the hand-off to the orbit is seamless.
   const angleRef = useRef(0);
+  // The orbit's angular speed ramps from 0 to its configured value after the
+  // flight lands, so the camera eases into the drift instead of snapping
+  // straight to the orbit speed.
+  const orbitSpeedRef = useRef(0);
+
+  // Widen the default camera's far plane so the title pose (far above the
+  // planet) can frame the whole sphere. The fov stays the R3F default — the
+  // title framing is computed against it (MENU_CAMERA_FOV).
+  useEffect(() => {
+    if (camera instanceof ThreePerspectiveCamera && camera.far < CAMERA_FAR) {
+      camera.far = CAMERA_FAR;
+      camera.updateProjectionMatrix();
+    }
+  }, [camera]);
 
   // The title-screen pose: high above the planet's north pole, looking
-  // straight down at it. Also the reduced-motion landing.
+  // straight down at it, with the whole sphere framed. Also the reduced-motion
+  // landing.
   useEffect(() => {
-    camera.position.set(startRadius, startHeight, 0);
+    const startRadius = getMenuTitleRadius(planetRadius);
+    camera.position.set(startRadius, getMenuTitleHeight(planetRadius), 0);
     camera.lookAt(0, 0, 0);
-  }, [camera]);
+  }, [camera, planetRadius]);
 
   // Reduced motion skips the whole title sequence: no drift, no flight. As
   // soon as the game is ready, snap the camera to the orbit pose and finish
@@ -113,8 +122,13 @@ export const MainMenuCamera: FC = () => {
 
     // The flight has landed: orbit the menu rig.
     if (introFinished) {
-      timeRef.current += delta;
-      angleRef.current += delta * angleSpeed;
+      // Ease the orbit's angular speed up from 0, so the hand-off from the
+      // (stationary) flight end does not snap the camera into the drift.
+      orbitSpeedRef.current = Math.min(
+        orbitSpeedRef.current + delta * 0.02,
+        angleSpeed
+      );
+      angleRef.current += delta * orbitSpeedRef.current;
 
       camera.position.x = Math.cos(angleRef.current) * radius;
       camera.position.z = Math.sin(angleRef.current) * radius;
@@ -123,17 +137,19 @@ export const MainMenuCamera: FC = () => {
       return;
     }
 
+    const titleRadius = getMenuTitleRadius(planetRadius);
+    const titleHeight = getMenuTitleHeight(planetRadius);
+
     // The title screen is still up: the camera holds its high title pose but
     // drifts around the planet's pole, so the surface turns slowly beneath
     // the logo (the planet reads as rotating). No flight yet.
     if (!introStarted) {
       if (!reducedMotion) {
-        timeRef.current += delta;
         angleRef.current += delta * TITLE_ORBIT_SPEED;
       }
-      camera.position.x = Math.cos(angleRef.current) * startRadius;
-      camera.position.z = Math.sin(angleRef.current) * startRadius;
-      camera.position.y = startHeight;
+      camera.position.x = Math.cos(angleRef.current) * titleRadius;
+      camera.position.z = Math.sin(angleRef.current) * titleRadius;
+      camera.position.y = titleHeight;
       camera.lookAt(0, 0, 0);
       return;
     }
@@ -150,7 +166,7 @@ export const MainMenuCamera: FC = () => {
     const elapsedSeconds =
       (performance.now() - flightStartRef.current) / 1000;
     const raw = Math.min(elapsedSeconds / durationSeconds, 1);
-    const progress = flightProgress(raw);
+    const progress = smootherstep(raw);
 
     const startPose = flightStartPoseRef.current;
     if (startPose) {
@@ -174,6 +190,7 @@ export const MainMenuCamera: FC = () => {
     // does not snap the camera around.
     if (raw >= 1) {
       angleRef.current = 0;
+      orbitSpeedRef.current = 0;
       useMainMenuIntroStore.getState().markIntroFinished();
     }
   });

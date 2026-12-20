@@ -10,7 +10,12 @@ export type TieredUpgradeEffect = {
   healthMultiplier?: number;
   speedMultiplier?: number;
   countMultiplier?: number;
-  regeneration?: number;
+  /** Reinforcements: seconds shaved off the wave's spawn interval. */
+  spawnIntervalReduction?: number;
+  /** Regenerating: fraction of max health healed per tick. */
+  regenPercent?: number;
+  /** Regenerating: seconds between heals (the tick period). */
+  regenInterval?: number;
   slowResistance?: number;
   dodgeChance?: number;
 };
@@ -66,8 +71,12 @@ export const getTieredUpgradeEffect = (
     ...(t.speedMultiplier !== undefined &&
       t.speedMultiplier !== 1 && { speedMultiplier: t.speedMultiplier }),
     ...(countMultiplier !== undefined && countMultiplier !== 1 && { countMultiplier }),
-    ...(t.regeneration !== undefined &&
-      t.regeneration > 0 && { regeneration: t.regeneration }),
+    ...(t.spawnIntervalReduction !== undefined &&
+      t.spawnIntervalReduction > 0 && { spawnIntervalReduction: t.spawnIntervalReduction }),
+    ...(t.regenPercent !== undefined &&
+      t.regenPercent > 0 && { regenPercent: t.regenPercent }),
+    ...(t.regenInterval !== undefined &&
+      t.regenInterval > 0 && { regenInterval: t.regenInterval }),
     ...(t.slowResistance !== undefined &&
       t.slowResistance > 0 && { slowResistance: t.slowResistance }),
     ...(t.dodgeChance !== undefined &&
@@ -109,8 +118,20 @@ export const formatTieredUpgradeSummary = (
       })
     );
   }
-  if (e.regeneration !== undefined && e.regeneration > 0) {
-    parts.push(i18n.t("upgrade.regen", { amount: e.regeneration.toFixed(1) }));
+  if (e.spawnIntervalReduction !== undefined && e.spawnIntervalReduction > 0) {
+    parts.push(
+      i18n.t("upgrade.spawnInterval", {
+        seconds: e.spawnIntervalReduction.toFixed(1),
+      })
+    );
+  }
+  if (e.regenPercent !== undefined && e.regenPercent > 0) {
+    parts.push(
+      i18n.t("upgrade.regen", {
+        percent: Math.round(e.regenPercent * 1000) / 10,
+        interval: e.regenInterval !== undefined ? e.regenInterval.toFixed(1) : "?",
+      })
+    );
   }
   if (e.slowResistance !== undefined && e.slowResistance >= 1) {
     parts.push(i18n.t("upgrade.slowImmune"));
@@ -123,7 +144,9 @@ export const formatTieredUpgradeSummary = (
   }
   if (e.dodgeChance !== undefined && e.dodgeChance > 0) {
     parts.push(
-      i18n.t("upgrade.dodge", { percent: Math.round(e.dodgeChance * 100) })
+      i18n.t("upgrade.dodge", {
+        percent: Math.round(e.dodgeChance * 1000) / 10,
+      })
     );
   }
   return parts.join(" · ");
@@ -134,7 +157,9 @@ export type UpgradeTotalEffect = {
   healthMultiplier?: number;
   speedMultiplier?: number;
   countMultiplier?: number;
-  regeneration?: number;
+  spawnIntervalReduction?: number;
+  regenPercent?: number;
+  regenInterval?: number;
   slowResistance?: number;
   dodgeChance?: number;
 };
@@ -158,8 +183,14 @@ export const getTotalUpgradeEffectForStack = (
       top.speedMultiplier !== 1 && { speedMultiplier: top.speedMultiplier }),
     ...(top.countMultiplier !== undefined &&
       top.countMultiplier !== 1 && { countMultiplier: top.countMultiplier }),
-    ...(top.regeneration !== undefined &&
-      top.regeneration > 0 && { regeneration: top.regeneration }),
+    ...(top.spawnIntervalReduction !== undefined &&
+      top.spawnIntervalReduction > 0 && {
+        spawnIntervalReduction: top.spawnIntervalReduction,
+      }),
+    ...(top.regenPercent !== undefined &&
+      top.regenPercent > 0 && { regenPercent: top.regenPercent }),
+    ...(top.regenInterval !== undefined &&
+      top.regenInterval > 0 && { regenInterval: top.regenInterval }),
     ...(top.slowResistance !== undefined &&
       top.slowResistance > 0 && { slowResistance: top.slowResistance }),
     ...(top.dodgeChance !== undefined &&

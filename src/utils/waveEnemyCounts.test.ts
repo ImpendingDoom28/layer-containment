@@ -8,6 +8,7 @@ import type {
 import {
   applyEnemyUpgradeCounts,
   applyWaveEnemyCountMultiplier,
+  applyWaveSpawnIntervalReduction,
   buildWaveQueue,
   buildWaveSpawnQueue,
   getWaveCountMultiplierForStack,
@@ -19,9 +20,9 @@ const reinforcements: EnemyUpgradeConfig = {
   description: "",
   displayRank: 2,
   tiers: [
-    { countGrowth: 0.2, rewardMultiplier: 1.3 },
-    { countGrowth: 0.4, rewardMultiplier: 1.3 },
-    { countGrowth: 0.65, rewardMultiplier: 1.3 },
+    { countGrowth: 0.2, spawnIntervalReduction: 0.1, rewardMultiplier: 1.3 },
+    { countGrowth: 0.4, spawnIntervalReduction: 0.2, rewardMultiplier: 1.3 },
+    { countGrowth: 0.65, spawnIntervalReduction: 0.3, rewardMultiplier: 1.3 },
   ],
   indicatorColor: "#f97316",
 };
@@ -73,9 +74,9 @@ const allUpgrades: Record<EnemyUpgradeId, EnemyUpgradeConfig> = {
     description: "",
     displayRank: 2,
     tiers: [
-      { regeneration: 5, rewardMultiplier: 1.3 },
-      { regeneration: 10, rewardMultiplier: 1.3 },
-      { regeneration: 15, rewardMultiplier: 1.3 },
+      { regenPercent: 0.05, regenInterval: 2.5, rewardMultiplier: 1.3 },
+      { regenPercent: 0.1, regenInterval: 5, rewardMultiplier: 1.3 },
+      { regenPercent: 0.15, regenInterval: 10, rewardMultiplier: 1.3 },
     ],
     indicatorColor: "#22c55e",
   },
@@ -86,9 +87,9 @@ const allUpgrades: Record<EnemyUpgradeId, EnemyUpgradeConfig> = {
     description: "",
     displayRank: 2,
     tiers: [
-      { dodgeChance: 0.05, rewardMultiplier: 1.1 },
-      { dodgeChance: 0.1, rewardMultiplier: 1.1 },
+      { dodgeChance: 0.075, rewardMultiplier: 1.1 },
       { dodgeChance: 0.15, rewardMultiplier: 1.1 },
+      { dodgeChance: 0.25, rewardMultiplier: 1.1 },
     ],
     indicatorColor: "#38bdf8",
   },
@@ -210,6 +211,58 @@ describe("applyEnemyUpgradeCounts (cap scaling)", () => {
     expect(applyEnemyUpgradeCounts(capGroups, [], allUpgrades, 10).total).toBe(
       4
     );
+  });
+});
+
+describe("applyWaveSpawnIntervalReduction", () => {
+  const baseGroups: WaveEnemyGroup[] = [
+    { type: "basic", count: 5, spawnInterval: 1 },
+    { type: "tank", count: 3, spawnInterval: 2 },
+  ];
+
+  it("returns the groups unchanged without the upgrade or without configs", () => {
+    expect(applyWaveSpawnIntervalReduction(baseGroups, [], allUpgrades)).toBe(
+      baseGroups
+    );
+    expect(
+      applyWaveSpawnIntervalReduction(baseGroups, ["reinforcements"], null)
+    ).toBe(baseGroups);
+  });
+
+  it("shaves each tier's absolute reduction off every group's interval", () => {
+    const t1 = applyWaveSpawnIntervalReduction(
+      baseGroups,
+      ["reinforcements"],
+      allUpgrades
+    );
+    expect(t1.map((g) => g.spawnInterval)).toEqual([0.9, 1.9]);
+
+    const t3 = applyWaveSpawnIntervalReduction(
+      baseGroups,
+      ["reinforcements", "reinforcements", "reinforcements"],
+      allUpgrades
+    );
+    expect(t3.map((g) => g.spawnInterval)).toEqual([0.7, 1.7]);
+  });
+
+  it("never lets an interval drop below 0.1s", () => {
+    const tiny: WaveEnemyGroup[] = [{ type: "basic", count: 2, spawnInterval: 0.15 }];
+    const r = applyWaveSpawnIntervalReduction(
+      tiny,
+      ["reinforcements", "reinforcements", "reinforcements"],
+      allUpgrades
+    );
+    expect(r[0].spawnInterval).toBe(0.1);
+  });
+
+  it("returns fresh group objects so the original config is not mutated", () => {
+    const r = applyWaveSpawnIntervalReduction(
+      baseGroups,
+      ["reinforcements"],
+      allUpgrades
+    );
+    expect(r[0]).not.toBe(baseGroups[0]);
+    expect(baseGroups[0].spawnInterval).toBe(1);
   });
 });
 
@@ -417,5 +470,14 @@ describe("buildWaveQueue (boss)", () => {
     const q = buildWaveQueue(4, [], waveConfigs, 8, 1, boss, null);
     expect(q).not.toBeNull();
     expect(q![0].boss?.model).toBeUndefined();
+  });
+
+  it("shortens the spawn delays when the stack carries Reinforcements", () => {
+    const stack: EnemyUpgradeId[] = ["reinforcements"];
+    const q = buildWaveQueue(1, stack, waveConfigs, 8, 1, null, allUpgrades);
+    expect(q).not.toBeNull();
+    // Tier 1 shaves 0.1s off the group's 0.5s interval: the boss joins at 0
+    // and the regular enemy follows at 0.4s instead of 0.5s.
+    expect(q!.map((i) => i.delaySeconds)).toEqual([0, 0.4]);
   });
 });

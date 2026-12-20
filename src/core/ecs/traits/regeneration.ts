@@ -5,9 +5,10 @@ import { trait, type TraitRecord } from "koota";
  * it carries the behavior (an enemy whose config has no `regeneration` never
  * gets it); added at spawn and ticked by the EnemyRegenerationSystem.
  *
- * The flat HP/sec rate itself stays on the cold `EnemyState.regeneration`
- * (the enemy's static config, like `EnemyState.phase` for the Phantom); this
- * trait holds only the per-tick baseline the system advances.
+ * The heal fraction (`EnemyState.regenPercent`) and the tick period
+ * (`EnemyState.regenInterval`) stay on the cold `EnemyState` (the enemy's
+ * static config, like `EnemyState.phase` for the Phantom); this trait holds
+ * only the per-tick baseline the system advances.
  *
  * `lastRegenTick` is the pause-adjusted simulation timestamp of the last
  * regeneration tick; `-1` means "no baseline yet" — the first system pass sets

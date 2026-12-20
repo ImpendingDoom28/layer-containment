@@ -118,49 +118,52 @@
       ]
     },
     "missingOut": {
-      "description": "Enemies dodge any incoming tower damage with a 5% chance. Tier II: 10%, tier III: 15%.",
+      "description": "Enemies dodge any incoming tower damage with a 7.5% chance. Tier II: 15%, tier III: 25%.",
       "displayRank": 2,
       "id": "missingOut",
       "indicatorColor": "#38bdf8",
       "name": "Missing Out",
       "tiers": [
         {
-          "dodgeChance": 0.05,
-          "rewardMultiplier": 1.1
-        },
-        {
-          "dodgeChance": 0.1,
+          "dodgeChance": 0.075,
           "rewardMultiplier": 1.1
         },
         {
           "dodgeChance": 0.15,
           "rewardMultiplier": 1.1
+        },
+        {
+          "dodgeChance": 0.25,
+          "rewardMultiplier": 1.1
         }
       ]
     },
     "regenerating": {
-      "description": "Heals 5 HP/sec",
+      "description": "Heals 5% of its max health every 2.5 s. Tier II: 10% every 5 s, tier III: 15% every 10 s.",
       "displayRank": 2,
       "id": "regenerating",
       "indicatorColor": "#22c55e",
       "name": "Regenerating",
       "tiers": [
         {
-          "regeneration": 5,
+          "regenPercent": 0.05,
+          "regenInterval": 2.5,
           "rewardMultiplier": 1.075
         },
         {
-          "regeneration": 10,
+          "regenPercent": 0.1,
+          "regenInterval": 5,
           "rewardMultiplier": 1.05
         },
         {
-          "regeneration": 15,
+          "regenPercent": 0.15,
+          "regenInterval": 10,
           "rewardMultiplier": 1.0725
         }
       ]
     },
     "reinforcements": {
-      "description": "+20% more enemies spawn each wave. Tier 2: +40%, tier 3: +65%.",
+      "description": "+20% more enemies spawn each wave, and each pick shortens the spawn interval by 0.1 s. Tier 2: +40% and -0.2 s, tier 3: +65% and -0.3 s. Paying the extra enemies costs no gold.",
       "displayRank": 2,
       "id": "reinforcements",
       "indicatorColor": "#f97316",
@@ -168,15 +171,18 @@
       "tiers": [
         {
           "countGrowth": 0.2,
+          "spawnIntervalReduction": 0.1,
           "rewardMultiplier": 1
         },
         {
           "countGrowth": 0.4,
-          "rewardMultiplier": 1.04
+          "spawnIntervalReduction": 0.2,
+          "rewardMultiplier": 1
         },
         {
           "countGrowth": 0.65,
-          "rewardMultiplier": 1.09
+          "spawnIntervalReduction": 0.3,
+          "rewardMultiplier": 1
         }
       ]
     },

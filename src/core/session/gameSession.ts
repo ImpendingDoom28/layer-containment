@@ -53,6 +53,7 @@ import {
   waveStartedReceipt,
 } from "../ecs/traits/event";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
+import { IsRun, RunStatus } from "../ecs/traits/gameRun";
 import { isDead } from "../ecs/traits/health";
 import { IsWaveState } from "../ecs/traits/wave";
 import { IsStats, RunEnded } from "../ecs/traits/stats";
@@ -303,9 +304,16 @@ export const createGameSession = ({
     // same-pass win still blocks a same-pass defeat resolution. A resolved win
     // on a playable level records it as beaten, which unlocks the next level
     // in the picker (the level-progress flag; non-playable levels are skipped).
+    // The record is only written when the win actually resolves: the run's
+    // live status is "playing" before the resolver and "won" after it — a run
+    // started above the stored index must not advance the record on its first
+    // tick (the build-phase run is "playing" with no win request), including a
+    // run the player later loses.
     resolveWin: () => {
+      const before = world.queryFirst(IsRun)?.get(RunStatus) ?? "menu";
       runWinSystem(world);
-      if (currentLevelId) {
+      const after = world.queryFirst(IsRun)?.get(RunStatus) ?? "menu";
+      if (before === "playing" && after === "won" && currentLevelId) {
         const index = getLevelIndex(currentLevelId as PlayableLevelId);
         if (index >= 0) markLevelBeaten(index);
       }

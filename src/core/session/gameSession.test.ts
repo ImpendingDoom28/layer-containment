@@ -489,8 +489,12 @@ describe("createGameSession level progression", () => {
   });
 
   it("marks the level beaten on a win", async () => {
+    // A level above the default index (level_2 = registry index 1): the
+    // assertion distinguishes "completed" from the empty-storage state (-1),
+    // which a level_1 (index 0) run could not.
     const { session } = makeSession();
-    await session.startRun("level_1");
+    await session.startRun("level_2");
+    expect(getBeatenLevelIndex()).toBe(-1); // unchanged before any progress
     session.startWave();
     session.tick(frame); // the single enemy spawns
 
@@ -502,18 +506,29 @@ describe("createGameSession level progression", () => {
     session.tick({ ...frame, simulationTimeSeconds: 2 });
 
     expect(useGameStore.getState().gameStatus).toBe("won");
-    expect(getBeatenLevelIndex()).toBe(0);
+    expect(getBeatenLevelIndex()).toBe(1);
   });
 
   it("does not mark the level beaten on a defeat", async () => {
     const { session } = makeSession();
-    await session.startRun("level_1");
+    await session.startRun("level_2");
     testWorld.queryFirst(isBase)!.add(damageRequest({ amount: 37 }));
 
     session.tick(frame);
     session.tick({ ...frame, simulationTimeSeconds: 2 });
 
     expect(useGameStore.getState().gameStatus).toBe("gameOver");
-    expect(getBeatenLevelIndex()).toBe(0);
+    expect(getBeatenLevelIndex()).toBe(-1);
+  });
+
+  it("does not mark the level beaten on the first tick of a run", async () => {
+    // The build-phase run is "playing" with no win request: the record must
+    // not advance before the win actually resolves (a run started above the
+    // stored index must not unlock anything on its first tick).
+    const { session } = makeSession();
+    await session.startRun("level_2");
+    session.tick(frame);
+    session.tick({ ...frame, simulationTimeSeconds: 2 });
+    expect(getBeatenLevelIndex()).toBe(-1);
   });
 });

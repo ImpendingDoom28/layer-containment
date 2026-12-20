@@ -114,7 +114,7 @@ export const HUDLevelPicker: FC<HUDLevelPickerProps> = ({
               data-testid={`level-picker-${id}`}
               disabled={!unlocked}
               aria-disabled={!unlocked}
-              aria-label={unlocked ? undefined : t("menu.levelLocked")}
+              aria-label={unlocked ? undefined : `${title}, ${t("menu.levelLocked")}`}
               onClick={() => onSelectLevel(id, data.startingHealth)}
               className={cn(
                 "text-left transition-all duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",

@@ -42,11 +42,19 @@ describe("levelProgression", () => {
     installStorage(createMemoryStorage());
   });
 
-  it("reports only the first level beaten when nothing is stored", () => {
-    expect(getBeatenLevelIndex()).toBe(0);
+  it("reports no levels beaten when nothing is stored", () => {
+    expect(getBeatenLevelIndex()).toBe(-1);
     expect(isLevelUnlocked(0)).toBe(true);
     expect(isLevelUnlocked(1)).toBe(false);
     expect(isLevelUnlocked(LAST_INDEX)).toBe(false);
+  });
+
+  it("unlocks the second level after the first one is beaten", () => {
+    markLevelBeaten(0);
+    expect(getBeatenLevelIndex()).toBe(0);
+    expect(isLevelUnlocked(0)).toBe(true);
+    expect(isLevelUnlocked(1)).toBe(true);
+    expect(isLevelUnlocked(2)).toBe(false);
   });
 
   it("unlocks the next level after the previous one is beaten", () => {
@@ -54,7 +62,8 @@ describe("levelProgression", () => {
     expect(getBeatenLevelIndex()).toBe(1);
     expect(isLevelUnlocked(0)).toBe(true);
     expect(isLevelUnlocked(1)).toBe(true);
-    expect(isLevelUnlocked(2)).toBe(false);
+    expect(isLevelUnlocked(2)).toBe(true);
+    expect(isLevelUnlocked(3)).toBe(false);
   });
 
   it("never regresses the record when an earlier level is beaten", () => {
@@ -62,7 +71,8 @@ describe("levelProgression", () => {
     markLevelBeaten(1);
     expect(getBeatenLevelIndex()).toBe(3);
     expect(isLevelUnlocked(3)).toBe(true);
-    expect(isLevelUnlocked(4)).toBe(false);
+    expect(isLevelUnlocked(4)).toBe(true);
+    expect(isLevelUnlocked(5)).toBe(false);
   });
 
   it("clamps the index to the registry bounds", () => {
@@ -71,19 +81,23 @@ describe("levelProgression", () => {
     markLevelBeaten(-5);
     // A negative mark is below the current record, so it is a no-op.
     expect(getBeatenLevelIndex()).toBe(LAST_INDEX);
+    // With nothing recorded, a negative mark stays a no-op.
+    installStorage(createMemoryStorage());
+    markLevelBeaten(-5);
+    expect(getBeatenLevelIndex()).toBe(-1);
   });
 
-  it("treats a missing or invalid stored value as the first level", () => {
+  it("treats a missing or invalid stored value as no levels beaten", () => {
     globalThis.localStorage.setItem(
       "containment-layer-levels-unlocked",
       "not-a-number"
     );
-    expect(getBeatenLevelIndex()).toBe(0);
+    expect(getBeatenLevelIndex()).toBe(-1);
     globalThis.localStorage.setItem(
       "containment-layer-levels-unlocked",
       "-3"
     );
-    expect(getBeatenLevelIndex()).toBe(0);
+    expect(getBeatenLevelIndex()).toBe(-1);
   });
 
   it("resolves the registry index of a playable level", () => {
@@ -94,10 +108,10 @@ describe("levelProgression", () => {
 
   it("tolerates missing storage and keeps the first level unlocked", () => {
     installStorage(undefined);
-    expect(getBeatenLevelIndex()).toBe(0);
+    expect(getBeatenLevelIndex()).toBe(-1);
     expect(isLevelUnlocked(0)).toBe(true);
     expect(() => markLevelBeaten(2)).not.toThrow();
-    expect(getBeatenLevelIndex()).toBe(0);
+    expect(getBeatenLevelIndex()).toBe(-1);
   });
 
   it("tolerates throwing storage", () => {
@@ -112,8 +126,8 @@ describe("levelProgression", () => {
         throw new Error("denied");
       },
     });
-    expect(getBeatenLevelIndex()).toBe(0);
+    expect(getBeatenLevelIndex()).toBe(-1);
     expect(() => markLevelBeaten(2)).not.toThrow();
-    expect(getBeatenLevelIndex()).toBe(0);
+    expect(getBeatenLevelIndex()).toBe(-1);
   });
 });

@@ -15,7 +15,6 @@ afterEach(() => {
     pauseWhenTabHidden: true,
     bloomEnabled: true,
     shadowsEnabled: true,
-    unifiedEnergyAccents: false,
     controlScheme: DEFAULT_CONTROL_SCHEME,
     keybindings: { ...CONTROL_SCHEME_PRESETS[DEFAULT_CONTROL_SCHEME] },
   });
@@ -44,19 +43,6 @@ describe("useSettingsStore shadows", () => {
     expect(state().shadowsEnabled).toBe(false);
     state().setShadowsEnabled(true);
     expect(state().shadowsEnabled).toBe(true);
-  });
-});
-
-describe("useSettingsStore unified energy accents", () => {
-  it("defaults to disabled (per-type glows preserved)", () => {
-    expect(state().unifiedEnergyAccents).toBe(false);
-  });
-
-  it("toggles with setUnifiedEnergyAccents", () => {
-    state().setUnifiedEnergyAccents(true);
-    expect(state().unifiedEnergyAccents).toBe(true);
-    state().setUnifiedEnergyAccents(false);
-    expect(state().unifiedEnergyAccents).toBe(false);
   });
 });
 

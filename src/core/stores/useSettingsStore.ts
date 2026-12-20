@@ -23,12 +23,6 @@ type SettingsStoreState = {
   bloomEnabled: boolean;
   shadowsEnabled: boolean;
   motionBlurEnabled: boolean;
-  /**
-   * "Unified energy accents": every per-type emissive accent speaks the
-   * planet's cyan energy language instead of its own hue. Off keeps the
-   * per-type glow (the gameplay-ID default). See `energyAccentsSelector`.
-   */
-  unifiedEnergyAccents: boolean;
   language: LanguageId;
   controlScheme: ControlSchemeId;
   keybindings: KeybindingsConfig;
@@ -39,7 +33,6 @@ type SettingsStoreActions = {
   setBloomEnabled: (enabled: boolean) => void;
   setShadowsEnabled: (enabled: boolean) => void;
   setMotionBlurEnabled: (enabled: boolean) => void;
-  setUnifiedEnergyAccents: (enabled: boolean) => void;
   setLanguage: (language: LanguageId) => void;
   setControlScheme: (scheme: ControlSchemeId) => void;
   setKeybinding: (key: KeybindingKey, value: string) => void;
@@ -81,7 +74,6 @@ const DEFAULT_STATE: SettingsStoreState = {
   bloomEnabled: true,
   shadowsEnabled: true,
   motionBlurEnabled: true,
-  unifiedEnergyAccents: false,
   language: DEFAULT_LANGUAGE_ID,
   controlScheme: DEFAULT_CONTROL_SCHEME,
   keybindings: { ...CONTROL_SCHEME_PRESETS[DEFAULT_CONTROL_SCHEME] },
@@ -106,10 +98,6 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setMotionBlurEnabled: (enabled) => {
         set({ motionBlurEnabled: enabled });
-      },
-
-      setUnifiedEnergyAccents: (enabled) => {
-        set({ unifiedEnergyAccents: enabled });
       },
 
       setLanguage: (language) => {
@@ -165,10 +153,6 @@ export const useSettingsStore = create<SettingsStore>()(
             typeof persistedState.motionBlurEnabled === "boolean"
               ? persistedState.motionBlurEnabled
               : DEFAULT_STATE.motionBlurEnabled,
-          unifiedEnergyAccents:
-            typeof persistedState.unifiedEnergyAccents === "boolean"
-              ? persistedState.unifiedEnergyAccents
-              : DEFAULT_STATE.unifiedEnergyAccents,
         };
       },
     }
@@ -187,10 +171,6 @@ export const setShadowsEnabledSelector = (state: SettingsStore) =>
   state.setShadowsEnabled;
 export const motionBlurEnabledSelector = (state: SettingsStore) =>
   state.motionBlurEnabled;
-export const unifiedEnergyAccentsSelector = (state: SettingsStore) =>
-  state.unifiedEnergyAccents;
-export const setUnifiedEnergyAccentsSelector = (state: SettingsStore) =>
-  state.setUnifiedEnergyAccents;
 export const setMotionBlurEnabledSelector = (state: SettingsStore) =>
   state.setMotionBlurEnabled;
 export const setPauseWhenTabHiddenSelector = (state: SettingsStore) =>

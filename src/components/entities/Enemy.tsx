@@ -226,13 +226,12 @@ export const Enemy: FC<EnemyProps> = memo(
     const hitMarkerRef = useRef<Object3D | null>(null);
     const bodyModelRef = useRef<Object3D | null>(null);
     const onEnemyModelReady = useCallback((object: Object3D | null) => {
-      // If the model is replaced (e.g. the unified-energy setting flips), the
-      // old fade clones are orphaned on the discarded group. Release them and
-      // reset the fade refs so the next frame re-clones from the new model —
-      // the phase/spawn guards then see `null` and re-register cleanly. The
-      // spawn stamp and transform are also reset so an interrupted pop-out
-      // resumes from the start on the replacement instead of leaving the enemy
-      // stuck at its partial scale and lift.
+      // If the model is replaced, the old fade clones are orphaned on the
+      // discarded group. Release them and reset the fade refs so the next frame
+      // re-clones from the new model — the phase/spawn guards then see `null`
+      // and re-register cleanly. The spawn stamp and transform are also reset
+      // so an interrupted pop-out resumes from the start on the replacement
+      // instead of leaving the enemy stuck at its partial scale and lift.
       if (object == null && bodyModelRef.current != null) {
         if (spawnInMaterialRefs.current) {
           for (const { clone } of spawnInMaterialRefs.current) clone.dispose();

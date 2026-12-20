@@ -15,12 +15,7 @@ import {
   type EnemyModelSpec,
 } from "../../constants/models";
 import type { EnemyType } from "../../core/types/game";
-import {
-  unifiedEnergyAccentsSelector,
-  useSettingsStore,
-} from "../../core/stores/useSettingsStore";
 import { bakeStaticModel } from "../../utils/bakeStaticModel";
-import { unifyEnergyAccents } from "../../utils/unifyEnergyAccents";
 import { ModelLoader } from "./ModelLoader";
 
 // Shared, cached scratch vectors for the one-time recenter math (enemies
@@ -110,19 +105,12 @@ type EnemyModelProps = {
 export const EnemyModel: FC<EnemyModelProps> = memo(
   ({ type, size, fallback, onModelReady, model: modelOverride }) => {
     const model: EnemyModelSpec = modelOverride ?? ENEMY_MODELS[type];
-    // The unified-energy setting recolors the model's emissive accents toward
-    // the planet's cyan ramp; read it here so the prepare callback re-runs when
-    // the setting flips (the model is rebuilt, not mutated in place).
-    const unifiedEnergy = useSettingsStore(unifiedEnergyAccentsSelector);
     const prepare = useCallback(
       (source: Object3D) => {
         const group = prepareModel(source, size * 2, ENEMY_MODEL_ROTATION_Y);
-        if (unifiedEnergy) {
-          unifyEnergyAccents(group);
-        }
         return group;
       },
-      [size, unifiedEnergy]
+      [size]
     );
     return (
       <ModelLoader

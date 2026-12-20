@@ -9,9 +9,16 @@ import {
   showSettingsSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
+import { useMainMenuIntroStore } from "../../core/stores/useMainMenuIntroStore";
 
 export const useMenuState = () => {
-  const [hasInteracted, setHasInteracted] = useState(false);
+  // The title screen's dismiss key/click happens before the menu mounts, so
+  // the menu's own interaction listener never sees it; the intro store
+  // carries the "player already interacted" fact across the hand-off.
+  const introStarted = useMainMenuIntroStore(
+    (state) => state.introStarted
+  );
+  const [hasInteracted, setHasInteracted] = useState(introStarted);
   const showSettings = useGameStore(showSettingsSelector);
   const showAlmanac = useGameStore(showAlmanacSelector);
   const showLevelPicker = useGameStore(showLevelPickerSelector);

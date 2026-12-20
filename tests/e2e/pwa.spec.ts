@@ -146,10 +146,16 @@ const bootMenu = async (page: Page) => {
   );
   await page.evaluate(() => navigator.serviceWorker.ready);
   // The menu renders through the WebGL scene; the Play button is the
-  // app-ready marker (same as the other suites).
-  await expect(page.getByRole("button", { name: "Play" })).toBeVisible({
-    timeout: 30_000,
-  });
+  // app-ready marker (same as the other suites). The title screen shows over
+  // the planet first — any key dismisses it and starts the camera flight.
+  const intro = page.getByTestId("main-menu-intro");
+  const play = page.getByRole("button", { name: "Play" });
+  await expect(intro.or(play)).toBeVisible({ timeout: 30_000 });
+  if (await intro.isVisible().catch(() => false)) {
+    await page.keyboard.press("Space");
+    await expect(intro).toBeHidden({ timeout: 30_000 });
+  }
+  await expect(play).toBeVisible({ timeout: 30_000 });
 };
 
 // Simulates a new deploy: the live index.html (what the SW's fresh fetches
@@ -339,6 +345,16 @@ test.describe("PWA versioned cache and updates", () => {
     await deployV2(context, { slowFreshIndexMs: 8_000 });
 
     await page.goto("/");
+
+    // Dismiss the title screen so the camera flight lands and the Play
+    // button becomes clickable (same as bootMenu).
+    const intro = page.getByTestId("main-menu-intro");
+    const play = page.getByRole("button", { name: "Play" });
+    await expect(intro.or(play)).toBeVisible({ timeout: 30_000 });
+    if (await intro.isVisible().catch(() => false)) {
+      await page.keyboard.press("Space");
+      await expect(intro).toBeHidden({ timeout: 30_000 });
+    }
 
     // Start a run. The v1 Play button is only visible on the plain main menu
     // while the update is NOT yet "ready" (if it were, the guard would already

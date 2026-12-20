@@ -389,6 +389,49 @@
   box-shadow: -24px 0 48px -12px oklch(0 0 0 / 0.6);
 }
 
+/*
+ * Title screen (HUDMainMenuIntro): the logo and the "press any key" prompt
+ * fade in on mount and fade out when the player dismisses the screen (any
+ * key / click / tap); the camera flight starts at the same moment. The exit
+ * duration is driven by the component (0ms under reduced motion).
+ */
+@keyframes ui-intro-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ui-intro-fade-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-0.75rem);
+  }
+}
+
+@utility ui-intro-fade-in {
+  animation: ui-intro-fade-in 700ms ease-out both;
+}
+
+@utility ui-intro-fade-out {
+  animation: ui-intro-fade-out var(--ui-intro-fade-out-duration, 500ms)
+    ease-in both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-intro-fade-in {
+    animation: none;
+  }
+}
+
 @theme {
   /* Denied-action feedback: shake the tower shop row. Tailwind v4 reads
      animations from CSS (not tailwind.config.js), so the keyframes live here. */

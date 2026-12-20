@@ -64,6 +64,7 @@ const ruValues = {
     levelCreator: "Создатель уровней",
     testingLevel: "Тестовый уровень",
     stressLevel: "Стресс-тест",
+    pressAnyKey: "Нажмите любую клавишу, чтобы начать",
     systemsOnline: "Системы в норме",
     tagline: "вы не выигрываете войну — вы держите границу.",
     viewSource: "Посмотреть исходный код на GitHub",

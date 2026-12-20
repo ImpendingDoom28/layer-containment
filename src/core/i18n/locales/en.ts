@@ -58,6 +58,7 @@ export const en = {
     levelCreator: "Level Creator",
     testingLevel: "Testing Level",
     stressLevel: "Stress Test",
+    pressAnyKey: "Press any key to start",
     systemsOnline: "Systems Online",
     tagline: "you’re not winning a war; — you’re holding a boundary.",
     viewSource: "View source on GitHub",

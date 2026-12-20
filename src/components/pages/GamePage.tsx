@@ -14,6 +14,7 @@ import { HUDBossBar } from "../hud/HUDBossBar";
 import { HUDBossWaveBanner } from "../hud/HUDBossWaveBanner";
 import { HUDGameOver } from "../hud/HUDGameOver";
 import { HUDMainMenu } from "../hud/main/HUDMainMenu";
+import { HUDMainMenuIntro } from "../hud/main/HUDMainMenuIntro";
 import { HUDGameMenu } from "../hud/HUDGameMenu";
 import { HUDControlsIntroModal } from "../hud/HUDControlsIntroModal";
 import { HUDUpdateNotice } from "../hud/HUDUpdateNotice";
@@ -45,6 +46,7 @@ import {
 } from "../../core/hasSeenControlsIntro";
 import { PageWrapper } from "./PageWrapper";
 import { getAreModelsLoaded } from "../../constants/models";
+import { useMainMenuIntroStore } from "../../core/stores/useMainMenuIntroStore";
 
 import {
   updateStatusSelector,
@@ -218,6 +220,21 @@ export const GamePage: FC<GamePageProps> = ({
   const remainingEnemies = getRemainingEnemiesInWave();
   const isMenu = gameStatus === "menu";
 
+  // The title screen (logo + "press any key") shows until the player
+  // dismisses it and the intro camera flight lands; only then does the main
+  // menu HUD appear.
+  const introFinished = useMainMenuIntroStore(
+    (state) => state.introFinished
+  );
+  // A returning player (e.g. back from the level editor) has already seen the
+  // intro, so the title screen must not re-mount for them.
+  const [isIntroMounted, setIsIntroMounted] = useState(
+    () => !useMainMenuIntroStore.getState().introFinished
+  );
+  const handleIntroExited = useCallback(() => {
+    setIsIntroMounted(false);
+  }, []);
+
   const [controlsIntroOpen, setControlsIntroOpen] = useState(false);
 
   // Show the controls intro when a run starts on the player's first visit.
@@ -353,12 +370,17 @@ export const GamePage: FC<GamePageProps> = ({
       </AppCanvas>
 
       {isGameReady && isMenu && (
-        <HUDMainMenu
-          onStartGameWithLevel={onStartGameWithLevel}
-          onOpenLevelEditor={onOpenLevelEditor}
-          onOpenTestingLevel={onOpenTestingLevel}
-          onOpenStressLevel={onOpenStressLevel}
-        />
+        <>
+          {isIntroMounted && <HUDMainMenuIntro onExited={handleIntroExited} />}
+          {introFinished && (
+            <HUDMainMenu
+              onStartGameWithLevel={onStartGameWithLevel}
+              onOpenLevelEditor={onOpenLevelEditor}
+              onOpenTestingLevel={onOpenTestingLevel}
+              onOpenStressLevel={onOpenStressLevel}
+            />
+          )}
+        </>
       )}
 
       {isGameReady && !isMenu && (

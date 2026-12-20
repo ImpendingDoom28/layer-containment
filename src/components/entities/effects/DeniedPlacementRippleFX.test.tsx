@@ -212,6 +212,34 @@ describe("DeniedPlacementRippleFX", () => {
     }
   });
 
+  it("keeps animating on wall time while the world is paused", async () => {
+    let completed = 0;
+    const { renderer } = await createHarness({
+      onComplete: () => {
+        completed += 1;
+      },
+    });
+    try {
+      const plane = findPlane(renderer);
+      // Pause the world: the simulation clock freezes here, so a sim-time
+      // driven effect would stall at progress 0 (invisible). The X runs on
+      // wall time instead and must keep advancing.
+      useGameStore.setState({ gameStatus: "paused" });
+
+      await advanceFrame(renderer, 0.01);
+      await advanceFrame(renderer, 0.3);
+      expect(plane.material.uniforms["uProgress"].value).toBeGreaterThan(0);
+      expect(completed).toBe(0);
+
+      // Wall time keeps moving past the 0.5 s duration even though the world
+      // is stopped, so the effect completes on its own.
+      await advanceFrame(renderer, 1.0);
+      expect(completed).toBe(1);
+    } finally {
+      renderer.unmount();
+    }
+  });
+
   it("holds a static mid-dissolve pose under prefers-reduced-motion", async () => {
     let completed = 0;
     reducedMotion = true;

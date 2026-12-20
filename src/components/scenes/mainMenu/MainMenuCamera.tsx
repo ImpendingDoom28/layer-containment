@@ -79,14 +79,17 @@ export const MainMenuCamera: FC = () => {
   // soon as the game is ready, snap the camera to the orbit pose and finish
   // the intro without waiting for input, so the menu appears on its own.
   useEffect(() => {
-    if (!reducedMotion) return;
+    // Once the intro has finished (or reduced motion turns on mid-orbit), the
+    // camera already sits on the orbit rig — re-snapping it would jump the
+    // orbit angle back to 0.
+    if (!reducedMotion || introFinished) return;
     const { radius, height } = MAIN_MENU_CAMERA_CONFIG;
     angleRef.current = 0;
     camera.position.set(radius, height, 0);
     camera.lookAt(0, 0, 0);
     useMainMenuIntroStore.getState().startIntroFlight();
     useMainMenuIntroStore.getState().markIntroFinished();
-  }, [reducedMotion, camera]);
+  }, [reducedMotion, introFinished, camera]);
 
   // Reset the flight clock whenever the player dismisses the title screen.
   useEffect(() => {

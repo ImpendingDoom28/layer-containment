@@ -156,8 +156,15 @@ beforeEach(() => {
     towerHeight: 1,
   });
   // The simulation reads the tower catalog from the world, so the fixture
-  // publishes it after the store change (like the level load does).
-  publishGameConfigToWorld(testWorld);
+  // publishes it after the store change (the config is a parameter now).
+  publishGameConfigToWorld(testWorld, {
+    towerTypes: { basic: basicConfig } as Record<Tower["type"], TowerConfig>,
+    enemyTypes: null,
+    enemyUpgrades: null,
+    tileSize: 1,
+    towerSellPriceMultiplier: 1,
+    towerHeight: 1,
+  });
   // The tower is an ECS entity now: spawn it through the tower actions
   // (the spawn recomputes the relay-adjusted effective stats).
   towerActions(testWorld).spawnTower(

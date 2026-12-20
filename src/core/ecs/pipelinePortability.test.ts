@@ -116,7 +116,5 @@ describe("ecs pipeline portability (testWorld + one level entity, zero zustand)"
     // level store is still its fresh, unloaded state — every read above came
     // from the `IsLevel` entity, so the pipeline needs no level store to run.
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
-    expect(useLevelStore.getState().pathWaypoints).toEqual([]);
-    expect(useLevelStore.getState().totalWaves).toBe(0);
   });
 });

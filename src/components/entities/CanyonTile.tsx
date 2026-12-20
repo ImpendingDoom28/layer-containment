@@ -22,13 +22,10 @@ import {
   useGameStore,
 } from "../../core/stores/useGameStore";
 import {
-  createTileHoveredSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
-import {
   createEditorTileHoveredSelector,
   useLevelEditorStore,
 } from "../../core/stores/useLevelEditorStore";
+import { useTileHovered } from "../../core/hooks/useTileHovered";
 import { useWaterClock } from "../../core/contexts/WaterClockContext";
 import { createWaterMaterial, WATER_AMPLITUDE } from "../../utils/waterMaterial";
 import {
@@ -93,11 +90,11 @@ export const CanyonTile: FC<CanyonTileProps> = memo(
     const selectedTowerToPlace = useGameStore(selectedTowerTypeToPlaceSelector);
 
     // The tile tracks its hover through a per-tile primitive flag — the
-    // editor store's in the editor, the game store's in the game — so only
-    // the hovered tile re-renders on pointer moves.
-    const isGameTileHovered = useLevelStore(
-      createTileHoveredSelector(gridX, gridZ)
-    );
+    // editor store's in the editor, the world's `HoveredTile` trait (via the
+    // per-tile `useTileHovered` hook) in the game — so only the hovered tile
+    // re-renders on pointer moves: the hook re-renders `this` tile only when
+    // its own boolean flips (the cursor entering or leaving this cell).
+    const isGameTileHovered = useTileHovered(gridX, gridZ);
     const isEditorTileHovered = useLevelEditorStore(
       createEditorTileHoveredSelector(gridX, gridZ)
     );

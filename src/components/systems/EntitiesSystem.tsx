@@ -5,10 +5,6 @@ import { TowerSystem } from "./TowerSystem";
 import { Building } from "../entities/Building";
 import { BuildingIdleAnimation } from "../entities/effects/BuildingIdleAnimation";
 import { IsLevel, LevelBlockage, LevelBuildings } from "../../core/ecs/traits/level";
-import {
-  hoveredTileSelector,
-  useLevelStore,
-} from "../../core/stores/useLevelStore";
 import { getTilePlacementState } from "../../utils/tilePlacement";
 import { EffectSystem } from "./EffectSystem";
 import {
@@ -20,6 +16,7 @@ import { useGameSessionRuntime } from "./GameSessionSystem";
 import { EnemySystem } from "./EnemySystem";
 import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
 import { useSelectedTower } from "../../core/hooks/useSelectedTower";
+import { useHoveredTile } from "../../core/hooks/useHoveredTile";
 import { towerActions } from "../../core/ecs/actions/towerActions";
 import type { Tower as TowerInstance } from "../../core/types/game";
 
@@ -57,7 +54,9 @@ export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
     const buildings = useTrait(levelEntity, LevelBuildings) ?? [];
     const tileBlockage = useTrait(levelEntity, LevelBlockage) ?? null;
     const towers = useTowerSnapshots();
-    const hoveredTile = useLevelStore(hoveredTileSelector);
+    // Hover is world state now: the pick surface writes the `HoveredTile`
+    // trait on the world; this reads it back (no store mirror).
+    const hoveredTile = useHoveredTile();
 
     // Static blockage is precomputed per level load; only the tower check is
     // dynamic, so this is an O(1) mask read plus a small tower scan.

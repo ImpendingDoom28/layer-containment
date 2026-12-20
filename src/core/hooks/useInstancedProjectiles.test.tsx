@@ -289,10 +289,6 @@ describe("useInstancedProjectiles trails", () => {
       // A real (non-collapsing) field: with a zero-sized level every flat
       // point maps to the same pole, so the target cannot be anywhere but the
       // bolt's start.
-      useLevelStore.getState().setGridSize(10, 1);
-      useLevelStore.getState().setPathWaypoints([
-        [{ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }],
-      ]);
       useGameStore.setState({ tileSize: 1 });
       // The sim reads the level's static data (the planet radius, the path
       // waypoints) from the `IsLevel` entity, so the field change must land
@@ -348,10 +344,6 @@ describe("useInstancedProjectiles trails", () => {
   it("never draws the previous arc's leftover segments (no ghost legs)", async () => {
     const renderer = await createRenderer();
     try {
-      useLevelStore.getState().setGridSize(10, 1);
-      useLevelStore.getState().setPathWaypoints([
-        [{ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }],
-      ]);
       useGameStore.setState({ tileSize: 1 });
       levelActions(world).spawnLevelEntity({
         run: 1,
@@ -463,10 +455,6 @@ describe("useInstancedProjectiles trails", () => {
   it("propagates a chain bolt through its targets and vanishes after the end flash", async () => {
     const renderer = await createRenderer();
     try {
-      useLevelStore.getState().setGridSize(10, 1);
-      useLevelStore.getState().setPathWaypoints([
-        [{ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }],
-      ]);
       useGameStore.setState({ tileSize: 1 });
       levelActions(world).spawnLevelEntity({
         run: 1,

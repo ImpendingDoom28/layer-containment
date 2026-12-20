@@ -1,10 +1,10 @@
 import { createActions, type Entity, type World } from "koota";
 
-import { useAlmanacStore } from "../../stores/useAlmanacStore";
 import { runMoneyActions } from "./moneyActions";
 import { getLevel } from "../selectors/level";
 import type { Enemy, TowerType } from "../../types/game";
 import {
+  enemyDiscoveredReceipt,
   enemyDodgedReceipt,
   enemyKilledReceipt,
   enemyReachedEndReceipt,
@@ -256,10 +256,13 @@ export const enemyActions = createActions((world) => ({
 
     // The run's live status (the `IsRun` entity's `RunStatus`) is the
     // simulation's source of truth for the almanac discovery gate: a run in
-    // progress discovers the enemy type. The store's `gameStatus` is the view
-    // layer's mirror and the simulation never reads it.
+    // progress discovers the enemy type. The almanac itself is a persisted
+    // view-layer record (localStorage), so the spawn raises a receipt instead
+    // of writing the store — the event sink drains it and calls
+    // `discoverEnemy`. The store's `gameStatus` is the view layer's mirror and
+    // the simulation never reads it.
     if ((world.queryFirst(IsRun)?.get(RunStatus) ?? "menu") === "playing") {
-      useAlmanacStore.getState().discoverEnemy(enemyData.type);
+      world.spawn(enemyDiscoveredReceipt({ enemyType: enemyData.type }));
     }
 
     return entity;

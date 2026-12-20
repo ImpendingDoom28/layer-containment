@@ -16,6 +16,8 @@ export type TieredUpgradeEffect = {
   regenPercent?: number;
   /** Regenerating: seconds between heals (the tick period). */
   regenInterval?: number;
+  /** Regenerating: flat HP/sec healed on top of the percent pulse. */
+  regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
 };
@@ -77,6 +79,8 @@ export const getTieredUpgradeEffect = (
       t.regenPercent > 0 && { regenPercent: t.regenPercent }),
     ...(t.regenInterval !== undefined &&
       t.regenInterval > 0 && { regenInterval: t.regenInterval }),
+    ...(t.regenFlat !== undefined &&
+      t.regenFlat > 0 && { regenFlat: t.regenFlat }),
     ...(t.slowResistance !== undefined &&
       t.slowResistance > 0 && { slowResistance: t.slowResistance }),
     ...(t.dodgeChance !== undefined &&
@@ -133,6 +137,9 @@ export const formatTieredUpgradeSummary = (
       })
     );
   }
+  if (e.regenFlat !== undefined && e.regenFlat > 0) {
+    parts.push(i18n.t("upgrade.regenFlat", { amount: e.regenFlat.toFixed(1) }));
+  }
   if (e.slowResistance !== undefined && e.slowResistance >= 1) {
     parts.push(i18n.t("upgrade.slowImmune"));
   } else if (e.slowResistance !== undefined && e.slowResistance > 0) {
@@ -160,6 +167,7 @@ export type UpgradeTotalEffect = {
   spawnIntervalReduction?: number;
   regenPercent?: number;
   regenInterval?: number;
+  regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
 };
@@ -191,6 +199,8 @@ export const getTotalUpgradeEffectForStack = (
       top.regenPercent > 0 && { regenPercent: top.regenPercent }),
     ...(top.regenInterval !== undefined &&
       top.regenInterval > 0 && { regenInterval: top.regenInterval }),
+    ...(top.regenFlat !== undefined &&
+      top.regenFlat > 0 && { regenFlat: top.regenFlat }),
     ...(top.slowResistance !== undefined &&
       top.slowResistance > 0 && { slowResistance: top.slowResistance }),
     ...(top.dodgeChance !== undefined &&

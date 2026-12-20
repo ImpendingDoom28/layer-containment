@@ -47,6 +47,7 @@ const copyEnemyFromRow = (
   enemy.upgradeStacks = state.upgradeStacks;
   enemy.regenPercent = state.regenPercent;
   enemy.regenInterval = state.regenInterval;
+  enemy.regenFlat = state.regenFlat;
   enemy.slowResistance = state.slowResistance;
   enemy.dodgeChance = state.dodgeChance;
   enemy.nextHealPulseAt = state.nextHealPulseAt;

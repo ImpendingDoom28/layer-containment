@@ -16,11 +16,13 @@ const enemyRegenerationQuery = cacheQuery(EnemyState, EnemyRegeneration);
  * path) and before the tower fire / damage pass (a healed enemy must not be
  * hit below the health it just recovered).
  *
- * A heal is a discrete pulse: every `regenInterval` seconds the enemy heals
- * `regenPercent` of its max health (the upgrade config defines both values per
- * tier; the cold `EnemyState` carries them). The per-enemy interval replaces
- * the old flat HP/sec rate, so a tier-3 enemy heals 15% every 10 s instead of
- * a constant 15 HP/s.
+ * A regenerating enemy heals two ways (the upgrade config defines both per
+ * tier; the cold `EnemyState` carries them):
+ * - a discrete pulse: every `regenInterval` seconds it heals `regenPercent`
+ *   of its max health;
+ * - a flat `regenFlat` HP/sec healed continuously on top of the pulse.
+ * The flat rate has its own baseline (`lastFlatRegenTick`) so it never
+ * double-counts the time the pulse baseline already advanced.
  *
  * The first pass on a freshly spawned enemy only establishes the baseline
  * (`lastRegenTick === -1`): it stamps the current simulation time without
@@ -48,27 +50,46 @@ export const runEnemyRegenerationSystem = (
       // heal never multiplies an undefined or divides by zero.
       const percent = state.regenPercent;
       const interval = state.regenInterval;
-      if (!percent || percent <= 0 || !interval || interval <= 0) return;
-
-      if (regen.lastRegenTick < 0) {
-        // Baseline: no healing for time before the enemy spawned.
-        regen.lastRegenTick = effectiveTime;
+      const flat = state.regenFlat;
+      if (
+        (!percent || percent <= 0 || !interval || interval <= 0) &&
+        (!flat || flat <= 0)
+      ) {
         return;
       }
 
-      const elapsed = effectiveTime - regen.lastRegenTick;
-      if (elapsed < interval) return;
+      if (regen.lastRegenTick < 0 || regen.lastFlatRegenTick < 0) {
+        // Baseline: no healing for time before the enemy spawned.
+        if (regen.lastRegenTick < 0) regen.lastRegenTick = effectiveTime;
+        if (regen.lastFlatRegenTick < 0) regen.lastFlatRegenTick = effectiveTime;
+        return;
+      }
 
-      // A stalled frame can span several whole intervals (the simulation
-      // forwards effective time without substeps), so apply one pulse per
-      // elapsed interval and keep the fractional remainder on the baseline —
-      // consuming the whole elapsed period would silently drop the extra
-      // pulses.
-      const pulses = Math.floor(elapsed / interval);
-      regen.lastRegenTick += pulses * interval;
-      if (state.health >= state.maxHealth) return;
+      let healAmount = 0;
 
-      const healAmount = state.maxHealth * percent * pulses;
+      if (percent && percent > 0 && interval && interval > 0) {
+        const elapsed = effectiveTime - regen.lastRegenTick;
+        if (elapsed >= interval) {
+          // A stalled frame can span several whole intervals (the simulation
+          // forwards effective time without substeps), so apply one pulse per
+          // elapsed interval and keep the fractional remainder on the baseline
+          // — consuming the whole elapsed period would silently drop the extra
+          // pulses.
+          const pulses = Math.floor(elapsed / interval);
+          regen.lastRegenTick += pulses * interval;
+          healAmount += state.maxHealth * percent * pulses;
+        }
+      }
+
+      if (flat && flat > 0) {
+        const elapsed = effectiveTime - regen.lastFlatRegenTick;
+        if (elapsed > 0) {
+          regen.lastFlatRegenTick = effectiveTime;
+          healAmount += flat * elapsed;
+        }
+      }
+
+      if (healAmount <= 0 || state.health >= state.maxHealth) return;
       state.health = Math.min(state.maxHealth, state.health + healAmount);
     });
 };

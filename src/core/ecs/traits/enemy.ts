@@ -58,6 +58,8 @@ export type EnemyStateData = {
   regenPercent?: number;
   /** Regenerating: seconds between heals (the tick period). */
   regenInterval?: number;
+  /** Regenerating: flat HP/sec healed on top of the percent pulse. */
+  regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
   nextHealPulseAt?: number;
@@ -166,6 +168,7 @@ export const toEnemySnapshot = (
   upgradeStacks: state.upgradeStacks,
   regenPercent: state.regenPercent,
   regenInterval: state.regenInterval,
+  regenFlat: state.regenFlat,
   slowResistance: state.slowResistance,
   dodgeChance: state.dodgeChance,
   nextHealPulseAt: state.nextHealPulseAt,

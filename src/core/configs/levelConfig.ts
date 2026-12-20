@@ -318,6 +318,7 @@ const enemySchema: z.ZodType<Enemy> = z.object({
   upgradeStacks: z.array(enemyUpgradeStackSchema).optional(),
   regenPercent: z.number().optional(),
   regenInterval: z.number().optional(),
+  regenFlat: z.number().optional(),
   slowResistance: z.number().optional(),
   dodgeChance: z.number().optional(),
   healPulse: healPulseConfigSchema.optional(),

@@ -102,6 +102,7 @@ export const spawnLevelEnemy = (
   let speed = baseSpeed;
   let regenPercent: number | undefined;
   let regenInterval: number | undefined;
+  let regenFlat: number | undefined;
   let slowResistance: number | undefined;
   let dodgeChance: number | undefined;
 
@@ -126,6 +127,9 @@ export const spawnLevelEnemy = (
     if (effect.regenPercent !== undefined && effect.regenInterval !== undefined) {
       regenPercent = effect.regenPercent;
       regenInterval = effect.regenInterval;
+    }
+    if (effect.regenFlat !== undefined) {
+      regenFlat = effect.regenFlat;
     }
     if (effect.slowResistance !== undefined) {
       slowResistance = Math.max(slowResistance ?? 0, effect.slowResistance);
@@ -155,6 +159,7 @@ export const spawnLevelEnemy = (
     upgradeStacks: getUpgradeStacks(applyUpgrades),
     regenPercent,
     regenInterval,
+    regenFlat,
     slowResistance,
     dodgeChance,
     // A boss can carry its own phase cycle (e.g. the Salt Colossus) even when

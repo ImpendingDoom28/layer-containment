@@ -165,6 +165,8 @@ export type EnemyUpgradeTier = {
   regenPercent?: number;
   /** Regenerating: seconds between heals (the tick period). */
   regenInterval?: number;
+  /** Regenerating: flat HP/sec healed on top of the percent pulse. */
+  regenFlat?: number;
   /**
    * Missing out: chance (0-1) to dodge an incoming tower damage hit at this
    * tier. Each hit rolls independently.
@@ -379,6 +381,8 @@ export type Enemy = Omit<EnemyConfig, "id"> & {
   regenPercent?: number;
   /** Regenerating: seconds between heals (the tick period). */
   regenInterval?: number;
+  /** Regenerating: flat HP/sec healed on top of the percent pulse. */
+  regenFlat?: number;
   slowResistance?: number;
   /** Missing-out: chance (0-1) to dodge an incoming tower damage hit. */
   dodgeChance?: number;

@@ -156,6 +156,7 @@ const enemyUpgradeTierSchema = z.object({
   slowResistance: z.number().optional(),
   regenPercent: z.number().optional(),
   regenInterval: z.number().optional(),
+  regenFlat: z.number().optional(),
   dodgeChance: z.number().optional(),
 });
 

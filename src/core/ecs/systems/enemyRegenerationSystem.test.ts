@@ -55,6 +55,44 @@ describe("enemyRegenerationSystem", () => {
     expect(entity.get(EnemyState)!.health).toBeCloseTo(60);
   });
 
+  it("heals the flat HP/s rate continuously on top of the pulse", () => {
+    const entity = enemyActions(testWorld).spawnEnemy(
+      makeEnemy(1, {
+        health: 50,
+        regenPercent: 0.05,
+        regenInterval: 2.5,
+        regenFlat: 2.5,
+      })
+    );
+
+    // t=0: both baselines established, no heal.
+    runEnemyRegenerationSystem(testWorld, 0);
+    expect(entity.get(EnemyState)!.health).toBe(50);
+
+    // t=1.0: no pulse yet (interval 2.5), but the flat rate heals 2.5 * 1.0.
+    runEnemyRegenerationSystem(testWorld, 1);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(52.5);
+
+    // t=2.5: the pulse lands (5) on top of the flat rate's extra 1.5s (3.75).
+    runEnemyRegenerationSystem(testWorld, 2.5);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(61.25);
+    expect(entity.get(EnemyRegeneration)!.lastRegenTick).toBeCloseTo(2.5);
+    expect(entity.get(EnemyRegeneration)!.lastFlatRegenTick).toBeCloseTo(2.5);
+  });
+
+  it("heals the flat rate without a percent pulse when only regenFlat is set", () => {
+    const entity = enemyActions(testWorld).spawnEnemy(
+      makeEnemy(1, { health: 50, regenFlat: 5 })
+    );
+
+    runEnemyRegenerationSystem(testWorld, 0);
+    expect(entity.get(EnemyState)!.health).toBe(50);
+
+    // t=2.0: 5 HP/s * 2.0s = 10, no pulse.
+    runEnemyRegenerationSystem(testWorld, 2);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(60);
+  });
+
   it("applies one pulse per elapsed whole interval on a delayed pass", () => {
     // A stalled frame can span several intervals: the system must heal one
     // pulse per elapsed whole interval and keep the fractional remainder on

@@ -1,7 +1,7 @@
 import { FC, memo, useLayoutEffect, useMemo, useRef } from "react";
 import {
-  BackSide,
   Color,
+  DoubleSide,
   Mesh,
   ShaderMaterial,
   SphereGeometry,
@@ -16,15 +16,14 @@ import {
 } from "../../../utils/planetSurfaceMapping";
 import { freezeSubtree } from "../../../utils/freezeSubtree";
 
-// The shell's radius in planet-radius units. Thin enough to stay a "skin" on
-// the planet, but thick enough (32 units on the default board) that the title
-// pose — which floats far outside the shell — reads the atmosphere as a real
-// halo: the grazing chords around the limb are long, so the rim glows as a
-// wide band instead of a hairline, and the disc carries a faint veil that
-// lifts as the camera dives through the shell. The board/menu cameras sit a
-// few units above the pole, well inside the shell, so they see clear air in
-// front and haze only toward the horizon.
-const SHELL_RADIUS_FACTOR = 1.08;
+// The shell's radius in planet-radius units. Thick enough (80 units on the
+// default board) that the atmosphere reads as a real layer from every pose:
+// the title pose — which floats far outside the shell — sees a wide, soft
+// gradient band around the limb (the grazing chords have real length) plus a
+// visible veil over the disc's front; the board/menu cameras sit a few units
+// above the pole, well inside the shell, so they see clear air in front and
+// haze only toward the horizon.
+const SHELL_RADIUS_FACTOR = 1.2;
 const SHELL_SEGMENTS = 96;
 
 // The haze's color: the scene's horizon-haze teal, the same tint the fog
@@ -32,38 +31,42 @@ const SHELL_SEGMENTS = 96;
 // the planet instead of to the camera's distance.
 const HAZE_COLOR = "#1d4e5c";
 
-// Optical density in world units per unit of chord: tuned so a grazing ray
-// (the far horizon) saturates into a solid band while short chords (looking
-// down at the board) stay nearly clear. Halved from the original 0.0055 so the
-// haze reads softer across the whole scene — the disc veil and the limb band
-// stay visible, but the horizon band no longer washes the board out.
-const HAZE_DENSITY = 0.00275;
+// The brighter teal the frontal veil uses while the camera is high above the
+// board (the title pose, the early dive). The base haze color is dark enough
+// that a veil over the dark planet reads as almost nothing; the brighter
+// tint makes the layer clearly visible wrapping the planet's front.
+const VEIL_COLOR = "#4fbfd0";
 
-// Density multiplier applied while the camera sits outside the shell (the
-// title pose). From outside, the frontal chord is only the thin shell gap
-// (~32 units), which at the base density would carry a barely-visible veil;
-// the boost makes the atmosphere read as a real layer wrapping the planet's
-// front.
-const OUTSIDE_DENSITY_BOOST = 4.0;
+// Upper bound on the haze alpha: the grazing chords around the limb are long
+// and would saturate into a solid opaque band that read as a drawn circle
+// around the planet; capping them keeps the limb a glow band instead of a
+// ring, and the silhouette fade below keeps the band's outer boundary soft.
+const HAZE_MAX_ALPHA = 0.35;
 
-// How far past the shell boundary (in world units) the outside boost fades in
-// and out, so crossing the shell never pops.
-const OUTSIDE_BLEND_RANGE = 24.0;
+// Optical density in world units per unit of chord: the thick shell gives the
+// frontal chords real length, so this single density carries the whole read —
+// ~38% veil over the title disc, a ~20% horizon band from the board, and a
+// dive that starts heavily hazed and clears near the surface. Softer than the
+// original 0.0055 so nothing washes out.
+const HAZE_DENSITY = 0.003;
 
 // Density multiplier applied while the camera is high above the board (the
-// title pose and the early dive). From inside the shell the frontal chord is
-// short (camera to the surface below), so without this boost the descent
-// would show a crisp surface from the moment the camera crosses the shell —
-// no atmosphere at all. The boost keeps the air thick while the camera is
-// high and fades out low over the board, so the dive reads as breaking
-// through the haze into clear air.
-const DESCENT_DENSITY_BOOST = 3.0;
+// title pose, the early dive). The thick shell already gives the frontal
+// chords real length; this boost thickens the layer further up high so the
+// atmosphere reads unmistakably as a wrapping veil, and ramps out low over
+// the board so the descent breaks through into clear air.
+const HIGH_AIR_DENSITY_BOOST = 2.0;
 
-// Altitude band (above the surface, in world units) over which the descent
+// Altitude band (above the surface, in world units) over which the high-air
 // boost ramps: zero at the low end (the board's camera stays crisp), full
 // strength at the high end (the title pose and the early dive).
-const DESCENT_FADE_START = 20.0;
-const DESCENT_FADE_END = 150.0;
+const HIGH_AIR_FADE_START = 20.0;
+const HIGH_AIR_FADE_END = 150.0;
+
+// How much of the shell's radius (from the planet's center) the haze fades
+// over near the shell's silhouette, so the limb band's outer edge blends into
+// space instead of ending on a hard circle.
+const SHELL_EDGE_FADE = 0.18;
 
 const ATMOSPHERE_VERTEX_SHADER = /* glsl */ `
 varying vec3 vWorldPos;
@@ -77,12 +80,13 @@ void main() {
 
 const ATMOSPHERE_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uHazeColor;
+uniform vec3 uVeilColor;
 uniform float uDensity;
-uniform float uOutsideBoost;
-uniform float uOutsideBlendRange;
-uniform float uDescentBoost;
-uniform float uDescentFadeStart;
-uniform float uDescentFadeEnd;
+uniform float uMaxHaze;
+uniform float uHighBoost;
+uniform float uHighFadeStart;
+uniform float uHighFadeEnd;
+uniform float uShellEdgeFade;
 uniform float uShellRadius;
 uniform float uPlanetRadius;
 uniform vec3 uPlanetCenter;
@@ -93,10 +97,9 @@ void main() {
   vec3 rayDir = normalize(vWorldPos - cameraPosition);
 
   // Intersect the ray with the shell sphere: the entry and exit points bound
-  // the atmosphere the view travels through. The fragment sits on the shell's
-  // far wall (BackSide), so from inside the shell the chord to the fragment is
-  // the full path through the air — clear near the camera, dense where the
-  // chord grazes the limb.
+  // the atmosphere the view travels through. The chord is the full path
+  // through the air — clear near the camera, dense where the chord grazes the
+  // limb.
   vec3 oc = cameraPosition - uPlanetCenter;
   float b = dot(oc, rayDir);
   float c = dot(oc, oc) - uShellRadius * uShellRadius;
@@ -125,30 +128,47 @@ void main() {
   float chord = min(tFar, tPlanet) - max(tNear, 0.0);
   if (chord <= 0.0) discard;
 
-  // View-dependent veil: outside the shell (the title pose) the frontal chord
-  // is short, so boost the density while the camera is above the shell and
-  // blend it out across the boundary. Inside the shell (the dive) the frontal
-  // chord is short too, so a second boost keyed to the camera's altitude
-  // keeps the air thick while the camera is high and fades out near the
-  // board — the descent breaks through the haze into clear air.
   float camDist = length(cameraPosition - uPlanetCenter);
+
+  // The material renders both shell walls, but the chord is the same for the
+  // near and far wall of a given ray, so drawing both would double-blend the
+  // haze. From outside the shell the far wall sits behind the planet anyway
+  // (occluded over the disc), so keep only the near wall there — it is what
+  // paints the veil over the planet's front. From inside the shell the near
+  // wall is behind the camera and never rasterizes, so the far wall alone
+  // carries the horizon band.
+  float tFrag = length(vWorldPos - cameraPosition);
+  if (camDist > uShellRadius && tFrag > 0.5 * (tNear + tFar)) discard;
+
+  // View-dependent veil: while the camera is high above the board (the title
+  // pose, the early dive) the density is boosted, so the atmosphere reads as
+  // a thick layer wrapping the planet's front; the boost ramps out low over
+  // the board, so the descent breaks through the haze into clear air and the
+  // board's camera sees only the horizon band.
   float altitude = max(camDist - uPlanetRadius, 0.0);
-  float descent = smoothstep(uDescentFadeStart, uDescentFadeEnd, altitude);
-  float outside = smoothstep(
-    uShellRadius,
-    uShellRadius + uOutsideBlendRange,
-    camDist
-  );
-  float density = uDensity
-    * (1.0 + (uOutsideBoost - 1.0) * outside)
-    * (1.0 + (uDescentBoost - 1.0) * descent);
+  float high = smoothstep(uHighFadeStart, uHighFadeEnd, altitude);
+  float density = uDensity * (1.0 + (uHighBoost - 1.0) * high);
+
+  // The frontal veil brightens with the atmosphere layer (title pose, early
+  // dive) so it reads as a visible layer over the planet's front; near the
+  // board it falls back to the base horizon-haze tint.
+  float layer = high;
+  vec3 hazeColor = mix(uHazeColor, uVeilColor, layer);
 
   // Beer-Lambert: the haze builds exponentially along the chord. Short chords
   // (straight down at the board) stay transparent; long grazing chords (the
   // far horizon, the planet's limb seen from outside) saturate into the full
-  // haze color.
-  float haze = 1.0 - exp(-density * chord);
-  gl_FragColor = vec4(uHazeColor, haze);
+  // haze color. The alpha is capped so the limb stays a glow band instead of
+  // a solid opaque circle, and the shell's silhouette fades the haze out so
+  // the band's outer edge blends into space instead of a hard ring.
+  float fragDist = length(vWorldPos - uPlanetCenter);
+  float edgeFade = 1.0 - smoothstep(
+    1.0 - uShellEdgeFade,
+    1.0,
+    fragDist / uShellRadius
+  );
+  float haze = min(1.0 - exp(-density * chord), uMaxHaze) * edgeFade;
+  gl_FragColor = vec4(hazeColor, haze);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -190,12 +210,13 @@ export const PlanetAtmosphere: FC = memo(() => {
       new ShaderMaterial({
         uniforms: {
           uHazeColor: { value: new Color(HAZE_COLOR) },
+          uVeilColor: { value: new Color(VEIL_COLOR) },
           uDensity: { value: HAZE_DENSITY },
-          uOutsideBoost: { value: OUTSIDE_DENSITY_BOOST },
-          uOutsideBlendRange: { value: OUTSIDE_BLEND_RANGE },
-          uDescentBoost: { value: DESCENT_DENSITY_BOOST },
-          uDescentFadeStart: { value: DESCENT_FADE_START },
-          uDescentFadeEnd: { value: DESCENT_FADE_END },
+          uMaxHaze: { value: HAZE_MAX_ALPHA },
+          uHighBoost: { value: HIGH_AIR_DENSITY_BOOST },
+          uHighFadeStart: { value: HIGH_AIR_FADE_START },
+          uHighFadeEnd: { value: HIGH_AIR_FADE_END },
+          uShellEdgeFade: { value: SHELL_EDGE_FADE },
           uShellRadius: { value: 1 },
           uPlanetRadius: { value: 1 },
           uPlanetCenter: { value: new Vector3() },
@@ -204,7 +225,7 @@ export const PlanetAtmosphere: FC = memo(() => {
         fragmentShader: ATMOSPHERE_FRAGMENT_SHADER,
         transparent: true,
         depthWrite: false,
-        side: BackSide,
+        side: DoubleSide,
       }),
     []
   );

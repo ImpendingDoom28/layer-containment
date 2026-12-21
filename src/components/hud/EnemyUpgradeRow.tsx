@@ -31,6 +31,7 @@ export const EnemyUpgradeRow: FC<EnemyUpgradeRowProps> = ({
   className,
 }) => {
   const { t } = useTranslation();
+  const goldBonus = getTotalRewardBonusPercentForStack(upgrade, stackTier);
 
   return (
     <div
@@ -51,11 +52,13 @@ export const EnemyUpgradeRow: FC<EnemyUpgradeRowProps> = ({
           {getTierRoman(stackTier)}
         </span>
       </UITypography>
-      <UITypography variant="verySmall" className="text-muted-foreground">
-        {t("upgrade.bonusGold", {
-          percent: getTotalRewardBonusPercentForStack(upgrade, stackTier),
-        })}
-      </UITypography>
+      {/* An upgrade that pays no gold (Reinforcements) shows no gold bonus
+          instead of a misleading "+0% gold". */}
+      {goldBonus > 0 && (
+        <UITypography variant="verySmall" className="text-muted-foreground">
+          {t("upgrade.bonusGold", { percent: goldBonus })}
+        </UITypography>
+      )}
     </div>
   );
 };

@@ -10,7 +10,10 @@ export type TieredUpgradeEffect = {
   healthMultiplier?: number;
   speedMultiplier?: number;
   countMultiplier?: number;
-  regeneration?: number;
+  /** Reinforcements: seconds shaved off the wave's spawn interval. */
+  spawnIntervalReduction?: number;
+  /** Regenerating: flat HP/sec healed. */
+  regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
 };
@@ -66,8 +69,10 @@ export const getTieredUpgradeEffect = (
     ...(t.speedMultiplier !== undefined &&
       t.speedMultiplier !== 1 && { speedMultiplier: t.speedMultiplier }),
     ...(countMultiplier !== undefined && countMultiplier !== 1 && { countMultiplier }),
-    ...(t.regeneration !== undefined &&
-      t.regeneration > 0 && { regeneration: t.regeneration }),
+    ...(t.spawnIntervalReduction !== undefined &&
+      t.spawnIntervalReduction > 0 && { spawnIntervalReduction: t.spawnIntervalReduction }),
+    ...(t.regenFlat !== undefined &&
+      t.regenFlat > 0 && { regenFlat: t.regenFlat }),
     ...(t.slowResistance !== undefined &&
       t.slowResistance > 0 && { slowResistance: t.slowResistance }),
     ...(t.dodgeChance !== undefined &&
@@ -109,8 +114,19 @@ export const formatTieredUpgradeSummary = (
       })
     );
   }
-  if (e.regeneration !== undefined && e.regeneration > 0) {
-    parts.push(i18n.t("upgrade.regen", { amount: e.regeneration.toFixed(1) }));
+  if (e.spawnIntervalReduction !== undefined && e.spawnIntervalReduction > 0) {
+    parts.push(
+      i18n.t("upgrade.spawnInterval", {
+        // Trim trailing zeros so a 0.15 reduction does not read as 0.1 (the
+        // same as tier I) in the picker summary.
+        seconds: String(
+          Math.round(e.spawnIntervalReduction * 100) / 100
+        ),
+      })
+    );
+  }
+  if (e.regenFlat !== undefined && e.regenFlat > 0) {
+    parts.push(i18n.t("upgrade.regenFlat", { amount: e.regenFlat.toFixed(1) }));
   }
   if (e.slowResistance !== undefined && e.slowResistance >= 1) {
     parts.push(i18n.t("upgrade.slowImmune"));
@@ -123,7 +139,9 @@ export const formatTieredUpgradeSummary = (
   }
   if (e.dodgeChance !== undefined && e.dodgeChance > 0) {
     parts.push(
-      i18n.t("upgrade.dodge", { percent: Math.round(e.dodgeChance * 100) })
+      i18n.t("upgrade.dodge", {
+        percent: Math.round(e.dodgeChance * 1000) / 10,
+      })
     );
   }
   return parts.join(" · ");
@@ -134,7 +152,8 @@ export type UpgradeTotalEffect = {
   healthMultiplier?: number;
   speedMultiplier?: number;
   countMultiplier?: number;
-  regeneration?: number;
+  spawnIntervalReduction?: number;
+  regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
 };
@@ -158,8 +177,12 @@ export const getTotalUpgradeEffectForStack = (
       top.speedMultiplier !== 1 && { speedMultiplier: top.speedMultiplier }),
     ...(top.countMultiplier !== undefined &&
       top.countMultiplier !== 1 && { countMultiplier: top.countMultiplier }),
-    ...(top.regeneration !== undefined &&
-      top.regeneration > 0 && { regeneration: top.regeneration }),
+    ...(top.spawnIntervalReduction !== undefined &&
+      top.spawnIntervalReduction > 0 && {
+        spawnIntervalReduction: top.spawnIntervalReduction,
+      }),
+    ...(top.regenFlat !== undefined &&
+      top.regenFlat > 0 && { regenFlat: top.regenFlat }),
     ...(top.slowResistance !== undefined &&
       top.slowResistance > 0 && { slowResistance: top.slowResistance }),
     ...(top.dodgeChance !== undefined &&

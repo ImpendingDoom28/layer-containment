@@ -3,14 +3,6 @@ import { cacheQuery, type World } from "koota";
 import { EnemyState } from "../traits/enemy";
 import { EnemyRegeneration } from "../traits/regeneration";
 
-/**
- * Regeneration is applied as discrete ticks (<= 10 per second) instead of
- * every frame. A health write is a cold-trait change event, so ticking at
- * 10 Hz keeps per-frame work off the hottest path while the health bar
- * stays visually smooth.
- */
-const REGEN_TICK_INTERVAL = 0.1;
-
 // The regen query, cached at module scope (the README's `cacheQuery` pattern):
 // it runs every frame over every regenerating enemy, and the cached ref skips
 // the per-call query hashing.
@@ -24,10 +16,14 @@ const enemyRegenerationQuery = cacheQuery(EnemyState, EnemyRegeneration);
  * path) and before the tower fire / damage pass (a healed enemy must not be
  * hit below the health it just recovered).
  *
+ * A regenerating enemy heals continuously: every frame it recovers `regenFlat`
+ * flat HP per second (the upgrade config defines it per tier; the cold
+ * `EnemyState` carries it) — e.g. tier I heals 7.5 HP per second.
+ *
  * The first pass on a freshly spawned enemy only establishes the baseline
  * (`lastRegenTick === -1`): it stamps the current simulation time without
  * healing, so an enemy never heals for time before it spawned. The baseline
- * must advance on every tick even at full health — gating the heal on
+ * must advance on every frame even at full health — gating the heal on
  * `health < maxHealth` alone would freeze the baseline, and the next injury
  * would heal for all the idle time in one burst.
  *
@@ -44,10 +40,13 @@ export const runEnemyRegenerationSystem = (
     .updateEach(([state, regen]) => {
       if (state.health <= 0) return;
       // The trait is added only for enemies whose config defines a
-      // `regeneration`, but the cold field is optional — guard the rate so the
-      // heal never multiplies an undefined.
-      const rate = state.regeneration;
-      if (!rate || rate <= 0) return;
+      // `regeneration`, but the cold field is optional — guard it so the heal
+      // never multiplies an undefined, and clamp a nonpositive rate from a
+      // level config to zero so it can never subtract health.
+      const flat = state.regenFlat && state.regenFlat > 0 ? state.regenFlat : 0;
+      if (flat <= 0) {
+        return;
+      }
 
       if (regen.lastRegenTick < 0) {
         // Baseline: no healing for time before the enemy spawned.
@@ -56,12 +55,11 @@ export const runEnemyRegenerationSystem = (
       }
 
       const elapsed = effectiveTime - regen.lastRegenTick;
-      if (elapsed < REGEN_TICK_INTERVAL) return;
-
+      if (elapsed <= 0) return;
       regen.lastRegenTick = effectiveTime;
       if (state.health >= state.maxHealth) return;
 
-      const healAmount = rate * elapsed;
+      const healAmount = flat * elapsed;
       state.health = Math.min(state.maxHealth, state.health + healAmount);
     });
 };

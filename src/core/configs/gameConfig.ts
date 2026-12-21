@@ -152,8 +152,9 @@ const enemyUpgradeTierSchema = z.object({
   healthMultiplier: z.number().optional(),
   speedMultiplier: z.number().optional(),
   countGrowth: z.number().optional(),
+  spawnIntervalReduction: z.number().optional(),
   slowResistance: z.number().optional(),
-  regeneration: z.number().optional(),
+  regenFlat: z.number().optional(),
   dodgeChance: z.number().optional(),
 });
 

@@ -17,6 +17,8 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+import { findLod } from "../../../utils/lod";
+
 // The default hit marker is a slightly larger copy of the body, re-pointed at
 // the per-enemy flash material, so its shape always matches the body: a sphere
 // body gets a sphere, the Wraith drone a Wraith-shaped envelope, a future box
@@ -59,7 +61,19 @@ const buildFlashMarker = (
   // (scaled) transform is kept on the root.
   _toLocal.copy(clone.matrixWorld).invert();
   const byGeometry = new Map<BufferGeometry, BufferGeometry[]>();
-  clone.traverse((object) => {
+  // A model that renders through an `LOD` (the enemy body's `LOD` clone keeps
+  // its level objects) would contribute every level's geometry to the marker —
+  // the levels overlap, so the envelope would render the body's shape three
+  // times. The marker is static (the body's pose never animates between the
+  // frames the flash shows), so it bakes only the full-detail level: the same
+  // shape the body renders up close, and the envelope's silhouette.
+  const lod = findLod(clone);
+  const markerSource =
+    lod && lod.levels.length > 0
+      ? (lod.levels[0].object as Object3D).clone(true)
+      : clone.clone(true);
+  markerSource.updateWorldMatrix(true, true);
+  markerSource.traverse((object) => {
     if (!(object as Partial<Mesh>).isMesh) return;
     const mesh = object as Mesh;
     _partMatrix.multiplyMatrices(_toLocal, mesh.matrixWorld);

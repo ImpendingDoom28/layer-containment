@@ -2,7 +2,7 @@ import { MeshStandardMaterial, type Mesh, type Object3D } from "three";
 
 import type { Tower as TowerInstance } from "../../../core/types/game";
 import { FRUSTUM_CULL_SNAPSHOT_EXCLUDE } from "../../../utils/frustumCulling";
-import { mirrorNodePoseAcrossLodLevels } from "../../../utils/lod";
+import { mirrorNodeTransformAcrossLodLevels } from "../../../utils/lod";
 
 // Idle motion tuning. Everything is a slow sine on the pause-aware
 // simulation clock with a per-tower phase offset, so the board reads as
@@ -144,8 +144,16 @@ export const registerTowerIdleAnimation = (
   // level-0 node's yaw, and the mirror carries it to the decimated levels so
   // a level switch never snaps the turret back to its baked rest.
   const mirroredTopNodes = topNode
-    ? mirrorNodePoseAcrossLodLevels(modelGroup, topNode)
+    ? mirrorNodeTransformAcrossLodLevels(modelGroup, topNode.name, topNode)
     : null;
+  // The mirrored pivots swing every frame too, so they carry the same
+  // culling-snapshot exclusion (otherwise the bounding-sphere re-measure
+  // would run every frame on the mirror writes).
+  if (mirroredTopNodes) {
+    for (const mirror of mirroredTopNodes) {
+      mirror.userData[FRUSTUM_CULL_SNAPSHOT_EXCLUDE] = true;
+    }
+  }
   const rig: TowerIdleRig = {
     towerId: tower.id,
     topNode,
@@ -172,6 +180,11 @@ export const unregisterTowerIdleAnimation = (towerId: number): void => {
     rig.topNode.position.y = rig.restY;
     delete rig.topNode.userData[FRUSTUM_CULL_SNAPSHOT_EXCLUDE];
   }
+  if (rig.mirroredTopNodes) {
+    for (const mirror of rig.mirroredTopNodes) {
+      delete mirror.userData[FRUSTUM_CULL_SNAPSHOT_EXCLUDE];
+    }
+  }
   for (const { material, base } of rig.emissives) {
     material.emissiveIntensity = base;
     material.dispose();
@@ -196,7 +209,7 @@ export const updateTowerIdleRig = (
     if (topNode) {
       topNode.position.y = rig.restY;
       if (!isAiming) topNode.rotation.y = rig.heldYaw;
-      mirrorNodePose(rig.mirroredTopNodes, topNode);
+      copyNodePose(rig.mirroredTopNodes, topNode);
     }
     for (const { material, base } of rig.emissives) {
       material.emissiveIntensity = base;
@@ -218,7 +231,7 @@ export const updateTowerIdleRig = (
   if (isAiming) {
     rig.heldYaw = topNode.rotation.y;
     rig.idleSince = null;
-    mirrorNodePose(rig.mirroredTopNodes, topNode);
+    copyNodePose(rig.mirroredTopNodes, topNode);
     return;
   }
   if (rig.idleSince === null) rig.idleSince = simTime;
@@ -233,7 +246,7 @@ export const updateTowerIdleRig = (
     SCAN_AMPLITUDE *
       fadeIn *
       Math.sin(SCAN_SPEED * (simTime - rig.idleSince));
-  mirrorNodePose(rig.mirroredTopNodes, topNode);
+  copyNodePose(rig.mirroredTopNodes, topNode);
 };
 
 /**
@@ -241,7 +254,7 @@ export const updateTowerIdleRig = (
  * other levels (no-op when the model renders without LOD levels). Called after
  * every pose write so the decimated levels always carry the current aim / bob.
  */
-const mirrorNodePose = (
+const copyNodePose = (
   mirrored: Object3D[] | null,
   source: Object3D
 ): void => {

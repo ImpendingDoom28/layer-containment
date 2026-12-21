@@ -1,7 +1,7 @@
 import type { Object3D } from "three";
 
 import { FRUSTUM_CULL_SNAPSHOT_EXCLUDE } from "../../utils/frustumCulling";
-import { mirrorNodePoseAcrossLodLevels } from "../../utils/lod";
+import { mirrorNodeTransformAcrossLodLevels } from "../../utils/lod";
 
 // The models' hip pivots carry the same names, with a Blender export suffix on
 // the second model (`Leg_L` vs `Leg_L001`), so the prefix is what is shared.
@@ -46,8 +46,16 @@ export const createEnemyWalkRig = (model: Object3D): EnemyWalkRig | null => {
   // through an `LOD`): the walk rig drives the level-0 pivots and the mirrors
   // carry the swing to the decimated levels, so a level switch never snaps the
   // legs back to their rest pose.
-  const mirroredLeft = mirrorNodePoseAcrossLodLevels(model, leftLeg);
-  const mirroredRight = mirrorNodePoseAcrossLodLevels(model, rightLeg);
+  const mirroredLeft = mirrorNodeTransformAcrossLodLevels(
+    model,
+    leftLeg.name,
+    leftLeg
+  );
+  const mirroredRight = mirrorNodeTransformAcrossLodLevels(
+    model,
+    rightLeg.name,
+    rightLeg
+  );
   // The mirrored pivots swing every frame too, so they carry the same
   // culling-snapshot exclusion (otherwise the bounding-sphere re-measure would
   // run every frame on the swing).

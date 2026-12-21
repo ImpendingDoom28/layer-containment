@@ -1,15 +1,15 @@
-import { FC, memo, useEffect, useMemo, useRef } from "react";
+import { FC, memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import type { TFunction } from "i18next";
 import {
-  CanvasTexture,
+  Color,
   DoubleSide,
-  LinearFilter,
-  Mesh,
-  MeshBasicMaterial,
-  PlaneGeometry,
-  SRGBColorSpace,
+  Group,
+  MeshStandardMaterial,
 } from "three";
+import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry.js";
+import { FontLoader } from "three/examples/jsm/loaders/FontLoader.js";
+import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { useTranslationInCanvas } from "../../../core/i18n/useTranslationInCanvas";
 import {
@@ -18,22 +18,31 @@ import {
   useMainMenuIntroStore,
 } from "../../../core/stores/useMainMenuIntroStore";
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
+import { loadFile } from "../../../utils/fileLoader";
 import { GAME_NAME } from "../../../constants/game";
 import { getMenuTitleHeight } from "../../scenes/mainMenu/constants";
 
-// The title text's world-space size: sized so it reads at the title pose's
-// distance (the camera starts far above the planet, so the plane must be large
-// to fill a comparable slice of the frame), while still growing as the camera
-// descends toward it.
-const TEXT_PLANE_WIDTH = 300;
-const TEXT_PLANE_HEIGHT = 174;
-const TEXT_CANVAS_WIDTH = 2048;
-const TEXT_CANVAS_HEIGHT = 1188;
+// The title font: JetBrains Mono instantiated at the logo's weight (200),
+// converted to the three.js typeface format by `scripts/build-title-font.mjs`
+// from the same `@fontsource-variable/jetbrains-mono` files the DOM uses, so
+// the 3D letters are the exact same typeface as the title screen text.
+const TITLE_FONT_PATH = "/fonts/jetbrains-mono-title.typeface";
 
-// The font stack matches the DOM logo (JetBrains Mono Variable, see
-// `--font-sans`), so the 3D text reads as the same typeface as the title
-// screen it replaces.
-const TEXT_FONT_STACK = '"JetBrains Mono Variable", monospace';
+// Letter sizing, in world units as fractions of the planet radius: the plane-
+// era text was a 300×174 plane with 210px letters on a 2048px-wide canvas
+// (≈31 world units per letter at R=400), so the 3D letters match that
+// footprint to keep the same on-screen scale.
+const LOGO_LINE_SIZE = 0.078;
+const LOGO_TRACKING = 0.42;
+const PROMPT_SIZE = 0.031;
+const PROMPT_TRACKING = 0.34;
+
+// Extrusion depth and bevel, as fractions of the letter size: enough depth for
+// the letters to read as solid slabs when the camera passes close, and a small
+// bevel so the scene lights catch their edges.
+const EXTRUDE_DEPTH = 0.16;
+const BEVEL_THICKNESS = 0.02;
+const BEVEL_SIZE = 0.014;
 
 const LOGO_COLOR = "#f5f5f5";
 const LOGO_ACCENT_COLOR = "#ff7a1a";
@@ -46,77 +55,75 @@ const smoothstep = (edge0: number, edge1: number, x: number): number => {
 };
 
 // The band (in world units) over which the text fades out as the camera
-// descends toward it: fully visible while the camera is farther than
+// descends through it: fully visible while the camera is farther than
 // `PASS_THROUGH_FADE_START`, gone once it is within `PASS_THROUGH_FADE_END`.
-const PASS_THROUGH_FADE_START = 90;
-const PASS_THROUGH_FADE_END = 15;
+const PASS_THROUGH_FADE_START = 110;
+const PASS_THROUGH_FADE_END = 20;
 
-/**
- * Draws the title logo and the "press any key" prompt onto a canvas, which
- * becomes the plane's texture. The canvas is drawn once per language change;
- * the texture is disposed when the flight lands, so the 3D text costs nothing
- * once the camera has flown through it.
- */
-const drawTitleTexture = (
-  canvas: HTMLCanvasElement,
-  t: TFunction<"translation", undefined>
-) => {
-  const ctx = canvas.getContext("2d")!;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  // The DOM logo used `tracking-[0.35em]` (0.35em of letter spacing) and the
-  // prompt `tracking-[0.3em]`; match them so the 3D text reads identically.
-  const logoTracking = 210 * 0.35;
-  const promptTracking = 80 * 0.3;
-
-  const [firstLine, secondLine] = GAME_NAME.split(" ");
-  const centerX = canvas.width / 2;
-
-  // The two logo lines, tracking-wide like the DOM logo.
-  ctx.font = `200 210px ${TEXT_FONT_STACK}`;
-  ctx.fillStyle = LOGO_COLOR;
-  drawTrackedText(ctx, firstLine.toUpperCase(), centerX, 330, logoTracking);
-  ctx.fillStyle = LOGO_ACCENT_COLOR;
-  drawTrackedText(ctx, secondLine.toUpperCase(), centerX, 590, logoTracking);
-
-  // The prompt below, smaller and dimmer.
-  ctx.font = `400 80px ${TEXT_FONT_STACK}`;
-  ctx.fillStyle = PROMPT_COLOR;
-  drawTrackedText(ctx, t("menu.pressAnyKey").toUpperCase(), centerX, 880, promptTracking);
+// One row of extruded letters, pre-centred on x=0 with its baseline at y=0.
+type TitleRow = {
+  geometry: TextGeometry;
+  width: number;
 };
 
-// Draws text with per-character letter spacing (the canvas has no
-// `letterSpacing` in older browsers, and the DOM logo's tracking is the point
-// of the look), centred on `x`.
-const drawTrackedText = (
-  ctx: CanvasRenderingContext2D,
+// Builds one row of extruded letters from the typeface font, one mesh per
+// character so the row can be merged into a single draw-friendly geometry.
+// The tracking matches the DOM logo's `tracking-[0.35em]` (0.35em of extra
+// advance per letter); the row is centred on x=0, letters sit on the baseline.
+const buildRow = (
+  font: Font,
   text: string,
-  x: number,
-  y: number,
+  size: number,
   tracking: number
-) => {
-  const widths = [...text].map((ch) => ctx.measureText(ch).width);
-  const total = widths.reduce((sum, w) => sum + w, 0) + tracking * (text.length - 1);
-  let cursor = x - total / 2;
-  [...text].forEach((ch, i) => {
-    ctx.fillText(ch, cursor + widths[i] / 2, y);
-    cursor += widths[i] + tracking;
-  });
+): TitleRow | null => {
+  const chars = [...text.toUpperCase()];
+  if (chars.length === 0) return null;
+
+  const scale = size / font.data.resolution;
+  const geometries: TextGeometry[] = [];
+  let cursor = 0;
+  for (const char of chars) {
+    const glyph = font.data.glyphs[char];
+    if (!glyph) continue;
+    if (char === " ") {
+      cursor += glyph.ha * scale + tracking * size;
+      continue;
+    }
+    const geometry = new TextGeometry(char, {
+      font,
+      size,
+      depth: size * EXTRUDE_DEPTH,
+      bevelEnabled: true,
+      bevelThickness: size * BEVEL_THICKNESS,
+      bevelSize: size * BEVEL_SIZE,
+      bevelSegments: 2,
+      curveSegments: 6,
+    });
+    // `generateShapes` already places the glyph at the origin; the geometry
+    // from `TextGeometry` starts at x=0, so shift it to the running cursor.
+    geometry.translate(cursor, 0, 0);
+    geometries.push(geometry);
+    cursor += glyph.ha * scale + tracking * size;
+  }
+  if (geometries.length === 0) return null;
+
+  const merged = mergeGeometries(geometries) as TextGeometry;
+  geometries.forEach((geometry) => geometry.dispose());
+  const width = Math.max(cursor - tracking * size, 0);
+  merged.translate(-width / 2, 0, 0);
+  return { geometry: merged, width };
 };
 
 /**
- * The title text as real 3D geometry inside the canvas: a billboarded,
- * textured plane that IS the title screen — shown from the first frame, in
- * world space, over the planet. When the player dismisses the title screen the
- * intro camera descends and flies through it; the text fades out over the band
- * the camera passes through, and once the flight lands the whole mesh (and its
- * texture, geometry, and material) is disposed so it stops costing resources.
+ * The title text as real 3D geometry inside the canvas: extruded, bevelled
+ * JetBrains Mono letters that ARE the title screen — shown from the first
+ * frame, in world space, over the planet. The letters have real depth, so when
+ * the player dismisses the title screen the intro camera descends and flies
+ * *through* them: the rows fade out over the band the camera passes through,
+ * and once the flight lands the whole group (and its geometries) is disposed.
  *
- * The plane is billboarded to face the camera every frame, so the text reads
- * correctly no matter the camera's descent angle, and it sits partway down the
- * flight path so the camera passes through it. Purely view-side,
- * raycast-disabled.
+ * The font is fetched asynchronously; until it arrives the text is simply not
+ * drawn (the title screen stays interactive regardless).
  */
 export const PlanetTitleText: FC = memo(() => {
   const { radius: planetRadius } = useLevelStatics();
@@ -125,128 +132,166 @@ export const PlanetTitleText: FC = memo(() => {
   const introFinished = useMainMenuIntroStore(introFinishedSelector);
   const { camera } = useThree();
 
-  const meshRef = useRef<Mesh>(null);
+  const groupRef = useRef<Group>(null);
+  const [font, setFont] = useState<Font | null>(null);
 
-  // The plane sits partway down the flight path: high enough that the camera
-  // reads it in front of the planet, low enough that the descent passes
-  // through it before landing on the orbit rig.
+  // The rows sit partway down the flight path: high enough that the camera
+  // reads them in front of the planet, low enough that the descent passes
+  // through them before landing on the orbit rig.
   const textHeight = useMemo(
     () => getMenuTitleHeight(planetRadius) * 0.45,
     [planetRadius]
   );
 
-  // The texture is drawn once (and redrawn on language change); the canvas is
-  // owned by the texture and disposed with it. A non-DOM environment (the
-  // vitest `node` renderer) has no canvas, so the texture stays null there.
-  const texture = useMemo(() => {
-    if (typeof document === "undefined") return null;
-    const canvas = document.createElement("canvas");
-    canvas.width = TEXT_CANVAS_WIDTH;
-    canvas.height = TEXT_CANVAS_HEIGHT;
-    drawTitleTexture(canvas, t);
-    const tex = new CanvasTexture(canvas);
-    tex.colorSpace = SRGBColorSpace;
-    tex.minFilter = LinearFilter;
-    tex.magFilter = LinearFilter;
-    return tex;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t]);
-
-  // The memo above draws before the web font has necessarily loaded, so the
-  // first pass can fall back to the generic monospace. Redraw once JetBrains
-  // Mono is ready so the 3D text uses the exact same typeface as the DOM logo
-  // did (the font is loaded via `@fontsource-variable/jetbrains-mono`).
   useEffect(() => {
-    if (!texture || typeof document === "undefined") return;
-    const canvas = texture.image as HTMLCanvasElement;
     let cancelled = false;
-    document.fonts
-      .load(`200 100px "JetBrains Mono Variable"`)
-      .then(() => {
-        if (cancelled) return;
-        drawTitleTexture(canvas, t);
-        texture.needsUpdate = true;
-      })
-      .catch(() => {
-        // Font unavailable: the monospace fallback already drawn stays.
-      });
+    loadFile(TITLE_FONT_PATH).then((data) => {
+      if (cancelled || !data) return;
+      // `loadFile` returns the raw JSON; `FontLoader.parse` turns the typeface
+      // data into the `Font` the geometry builder needs.
+      setFont(new FontLoader().parse(data as never));
+    });
     return () => {
       cancelled = true;
     };
-  }, [texture, t]);
+  }, []);
 
-  const geometry = useMemo(
-    () => new PlaneGeometry(TEXT_PLANE_WIDTH, TEXT_PLANE_HEIGHT),
-    []
-  );
+  const rows = useMemo(() => {
+    if (!font) return null;
+    const size = planetRadius * LOGO_LINE_SIZE;
+    const [firstLine, secondLine] = GAME_NAME.split(" ");
+    return {
+      first: buildRow(font, firstLine, size, LOGO_TRACKING),
+      second: buildRow(font, secondLine, size, LOGO_TRACKING),
+      prompt: buildRow(
+        font,
+        t("menu.pressAnyKey"),
+        planetRadius * PROMPT_SIZE,
+        PROMPT_TRACKING
+      ),
+      lineHeight: size * 1.24,
+      promptGap: size * 0.62,
+    };
+  }, [font, planetRadius, t]);
 
-  const material = useMemo(
-    () =>
-      new MeshBasicMaterial({
-        map: texture,
+  const materials = useMemo(() => {
+    if (!rows) return null;
+    return {
+      logo: new MeshStandardMaterial({
+        color: new Color(LOGO_COLOR),
         transparent: true,
         depthWrite: false,
         side: DoubleSide,
+        metalness: 0.1,
+        roughness: 0.55,
       }),
-    [texture]
-  );
+      accent: new MeshStandardMaterial({
+        color: new Color(LOGO_ACCENT_COLOR),
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        metalness: 0.1,
+        roughness: 0.55,
+      }),
+      prompt: new MeshStandardMaterial({
+        color: new Color(PROMPT_COLOR),
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        metalness: 0.05,
+        roughness: 0.7,
+      }),
+    };
+  }, [rows]);
 
   // Free the GPU resources as soon as the flight lands (or the scene unmounts
   // first): the text has been flown through and must not keep costing memory.
   useEffect(() => {
     const dispose = () => {
-      texture?.dispose();
-      geometry.dispose();
-      material.dispose();
+      rows?.first?.geometry.dispose();
+      rows?.second?.geometry.dispose();
+      rows?.prompt?.geometry.dispose();
+      Object.values(materials ?? {}).forEach((material) => material.dispose());
     };
     if (introFinished) {
       dispose();
       return;
     }
     return dispose;
-  }, [introFinished, texture, geometry, material]);
+  }, [introFinished, rows, materials]);
 
   useFrame(() => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
+    const group = groupRef.current;
+    if (!group || !materials) return;
 
     // Billboard: face the camera so the text reads correctly at any descent
     // angle. (The camera looks at the planet's centre throughout the flight,
     // so this keeps the text square to the view as it grows and passes.)
-    mesh.quaternion.copy(camera.quaternion);
+    group.quaternion.copy(camera.quaternion);
 
     if (!introStarted) {
       // The title screen: the text is fully visible from the first frame.
-      material.opacity = 1;
+      Object.values(materials).forEach((material) => {
+        material.opacity = 1;
+      });
       return;
     }
 
     // Distance-based fade: the text is fully visible while the camera is far
     // from it, then fades out as the camera descends through it, so the
-    // pass-through reads as flying through the logo rather than clipping a
-    // solid plane. Keyed off the camera's distance (not wall-clock time), so it
-    // tracks the actual geometry of the pass-through at any frame rate.
-    // (The camera starts ~195 units above the plane and lands ~160 below it,
-    // so the fade band sits in the middle of the descent.)
-    const distance = camera.position.distanceTo(mesh.position);
-    material.opacity = smoothstep(
+    // pass-through reads as flying through the logo rather than clipping
+    // through solid letters. Keyed off the camera's distance (not wall-clock
+    // time), so it tracks the actual geometry at any frame rate.
+    const distance = camera.position.distanceTo(group.position);
+    const opacity = smoothstep(
       PASS_THROUGH_FADE_END,
       PASS_THROUGH_FADE_START,
       distance
     );
+    Object.values(materials).forEach((material) => {
+      material.opacity = opacity;
+    });
   });
 
-  if (introFinished) return null;
+  if (introFinished || !rows || !materials) return null;
+
+  const { first, second, prompt, lineHeight, promptGap } = rows;
+  // The block is centred on the group's origin: the two logo lines stack
+  // above the prompt, the prompt below.
+  const logoTop = lineHeight;
+  const promptY = -lineHeight - promptGap;
 
   return (
-    <mesh
-      ref={meshRef}
+    <group
+      ref={groupRef}
       name="planet-title-text"
-      geometry={geometry}
-      material={material}
       position={[0, textHeight, 0]}
-      raycast={() => null}
-    />
+    >
+      {first && (
+        <mesh
+          geometry={first.geometry}
+          material={materials.logo}
+          position={[0, logoTop, 0]}
+          raycast={() => null}
+        />
+      )}
+      {second && (
+        <mesh
+          geometry={second.geometry}
+          material={materials.accent}
+          position={[0, 0, 0]}
+          raycast={() => null}
+        />
+      )}
+      {prompt && (
+        <mesh
+          geometry={prompt.geometry}
+          material={materials.prompt}
+          position={[0, promptY, 0]}
+          raycast={() => null}
+        />
+      )}
+    </group>
   );
 });
 

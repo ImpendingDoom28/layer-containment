@@ -270,6 +270,13 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
     const firedMuzzle = lastFiredMuzzleRef.current ?? tower.muzzle?.muzzle;
     if (node && firedMuzzle) {
       const lod = modelLodRef.current;
+      // Resolve the active level against the *current* camera: `LOD.update`
+      // otherwise runs later in the render (the renderer auto-updates the LOD
+      // in `projectObject`), so a threshold crossed during the flash window
+      // would leave the sprite anchored to the level the previous frame
+      // selected — which the render then hides. Updating here is idempotent:
+      // the same camera picks the same level in the render's own update.
+      if (lod) lod.update(state.camera);
       const activeLevel =
         lod && lod.levels.length > 1
           ? (lod.levels[lod.getCurrentLevel()]?.object ?? null)

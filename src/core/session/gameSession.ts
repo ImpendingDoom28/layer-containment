@@ -3,6 +3,8 @@ import {
   loadLevelConfigFile,
   type LevelConfigData,
 } from "../configs/levelConfig";
+import { loadDifficultyConfig } from "../configs/difficultyConfig";
+import { applyDifficulty } from "../configs/difficultyTransform";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { runMoneyActions } from "../ecs/actions/moneyActions";
@@ -61,6 +63,7 @@ import { getLevel } from "../ecs/selectors/level";
 import { projectileActions } from "../ecs/actions/projectileActions";
 import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
+import { useSettingsStore } from "../stores/useSettingsStore";
 import { useUpgradeGateStore } from "../stores/useUpgradeGateStore";
 import { runSimulationPipeline } from "./simulationPipeline";
 import { createSimClock } from "./simClock";
@@ -189,8 +192,8 @@ export const createGameSession = ({
       return false;
     }
 
-    const { tileSize } = useGameStore.getState();
-    if (tileSize <= 0) {
+    const { tileSize, enemyTypes, enemyUpgrades } = useGameStore.getState();
+    if (tileSize <= 0 || !enemyTypes || !enemyUpgrades) {
       isRunStarting = false;
       currentLevelId = null;
       useLevelStore.getState().resetLevelState(world);
@@ -198,6 +201,23 @@ export const createGameSession = ({
       useGameStore.getState().setGameStatus("menu");
       throw new Error("Cannot start a run before the game config is loaded.");
     }
+
+    // The difficulty transform is applied here — the single seam between the
+    // raw level config and the run: the tier's multipliers scale the level's
+    // economy/HQ health/boss/quests and the enemy catalog, and the level store
+    // publishes the scaled slice to the world. The settings store is the
+    // source of the chosen tier (the level picker and the Settings section
+    // both write it).
+    const difficultyId = useSettingsStore.getState().difficulty;
+    const difficultyConfigs = await loadDifficultyConfig();
+    if (generation !== loadGeneration) return false;
+    const {
+      levelData: scaledLevelData,
+      enemyTypes: scaledEnemyTypes,
+      enemyUpgrades: scaledEnemyUpgrades,
+      fullRefund,
+    } = applyDifficulty(levelData, enemyTypes, enemyUpgrades, difficultyConfigs[difficultyId]);
+    levelData = scaledLevelData;
 
     isRunStarting = false;
     currentLevelId = levelId;
@@ -210,7 +230,13 @@ export const createGameSession = ({
     // longer mirrors it); the starting grant is stamped here, before the
     // level data loads, so the first frame always has a balance.
     runMoneyActions(world).startRunMoney(levelData.startingMoney);
-    useLevelStore.getState().initializeLevelState(world, levelData, tileSize);
+    useLevelStore
+      .getState()
+      .initializeLevelState(world, levelData, tileSize, {
+        enemyTypes: scaledEnemyTypes,
+        enemyUpgrades: scaledEnemyUpgrades,
+        fullRefund,
+      });
     // Each counter is reset by `clearRunState` (and the in-scene level store's
     // `resetLevelState`) before the level loads, so the freshly loaded level's
     // pre-placed towers, enemies, and projectiles — which take ids 1..N in

@@ -25,6 +25,7 @@ export type GameConfigRuntimeData = {
   tileSize: number;
   towerSellPriceMultiplier: number;
   towerHeight: number;
+  fullRefund: boolean;
 };
 
 /** Registers the config traits on the world once (idempotent: koota no-ops a
@@ -66,5 +67,6 @@ export const publishGameConfigToWorld = (
     tileSize: config.tileSize,
     towerSellPriceMultiplier: config.towerSellPriceMultiplier,
     towerHeight: config.towerHeight,
+    fullRefund: config.fullRefund,
   });
 };

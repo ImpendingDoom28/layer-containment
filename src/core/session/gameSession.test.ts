@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import type { LevelConfigData } from "../configs/levelConfig";
@@ -46,6 +48,24 @@ import type {
 import { gameEvents } from "../../utils/eventEmitter";
 import { createGameSession } from "./gameSession";
 import type { SimulationFrame } from "./types";
+
+// The session's `startRun` loads the difficulty config (a shared in-flight
+// promise), so the test serves the real file like the app serves it.
+const rawDifficultyConfig = readFileSync(
+  "public/configs/difficulty.json",
+  "utf-8"
+);
+
+vi.stubGlobal("fetch", async (url: string): Promise<Response> => {
+  if (String(url) === "/configs/difficulty.json") {
+    return {
+      ok: true,
+      statusText: "OK",
+      json: async () => JSON.parse(rawDifficultyConfig),
+    } as Response;
+  }
+  throw new Error(`Unexpected fetch: ${url}`);
+});
 
 const basicEnemy: EnemyConfig = {
   id: "basic",

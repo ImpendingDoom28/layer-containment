@@ -121,7 +121,10 @@ const spawnTowerEntity = (
       })
     );
   }
-  if (placedBetweenWaves) {
+  // Hard disables the build-phase full refund: the full-refund tag is only
+  // added when the run's difficulty allows it (the sell action reads the flag
+  // from the world's scalars).
+  if (placedBetweenWaves && (world.get(GameConfigScalars)?.fullRefund ?? true)) {
     entity.add(PlacedBetweenWaves);
   }
 

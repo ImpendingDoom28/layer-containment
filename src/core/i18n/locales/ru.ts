@@ -22,6 +22,9 @@ const ruValues = {
     motionBlurHint:
       "Лёгкое радиальное размытие поворотами камеры, чтобы быстрые движения ощущались физически, а не как телепорт. Автоматически выключается на программных (CPU) рендерерах и при ограниченной анимации.",
     language: "Язык",
+    difficulty: "Сложность",
+    difficultyHint:
+      "Применяется к следующему уровню. Изменение во время игры не влияет на текущий.",
     audio: "Звук",
     mute: "Выключить звук",
     unmute: "Включить звук",
@@ -75,6 +78,13 @@ const ruValues = {
     waves_few: "{{count}} волны",
     waves_many: "{{count}} волн",
     waves_other: "{{count}} волн",
+    difficulty: "Сложность",
+    difficultyEasy: "Лёгкая",
+    difficultyNormal: "Обычная",
+    difficultyHard: "Сложная",
+    difficultyEasyDescription: "Сюжетный режим — наслаждайтесь путём, без давления.",
+    difficultyNormalDescription: "Стандартное испытание — задуманный опыт.",
+    difficultyHardDescription: "Для ветеранов — жёсткая экономика, усиленные враги.",
   },
   gameMenu: {
     title: "Меню игры",

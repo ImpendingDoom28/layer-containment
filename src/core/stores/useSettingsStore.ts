@@ -17,6 +17,11 @@ import {
   type KeybindingsConfig,
   type KeybindingKey,
 } from "../keybindingsConstants";
+import {
+  DEFAULT_DIFFICULTY,
+  DIFFICULTY_IDS,
+  type DifficultyId,
+} from "../configs/difficultyConfig";
 
 type SettingsStoreState = {
   pauseWhenTabHidden: boolean;
@@ -26,6 +31,7 @@ type SettingsStoreState = {
   language: LanguageId;
   controlScheme: ControlSchemeId;
   keybindings: KeybindingsConfig;
+  difficulty: DifficultyId;
 };
 
 type SettingsStoreActions = {
@@ -37,6 +43,7 @@ type SettingsStoreActions = {
   setControlScheme: (scheme: ControlSchemeId) => void;
   setKeybinding: (key: KeybindingKey, value: string) => void;
   resetKeybindings: () => void;
+  setDifficulty: (difficulty: DifficultyId) => void;
 };
 
 type SettingsStore = SettingsStoreState & SettingsStoreActions;
@@ -77,6 +84,7 @@ const DEFAULT_STATE: SettingsStoreState = {
   language: DEFAULT_LANGUAGE_ID,
   controlScheme: DEFAULT_CONTROL_SCHEME,
   keybindings: { ...CONTROL_SCHEME_PRESETS[DEFAULT_CONTROL_SCHEME] },
+  difficulty: DEFAULT_DIFFICULTY,
 };
 
 export const useSettingsStore = create<SettingsStore>()(
@@ -125,6 +133,10 @@ export const useSettingsStore = create<SettingsStore>()(
           keybindings: { ...CONTROL_SCHEME_PRESETS[state.controlScheme] },
         }));
       },
+
+      setDifficulty: (difficulty) => {
+        set({ difficulty });
+      },
     }),
     {
       name: `${GAME_NAME_ID}-settings-v1`,
@@ -153,6 +165,13 @@ export const useSettingsStore = create<SettingsStore>()(
             typeof persistedState.motionBlurEnabled === "boolean"
               ? persistedState.motionBlurEnabled
               : DEFAULT_STATE.motionBlurEnabled,
+          difficulty:
+            typeof persistedState.difficulty === "string" &&
+            (DIFFICULTY_IDS as readonly string[]).includes(
+              persistedState.difficulty
+            )
+              ? (persistedState.difficulty as DifficultyId)
+              : DEFAULT_STATE.difficulty,
         };
       },
     }
@@ -186,3 +205,6 @@ export const controlSchemeSelector = (state: SettingsStore) =>
   state.controlScheme;
 export const setControlSchemeSelector = (state: SettingsStore) =>
   state.setControlScheme;
+export const difficultySelector = (state: SettingsStore) => state.difficulty;
+export const setDifficultySelector = (state: SettingsStore) =>
+  state.setDifficulty;

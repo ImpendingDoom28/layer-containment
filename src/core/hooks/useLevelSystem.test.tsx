@@ -142,6 +142,7 @@ beforeEach(() => {
     tileSize: 1,
     towerSellPriceMultiplier: 1,
     towerHeight: 1,
+    fullRefund: true,
   });
 
   gameEvents.on(GameEvent.UI_ACTION_DENIED, (data) => deniedSpy(data));

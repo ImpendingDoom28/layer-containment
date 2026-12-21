@@ -12,7 +12,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { BASE_MODEL } from "../../constants/models";
-import { bakeStaticModel } from "../../utils/bakeStaticModel";
+import { NEVER_EXCLUDE, bakeStaticModel } from "../../utils/bakeStaticModel";
 import { freezeSubtree } from "../../utils/freezeSubtree";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import { ModelLoader } from "./ModelLoader";
@@ -40,7 +40,7 @@ const BASE_MODEL_SCALE = 0.75;
 // scale and shadow flags (they are not part of the GLTF and would otherwise
 // stay at three's defaults).
 const prepareBaseModel = (source: Object3D): Object3D => {
-  const clone = bakeStaticModel(source, () => false);
+  const clone = bakeStaticModel(source, NEVER_EXCLUDE);
   clone.scale.setScalar(BASE_MODEL_SCALE);
   clone.traverse((child) => {
     if ((child as Partial<Mesh>).isMesh) {

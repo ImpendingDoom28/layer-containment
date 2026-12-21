@@ -150,3 +150,10 @@ export const bakeStaticModel = (
   byPolicy.set(exclude, baked);
   return baked.clone(true);
 };
+
+// A stable no-exclusion predicate for the callers that bake everything (the
+// static buildings and the player base). The bake cache is keyed by the
+// predicate's identity, so passing a fresh `() => false` inline would miss the
+// entry on every preparation and re-run the merge; a module-level reference
+// keeps equivalent calls sharing their cache entry.
+export const NEVER_EXCLUDE = (): boolean => false;

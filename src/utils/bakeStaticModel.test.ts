@@ -9,7 +9,7 @@ import {
   type Object3D,
 } from "three";
 
-import { bakeStaticModel } from "./bakeStaticModel";
+import { NEVER_EXCLUDE, bakeStaticModel } from "./bakeStaticModel";
 
 // The leg-prefix exclusion the walk rig relies on: a mesh is skipped when it or
 // any ancestor is a leg pivot (Leg_L / Leg_R / Leg_L001 / ...).
@@ -213,6 +213,23 @@ describe("bakeStaticModel", () => {
       (child) => child.name === "Baked_armor"
     ) as Mesh;
     expect(legPolicyAgainMerged.geometry).toBe(legPolicyMerged.geometry);
+  });
+
+  it("shares the cache entry across repeat calls of a stable no-exclusion predicate", () => {
+    // The static-building callers pass the module-level `NEVER_EXCLUDE`, so
+    // every preparation of the same source hits its cache entry instead of
+    // re-running the merge (a fresh `() => false` would miss it each time).
+    const { root } = buildSource();
+    const first = bakeStaticModel(root, NEVER_EXCLUDE);
+    const second = bakeStaticModel(root, NEVER_EXCLUDE);
+    expect(first).not.toBe(second);
+    const firstMerged = first.children.find(
+      (child) => child.name === "Baked_armor"
+    ) as Mesh;
+    const secondMerged = second.children.find(
+      (child) => child.name === "Baked_armor"
+    ) as Mesh;
+    expect(firstMerged.geometry).toBe(secondMerged.geometry);
   });
 
   it("leaves single-material groups untouched (no forced merge)", () => {

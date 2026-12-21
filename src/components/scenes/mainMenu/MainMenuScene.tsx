@@ -21,7 +21,6 @@ import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
 import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { PlanetVeins } from "../../entities/effects/PlanetVeins";
-import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
 import { MainMenuCamera } from "./MainMenuCamera";
 import { Ground } from "../shared/Ground";
 import { Skybox } from "../shared/Skybox";
@@ -96,10 +95,6 @@ export const MainMenuScene: FC = () => {
       {/* The menu's planet ring carries the same living energy veins as the
           in-game scene, so the backdrop behind the ambient enemies stays alive. */}
       <PlanetVeins />
-      {/* The atmosphere limb glow: the planet reads as a body wrapped in a
-          faint halo of light (the title pose frames the whole sphere against
-          the black of space). */}
-      <PlanetAtmosphere />
 
       <MainMenuCamera />
 

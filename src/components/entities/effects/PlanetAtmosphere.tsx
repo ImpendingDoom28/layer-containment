@@ -16,12 +16,15 @@ import {
 } from "../../../utils/planetSurfaceMapping";
 import { freezeSubtree } from "../../../utils/freezeSubtree";
 
-// The shell's radius in planet-radius units: a thin atmosphere hugging the
-// surface. The board's camera sits a few units above the pole, and the title
-// pose floats far outside the shell — both poses see the same physics from
-// either side (inside: clear air in front, haze toward the horizon; outside:
-// a glowing rim around the planet's limb).
-const SHELL_RADIUS_FACTOR = 1.02;
+// The shell's radius in planet-radius units. Thin enough to stay a "skin" on
+// the planet, but thick enough (32 units on the default board) that the title
+// pose — which floats far outside the shell — reads the atmosphere as a real
+// halo: the grazing chords around the limb are long, so the rim glows as a
+// wide band instead of a hairline, and the disc carries a faint veil that
+// lifts as the camera dives through the shell. The board/menu cameras sit a
+// few units above the pole, well inside the shell, so they see clear air in
+// front and haze only toward the horizon.
+const SHELL_RADIUS_FACTOR = 1.08;
 const SHELL_SEGMENTS = 96;
 
 // The haze's color: the scene's horizon-haze teal, the same tint the fog
@@ -31,8 +34,10 @@ const HAZE_COLOR = "#1d4e5c";
 
 // Optical density in world units per unit of chord: tuned so a grazing ray
 // (the far horizon) saturates into a solid band while short chords (looking
-// down at the board) stay nearly clear.
-const HAZE_DENSITY = 0.0055;
+// down at the board) stay nearly clear. Halved from the original 0.0055 so the
+// haze reads softer across the whole scene — the disc veil and the limb band
+// stay visible, but the horizon band no longer washes the board out.
+const HAZE_DENSITY = 0.00275;
 
 const ATMOSPHERE_VERTEX_SHADER = /* glsl */ `
 varying vec3 vWorldPos;

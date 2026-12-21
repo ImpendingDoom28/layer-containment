@@ -124,21 +124,25 @@ jobs:
       # single worker with retries (concurrent SwiftShader workers starve
       # each other; see playwright.config.ts). `--shard i/4` runs only the
       # shard of the test list this job owns; the four jobs together cover
-      # every test exactly once.
+      # every test exactly once. `--reporter blob` writes a versioned zip of
+      # the raw test events instead of the HTML report (whose results are
+      # inlined into its own index.html and cannot be merged across shards);
+      # the `e2e-report` job re-renders one HTML report from the blobs.
       - name: E2E tests (shard ${{ matrix.shard }}/4)
-        run: npm run test:e2e -- --shard ${{ matrix.shard }}/4
+        run: npm run test:e2e -- --shard ${{ matrix.shard }}/4 --reporter blob
 
-      - name: Upload Playwright report
+      - name: Upload blob report
         # `!cancelled()` (not `failure()`) so a shard that ran also uploads
         # its report when a *sibling* shard failed — the merged report then
         # shows the whole run, not just the failing shard.
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          # One artifact per shard — they all write to the same
-          # `playwright-report/` path, so a shared name would collide.
+          # One artifact per shard — the blob reporters all write into
+          # `blob-report/` (the blob reporter's default output dir), so a
+          # shared name would collide.
           name: playwright-report-shard-${{ matrix.shard }}
-          path: playwright-report/
+          path: blob-report/
           if-no-files-found: ignore
 
   e2e-report:
@@ -148,18 +152,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Download shard reports
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Download shard blob reports
         uses: actions/download-artifact@v4
         with:
           pattern: playwright-report-shard-*
-          path: playwright-report/
+          path: blob-reports/
           merge-multiple: true
 
+      # The shards each emit a blob report (`--reporter blob`), a versioned
+      # `.zip` of the raw test events. The HTML reporter inlines a single
+      # run's results into its own `index.html`, so merging the HTML
+      # directories would keep only one shard's results; `merge-reports`
+      # instead reads the blob zips and re-renders one HTML report over all
+      # of them.
+      - name: Merge shard reports
+        run: npx playwright merge-reports --reporter html blob-reports
+
       - name: Upload merged report
-        # Every shard uploads the complete `playwright-report/` directory
-        # (identical viewer files plus its own `data/` zip), so the merged
-        # directory is a self-contained report: open index.html and every
-        # shard's tests are visible.
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report

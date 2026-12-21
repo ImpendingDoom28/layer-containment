@@ -15,12 +15,20 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const isLod = (object: Object3D): boolean =>
   (object as Partial<{ isLOD: boolean }>).isLOD === true;
 
-// Merging is the expensive part, so the result is cached per source node.
-// useGLTF hands the same cached node to every instance of a model, so each
-// instance receives a cheap clone that shares the merged geometry instead of
-// re-merging. Keyed by the source node (WeakMap) so the entry is released
-// automatically when the parsed GLTF is collected.
-const bakedCache = new WeakMap<Object3D, Object3D>();
+// Merging is the expensive part, so the result is cached per source node *and
+// exclusion policy*: useGLTF hands the same cached node to every instance of a
+// model, so each instance receives a cheap clone that shares the merged
+// geometry instead of re-merging. The bake depends on `exclude` (which meshes
+// stay untouched), so the policy is part of the key — a caller that excludes a
+// node's runtime-critical pivots must not receive the first caller's
+// fully-merged result for the same node, and vice versa. Keyed by the source
+// node, then by the predicate (both WeakMaps) so entries are released when the
+// parsed GLTF or the predicate is collected. The predicates are module-level
+// stable functions, so every caller of one policy shares the entry.
+const bakedCache = new WeakMap<
+  Object3D,
+  WeakMap<(object: Object3D) => boolean, Object3D>
+>();
 
 // Merges a group of same-material geometries into one. All members must
 // otherwise share an attribute set: if any is non-indexed, convert them all,
@@ -79,7 +87,7 @@ export const bakeStaticModel = (
 ): Object3D => {
   if (isLod(source)) return source.clone(true);
 
-  const cached = bakedCache.get(source);
+  const cached = bakedCache.get(source)?.get(exclude);
   if (cached !== undefined) return cached.clone(true);
 
   const baked = source.clone(true);
@@ -134,6 +142,11 @@ export const bakeStaticModel = (
     baked.add(mergedMesh);
   }
 
-  bakedCache.set(source, baked);
+  let byPolicy = bakedCache.get(source);
+  if (!byPolicy) {
+    byPolicy = new WeakMap();
+    bakedCache.set(source, byPolicy);
+  }
+  byPolicy.set(exclude, baked);
   return baked.clone(true);
 };

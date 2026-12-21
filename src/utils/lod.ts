@@ -132,16 +132,20 @@ const decimateGeometry = (
 ): BufferGeometry => {
   const position = geometry.attributes["position"];
   if (!position) return geometry;
-  const weldable = countWeldableVertices(geometry);
-  // A budget that removes every welded vertex would empty the mesh (the
-  // fallback would then restore full detail, defeating the decimation), so at
-  // least one welded vertex always survives.
-  const remove = Math.max(
-    0,
-    Math.min(Math.floor(weldable * (1 - ratio)), weldable - 1)
-  );
-  if (remove <= 0) return geometry;
   try {
+    // The welded-count probe runs `mergeVertices`, which throws on an
+    // interleaved attribute, so it shares the modifier's fallback guard: a
+    // geometry the probe cannot weld is kept at full detail instead of
+    // aborting the whole LOD build.
+    const weldable = countWeldableVertices(geometry);
+    // A budget that removes every welded vertex would empty the mesh (the
+    // fallback would then restore full detail, defeating the decimation), so at
+    // least one welded vertex always survives.
+    const remove = Math.max(
+      0,
+      Math.min(Math.floor(weldable * (1 - ratio)), weldable - 1)
+    );
+    if (remove <= 0) return geometry;
     const simplified = new SimplifyModifier().modify(geometry, remove);
     const simplifiedPosition = simplified.attributes["position"];
     // An empty index means the collapse removed every face (the modifier

@@ -4,6 +4,8 @@ import {
   BufferGeometry,
   Float32BufferAttribute,
   Group,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
   LOD,
   Mesh,
   MeshStandardMaterial,
@@ -251,6 +253,45 @@ describe("lod", () => {
       });
       expect(gridPositions).not.toBeNull();
       expect(gridPositions!).toBeLessThan(positions.length / 3);
+    }
+  });
+
+  it("keeps the source geometry when the welded-count probe cannot weld it", () => {
+    // `mergeVertices` (the probe) throws on an interleaved attribute, and the
+    // probe runs before the modifier: the throw must stay inside the fallback
+    // guard, so the mesh keeps its full-detail geometry instead of aborting
+    // the whole LOD build.
+    const interleaved = new BufferGeometry();
+    const buffer = new InterleavedBuffer(
+      new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      3
+    );
+    interleaved.setAttribute(
+      "position",
+      new InterleavedBufferAttribute(buffer, 3, 0)
+    );
+    const source = buildSource();
+    const mesh = new Mesh(interleaved, material());
+    source.add(mesh);
+    source.updateWorldMatrix(true, true);
+
+    // The build must not throw, and the interleaved mesh must survive in the
+    // decimated levels with its geometry intact (the fallback kept the source).
+    const lod = buildLod(source);
+    for (let i = 1; i < lod.levels.length; i++) {
+      let interleavedPositions: number | null = null;
+      lod.levels[i].object.traverse((object) => {
+        const candidate = object as Partial<Mesh>;
+        if (!candidate.isMesh) return;
+        const position = (candidate.geometry as BufferGeometry).attributes[
+          "position"
+        ];
+        // The interleaved mesh is the only one with a 3-position geometry.
+        if (position && position.count === 3) {
+          interleavedPositions = position.count;
+        }
+      });
+      expect(interleavedPositions).toBe(3);
     }
   });
 

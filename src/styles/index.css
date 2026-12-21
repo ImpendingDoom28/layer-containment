@@ -96,6 +96,7 @@
   --editor-default-building: #8b7355;
 
   --z-overlay: 50;
+  --z-toast: 60;
   --z-modal: 100;
 }
 
@@ -358,6 +359,11 @@
   .money-flash.is-flashing {
     animation: none;
   }
+
+  /* Toast pills appear without the fade/slide under reduced motion. */
+  .animate-ui-pill-toast {
+    animation: none;
+  }
 }
 
 /*
@@ -392,6 +398,22 @@
      holds, then fades out. Runs once per boss wave (the element remounts via
      a key); the component unmounts it after the animation completes. */
   --animate-boss-wave-banner: boss-wave-banner 2.6s ease-out forwards;
+
+  /* Toast pill entrance: a short fade + slide up. The positioning (and the
+     mobile centering) lives on a wrapper, so this transform never clobbers
+     the pill's own layout. See UIPillToast. */
+  --animate-ui-pill-toast: ui-pill-toast 0.25s ease-out;
+
+  @keyframes ui-pill-toast {
+    0% {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 
   @keyframes boss-wave-banner {
     0% {

@@ -68,9 +68,15 @@ const buildFlashMarker = (
   // frames the flash shows), so it bakes only the full-detail level: the same
   // shape the body renders up close, and the envelope's silhouette.
   const lod = findLod(clone);
+  // The level-0 node is traversed in place (not cloned out of the hierarchy):
+  // its `matrixWorld` must keep the fitted body transform that sits above the
+  // LOD (the fitting scale, yaw and recenter offset), or the baked geometry
+  // would lose the fitting and render at the unfitted size and placement. The
+  // non-LOD path keeps the parentless clone, whose own transform is the one
+  // that must be preserved.
   const markerSource =
     lod && lod.levels.length > 0
-      ? (lod.levels[0].object as Object3D).clone(true)
+      ? (lod.levels[0].object as Object3D)
       : clone.clone(true);
   markerSource.updateWorldMatrix(true, true);
   markerSource.traverse((object) => {

@@ -140,17 +140,25 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
   // same pose. Resolved once per barrel node (a rebuilt model swaps it).
   const barrelMirrorsRef = useRef<Object3D[] | null>(null);
   const barrelMirrorKeyRef = useRef<Object3D | null>(null);
-  // The model's `LOD`, resolved the first frame the barrel exists: the muzzle
-  // flash must stay visible when a distant level is selected, so the sprite
-  // is re-parented into the active level (the `LOD` hides the inactive levels,
-  // and the sprite parented to the level-0 turret would vanish with it).
+  // The model's `LOD`: the muzzle flash must stay visible when a distant level
+  // is selected, so the sprite is re-parented into the active level (the `LOD`
+  // hides the inactive levels, and the sprite parented to the level-0 turret
+  // would vanish with it). Resolved from the turret independently of the
+  // barrel — a tower without a `barrelNode` (the BRL) still needs the active
+  // level for the flash.
   const modelLodRef = useRef<LOD | null>(null);
+  const modelLodKeyRef = useRef<Object3D | null>(null);
+
+  const ensureModelLod = (node: Object3D): void => {
+    if (modelLodKeyRef.current === node) return;
+    modelLodKeyRef.current = node;
+    modelLodRef.current = findAncestorLod(node);
+  };
 
   const ensureBarrelMirrors = (barrel: Object3D): void => {
     if (barrelMirrorKeyRef.current === barrel) return;
     barrelMirrorKeyRef.current = barrel;
-    const lod = findAncestorLod(barrel);
-    modelLodRef.current = lod;
+    const lod = modelLodRef.current;
     // The mirrors live in the LOD's *other* levels, resolved by name from the
     // LOD itself: `findLod` only searches downward, and the barrel sits inside
     // level 0, so the LOD is an ancestor here, not a descendant of the barrel.
@@ -237,10 +245,11 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
     const barrel = barrelNodeRef.current;
     const sprite = flashSprite;
 
-    // Resolve the barrel's cross-level mirrors (and the model's `LOD`) first,
-    // so both the sprite anchoring and the recoil writes below read the
-    // current model's LOD (a rebuilt model swaps the barrel node and
-    // re-resolves on this frame).
+    // Resolve the model's `LOD` (from the turret, which every tower has) and
+    // the barrel's cross-level mirrors first, so both the sprite anchoring and
+    // the recoil writes below read the current model's LOD (a rebuilt model
+    // swaps the nodes and re-resolves on this frame).
+    if (node) ensureModelLod(node);
     if (barrel) ensureBarrelMirrors(barrel);
 
     // Keep the flash sprite at the muzzle that fired: parented to the turret

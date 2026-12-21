@@ -316,7 +316,6 @@ const enemySchema: z.ZodType<Enemy> = z.object({
   z: z.number(),
   upgrades: z.array(enemyUpgradeIdSchema),
   upgradeStacks: z.array(enemyUpgradeStackSchema).optional(),
-  regenPercent: z.number().optional(),
   regenFlat: z.number().optional(),
   slowResistance: z.number().optional(),
   dodgeChance: z.number().optional(),

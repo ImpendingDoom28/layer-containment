@@ -62,9 +62,9 @@ const regeneratingBase: EnemyUpgradeConfig = {
   description: "",
   displayRank: 2,
   tiers: [
-    { regenPercent: 0.05, regenFlat: 2.5, rewardMultiplier: 1.15 },
-    { regenPercent: 0.1, regenFlat: 5, rewardMultiplier: 1.1 },
-    { regenPercent: 0.15, regenFlat: 7.5, rewardMultiplier: 1.145 },
+    { regenFlat: 7.5, rewardMultiplier: 1.15 },
+    { regenFlat: 15, rewardMultiplier: 1.1 },
+    { regenFlat: 22.5, rewardMultiplier: 1.145 },
   ],
   indicatorColor: "#22c55e",
 };
@@ -140,12 +140,9 @@ describe("getTieredUpgradeEffect", () => {
   });
 
   it("reads each tier's absolute regeneration from the config", () => {
-    expect(getTieredUpgradeEffect(regeneratingBase, 1).regenPercent).toBe(0.05);
-    expect(getTieredUpgradeEffect(regeneratingBase, 1).regenFlat).toBe(2.5);
-    expect(getTieredUpgradeEffect(regeneratingBase, 2).regenPercent).toBe(0.1);
-    expect(getTieredUpgradeEffect(regeneratingBase, 2).regenFlat).toBe(5);
-    expect(getTieredUpgradeEffect(regeneratingBase, 3).regenPercent).toBe(0.15);
-    expect(getTieredUpgradeEffect(regeneratingBase, 3).regenFlat).toBe(7.5);
+    expect(getTieredUpgradeEffect(regeneratingBase, 1).regenFlat).toBe(7.5);
+    expect(getTieredUpgradeEffect(regeneratingBase, 2).regenFlat).toBe(15);
+    expect(getTieredUpgradeEffect(regeneratingBase, 3).regenFlat).toBe(22.5);
   });
 
   it("treats a tier without a field as granting nothing of that kind", () => {

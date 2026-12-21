@@ -16,10 +16,9 @@ const enemyRegenerationQuery = cacheQuery(EnemyState, EnemyRegeneration);
  * path) and before the tower fire / damage pass (a healed enemy must not be
  * hit below the health it just recovered).
  *
- * A regenerating enemy heals continuously: every frame it recovers
- * `regenPercent` of its max health plus `regenFlat` flat HP (the upgrade
- * config defines both per tier; the cold `EnemyState` carries them) — e.g.
- * tier I heals 5% of max HP and 2.5 HP per second.
+ * A regenerating enemy heals continuously: every frame it recovers `regenFlat`
+ * flat HP per second (the upgrade config defines it per tier; the cold
+ * `EnemyState` carries it) — e.g. tier I heals 7.5 HP per second.
  *
  * The first pass on a freshly spawned enemy only establishes the baseline
  * (`lastRegenTick === -1`): it stamps the current simulation time without
@@ -41,14 +40,11 @@ export const runEnemyRegenerationSystem = (
     .updateEach(([state, regen]) => {
       if (state.health <= 0) return;
       // The trait is added only for enemies whose config defines a
-      // `regeneration`, but the cold fields are optional — guard them so the
-      // heal never multiplies an undefined. Each rate is normalized
-      // independently: a nonpositive rate contributes nothing, so a negative
-      // percent from a level config can never subtract health (and a positive
-      // flat rate still heals on its own).
-      const percent = state.regenPercent && state.regenPercent > 0 ? state.regenPercent : 0;
+      // `regeneration`, but the cold field is optional — guard it so the heal
+      // never multiplies an undefined, and clamp a nonpositive rate from a
+      // level config to zero so it can never subtract health.
       const flat = state.regenFlat && state.regenFlat > 0 ? state.regenFlat : 0;
-      if (percent <= 0 && flat <= 0) {
+      if (flat <= 0) {
         return;
       }
 
@@ -63,8 +59,7 @@ export const runEnemyRegenerationSystem = (
       regen.lastRegenTick = effectiveTime;
       if (state.health >= state.maxHealth) return;
 
-      const healAmount =
-        percent * state.maxHealth * elapsed + flat * elapsed;
+      const healAmount = flat * elapsed;
       state.health = Math.min(state.maxHealth, state.health + healAmount);
     });
 };

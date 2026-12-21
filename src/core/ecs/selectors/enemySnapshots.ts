@@ -45,7 +45,6 @@ const copyEnemyFromRow = (
   enemy.z = position.z;
   enemy.upgrades = state.upgrades;
   enemy.upgradeStacks = state.upgradeStacks;
-  enemy.regenPercent = state.regenPercent;
   enemy.regenFlat = state.regenFlat;
   enemy.slowResistance = state.slowResistance;
   enemy.dodgeChance = state.dodgeChance;

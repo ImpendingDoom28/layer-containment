@@ -100,7 +100,6 @@ export const spawnLevelEnemy = (
 
   let health = baseHealth;
   let speed = baseSpeed;
-  let regenPercent: number | undefined;
   let regenFlat: number | undefined;
   let slowResistance: number | undefined;
   let dodgeChance: number | undefined;
@@ -122,9 +121,6 @@ export const spawnLevelEnemy = (
     }
     if (effect.speedMultiplier) {
       speed *= effect.speedMultiplier;
-    }
-    if (effect.regenPercent !== undefined) {
-      regenPercent = effect.regenPercent;
     }
     if (effect.regenFlat !== undefined) {
       regenFlat = effect.regenFlat;
@@ -155,7 +151,6 @@ export const spawnLevelEnemy = (
     z: startPosition.z,
     upgrades: uniqueUpgradeIds,
     upgradeStacks: getUpgradeStacks(applyUpgrades),
-    regenPercent,
     regenFlat,
     slowResistance,
     dodgeChance,

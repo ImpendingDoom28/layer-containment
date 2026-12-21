@@ -12,9 +12,7 @@ export type TieredUpgradeEffect = {
   countMultiplier?: number;
   /** Reinforcements: seconds shaved off the wave's spawn interval. */
   spawnIntervalReduction?: number;
-  /** Regenerating: fraction of max health healed per tick. */
-  regenPercent?: number;
-  /** Regenerating: flat HP/sec healed on top of the percent rate. */
+  /** Regenerating: flat HP/sec healed. */
   regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
@@ -73,8 +71,6 @@ export const getTieredUpgradeEffect = (
     ...(countMultiplier !== undefined && countMultiplier !== 1 && { countMultiplier }),
     ...(t.spawnIntervalReduction !== undefined &&
       t.spawnIntervalReduction > 0 && { spawnIntervalReduction: t.spawnIntervalReduction }),
-    ...(t.regenPercent !== undefined &&
-      t.regenPercent > 0 && { regenPercent: t.regenPercent }),
     ...(t.regenFlat !== undefined &&
       t.regenFlat > 0 && { regenFlat: t.regenFlat }),
     ...(t.slowResistance !== undefined &&
@@ -125,13 +121,6 @@ export const formatTieredUpgradeSummary = (
       })
     );
   }
-  if (e.regenPercent !== undefined && e.regenPercent > 0) {
-    parts.push(
-      i18n.t("upgrade.regenPercent", {
-        percent: Math.round(e.regenPercent * 1000) / 10,
-      })
-    );
-  }
   if (e.regenFlat !== undefined && e.regenFlat > 0) {
     parts.push(i18n.t("upgrade.regenFlat", { amount: e.regenFlat.toFixed(1) }));
   }
@@ -160,7 +149,6 @@ export type UpgradeTotalEffect = {
   speedMultiplier?: number;
   countMultiplier?: number;
   spawnIntervalReduction?: number;
-  regenPercent?: number;
   regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
@@ -189,8 +177,6 @@ export const getTotalUpgradeEffectForStack = (
       top.spawnIntervalReduction > 0 && {
         spawnIntervalReduction: top.spawnIntervalReduction,
       }),
-    ...(top.regenPercent !== undefined &&
-      top.regenPercent > 0 && { regenPercent: top.regenPercent }),
     ...(top.regenFlat !== undefined &&
       top.regenFlat > 0 && { regenFlat: top.regenFlat }),
     ...(top.slowResistance !== undefined &&

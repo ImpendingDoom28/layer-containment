@@ -215,7 +215,6 @@ export const en = {
     speed: "+{{percent}}% speed",
     count: "+{{percent}}% enemies",
     spawnInterval: "-{{seconds}}s spawn interval",
-    regenPercent: "+{{percent}}% HP/s",
     regenFlat: "+{{amount}} HP/s",
     slowImmune: "Slow immune",
     slowResistance: "+{{percent}}% slow resistance",
@@ -442,7 +441,7 @@ export const en = {
     regenerating: {
       name: "Regenerating",
       description:
-        "Heals 5% of its max health and 2.5 HP every second. Tier II: 10% and 5 HP, tier III: 15% and 7.5 HP.",
+        "Heals 7.5 HP per second. Tier II: 15 HP/s, tier III: 22.5 HP/s.",
     },
     reinforcements: {
       name: "Reinforcements",

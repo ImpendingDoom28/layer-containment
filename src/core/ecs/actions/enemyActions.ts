@@ -78,7 +78,6 @@ const enemyToState = (enemyData: Enemy): EnemyStateData => ({
   upgradeStacks: enemyData.upgradeStacks
     ? enemyData.upgradeStacks.map((stack) => ({ ...stack }))
     : undefined,
-  regenPercent: enemyData.regenPercent,
   regenFlat: enemyData.regenFlat,
   slowResistance: enemyData.slowResistance,
   dodgeChance: enemyData.dodgeChance,
@@ -240,11 +239,9 @@ export const enemyActions = createActions((world) => ({
     // marker); the heal rates stay on the cold `EnemyState`. The trait is
     // added when either heal source is present — the percent rate or the
     // flat HP/s rate.
-    const hasPercentRate =
-      enemyData.regenPercent !== undefined && enemyData.regenPercent > 0;
     const hasFlatRate =
       enemyData.regenFlat !== undefined && enemyData.regenFlat > 0;
-    if (hasPercentRate || hasFlatRate) {
+    if (hasFlatRate) {
       entity.add(EnemyRegeneration);
     }
     // Same for the speed ramp: only enemies whose config defines one carry

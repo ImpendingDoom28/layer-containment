@@ -159,11 +159,8 @@ export type EnemyUpgradeTier = {
   /** Slow resistance for this tier (0-1; 1 = immune). */
   slowResistance?: number;
   /**
-   * Regenerating: fraction of the enemy's max health healed per second
-   * (e.g. 0.05 = 5% of max HP/s).
+   * Regenerating: flat HP healed per second.
    */
-  regenPercent?: number;
-  /** Regenerating: flat HP healed per second on top of the percent rate. */
   regenFlat?: number;
   /**
    * Missing out: chance (0-1) to dodge an incoming tower damage hit at this
@@ -373,11 +370,8 @@ export type Enemy = Omit<EnemyConfig, "id"> & {
   upgrades: EnemyUpgradeId[];
   upgradeStacks?: EnemyUpgradeStack[];
   /**
-   * Regenerating: the heal rate for this enemy — fraction of `maxHealth` per
-   * second plus a flat HP/s amount.
+   * Regenerating: the flat HP/s heal rate for this enemy.
    */
-  regenPercent?: number;
-  /** Regenerating: flat HP healed per second on top of the percent rate. */
   regenFlat?: number;
   slowResistance?: number;
   /** Missing-out: chance (0-1) to dodge an incoming tower damage hit. */

@@ -21,8 +21,8 @@ const reinforcements: EnemyUpgradeConfig = {
   displayRank: 2,
   tiers: [
     { countGrowth: 0.2, spawnIntervalReduction: 0.1, rewardMultiplier: 1.3 },
-    { countGrowth: 0.4, spawnIntervalReduction: 0.2, rewardMultiplier: 1.3 },
-    { countGrowth: 0.65, spawnIntervalReduction: 0.3, rewardMultiplier: 1.3 },
+    { countGrowth: 0.4, spawnIntervalReduction: 0.15, rewardMultiplier: 1.3 },
+    { countGrowth: 0.65, spawnIntervalReduction: 0.2, rewardMultiplier: 1.3 },
   ],
   indicatorColor: "#f97316",
 };
@@ -74,9 +74,9 @@ const allUpgrades: Record<EnemyUpgradeId, EnemyUpgradeConfig> = {
     description: "",
     displayRank: 2,
     tiers: [
-      { regenPercent: 0.05, regenFlat: 2.5, rewardMultiplier: 1.3 },
-      { regenPercent: 0.1, regenFlat: 5, rewardMultiplier: 1.3 },
-      { regenPercent: 0.15, regenFlat: 7.5, rewardMultiplier: 1.3 },
+      { regenFlat: 7.5, rewardMultiplier: 1.3 },
+      { regenFlat: 7.5, rewardMultiplier: 1.3 },
+      { regenFlat: 7.5, rewardMultiplier: 1.3 },
     ],
     indicatorColor: "#22c55e",
   },
@@ -242,7 +242,7 @@ describe("applyWaveSpawnIntervalReduction", () => {
       ["reinforcements", "reinforcements", "reinforcements"],
       allUpgrades
     );
-    expect(t3.map((g) => g.spawnInterval)).toEqual([0.7, 1.7]);
+    expect(t3.map((g) => g.spawnInterval)).toEqual([0.8, 1.8]);
   });
 
   it("never lets an interval drop below 0.1s", () => {

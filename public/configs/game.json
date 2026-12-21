@@ -139,31 +139,28 @@
       ]
     },
     "regenerating": {
-      "description": "Heals 5% of its max health and 2.5 HP every second. Tier II: 10% and 5 HP, tier III: 15% and 7.5 HP.",
+      "description": "Heals 7.5 HP per second. Tier II: 15 HP/s, tier III: 22.5 HP/s.",
       "displayRank": 2,
       "id": "regenerating",
       "indicatorColor": "#22c55e",
       "name": "Regenerating",
       "tiers": [
         {
-          "regenPercent": 0.05,
-          "regenFlat": 2.5,
+          "regenFlat": 7.5,
           "rewardMultiplier": 1.075
         },
         {
-          "regenPercent": 0.1,
-          "regenFlat": 5,
+          "regenFlat": 15,
           "rewardMultiplier": 1.05
         },
         {
-          "regenPercent": 0.15,
-          "regenFlat": 7.5,
+          "regenFlat": 22.5,
           "rewardMultiplier": 1.0725
         }
       ]
     },
     "reinforcements": {
-      "description": "+20% more enemies spawn each wave, and each pick shortens the spawn interval by 0.1 s. Tier 2: +40% and -0.2 s, tier 3: +65% and -0.3 s. Paying the extra enemies costs no gold.",
+      "description": "+20% more enemies spawn each wave, and each pick shortens the spawn interval by 0.1 s. Tier 2: +40% and -0.15 s, tier 3: +65% and -0.2 s. Paying the extra enemies costs no gold.",
       "displayRank": 2,
       "id": "reinforcements",
       "indicatorColor": "#f97316",
@@ -176,12 +173,12 @@
         },
         {
           "countGrowth": 0.4,
-          "spawnIntervalReduction": 0.2,
+          "spawnIntervalReduction": 0.15,
           "rewardMultiplier": 1
         },
         {
           "countGrowth": 0.65,
-          "spawnIntervalReduction": 0.3,
+          "spawnIntervalReduction": 0.2,
           "rewardMultiplier": 1
         }
       ]

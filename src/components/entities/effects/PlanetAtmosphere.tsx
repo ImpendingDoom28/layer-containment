@@ -43,13 +43,27 @@ const HAZE_DENSITY = 0.00275;
 // title pose). From outside, the frontal chord is only the thin shell gap
 // (~32 units), which at the base density would carry a barely-visible veil;
 // the boost makes the atmosphere read as a real layer wrapping the planet's
-// front. The dive camera crosses the shell and the multiplier fades out
-// smoothly, so the descent reads as breaking through the haze.
+// front.
 const OUTSIDE_DENSITY_BOOST = 4.0;
 
 // How far past the shell boundary (in world units) the outside boost fades in
 // and out, so crossing the shell never pops.
 const OUTSIDE_BLEND_RANGE = 24.0;
+
+// Density multiplier applied while the camera is high above the board (the
+// title pose and the early dive). From inside the shell the frontal chord is
+// short (camera to the surface below), so without this boost the descent
+// would show a crisp surface from the moment the camera crosses the shell —
+// no atmosphere at all. The boost keeps the air thick while the camera is
+// high and fades out low over the board, so the dive reads as breaking
+// through the haze into clear air.
+const DESCENT_DENSITY_BOOST = 3.0;
+
+// Altitude band (above the surface, in world units) over which the descent
+// boost ramps: zero at the low end (the board's camera stays crisp), full
+// strength at the high end (the title pose and the early dive).
+const DESCENT_FADE_START = 20.0;
+const DESCENT_FADE_END = 150.0;
 
 const ATMOSPHERE_VERTEX_SHADER = /* glsl */ `
 varying vec3 vWorldPos;
@@ -66,6 +80,9 @@ uniform vec3 uHazeColor;
 uniform float uDensity;
 uniform float uOutsideBoost;
 uniform float uOutsideBlendRange;
+uniform float uDescentBoost;
+uniform float uDescentFadeStart;
+uniform float uDescentFadeEnd;
 uniform float uShellRadius;
 uniform float uPlanetRadius;
 uniform vec3 uPlanetCenter;
@@ -110,16 +127,21 @@ void main() {
 
   // View-dependent veil: outside the shell (the title pose) the frontal chord
   // is short, so boost the density while the camera is above the shell and
-  // blend it out across the boundary as the camera dives through — the intro
-  // shows a thick atmosphere wrapping the planet's front, and the descent
-  // breaks through it.
+  // blend it out across the boundary. Inside the shell (the dive) the frontal
+  // chord is short too, so a second boost keyed to the camera's altitude
+  // keeps the air thick while the camera is high and fades out near the
+  // board — the descent breaks through the haze into clear air.
   float camDist = length(cameraPosition - uPlanetCenter);
+  float altitude = max(camDist - uPlanetRadius, 0.0);
+  float descent = smoothstep(uDescentFadeStart, uDescentFadeEnd, altitude);
   float outside = smoothstep(
     uShellRadius,
     uShellRadius + uOutsideBlendRange,
     camDist
   );
-  float density = uDensity * (1.0 + (uOutsideBoost - 1.0) * outside);
+  float density = uDensity
+    * (1.0 + (uOutsideBoost - 1.0) * outside)
+    * (1.0 + (uDescentBoost - 1.0) * descent);
 
   // Beer-Lambert: the haze builds exponentially along the chord. Short chords
   // (straight down at the board) stay transparent; long grazing chords (the
@@ -171,6 +193,9 @@ export const PlanetAtmosphere: FC = memo(() => {
           uDensity: { value: HAZE_DENSITY },
           uOutsideBoost: { value: OUTSIDE_DENSITY_BOOST },
           uOutsideBlendRange: { value: OUTSIDE_BLEND_RANGE },
+          uDescentBoost: { value: DESCENT_DENSITY_BOOST },
+          uDescentFadeStart: { value: DESCENT_FADE_START },
+          uDescentFadeEnd: { value: DESCENT_FADE_END },
           uShellRadius: { value: 1 },
           uPlanetRadius: { value: 1 },
           uPlanetCenter: { value: new Vector3() },

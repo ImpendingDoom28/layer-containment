@@ -83,15 +83,17 @@ jobs:
     # single worker per job (concurrent SwiftShader workers starve each
     # other). That made one serial job too slow — its budget kept being
     # raised (30 → 60 min) as the scene's fragment-shader work grew. The
-    # suite is now split across 3 matrix runners with `--shard i/3`; each
+    # suite is now split across 4 matrix runners with `--shard i/4`; each
     # shard stays single-worker, so wall time drops roughly proportionally
     # while every test still runs exactly once.
-    name: E2E (Playwright ${{ matrix.shard }}/3)
+    name: E2E (Playwright ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # Per-shard budget: the suite ran ~45 min serially with one worker; 3
-    # shards give ~15 min each on average. 30 leaves headroom for the
-    # slowest shard and the slowest runner.
-    timeout-minutes: 30
+    # Per-shard budget: the suite ran ~45 min serially with one worker; 4
+    # shards give ~11 min each on average, but the shards are uneven (the
+    # first 3-shard attempt had one shard with 22 of the 48 tests, killed at
+    # the 30-min cap mid-suite). 35 leaves headroom for the heaviest shard
+    # and the slowest runner.
+    timeout-minutes: 35
     needs: build
     strategy:
       # One shard timing out or flaking out must not cancel the others —
@@ -99,7 +101,7 @@ jobs:
       # available for diagnosis.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -120,11 +122,11 @@ jobs:
       # provides it automatically), serves the downloaded `dist/` with
       # `vite preview` on the baseURL port — no dev server — and runs a
       # single worker with retries (concurrent SwiftShader workers starve
-      # each other; see playwright.config.ts). `--shard i/3` runs only the
-      # shard of the test list this job owns; the three jobs together cover
+      # each other; see playwright.config.ts). `--shard i/4` runs only the
+      # shard of the test list this job owns; the four jobs together cover
       # every test exactly once.
-      - name: E2E tests (shard ${{ matrix.shard }}/3)
-        run: npm run test:e2e -- --shard ${{ matrix.shard }}/3
+      - name: E2E tests (shard ${{ matrix.shard }}/4)
+        run: npm run test:e2e -- --shard ${{ matrix.shard }}/4
 
       - name: Upload Playwright report
         # `!cancelled()` (not `failure()`) so a shard that ran also uploads

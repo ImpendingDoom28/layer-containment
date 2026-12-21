@@ -65,6 +65,10 @@ const drawTitleTexture = (
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  // The DOM logo used `tracking-[0.35em]` (0.35em of letter spacing) and the
+  // prompt `tracking-[0.3em]`; match them so the 3D text reads identically.
+  const logoTracking = 210 * 0.35;
+  const promptTracking = 80 * 0.3;
 
   const [firstLine, secondLine] = GAME_NAME.split(" ");
   const centerX = canvas.width / 2;
@@ -72,14 +76,33 @@ const drawTitleTexture = (
   // The two logo lines, tracking-wide like the DOM logo.
   ctx.font = `200 210px ${TEXT_FONT_STACK}`;
   ctx.fillStyle = LOGO_COLOR;
-  ctx.fillText(firstLine.toUpperCase(), centerX, 330);
+  drawTrackedText(ctx, firstLine.toUpperCase(), centerX, 330, logoTracking);
   ctx.fillStyle = LOGO_ACCENT_COLOR;
-  ctx.fillText(secondLine.toUpperCase(), centerX, 590);
+  drawTrackedText(ctx, secondLine.toUpperCase(), centerX, 590, logoTracking);
 
   // The prompt below, smaller and dimmer.
   ctx.font = `400 80px ${TEXT_FONT_STACK}`;
   ctx.fillStyle = PROMPT_COLOR;
-  ctx.fillText(t("menu.pressAnyKey").toUpperCase(), centerX, 880);
+  drawTrackedText(ctx, t("menu.pressAnyKey").toUpperCase(), centerX, 880, promptTracking);
+};
+
+// Draws text with per-character letter spacing (the canvas has no
+// `letterSpacing` in older browsers, and the DOM logo's tracking is the point
+// of the look), centred on `x`.
+const drawTrackedText = (
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  tracking: number
+) => {
+  const widths = [...text].map((ch) => ctx.measureText(ch).width);
+  const total = widths.reduce((sum, w) => sum + w, 0) + tracking * (text.length - 1);
+  let cursor = x - total / 2;
+  [...text].forEach((ch, i) => {
+    ctx.fillText(ch, cursor + widths[i] / 2, y);
+    cursor += widths[i] + tracking;
+  });
 };
 
 /**
@@ -129,6 +152,29 @@ export const PlanetTitleText: FC = memo(() => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t]);
 
+  // The memo above draws before the web font has necessarily loaded, so the
+  // first pass can fall back to the generic monospace. Redraw once JetBrains
+  // Mono is ready so the 3D text uses the exact same typeface as the DOM logo
+  // did (the font is loaded via `@fontsource-variable/jetbrains-mono`).
+  useEffect(() => {
+    if (!texture || typeof document === "undefined") return;
+    const canvas = texture.image as HTMLCanvasElement;
+    let cancelled = false;
+    document.fonts
+      .load(`200 100px "JetBrains Mono Variable"`)
+      .then(() => {
+        if (cancelled) return;
+        drawTitleTexture(canvas, t);
+        texture.needsUpdate = true;
+      })
+      .catch(() => {
+        // Font unavailable: the monospace fallback already drawn stays.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [texture, t]);
+
   const geometry = useMemo(
     () => new PlaneGeometry(TEXT_PLANE_WIDTH, TEXT_PLANE_HEIGHT),
     []
@@ -176,18 +222,18 @@ export const PlanetTitleText: FC = memo(() => {
     }
 
     // Distance-based fade: the text is fully visible while the camera is far
-    // from it, then fades out over the band the camera descends through, so the
+    // from it, then fades out as the camera descends through it, so the
     // pass-through reads as flying through the logo rather than clipping a
     // solid plane. Keyed off the camera's distance (not wall-clock time), so it
     // tracks the actual geometry of the pass-through at any frame rate.
+    // (The camera starts ~195 units above the plane and lands ~160 below it,
+    // so the fade band sits in the middle of the descent.)
     const distance = camera.position.distanceTo(mesh.position);
-    material.opacity =
-      1 -
-      smoothstep(
-        PASS_THROUGH_FADE_END,
-        PASS_THROUGH_FADE_START,
-        distance
-      );
+    material.opacity = smoothstep(
+      PASS_THROUGH_FADE_END,
+      PASS_THROUGH_FADE_START,
+      distance
+    );
   });
 
   if (introFinished) return null;

@@ -24,10 +24,10 @@ in Settings.
 
 | Lever | Easy | Normal | Hard | Applied to |
 |---|---|---|---|---|
-| Starting gold | ×1.33 | ×1.0 | ×0.67 | `startingMoney` |
+| Starting gold | ×1.33 | ×1.0 | ×1.67 | `startingMoney` |
 | Starting HQ health | ×1.5 | ×1.0 | ×0.6 | `startingHealth` |
-| Enemy health | ×0.8 | ×1.0 | ×1.3 | `enemyTypes.*.health` |
-| Enemy speed | ×0.9 | ×1.0 | ×1.1 | `enemyTypes.*.speed` |
+| Enemy health | ×0.8 | ×1.0 | ×1.15 | `enemyTypes.*.health` |
+| Enemy speed | ×0.9 | ×1.0 | ×1.05 | `enemyTypes.*.speed` |
 | Kill reward | ×1.25 | ×1.0 | ×0.8 | `enemyTypes.*.reward` |
 | Boss health | ×0.7 | ×1.0 | ×1.5 | `boss.baseStats.health` |
 | Empower gold bonus | disabled | as-is | as-is | `enemyUpgrades.*.rewardMultiplier` → 1 |
@@ -35,8 +35,12 @@ in Settings.
 | Build-phase full refund | yes | yes | no (75% always) | sell multiplier path |
 
 Notes:
-- Enemy speed ×1.1 on Hard shortens time-in-range for *every* tower; combined
-  with HP ×1.3 it is a ~1.44× effective DPS check per tower-second.
+- Enemy speed ×1.05 on Hard shortens time-in-range for *every* tower; combined
+  with HP ×1.15 it is a ~1.21× effective DPS check per tower-second.
+- Hard's starting gold is *higher* than Normal (×1.67) on purpose: the fragile
+  HQ (×0.6) and strict leak cap leave no room for leaks, so wave 1 must be
+  clearable with a reference build. The tighter kill economy (×0.8) keeps the
+  mid/late-game economy hard — the generosity is front-loaded into the opening.
 - Boss HP multiplies *before* `hpGrowthPerAppearance`, so later appearances on
   Hard scale harder (intended: the Colossus is the DPS check).
 - Hard's extra waves are NOT part of this first pass (see §6 open questions) —
@@ -47,7 +51,7 @@ Notes:
 ### Sector 1 (level_1) — path 26 tiles, 7 waves, boss Colossus ×1
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Starting gold | 200 | 150 | 100 |
+| Starting gold | 200 | 150 | 250 |
 | Starting HQ health | 30 | 20 | 12 |
 | Total kill gold (all waves) | 2371 | 1897 | 1518 |
 | Boss total HP (incl. growth) | 700 | 1000 | 1500 |
@@ -56,7 +60,7 @@ Notes:
 ### Sector 2: The Convergence (level_2) — 2 paths (33 tiles), 8 waves, Ferryman ×2 (path-swap)
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Starting gold | 266 | 200 | 134 |
+| Starting gold | 266 | 200 | 334 |
 | Starting HQ health | 30 | 20 | 12 |
 | Total kill gold | 3124 | 2499 | 1999 |
 | Boss total HP | 2100 | 3000 | 4500 |
@@ -65,7 +69,7 @@ Notes:
 ### Sector 3: The Coil (level_3) — 123-tile coil, 9 waves, Coil Runner ×2 (speed ramp)
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Starting gold | 332 | 250 | 168 |
+| Starting gold | 332 | 250 | 418 |
 | Starting HQ health | 30 | 20 | 12 |
 | Total kill gold | 4032 | 3226 | 2581 |
 | Boss total HP | 2548 | 3640 | 5460 |
@@ -74,7 +78,7 @@ Notes:
 ### Sector 4: The Gorge (level_4) — canyon/river, 8 waves, Gorge Tyrant ×2
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Starting gold | 332 | 250 | 168 |
+| Starting gold | 332 | 250 | 418 |
 | Starting HQ health | 30 | 20 | 12 |
 | Total kill gold | 3689 | 2951 | 2361 |
 | Boss total HP | 2912 | 4160 | 6240 |
@@ -83,7 +87,7 @@ Notes:
 ### Sector 5: The Salt Wastes (level_5) — 2 fronts, 10 waves, 10 pre-placed towers, Salt Colossus ×2
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Starting gold | 399 | 300 | 201 |
+| Starting gold | 399 | 300 | 501 |
 | Starting HQ health | 24 | 16 | 10 |
 | Total kill gold | 5690 | 4552 | 3642 |
 | Boss total HP | 3780 | 5400 | 8100 |
@@ -96,7 +100,7 @@ blessing — the level is designed around them.
 ### Sector 6: The Nexus (level_6) — 3 fronts, 12 waves, 5 pre-placed towers, Nexus Warden ×3 (path-swap)
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Starting gold | 426 | 320 | 214 |
+| Starting gold | 426 | 320 | 534 |
 | Starting HQ health | 21 | 14 | 8 |
 | Total kill gold | 14399 | 11519 | 9215 |
 | Boss total HP | 10993 | 15704 | 23556 |
@@ -105,24 +109,27 @@ blessing — the level is designed around them.
 ### Hard-mode enemy stats (all levels)
 | Type | HP | Speed | Reward | Health loss |
 |---|---|---|---|---|
-| Troop (basic) | 65 | 1.54 | 8 | 1 |
-| Wraith (fast) | 46 | 2.75 | 4 | 1 |
-| Tankee (tank) | 260 | 0.88 | 20 | 2 |
-| R&H drone (medic) | 58 | 1.32 | 10 | 1 |
-| Splitter | 117 | 1.65 | 12 | 2 |
-| Phantom | 91 | 1.76 | 13 | 2 |
-| Corrupter | 78 | 1.43 | 14 | 2 |
+| Troop (basic) | 57 | 1.47 | 8 | 1 |
+| Wraith (fast) | 40 | 2.62 | 4 | 1 |
+| Tankee (tank) | 230 | 0.84 | 20 | 2 |
+| R&H drone (medic) | 52 | 1.26 | 10 | 1 |
+| Splitter | 103 | 1.58 | 12 | 2 |
+| Phantom | 80 | 1.68 | 13 | 2 |
+| Corrupter | 69 | 1.37 | 14 | 2 |
 
 ### Sanity check — is Hard beatable?
-Level 1 Hard: 100 starting gold = 2 Basic Towers. Wave 1 = 8×65 HP = 520 HP
-over ~8s of spawning. Two towers at the portal deal ~130 damage per enemy pass
-(2×65) — wave 1 leaks a few unless the player places a third tower from early
-income (8×8 = 64 gold per wave). The Colossus (1500 HP, speed 0.6, 32.5s
-traverse) is the real check: it needs ~46 sustained DPS across the whole path,
-which is ~3–4 upgraded towers or a Slow + BRL combo. Verdict: hard but
-winnable with deliberate play — matches the goal. Level 6 Hard (8 HQ HP,
-23.5k boss HP) is the tuning risk; if playtests show it's unwinnable, the
-first lever to soften is reward ×0.8 → ×0.9, not boss HP.
+Level 1 Hard: 250 starting gold = 5 Basic Towers (50 each). Wave 1 = 8×57 HP
+at speed 1.47. Headless simulation (real configs, real session): a reference
+build of 4 towers placed before the wave + a 5th mid-wave from kill income
+(8 gold per kill ×0.8) clears wave 1 with **zero HQ HP lost** — verified.
+Earlier tuning (gold ×0.67) made wave 1 unwinnable without leaks, which
+failed the "reference build clears it" goal; the ×1.67 opening gold is the
+compensating lever for the fragile HQ. The Colossus (1500 HP, speed 0.6,
+32.5s traverse) is the real check: it needs ~46 sustained DPS across the
+whole path, which is ~3–4 upgraded towers or a Slow + BRL combo. Verdict:
+hard but winnable with deliberate play — matches the goal. Level 6 Hard
+(8 HQ HP, 23.5k boss HP) is the tuning risk; if playtests show it's
+unwinnable, the first lever to soften is reward ×0.8 → ×0.9, not boss HP.
 
 ## 4. Implementation plan
 

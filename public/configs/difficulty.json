@@ -22,10 +22,10 @@
     "fullRefundAlways": true
   },
   "hard": {
-    "goldMultiplier": 0.67,
+    "goldMultiplier": 1.67,
     "healthMultiplier": 0.6,
-    "enemyHealthMultiplier": 1.3,
-    "enemySpeedMultiplier": 1.1,
+    "enemyHealthMultiplier": 1.15,
+    "enemySpeedMultiplier": 1.05,
     "rewardMultiplier": 0.8,
     "bossHealthMultiplier": 1.5,
     "empowerGoldBonus": true,

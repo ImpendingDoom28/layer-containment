@@ -51,6 +51,17 @@ describe("enemyRegenerationSystem", () => {
     expect(entity.get(EnemyState)!.health).toBeCloseTo(68.75);
   });
 
+  it("heals a flat amount regardless of max health", () => {
+    // The heal is flat HP/s, not a percent of max health: a tanky enemy heals
+    // the same absolute amount as a basic one at the same tier.
+    const tank = enemyActions(testWorld).spawnEnemy(
+      makeEnemy(1, { health: 50, maxHealth: 200, regenFlat: 7.5 })
+    );
+    runEnemyRegenerationSystem(testWorld, 0);
+    runEnemyRegenerationSystem(testWorld, 1);
+    expect(tank.get(EnemyState)!.health).toBeCloseTo(57.5);
+  });
+
   it("heals continuously across a long delayed frame", () => {
     // A stalled frame spans several seconds: the heal is proportional to the
     // elapsed time, so a 5s gap heals 5s worth in one pass.

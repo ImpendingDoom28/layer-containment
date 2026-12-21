@@ -117,7 +117,11 @@ export const formatTieredUpgradeSummary = (
   if (e.spawnIntervalReduction !== undefined && e.spawnIntervalReduction > 0) {
     parts.push(
       i18n.t("upgrade.spawnInterval", {
-        seconds: e.spawnIntervalReduction.toFixed(1),
+        // Trim trailing zeros so a 0.15 reduction does not read as 0.1 (the
+        // same as tier I) in the picker summary.
+        seconds: String(
+          Math.round(e.spawnIntervalReduction * 100) / 100
+        ),
       })
     );
   }

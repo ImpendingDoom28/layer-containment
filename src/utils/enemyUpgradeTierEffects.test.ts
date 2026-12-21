@@ -76,8 +76,8 @@ const reinforcementsBase: EnemyUpgradeConfig = {
   displayRank: 2,
   tiers: [
     { countGrowth: 0.2, spawnIntervalReduction: 0.1, rewardMultiplier: 1 },
-    { countGrowth: 0.4, spawnIntervalReduction: 0.2, rewardMultiplier: 1 },
-    { countGrowth: 0.65, spawnIntervalReduction: 0.3, rewardMultiplier: 1 },
+    { countGrowth: 0.4, spawnIntervalReduction: 0.15, rewardMultiplier: 1 },
+    { countGrowth: 0.65, spawnIntervalReduction: 0.2, rewardMultiplier: 1 },
   ],
   indicatorColor: "#f97316",
 };
@@ -189,10 +189,10 @@ describe("getTieredUpgradeEffect", () => {
       "+20% enemies · -0.1s spawn interval"
     );
     expect(formatTieredUpgradeSummary(reinforcementsBase, 2)).toBe(
-      "+40% enemies · -0.2s spawn interval"
+      "+40% enemies · -0.15s spawn interval"
     );
     expect(formatTieredUpgradeSummary(reinforcementsBase, 3)).toBe(
-      "+65% enemies · -0.3s spawn interval"
+      "+65% enemies · -0.2s spawn interval"
     );
   });
 
@@ -200,7 +200,7 @@ describe("getTieredUpgradeEffect", () => {
     const total = getTotalUpgradeEffectForStack(reinforcementsBase, 3);
     expect(total.countMultiplier).toBe(1.65);
     expect(total.rewardMultiplier).toBe(1);
-    expect(total.spawnIntervalReduction).toBe(0.3);
+    expect(total.spawnIntervalReduction).toBe(0.2);
   });
 
   it("reports the per-pick gold bonus percentage", () => {

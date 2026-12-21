@@ -409,11 +409,15 @@
 @keyframes ui-intro-fade-out {
   from {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
   to {
     opacity: 0;
-    transform: translateY(-0.75rem);
+    /* The title text moves toward the camera as the intro flight descends:
+       it scales up (grows past the frame) and drifts slightly up, so the
+       camera reads as flying through the logo instead of the logo just
+       dissolving in place. */
+    transform: translateY(-1.5rem) scale(2.6);
   }
 }
 

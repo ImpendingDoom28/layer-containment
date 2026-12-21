@@ -41,7 +41,7 @@ const VEIL_COLOR = "#4fbfd0";
 // and would saturate into a solid opaque band that read as a drawn circle
 // around the planet; capping them keeps the limb a glow band instead of a
 // ring, and the silhouette fade below keeps the band's outer boundary soft.
-const HAZE_MAX_ALPHA = 0.35;
+const HAZE_MAX_ALPHA = 0.45;
 
 // Optical density in world units per unit of chord: the thick shell gives the
 // frontal chords real length, so this single density carries the whole read —
@@ -55,13 +55,20 @@ const HAZE_DENSITY = 0.003;
 // chords real length; this boost thickens the layer further up high so the
 // atmosphere reads unmistakably as a wrapping veil, and ramps out low over
 // the board so the descent breaks through into clear air.
-const HIGH_AIR_DENSITY_BOOST = 2.0;
+const HIGH_AIR_DENSITY_BOOST = 1.6;
 
 // Altitude band (above the surface, in world units) over which the high-air
 // boost ramps: zero at the low end (the board's camera stays crisp), full
 // strength at the high end (the title pose and the early dive).
 const HIGH_AIR_FADE_START = 20.0;
 const HIGH_AIR_FADE_END = 150.0;
+
+// The limb halo (the glow in the annulus between the planet's silhouette and
+// the shell's edge) is a near-surface cue: it reads as the horizon fog hugging
+// the planet. From the title pose it would halo the whole disc, so it fades
+// out with altitude and the far view carries the frontal veil alone.
+const LIMB_GLOW_FADE_START = 40.0;
+const LIMB_GLOW_FADE_END = 160.0;
 
 // How much of the shell's radius (from the planet's center) the haze fades
 // over near the shell's silhouette, so the limb band's outer edge blends into
@@ -86,6 +93,8 @@ uniform float uMaxHaze;
 uniform float uHighBoost;
 uniform float uHighFadeStart;
 uniform float uHighFadeEnd;
+uniform float uLimbGlowFadeStart;
+uniform float uLimbGlowFadeEnd;
 uniform float uShellEdgeFade;
 uniform float uShellRadius;
 uniform float uPlanetRadius;
@@ -159,15 +168,40 @@ void main() {
   // (straight down at the board) stay transparent; long grazing chords (the
   // far horizon, the planet's limb seen from outside) saturate into the full
   // haze color. The alpha is capped so the limb stays a glow band instead of
-  // a solid opaque circle, and the shell's silhouette fades the haze out so
-  // the band's outer edge blends into space instead of a hard ring.
-  float fragDist = length(vWorldPos - uPlanetCenter);
+  // a solid opaque circle.
+  //
+  // The silhouette fade: fragments whose ray grazes the shell's outer edge
+  // (the band's boundary against space) fade out, so the limb's outer edge
+  // blends into the sky instead of ending on a hard circle. Keyed off the
+  // impact parameter's proximity to the shell radius, not the fragment's own
+  // distance (every fragment sits on the shell, so that is constant).
+  float impact = length(cross(oc, rayDir)) / length(rayDir);
   float edgeFade = 1.0 - smoothstep(
-    1.0 - uShellEdgeFade,
-    1.0,
-    fragDist / uShellRadius
+    uShellRadius * (1.0 - uShellEdgeFade),
+    uShellRadius,
+    impact
   );
-  float haze = min(1.0 - exp(-density * chord), uMaxHaze) * edgeFade;
+  // The limb halo (impact parameter past the planet's silhouette, the annulus
+  // between the planet's edge and the shell's edge) is a near-surface cue: it
+  // reads as the horizon fog hugging the planet. From the title pose it would
+  // halo the whole disc, so it fades out with altitude and the far view
+  // carries the frontal veil (impact inside the planet's silhouette) alone.
+  // The veil itself (impact inside the planet) is never gated — it is the
+  // atmosphere layer wrapping the planet's front at every distance.
+  float haloMask = smoothstep(
+    uPlanetRadius,
+    uPlanetRadius * 1.02,
+    impact
+  );
+  float nearSurface = 1.0 - smoothstep(
+    uLimbGlowFadeStart,
+    uLimbGlowFadeEnd,
+    altitude
+  );
+  float haze =
+    min(1.0 - exp(-density * chord), uMaxHaze) *
+    edgeFade *
+    (1.0 - haloMask * (1.0 - nearSurface));
   gl_FragColor = vec4(hazeColor, haze);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -216,6 +250,8 @@ export const PlanetAtmosphere: FC = memo(() => {
           uHighBoost: { value: HIGH_AIR_DENSITY_BOOST },
           uHighFadeStart: { value: HIGH_AIR_FADE_START },
           uHighFadeEnd: { value: HIGH_AIR_FADE_END },
+          uLimbGlowFadeStart: { value: LIMB_GLOW_FADE_START },
+          uLimbGlowFadeEnd: { value: LIMB_GLOW_FADE_END },
           uShellEdgeFade: { value: SHELL_EDGE_FADE },
           uShellRadius: { value: 1 },
           uPlanetRadius: { value: 1 },
@@ -225,6 +261,14 @@ export const PlanetAtmosphere: FC = memo(() => {
         fragmentShader: ATMOSPHERE_FRAGMENT_SHADER,
         transparent: true,
         depthWrite: false,
+        // The atmosphere is air between the camera and the scene, so it must
+        // draw in front of everything — the planet included. Depth testing
+        // would sort the transparent shell behind the planet's disc and
+        // discard the frontal veil there (the veil only survived as the limb
+        // band around the silhouette). Rendering in front keeps the veil over
+        // the disc; the chord math still zeroes the haze where the view does
+        // not pass through air (behind the planet, outside the shell).
+        depthTest: false,
         side: DoubleSide,
       }),
     []

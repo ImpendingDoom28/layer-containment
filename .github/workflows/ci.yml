@@ -88,12 +88,14 @@ jobs:
     # while every test still runs exactly once.
     name: E2E (Playwright ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # Per-shard budget: the suite ran ~45 min serially with one worker; 4
-    # shards give ~11 min each on average, but the shards are uneven (the
-    # first 3-shard attempt had one shard with 22 of the 48 tests, killed at
-    # the 30-min cap mid-suite). 35 leaves headroom for the heaviest shard
-    # and the slowest runner.
-    timeout-minutes: 35
+    # Per-shard budget: the suite ran ~45 min serially with one worker, but
+    # Playwright shards by test *count*, not duration, so the heavy canvas
+    # tests cluster unevenly — one 4-shard run gave a shard 16 of the 37
+    # tests that hit the 35-min cap mid-suite (the light shards finished in
+    # ~18 min). 45 leaves headroom for the heaviest shard, its CI retries,
+    # and the slowest runner, while still well under the old 60-min serial
+    # budget.
+    timeout-minutes: 45
     needs: build
     strategy:
       # One shard timing out or flaking out must not cancel the others —

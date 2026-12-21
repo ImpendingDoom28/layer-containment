@@ -406,28 +406,8 @@
   }
 }
 
-@keyframes ui-intro-fade-out {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    /* The title text moves toward the camera as the intro flight descends:
-       it scales up (grows past the frame) and drifts slightly up, so the
-       camera reads as flying through the logo instead of the logo just
-       dissolving in place. */
-    transform: translateY(-1.5rem) scale(2.6);
-  }
-}
-
 @utility ui-intro-fade-in {
   animation: ui-intro-fade-in 700ms ease-out both;
-}
-
-@utility ui-intro-fade-out {
-  animation: ui-intro-fade-out var(--ui-intro-fade-out-duration, 500ms)
-    ease-in both;
 }
 
 @media (prefers-reduced-motion: reduce) {

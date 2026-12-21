@@ -61,6 +61,9 @@ vi.mock("../../entities/effects/PlanetVeins", () => ({
 vi.mock("../../entities/effects/PlanetAtmosphere", () => ({
   PlanetAtmosphere: () => null,
 }));
+vi.mock("../../entities/effects/PlanetTitleText", () => ({
+  PlanetTitleText: () => null,
+}));
 vi.mock("./MainMenuCamera", () => ({ MainMenuCamera: () => null }));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

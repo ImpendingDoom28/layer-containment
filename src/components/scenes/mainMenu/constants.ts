@@ -52,14 +52,10 @@ export const getMenuTitleHeight = (radius: number): number => {
 export const getMenuTitleRadius = (radius: number): number =>
   radius * MAIN_MENU_INTRO_CAMERA_CONFIG.startRadiusFactor;
 
-// The title-screen exit fade (HUDMainMenuIntro): the logo and the prompt move
-// toward the camera (scale up and drift) as the intro flight descends, so the
-// camera reads as flying through the logo. The fade spans the flight's duration
-// (the text is still approaching when the camera passes it), not a quick blink.
-export const MAIN_MENU_INTRO_FADE_MS =
-  MAIN_MENU_INTRO_CAMERA_CONFIG.durationSeconds * 1000;
-
-export const UI_INTRO_FADE_OUT_ANIMATION_NAME = "ui-intro-fade-out";
+// The title-screen exit buffer (HUDMainMenuIntro): the DOM text hands over to
+// the 3D title text once the flight starts (no DOM fade), so this is only the
+// safety timeout for the exit notification if `animationend` never arrives.
+export const MAIN_MENU_INTRO_FADE_MS = 500;
 
 // The main menu's ambient enemy-spawn knobs (`MAIN_MENU_ENEMY_SPAWN_CONFIG`)
 // live in `src/constants/mainMenuSpawn.ts` — they belong to the spawn system

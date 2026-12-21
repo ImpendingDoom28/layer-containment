@@ -1,11 +1,8 @@
 import {
   FC,
-  type AnimationEvent,
-  type CSSProperties,
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -17,10 +14,7 @@ import {
   useMainMenuIntroStore,
 } from "../../../core/stores/useMainMenuIntroStore";
 import { GAME_NAME } from "../../../constants/game";
-import {
-  MAIN_MENU_INTRO_FADE_MS,
-  UI_INTRO_FADE_OUT_ANIMATION_NAME,
-} from "../../scenes/mainMenu/constants";
+import { MAIN_MENU_INTRO_FADE_MS } from "../../scenes/mainMenu/constants";
 import { cn } from "../../ui/lib/twUtils";
 import { UITypography } from "../../ui/UITypography";
 import { HUDWrapper } from "../HUDWrapper";
@@ -92,11 +86,10 @@ export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
     };
   }, [startIntroFlight]);
 
-  // Reduced motion collapses the fade to 0ms, so the browser can finish it
-  // before `animationend` is delivered — report the exit directly. Otherwise
-  // wait for the animation, but never longer than a buffered timeout: if
-  // `animationend` never arrives (busy compositor, tab throttling,
-  // interrupted frame), the title screen must still go away.
+  // The DOM text hands over to the 3D title text the moment the flight starts
+  // (no DOM fade), so the exit is driven by the camera landing (`introFinished`)
+  // with a buffered timeout as a safety net: if the landing never reports (busy
+  // compositor, tab throttling), the title screen must still go away.
   useEffect(() => {
     if (!isExiting) return;
     if (reducedMotion) {
@@ -123,30 +116,6 @@ export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
     }
   }, [introFinished, notifyExited]);
 
-  const handleAnimationEnd = useCallback(
-    (event: AnimationEvent<HTMLDivElement>) => {
-      if (
-        !isExiting ||
-        event.target !== event.currentTarget ||
-        event.animationName !== UI_INTRO_FADE_OUT_ANIMATION_NAME
-      ) {
-        return;
-      }
-      notifyExited();
-    },
-    [isExiting, notifyExited]
-  );
-
-  const style = useMemo(
-    () =>
-      ({
-        "--ui-intro-fade-out-duration": `${
-          reducedMotion ? 0 : MAIN_MENU_INTRO_FADE_MS
-        }ms`,
-      }) as CSSProperties,
-    [reducedMotion]
-  );
-
   const title = GAME_NAME.split(" ");
 
   return (
@@ -166,10 +135,12 @@ export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
       <div
         className={cn(
           "flex flex-col items-center gap-8 p-8",
-          isExiting ? "ui-intro-fade-out" : "ui-intro-fade-in"
+          // The fade-in plays on mount; once the flight starts the DOM text
+          // hands over to the 3D title text (which the camera flies through),
+          // so the overlay's content hides instead of fading.
+          !isExiting && "ui-intro-fade-in",
+          isExiting && "invisible"
         )}
-        style={style}
-        onAnimationEnd={handleAnimationEnd}
       >
         <div className="flex flex-col items-center gap-2">
           <UITypography

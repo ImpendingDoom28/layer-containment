@@ -22,6 +22,7 @@ import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { PlanetVeins } from "../../entities/effects/PlanetVeins";
 import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
+import { PlanetTitleText } from "../../entities/effects/PlanetTitleText";
 import { MainMenuCamera } from "./MainMenuCamera";
 import { Ground } from "../shared/Ground";
 import { Skybox } from "../shared/Skybox";
@@ -100,6 +101,10 @@ export const MainMenuScene: FC = () => {
           planet instead of the camera — clear air in front, haze toward the
           horizon (see PlanetAtmosphere). */}
       <PlanetAtmosphere />
+      {/* The title text as real 3D geometry: the DOM logo hands over to this
+          plane once the flight starts, and the camera flies through it (see
+          PlanetTitleText). It disposes itself after the flight lands. */}
+      <PlanetTitleText />
 
       <MainMenuCamera />
 

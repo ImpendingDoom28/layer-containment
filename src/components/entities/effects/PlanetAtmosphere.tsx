@@ -39,6 +39,18 @@ const HAZE_COLOR = "#1d4e5c";
 // stay visible, but the horizon band no longer washes the board out.
 const HAZE_DENSITY = 0.00275;
 
+// Density multiplier applied while the camera sits outside the shell (the
+// title pose). From outside, the frontal chord is only the thin shell gap
+// (~32 units), which at the base density would carry a barely-visible veil;
+// the boost makes the atmosphere read as a real layer wrapping the planet's
+// front. The dive camera crosses the shell and the multiplier fades out
+// smoothly, so the descent reads as breaking through the haze.
+const OUTSIDE_DENSITY_BOOST = 4.0;
+
+// How far past the shell boundary (in world units) the outside boost fades in
+// and out, so crossing the shell never pops.
+const OUTSIDE_BLEND_RANGE = 24.0;
+
 const ATMOSPHERE_VERTEX_SHADER = /* glsl */ `
 varying vec3 vWorldPos;
 
@@ -52,6 +64,8 @@ void main() {
 const ATMOSPHERE_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uHazeColor;
 uniform float uDensity;
+uniform float uOutsideBoost;
+uniform float uOutsideBlendRange;
 uniform float uShellRadius;
 uniform float uPlanetRadius;
 uniform vec3 uPlanetCenter;
@@ -94,11 +108,24 @@ void main() {
   float chord = min(tFar, tPlanet) - max(tNear, 0.0);
   if (chord <= 0.0) discard;
 
+  // View-dependent veil: outside the shell (the title pose) the frontal chord
+  // is short, so boost the density while the camera is above the shell and
+  // blend it out across the boundary as the camera dives through — the intro
+  // shows a thick atmosphere wrapping the planet's front, and the descent
+  // breaks through it.
+  float camDist = length(cameraPosition - uPlanetCenter);
+  float outside = smoothstep(
+    uShellRadius,
+    uShellRadius + uOutsideBlendRange,
+    camDist
+  );
+  float density = uDensity * (1.0 + (uOutsideBoost - 1.0) * outside);
+
   // Beer-Lambert: the haze builds exponentially along the chord. Short chords
   // (straight down at the board) stay transparent; long grazing chords (the
   // far horizon, the planet's limb seen from outside) saturate into the full
   // haze color.
-  float haze = 1.0 - exp(-uDensity * chord);
+  float haze = 1.0 - exp(-density * chord);
   gl_FragColor = vec4(uHazeColor, haze);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -142,6 +169,8 @@ export const PlanetAtmosphere: FC = memo(() => {
         uniforms: {
           uHazeColor: { value: new Color(HAZE_COLOR) },
           uDensity: { value: HAZE_DENSITY },
+          uOutsideBoost: { value: OUTSIDE_DENSITY_BOOST },
+          uOutsideBlendRange: { value: OUTSIDE_BLEND_RANGE },
           uShellRadius: { value: 1 },
           uPlanetRadius: { value: 1 },
           uPlanetCenter: { value: new Vector3() },

@@ -274,9 +274,16 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       // otherwise runs later in the render (the renderer auto-updates the LOD
       // in `projectObject`), so a threshold crossed during the flash window
       // would leave the sprite anchored to the level the previous frame
-      // selected — which the render then hides. Updating here is idempotent:
-      // the same camera picks the same level in the render's own update.
-      if (lod) lod.update(state.camera);
+      // selected — which the render then hides. `LOD.update` reads the camera's
+      // and the LOD's `matrixWorld`, which still hold the previous render's
+      // values here, so refresh both (camera + LOD only — not the whole scene)
+      // before updating. The refresh is idempotent: the same camera picks the
+      // same level in the render's own update.
+      if (lod) {
+        state.camera.updateMatrixWorld();
+        lod.updateWorldMatrix(true, false);
+        lod.update(state.camera);
+      }
       const activeLevel =
         lod && lod.levels.length > 1
           ? (lod.levels[lod.getCurrentLevel()]?.object ?? null)

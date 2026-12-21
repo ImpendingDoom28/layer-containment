@@ -1,0 +1,195 @@
+import { FC, memo, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  BackSide,
+  Color,
+  Mesh,
+  ShaderMaterial,
+  SphereGeometry,
+  Vector3,
+} from "three";
+
+import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
+import { tileSizeSelector, useGameStore } from "../../../core/stores/useGameStore";
+import {
+  getPlanetRadius,
+  getPlanetSphereMeshPositionY,
+} from "../../../utils/planetSurfaceMapping";
+import { freezeSubtree } from "../../../utils/freezeSubtree";
+
+// The shell's radius in planet-radius units: a thin atmosphere hugging the
+// surface. The board's camera sits a few units above the pole, and the title
+// pose floats far outside the shell — both poses see the same physics from
+// either side (inside: clear air in front, haze toward the horizon; outside:
+// a glowing rim around the planet's limb).
+const SHELL_RADIUS_FACTOR = 1.02;
+const SHELL_SEGMENTS = 96;
+
+// The haze's color: the scene's horizon-haze teal, the same tint the fog
+// carried, so the atmosphere reads as the same green aura — just attached to
+// the planet instead of to the camera's distance.
+const HAZE_COLOR = "#1d4e5c";
+
+// Optical density in world units per unit of chord: tuned so a grazing ray
+// (the far horizon) saturates into a solid band while short chords (looking
+// down at the board) stay nearly clear.
+const HAZE_DENSITY = 0.0055;
+
+const ATMOSPHERE_VERTEX_SHADER = /* glsl */ `
+varying vec3 vWorldPos;
+
+void main() {
+  vec4 worldPos = modelMatrix * vec4(position, 1.0);
+  vWorldPos = worldPos.xyz;
+  gl_Position = projectionMatrix * viewMatrix * worldPos;
+}
+`;
+
+const ATMOSPHERE_FRAGMENT_SHADER = /* glsl */ `
+uniform vec3 uHazeColor;
+uniform float uDensity;
+uniform float uShellRadius;
+uniform float uPlanetRadius;
+uniform vec3 uPlanetCenter;
+
+varying vec3 vWorldPos;
+
+void main() {
+  vec3 rayDir = normalize(vWorldPos - cameraPosition);
+
+  // Intersect the ray with the shell sphere: the entry and exit points bound
+  // the atmosphere the view travels through. The fragment sits on the shell's
+  // far wall (BackSide), so from inside the shell the chord to the fragment is
+  // the full path through the air — clear near the camera, dense where the
+  // chord grazes the limb.
+  vec3 oc = cameraPosition - uPlanetCenter;
+  float b = dot(oc, rayDir);
+  float c = dot(oc, oc) - uShellRadius * uShellRadius;
+  float discriminant = b * b - c;
+  if (discriminant < 0.0) discard;
+  float root = sqrt(discriminant);
+  float tNear = -b - root;
+  float tFar = -b + root;
+
+  // The planet body blocks the ray: the atmosphere behind the surface never
+  // shows (the shell fragment there is occluded by depth anyway, but the
+  // chord must not count the far side of the planet either).
+  vec3 op = cameraPosition - uPlanetCenter;
+  float pb = dot(op, rayDir);
+  float pc = dot(op, op) - uPlanetRadius * uPlanetRadius;
+  float pd = pb * pb - pc;
+  float tPlanet = 1e9;
+  if (pd >= 0.0) {
+    float proot = sqrt(pd);
+    float t0 = -pb - proot;
+    float t1 = -pb + proot;
+    if (t0 > 0.0) tPlanet = t0;
+    else if (t1 > 0.0) tPlanet = t1; // camera inside the planet body
+  }
+
+  float chord = min(tFar, tPlanet) - max(tNear, 0.0);
+  if (chord <= 0.0) discard;
+
+  // Beer-Lambert: the haze builds exponentially along the chord. Short chords
+  // (straight down at the board) stay transparent; long grazing chords (the
+  // far horizon, the planet's limb seen from outside) saturate into the full
+  // haze color.
+  float haze = 1.0 - exp(-uDensity * chord);
+  gl_FragColor = vec4(uHazeColor, haze);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+/**
+ * The planet's atmosphere: a thin shell around the sphere whose haze is the
+ * scene's green horizon aura, now attached to the planet instead of the
+ * camera. The fragment shader integrates the optical depth along the view
+ * ray's chord through the shell (Beer-Lambert), so the effect follows real
+ * geometry: from inside (the board's camera, the menu's orbit) the air in
+ * front stays clear and the haze only builds toward the horizon, while from
+ * outside (the title pose) the limb of the planet glows against space. The
+ * scene's camera-distance fog is gone — this shell is the haze.
+ *
+ * Rendered on the shell's back faces with depth testing on: the planet
+ * occludes the shell behind it, and only the air between the camera and the
+ * horizon shows. Purely view-side — no simulation, raycast-disabled, frozen
+ * like the other static planet shells, and covered by the `ShaderReadyGate`
+ * pre-compile.
+ */
+export const PlanetAtmosphere: FC = memo(() => {
+  const { gridSize } = useLevelStatics();
+  const tileSize = useGameStore(tileSizeSelector);
+
+  const planetRadius = getPlanetRadius(gridSize, tileSize);
+
+  const geometry = useMemo(() => {
+    if (planetRadius <= 0) return null;
+    return new SphereGeometry(
+      planetRadius * SHELL_RADIUS_FACTOR,
+      SHELL_SEGMENTS,
+      SHELL_SEGMENTS
+    );
+  }, [planetRadius]);
+
+  const material = useMemo(
+    () =>
+      new ShaderMaterial({
+        uniforms: {
+          uHazeColor: { value: new Color(HAZE_COLOR) },
+          uDensity: { value: HAZE_DENSITY },
+          uShellRadius: { value: 1 },
+          uPlanetRadius: { value: 1 },
+          uPlanetCenter: { value: new Vector3() },
+        },
+        vertexShader: ATMOSPHERE_VERTEX_SHADER,
+        fragmentShader: ATMOSPHERE_FRAGMENT_SHADER,
+        transparent: true,
+        depthWrite: false,
+        side: BackSide,
+      }),
+    []
+  );
+
+  // The planet's size and center ride the level's grid: the uniforms feed the
+  // ray-sphere math in the fragment shader.
+  useLayoutEffect(() => {
+    if (planetRadius <= 0) return;
+    material.uniforms["uShellRadius"].value = planetRadius * SHELL_RADIUS_FACTOR;
+    material.uniforms["uPlanetRadius"].value = planetRadius;
+    const center = material.uniforms["uPlanetCenter"].value as Vector3;
+    center.set(0, getPlanetSphereMeshPositionY(planetRadius), 0);
+  }, [planetRadius, material]);
+
+  useLayoutEffect(() => {
+    return () => {
+      geometry?.dispose();
+    };
+  }, [geometry]);
+  useLayoutEffect(() => {
+    return () => {
+      material.dispose();
+    };
+  }, [material]);
+
+  const meshRef = useRef<Mesh>(null);
+  useLayoutEffect(() => {
+    if (meshRef.current) freezeSubtree(meshRef.current);
+  }, [geometry]);
+
+  if (!geometry) return null;
+
+  return (
+    <group name="planet-atmosphere">
+      <mesh
+        ref={meshRef}
+        name="planet-atmosphere-shell"
+        geometry={geometry}
+        material={material}
+        position={[0, getPlanetSphereMeshPositionY(planetRadius), 0]}
+        raycast={() => null}
+      />
+    </group>
+  );
+});
+
+PlanetAtmosphere.displayName = "PlanetAtmosphere";

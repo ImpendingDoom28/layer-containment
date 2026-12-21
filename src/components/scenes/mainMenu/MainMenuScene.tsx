@@ -21,6 +21,7 @@ import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
 import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { PlanetVeins } from "../../entities/effects/PlanetVeins";
+import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
 import { MainMenuCamera } from "./MainMenuCamera";
 import { Ground } from "../shared/Ground";
 import { Skybox } from "../shared/Skybox";
@@ -95,6 +96,10 @@ export const MainMenuScene: FC = () => {
       {/* The menu's planet ring carries the same living energy veins as the
           in-game scene, so the backdrop behind the ambient enemies stays alive. */}
       <PlanetVeins />
+      {/* The atmosphere shell: the scene's green horizon aura, attached to the
+          planet instead of the camera — clear air in front, haze toward the
+          horizon (see PlanetAtmosphere). */}
+      <PlanetAtmosphere />
 
       <MainMenuCamera />
 

@@ -200,6 +200,60 @@ describe("lod", () => {
     }
   });
 
+  it("decimates a duplicate-heavy geometry instead of falling back to the source", () => {
+    // A 2×2 grid (9 unique vertices, 8 triangles) with every vertex duplicated
+    // across its two triangles: 48 raw positions weld down to 9. The collapse
+    // budget must be measured on the welded count — a raw-count budget would
+    // ask for more removals than welded vertices exist, empty the mesh, and
+    // fall back to full detail, leaving the distant level with no reduction.
+    const grid = new BufferGeometry();
+    const unique: number[] = [];
+    for (let y = 0; y <= 2; y++) {
+      for (let x = 0; x <= 2; x++) unique.push(x, 0, y);
+    }
+    const positions: number[] = [];
+    for (let y = 0; y < 2; y++) {
+      for (let x = 0; x < 2; x++) {
+        const a = y * 3 + x;
+        const b = a + 1;
+        const c = a + 3;
+        const d = c + 1;
+        for (const idx of [a, c, b, b, c, d]) {
+          positions.push(
+            unique[idx * 3],
+            unique[idx * 3 + 1],
+            unique[idx * 3 + 2]
+          );
+        }
+      }
+    }
+    grid.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    const source = buildSource();
+    const mesh = new Mesh(grid, material());
+    source.add(mesh);
+    source.updateWorldMatrix(true, true);
+
+    const lod = buildLod(source);
+    // Each decimated level actually reduces the geometry below the 48-position
+    // source (it welds to 9 and collapses further) rather than falling back.
+    for (let i = 1; i < lod.levels.length; i++) {
+      let gridPositions: number | null = null;
+      lod.levels[i].object.traverse((object) => {
+        const candidate = object as Partial<Mesh>;
+        if (!candidate.isMesh) return;
+        const position = (candidate.geometry as BufferGeometry).attributes[
+          "position"
+        ];
+        // The grid is the only mesh with a non-box position count.
+        if (position && position.count !== 24) {
+          gridPositions = position.count;
+        }
+      });
+      expect(gridPositions).not.toBeNull();
+      expect(gridPositions!).toBeLessThan(positions.length / 3);
+    }
+  });
+
   it("bakeStaticModel returns a clone for an LOD source (no cross-level merge)", () => {
     const source = buildSource();
     const lod = buildLod(source);

@@ -1,9 +1,10 @@
 import {
+  BufferGeometry,
   LOD,
   Mesh,
-  type BufferGeometry,
   type Object3D,
 } from "three";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { SimplifyModifier } from "three/addons/modifiers/SimplifyModifier.js";
 
 import { bakeStaticModel } from "./bakeStaticModel";
@@ -92,13 +93,38 @@ export const isRuntimeCriticalNode = (object: Object3D): boolean => {
 const lodCache = new WeakMap<Object3D, LOD>();
 
 /**
- * Runs one geometry through `SimplifyModifier` down to `ratio` of its vertex
- * budget (the modifier collapses vertices; for a closed mesh the surviving
- * triangles track the surviving vertices, so the two budgets agree). The
- * modifier always returns a non-indexed geometry; a geometry that is already
- * at (or below) the target, or that the modifier cannot reduce (degenerate
- * output — no positions or no faces left — a malformed buffer), keeps its own
- * buffers instead: the decimation is a budget, never a requirement.
+ * Counts the geometry's weldable vertices: the same attribute filtering and
+ * welding `SimplifyModifier` applies before it collapses (`modify` deletes
+ * every attribute but position/uv/normal/tangent/color, then merges
+ * duplicates). A duplicate-heavy non-indexed geometry (a baked model) welds
+ * down to far fewer vertices than its raw position count, so the collapse
+ * budget must be measured on the welded count — otherwise the budget can ask
+ * for more removals than welded vertices exist and the collapse empties the
+ * mesh.
+ */
+const countWeldableVertices = (geometry: BufferGeometry): number => {
+  const position = geometry.attributes["position"];
+  if (!position) return 0;
+  const probe = new BufferGeometry();
+  for (const name of ["position", "uv", "normal", "tangent", "color"]) {
+    const attribute = geometry.attributes[name];
+    if (attribute) probe.setAttribute(name, attribute);
+  }
+  const welded = mergeVertices(probe);
+  const count = welded.attributes["position"]?.count ?? 0;
+  welded.dispose();
+  return count;
+};
+
+/**
+ * Runs one geometry through `SimplifyModifier` down to `ratio` of its welded
+ * vertex budget (the modifier collapses welded vertices; for a closed mesh
+ * the surviving triangles track the surviving vertices, so the two budgets
+ * agree). The modifier always returns a non-indexed geometry; a geometry that
+ * is already at (or below) the target, or that the modifier cannot reduce
+ * (degenerate output — no positions or no faces left — a malformed buffer),
+ * keeps its own buffers instead: the decimation is a budget, never a
+ * requirement.
  */
 const decimateGeometry = (
   geometry: BufferGeometry,
@@ -106,7 +132,14 @@ const decimateGeometry = (
 ): BufferGeometry => {
   const position = geometry.attributes["position"];
   if (!position) return geometry;
-  const remove = Math.floor(position.count * (1 - ratio));
+  const weldable = countWeldableVertices(geometry);
+  // A budget that removes every welded vertex would empty the mesh (the
+  // fallback would then restore full detail, defeating the decimation), so at
+  // least one welded vertex always survives.
+  const remove = Math.max(
+    0,
+    Math.min(Math.floor(weldable * (1 - ratio)), weldable - 1)
+  );
   if (remove <= 0) return geometry;
   try {
     const simplified = new SimplifyModifier().modify(geometry, remove);

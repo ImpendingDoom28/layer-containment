@@ -119,6 +119,7 @@ export const EnemyModel: FC<EnemyModelProps> = memo(
         prepare={prepare}
         fallback={fallback}
         onObjectReady={onModelReady}
+        lod
       />
     );
   }

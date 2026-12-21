@@ -7,6 +7,7 @@ import { TestingLevelScene } from "../scenes/testingLevel/TestingLevelScene";
 import { PostFX } from "../scenes/shared/PostFX";
 import { useGameSystem } from "../../core/hooks/useGameSystem";
 import { useLoadingTransition } from "../../core/hooks/useLoadingTransition";
+import { LodProvider } from "../../core/contexts/LodContext";
 import { SimulationClockProvider } from "../../core/contexts/SimulationClockContext";
 import { WaterClockProvider } from "../../core/contexts/WaterClockContext";
 import { PageWrapper } from "./PageWrapper";
@@ -45,11 +46,15 @@ export const TestingLevelPage = ({ onBackToMenu }: TestingLevelPageProps) => {
       <AppCanvas testId="testing-level-canvas">
         <SimulationClockProvider>
           <WaterClockProvider>
-            <Suspense fallback={null}>
-              {isGameConfigLoaded ? <TestingLevelScene /> : null}
-            </Suspense>
+            {/* The showcase is an asset-inspection tool: keep the full-detail
+                models at any distance instead of the distance-based LOD. */}
+            <LodProvider mode="none">
+              <Suspense fallback={null}>
+                {isGameConfigLoaded ? <TestingLevelScene /> : null}
+              </Suspense>
 
-            <PostFX />
+              <PostFX />
+            </LodProvider>
           </WaterClockProvider>
         </SimulationClockProvider>
       </AppCanvas>

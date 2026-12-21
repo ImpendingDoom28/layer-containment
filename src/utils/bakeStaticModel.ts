@@ -8,6 +8,13 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+// A `LOD`'s levels must not be merged across each other (the merge would weld
+// the full-detail and the decimated levels into one buffer and collapse the
+// LOD into a single mesh), and its full-detail level is already baked by
+// `buildLodTemplate` — so an `LOD` source is returned as a plain clone.
+const isLod = (object: Object3D): boolean =>
+  (object as Partial<{ isLOD: boolean }>).isLOD === true;
+
 // Merging is the expensive part, so the result is cached per source node.
 // useGLTF hands the same cached node to every instance of a model, so each
 // instance receives a cheap clone that shares the merged geometry instead of
@@ -70,6 +77,8 @@ export const bakeStaticModel = (
   source: Object3D,
   exclude: (object: Object3D) => boolean
 ): Object3D => {
+  if (isLod(source)) return source.clone(true);
+
   const cached = bakedCache.get(source);
   if (cached !== undefined) return cached.clone(true);
 

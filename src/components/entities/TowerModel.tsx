@@ -196,7 +196,7 @@ const getPreviewMaterials = (
   return materials;
 };
 
-type TowerModelProps = {
+type TowerModelBaseProps = {
   type: TowerType;
   /** The 3D model this tower type renders, from the game config. */
   model: TowerModelSpec;
@@ -217,6 +217,17 @@ type TowerModelProps = {
   onModelReady?: (object: Object3D | null) => void;
 };
 
+type TowerModelProps = TowerModelBaseProps & {
+  /**
+   * Render through a three.js `LOD` (decimated levels built once per URL, see
+   * `src/utils/lod.ts`). Only the solid variants take it: the placement ghost
+   * follows the cursor (always near the camera, so the decimated levels would
+   * never show) and the disabled look must keep the full detail while the
+   * discharge FX reads around it.
+   */
+  lod?: boolean;
+};
+
 /**
  * Renders the 3D model of a tower type as the body. Loading, node extraction,
  * and Suspense isolation are all delegated to the generic `ModelLoader`; this
@@ -228,7 +239,15 @@ type TowerModelProps = {
  * `type` keys the per-(type, variant) ghost-material cache.
  */
 export const TowerModel: FC<TowerModelProps> = memo(
-  ({ type, model, size, variant = "solid", fallback, onModelReady }) => {
+  ({
+    type,
+    model,
+    size,
+    variant = "solid",
+    fallback,
+    onModelReady,
+    lod = false,
+  }) => {
     const prepare = useCallback(
       (source: Object3D) => {
         const group = prepareTowerModel(source, size);
@@ -258,6 +277,7 @@ export const TowerModel: FC<TowerModelProps> = memo(
         prepare={prepare}
         fallback={fallback}
         onObjectReady={onModelReady}
+        lod={lod}
       />
     );
   }

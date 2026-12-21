@@ -171,4 +171,20 @@ describe("enemyRegenerationSystem", () => {
     runEnemyRegenerationSystem(testWorld, 10);
     expect(entity.get(EnemyState)!.health).toBe(100);
   });
+
+  it("ignores a nonpositive rate independently of the other", () => {
+    // A level config can carry a negative regenPercent with a positive
+    // regenFlat. The flat rate must still heal, and the negative percent must
+    // never subtract health (each source is normalized independently).
+    const entity = enemyActions(testWorld).spawnEnemy(
+      makeEnemy(1, { health: 80, regenPercent: -0.1, regenFlat: 5 })
+    );
+
+    runEnemyRegenerationSystem(testWorld, 0);
+    expect(entity.get(EnemyState)!.health).toBe(80);
+
+    // t=1: only the flat rate contributes — 5 HP, not 5 - 10 = -5.
+    runEnemyRegenerationSystem(testWorld, 1);
+    expect(entity.get(EnemyState)!.health).toBeCloseTo(85);
+  });
 });

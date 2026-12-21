@@ -42,13 +42,13 @@ export const runEnemyRegenerationSystem = (
       if (state.health <= 0) return;
       // The trait is added only for enemies whose config defines a
       // `regeneration`, but the cold fields are optional — guard them so the
-      // heal never multiplies an undefined.
-      const percent = state.regenPercent;
-      const flat = state.regenFlat;
-      if (
-        (!percent || percent <= 0) &&
-        (!flat || flat <= 0)
-      ) {
+      // heal never multiplies an undefined. Each rate is normalized
+      // independently: a nonpositive rate contributes nothing, so a negative
+      // percent from a level config can never subtract health (and a positive
+      // flat rate still heals on its own).
+      const percent = state.regenPercent && state.regenPercent > 0 ? state.regenPercent : 0;
+      const flat = state.regenFlat && state.regenFlat > 0 ? state.regenFlat : 0;
+      if (percent <= 0 && flat <= 0) {
         return;
       }
 
@@ -64,7 +64,7 @@ export const runEnemyRegenerationSystem = (
       if (state.health >= state.maxHealth) return;
 
       const healAmount =
-        (percent ?? 0) * state.maxHealth * elapsed + (flat ?? 0) * elapsed;
+        percent * state.maxHealth * elapsed + flat * elapsed;
       state.health = Math.min(state.maxHealth, state.health + healAmount);
     });
 };

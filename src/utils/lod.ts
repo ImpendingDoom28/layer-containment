@@ -58,9 +58,13 @@ const LOD_HYSTERESIS = 0.08;
 /**
  * Nodes the runtime resolves by name (or animates) must survive every LOD
  * level untouched: the enemy walk rig swings the `Leg_L`/`Leg_R` pivots and
- * the combat system mirrors a tower's logical yaw onto its turret node. They
- * are excluded from the merge and the decimation and kept as-is in every
- * level — the same exclusion `bakeStaticModel` uses.
+ * the combat system mirrors a tower's logical yaw onto its turret node. The
+ * chain's `Field_Array` and the relay's `Pulse_Array` join them: their energy
+ * material is shared with chassis meshes on the other side of the pivot, so a
+ * level-0 bake would merge the animated parts into the root-level chassis
+ * mesh and the pivot would stop moving them. They are excluded from the merge
+ * and the decimation and kept as-is in every level — the same exclusion
+ * `bakeStaticModel` uses.
  */
 export const isRuntimeCriticalNode = (object: Object3D): boolean => {
   let node: Object3D | null = object;
@@ -69,7 +73,9 @@ export const isRuntimeCriticalNode = (object: Object3D): boolean => {
       node.name.startsWith("Leg_L") ||
       node.name.startsWith("Leg_R") ||
       node.name.startsWith("Azimuth") ||
-      node.name.startsWith("Elevation")
+      node.name.startsWith("Elevation") ||
+      node.name.startsWith("Field_Array") ||
+      node.name.startsWith("Pulse_Array")
     ) {
       return true;
     }
@@ -86,11 +92,13 @@ export const isRuntimeCriticalNode = (object: Object3D): boolean => {
 const lodCache = new WeakMap<Object3D, LOD>();
 
 /**
- * Runs one geometry through `SimplifyModifier` down to `ratio` of its triangle
- * count. The modifier always returns a non-indexed geometry; a geometry that
- * is already at (or below) the target, or that the modifier cannot reduce
- * (degenerate output, a malformed buffer), keeps its own buffers instead — the
- * decimation is a budget, never a requirement.
+ * Runs one geometry through `SimplifyModifier` down to `ratio` of its vertex
+ * budget (the modifier collapses vertices; for a closed mesh the surviving
+ * triangles track the surviving vertices, so the two budgets agree). The
+ * modifier always returns a non-indexed geometry; a geometry that is already
+ * at (or below) the target, or that the modifier cannot reduce (degenerate
+ * output — no positions or no faces left — a malformed buffer), keeps its own
+ * buffers instead: the decimation is a budget, never a requirement.
  */
 const decimateGeometry = (
   geometry: BufferGeometry,
@@ -98,14 +106,19 @@ const decimateGeometry = (
 ): BufferGeometry => {
   const position = geometry.attributes["position"];
   if (!position) return geometry;
-  const current =
-    geometry.index !== null ? geometry.index.count / 3 : position.count / 3;
-  const remove = Math.floor(current * (1 - ratio));
+  const remove = Math.floor(position.count * (1 - ratio));
   if (remove <= 0) return geometry;
   try {
     const simplified = new SimplifyModifier().modify(geometry, remove);
     const simplifiedPosition = simplified.attributes["position"];
-    if (!simplifiedPosition || simplifiedPosition.count === 0) {
+    // An empty index means the collapse removed every face (the modifier
+    // always sets an index), which would render nothing: keep the source.
+    if (
+      !simplifiedPosition ||
+      simplifiedPosition.count === 0 ||
+      !simplified.index ||
+      simplified.index.count === 0
+    ) {
       simplified.dispose();
       return geometry;
     }
@@ -147,35 +160,25 @@ const buildDecimatedLevel = (
  * by camera distance (three.js `LOD` picks the level per frame; the distances
  * and hysteresis are the constants above).
  *
+ * The template is built with the runtime-critical exclusion only — no caller
+ * may pass per-model build options: the cache below is keyed by the source
+ * node alone, so a second caller with different options would silently get
+ * the first caller's template.
+ *
  * The template is cached per source node (the shared `useGLTF` parse), so the
  * decimation runs once per model URL; every caller receives a *clone* of the
  * template (the instances must not share one scene-graph node), and the clone
  * only references the shared geometry/materials, so it needs no dispose.
  */
-export const buildLodTemplate = (
-  source: Object3D,
-  options?: {
-    /** The node exclusion `bakeStaticModel` uses (e.g. the walk-rig legs). */
-    exclude?: (object: Object3D) => boolean;
-    /**
-     * Whether to bake (merge same-material meshes) the full-detail level.
-     * Defaults to true; the decimated levels are never baked — the merge
-     * would weld the model into one buffer and drop the named nodes.
-     */
-    bake?: boolean;
-  }
-): LOD => {
+export const buildLodTemplate = (source: Object3D): LOD => {
   const cached = lodCache.get(source);
   if (cached !== undefined) return cached;
 
-  const exclude = (object: Object3D): boolean =>
-    isRuntimeCriticalNode(object) || (options?.exclude?.(object) ?? false);
-  const bake = options?.bake ?? true;
-
-  // Level 0: the full-detail model, baked when asked (the same transform the
-  // non-LOD path uses today). `bakeStaticModel` caches its result per source
-  // node, so repeated calls are a cheap clone.
-  const full = bake ? bakeStaticModel(source, exclude) : source.clone(true);
+  // Level 0: the full-detail model, baked the same way the non-LOD path bakes
+  // it (same-material meshes merged, runtime-critical nodes excluded).
+  // `bakeStaticModel` caches its result per source node, so repeated calls
+  // are a cheap clone.
+  const full = bakeStaticModel(source, isRuntimeCriticalNode);
   full.traverse((child) => {
     if ((child as Partial<Mesh>).isMesh) {
       const mesh = child as Mesh;
@@ -208,13 +211,8 @@ export const buildLodTemplate = (
  * a model shares the template's generated geometries and materials; only the
  * scene-graph nodes are per-instance.
  */
-export const buildLod = (
-  source: Object3D,
-  options?: {
-    exclude?: (object: Object3D) => boolean;
-    bake?: boolean;
-  }
-): LOD => buildLodTemplate(source, options).clone(true) as LOD;
+export const buildLod = (source: Object3D): LOD =>
+  buildLodTemplate(source).clone(true) as LOD;
 
 /**
  * The distance thresholds the `LOD` levels switch at (world units, camera to
@@ -233,7 +231,7 @@ export const LOD_LEVEL_RATIOS: readonly number[] = LEVEL_TRIANGLE_RATIOS;
  * Locates the `LOD` in a model's subtree (the prepared model group wraps it),
  * or `null` when the model renders without LOD levels.
  */
-const findLod = (object: Object3D): LOD | null => {
+export const findLod = (object: Object3D): LOD | null => {
   if ((object as Partial<LOD>).isLOD === true) return object as LOD;
   for (const child of object.children) {
     const found = findLod(child);
@@ -243,32 +241,32 @@ const findLod = (object: Object3D): LOD | null => {
 };
 
 /**
- * Mirrors a named node's transform from the model's level 0 into every other
- * LOD level, returning the mirrored nodes (empty when the model renders without
- * LOD levels or the node is missing). The runtime drives the level-0 node (the
- * sim writes the turret yaw, the idle rig bobs it); the mirrors keep the same
- * node in the decimated levels at the same pose, so a level switch never snaps
- * the pose back to the baked rest. The mirrors are *referenced* (not cloned) by
- * the caller's per-frame write, so they must be re-copied whenever the level-0
- * pose changes — see `towerIdleRig` / `enemyWalkRig`.
+ * Mirrors a node's transform into every LOD level of `root`, returning the
+ * mirrored nodes (empty when the model renders without LOD levels or the node
+ * is missing). The node is resolved by name inside the `LOD`'s levels (the
+ * runtime holds the level-0 node; this carries the same node's pose into the
+ * decimated levels), so a caller may drive one level's node and let the
+ * mirrors keep the other levels in sync — see `towerIdleRig` / `enemyWalkRig`
+ * (the turret yaw and leg pivots) and `TowerFireFX` (the barrel recoil).
  *
  * `root` is the object the runtime holds (the prepared model group, which
  * wraps the `LOD`), so the `LOD` is located by traversal rather than assumed
  * to be `root` itself.
  */
-export const mirrorNodePoseAcrossLodLevels = (
+export const mirrorNodeTransformAcrossLodLevels = (
   root: Object3D,
-  node: Object3D
+  name: string,
+  source: Object3D
 ): Object3D[] => {
   const lod = findLod(root);
   if (!lod || lod.levels.length < 2) return [];
   const mirrored: Object3D[] = [];
   for (let i = 1; i < lod.levels.length; i++) {
-    const levelNode = lod.levels[i].object.getObjectByName(node.name);
+    const levelNode = lod.levels[i].object.getObjectByName(name);
     if (!levelNode) continue;
-    levelNode.position.copy(node.position);
-    levelNode.quaternion.copy(node.quaternion);
-    levelNode.scale.copy(node.scale);
+    levelNode.position.copy(source.position);
+    levelNode.quaternion.copy(source.quaternion);
+    levelNode.scale.copy(source.scale);
     mirrored.push(levelNode);
   }
   return mirrored;

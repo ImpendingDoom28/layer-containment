@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   BoxGeometry,
+  BufferGeometry,
+  Float32BufferAttribute,
   Group,
   LOD,
   Mesh,
@@ -15,7 +17,7 @@ import {
   buildLod,
   buildLodTemplate,
   isRuntimeCriticalNode,
-  mirrorNodePoseAcrossLodLevels,
+  mirrorNodeTransformAcrossLodLevels,
 } from "./lod";
 
 const material = () => new MeshStandardMaterial();
@@ -114,6 +116,15 @@ describe("lod", () => {
     const barrel = new Object3D();
     barrel.name = "Elevation";
     expect(isRuntimeCriticalNode(barrel)).toBe(true);
+    // The chain's field array and the relay's pulse array: their energy
+    // material is shared with chassis meshes across the pivot, so a level-0
+    // bake would merge the animated parts into the root chassis mesh.
+    const fieldArray = new Object3D();
+    fieldArray.name = "Field_Array";
+    expect(isRuntimeCriticalNode(fieldArray)).toBe(true);
+    const pulseArray = new Object3D();
+    pulseArray.name = "Pulse_Array";
+    expect(isRuntimeCriticalNode(pulseArray)).toBe(true);
     const plain = new Object3D();
     plain.name = "Chassis_Geometry";
     expect(isRuntimeCriticalNode(plain)).toBe(false);
@@ -135,7 +146,7 @@ describe("lod", () => {
     group.add(lod);
     const node = lod.levels[0].object.getObjectByName("Azimuth")!;
     node.rotation.y = 1.1;
-    const mirrored = mirrorNodePoseAcrossLodLevels(group, node);
+    const mirrored = mirrorNodeTransformAcrossLodLevels(group, node.name, node);
     expect(mirrored.length).toBe(lod.levels.length - 1);
     for (const mirror of mirrored) {
       expect(mirror.rotation.y).toBeCloseTo(1.1, 6);
@@ -151,7 +162,42 @@ describe("lod", () => {
   it("returns no mirrors for a model without LOD levels", () => {
     const source = buildSource();
     const node = source.children[0];
-    expect(mirrorNodePoseAcrossLodLevels(source, node)).toHaveLength(0);
+    expect(
+      mirrorNodeTransformAcrossLodLevels(source, node.name, node)
+    ).toHaveLength(0);
+  });
+
+  it("keeps the source geometry when decimation would empty the mesh", () => {
+    // A single-triangle quad: a vertex-collapse budget of one removes every
+    // face (the modifier always sets an index), so the decimated level must
+    // fall back to the source geometry instead of rendering nothing.
+    const quad = new BufferGeometry();
+    quad.setAttribute(
+      "position",
+      new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)
+    );
+    const source = buildSource();
+    const mesh = new Mesh(quad, material());
+    source.add(mesh);
+    source.updateWorldMatrix(true, true);
+
+    const lod = buildLod(source);
+    // Every decimated level renders the quad's three positions: the quad mesh
+    // is the only one with a 3-position geometry (the boxes have 24).
+    for (let i = 1; i < lod.levels.length; i++) {
+      let quadPositions: number | null = null;
+      lod.levels[i].object.traverse((object) => {
+        const candidate = object as Partial<Mesh>;
+        if (!candidate.isMesh) return;
+        const position = (candidate.geometry as BufferGeometry).attributes[
+          "position"
+        ];
+        if (position && position.count === 3) {
+          quadPositions = position.count;
+        }
+      });
+      expect(quadPositions).toBe(3);
+    }
   });
 
   it("bakeStaticModel returns a clone for an LOD source (no cross-level merge)", () => {

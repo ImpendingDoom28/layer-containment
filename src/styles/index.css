@@ -390,31 +390,10 @@
 }
 
 /*
- * Title screen (HUDMainMenuIntro): the logo and the "press any key" prompt
- * fade in on mount and fade out when the player dismisses the screen (any
- * key / click / tap); the camera flight starts at the same moment. The exit
- * duration is driven by the component (0ms under reduced motion).
+ * The title screen's text is real 3D geometry inside the canvas (see
+ * `PlanetTitleText`); `HUDMainMenuIntro` is only an invisible input catcher,
+ * so there are no title-screen DOM animations left.
  */
-@keyframes ui-intro-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.75rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@utility ui-intro-fade-in {
-  animation: ui-intro-fade-in 700ms ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-intro-fade-in {
-    animation: none;
-  }
-}
 
 @theme {
   /* Denied-action feedback: shake the tower shop row. Tailwind v4 reads

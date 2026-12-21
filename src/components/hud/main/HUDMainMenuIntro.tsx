@@ -1,43 +1,33 @@
-import {
-  FC,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import { useTranslation } from "react-i18next";
+import { FC, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import {
   introFinishedSelector,
   useMainMenuIntroStore,
 } from "../../../core/stores/useMainMenuIntroStore";
-import { GAME_NAME } from "../../../constants/game";
 import { MAIN_MENU_INTRO_FADE_MS } from "../../scenes/mainMenu/constants";
-import { cn } from "../../ui/lib/twUtils";
-import { UITypography } from "../../ui/UITypography";
 import { HUDWrapper } from "../HUDWrapper";
 
 type HUDMainMenuIntroProps = {
   /**
-   * Fires when the exit fade completes (or immediately under reduced motion),
-   * so the caller can unmount the title screen.
+   * Fires once the title screen is done (the camera landed, or reduced motion
+   * snapped the intro), so the caller can unmount it.
    */
   onExited?: () => void;
 };
 
 /**
- * The title screen shown while the game boots: the giant logo over the
- * planet backdrop with a "press any key" prompt. Any key press (or a click /
- * tap) fades the logo and the prompt out and starts the camera flight; the
- * camera reports its landing through the intro store, which gates the main
- * menu HUD.
+ * The title screen's DOM half: an invisible overlay that owns the global
+ * key/click/tap dismissal and the `main-menu-intro` test id the e2e flows
+ * wait on. The title text itself is real 3D geometry inside the canvas (see
+ * `PlanetTitleText`), shown from the first frame and flown through by the
+ * intro camera — so this overlay renders no text of its own. Any key press
+ * (or click / tap) starts the camera flight; the camera reports its landing
+ * through the intro store, which gates the main menu HUD.
  */
 export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
   onExited,
 }) => {
-  const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const introFinished = useMainMenuIntroStore(introFinishedSelector);
   const startIntroFlight = useMainMenuIntroStore(
@@ -54,7 +44,7 @@ export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
   }, [onExited]);
 
   const notifyExited = useCallback(() => {
-    // The fade ending and the reduced-motion path can both report the exit;
+    // The landing and the reduced-motion path can both report the exit;
     // only the first one counts.
     if (hasExitedRef.current) return;
     hasExitedRef.current = true;
@@ -86,10 +76,9 @@ export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
     };
   }, [startIntroFlight]);
 
-  // The DOM text hands over to the 3D title text the moment the flight starts
-  // (no DOM fade), so the exit is driven by the camera landing (`introFinished`)
-  // with a buffered timeout as a safety net: if the landing never reports (busy
-  // compositor, tab throttling), the title screen must still go away.
+  // The exit is driven by the camera landing (`introFinished`) with a buffered
+  // timeout as a safety net: if the landing never reports (busy compositor,
+  // tab throttling), the title screen must still go away.
   useEffect(() => {
     if (!isExiting) return;
     if (reducedMotion) {
@@ -116,54 +105,16 @@ export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
     }
   }, [introFinished, notifyExited]);
 
-  const title = GAME_NAME.split(" ");
-
   return (
     <HUDWrapper
-      className={cn(
-        // Transparent: the planet scene renders through it as the backdrop.
-        "items-center justify-center",
-        // While fading out the overlay must not keep swallowing clicks even
-        // if it lingers for a moment.
-        isExiting && "pointer-events-none",
-        // Once the camera has landed the title screen is gone for good.
-        introFinished && "hidden"
-      )}
-      aria-hidden={introFinished}
+      // The 3D title text carries the visuals; the overlay is only an invisible
+      // input catcher, so it stays fully transparent and never swallows the
+      // scene's pointer events.
+      className="pointer-events-none items-center justify-center"
+      aria-hidden
       data-testid="main-menu-intro"
     >
-      <div
-        className={cn(
-          "flex flex-col items-center gap-8 p-8",
-          // The fade-in plays on mount; once the flight starts the DOM text
-          // hands over to the 3D title text (which the camera flies through),
-          // so the overlay's content hides instead of fading.
-          !isExiting && "ui-intro-fade-in",
-          isExiting && "invisible"
-        )}
-      >
-        <div className="flex flex-col items-center gap-2">
-          <UITypography
-            variant="h1"
-            className="text-center text-2xl font-extralight tracking-[0.35em] sm:text-5xl md:text-7xl"
-          >
-            {title[0]?.toUpperCase()}
-          </UITypography>
-          <UITypography
-            variant="h1"
-            className="text-center text-2xl font-extralight tracking-[0.35em] text-primary sm:text-5xl md:text-7xl"
-          >
-            {title[1]?.toUpperCase() ?? ""}
-          </UITypography>
-        </div>
-
-        <UITypography
-          variant="body"
-          className="animate-pulse text-center tracking-[0.3em] text-muted-foreground uppercase"
-        >
-          {t("menu.pressAnyKey")}
-        </UITypography>
-      </div>
+      {null}
     </HUDWrapper>
   );
 };

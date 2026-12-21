@@ -21,13 +21,14 @@ import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import { GAME_NAME } from "../../../constants/game";
 import { getMenuTitleHeight } from "../../scenes/mainMenu/constants";
 
-// The title text's world-space size: sized so it reads as a logo floating in
-// the air (a moderate slice of the frame) rather than a wall of text, while
-// still growing as the camera descends toward it.
-const TEXT_PLANE_WIDTH = 120;
-const TEXT_PLANE_HEIGHT = 70;
+// The title text's world-space size: sized so it reads at the title pose's
+// distance (the camera starts far above the planet, so the plane must be large
+// to fill a comparable slice of the frame), while still growing as the camera
+// descends toward it.
+const TEXT_PLANE_WIDTH = 300;
+const TEXT_PLANE_HEIGHT = 174;
 const TEXT_CANVAS_WIDTH = 2048;
-const TEXT_CANVAS_HEIGHT = 1195;
+const TEXT_CANVAS_HEIGHT = 1188;
 
 // The font stack matches the DOM logo (JetBrains Mono Variable, see
 // `--font-sans`), so the 3D text reads as the same typeface as the title
@@ -38,11 +39,17 @@ const LOGO_COLOR = "#f5f5f5";
 const LOGO_ACCENT_COLOR = "#ff7a1a";
 const PROMPT_COLOR = "#9ca3af";
 
-// How long the text takes to fade in once the flight starts (the DOM logo
-// hands over to it), and the height band over which it fades out as the
-// camera descends through it.
-const FADE_IN_SECONDS = 0.5;
-const PASS_THROUGH_FADE_BAND = 60;
+// Smoothstep: 0 below `edge0`, 1 above `edge1`, smooth in between.
+const smoothstep = (edge0: number, edge1: number, x: number): number => {
+  const t = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1);
+  return t * t * (3 - 2 * t);
+};
+
+// The band (in world units) over which the text fades out as the camera
+// descends toward it: fully visible while the camera is farther than
+// `PASS_THROUGH_FADE_START`, gone once it is within `PASS_THROUGH_FADE_END`.
+const PASS_THROUGH_FADE_START = 90;
+const PASS_THROUGH_FADE_END = 15;
 
 /**
  * Draws the title logo and the "press any key" prompt onto a canvas, which
@@ -77,11 +84,11 @@ const drawTitleTexture = (
 
 /**
  * The title text as real 3D geometry inside the canvas: a billboarded,
- * textured plane the intro camera flies through when the player dismisses the
- * title screen. It replaces the DOM overlay's fade-out — the text stays in
- * the air (world space), the camera descends through it, and once the flight
- * lands the whole mesh (and its texture, geometry, and material) is disposed
- * so it stops costing any resources.
+ * textured plane that IS the title screen — shown from the first frame, in
+ * world space, over the planet. When the player dismisses the title screen the
+ * intro camera descends and flies through it; the text fades out over the band
+ * the camera passes through, and once the flight lands the whole mesh (and its
+ * texture, geometry, and material) is disposed so it stops costing resources.
  *
  * The plane is billboarded to face the camera every frame, so the text reads
  * correctly no matter the camera's descent angle, and it sits partway down the
@@ -96,9 +103,6 @@ export const PlanetTitleText: FC = memo(() => {
   const { camera } = useThree();
 
   const meshRef = useRef<Mesh>(null);
-  // Wall-clock time the flight started, so the fade-in is frame-rate
-  // independent (mirrors MainMenuCamera's wall-clock flight timing).
-  const flightStartRef = useRef<number | null>(null);
 
   // The plane sits partway down the flight path: high enough that the camera
   // reads it in front of the planet, low enough that the descent passes
@@ -166,25 +170,24 @@ export const PlanetTitleText: FC = memo(() => {
     mesh.quaternion.copy(camera.quaternion);
 
     if (!introStarted) {
-      material.opacity = 0;
-      flightStartRef.current = null;
+      // The title screen: the text is fully visible from the first frame.
+      material.opacity = 1;
       return;
     }
-    if (flightStartRef.current === null) {
-      flightStartRef.current = performance.now();
-    }
 
-    // Fade in as the DOM logo hands over, then fade out over the band the
-    // camera descends through, so the pass-through reads as flying through the
-    // logo rather than clipping a solid plane.
-    const elapsed = (performance.now() - flightStartRef.current) / 1000;
-    const fadeIn = Math.min(elapsed / FADE_IN_SECONDS, 1);
-    const heightAboveText = camera.position.y - textHeight;
-    const passThrough = Math.min(
-      Math.max(heightAboveText / PASS_THROUGH_FADE_BAND, 0),
-      1
-    );
-    material.opacity = fadeIn * passThrough;
+    // Distance-based fade: the text is fully visible while the camera is far
+    // from it, then fades out over the band the camera descends through, so the
+    // pass-through reads as flying through the logo rather than clipping a
+    // solid plane. Keyed off the camera's distance (not wall-clock time), so it
+    // tracks the actual geometry of the pass-through at any frame rate.
+    const distance = camera.position.distanceTo(mesh.position);
+    material.opacity =
+      1 -
+      smoothstep(
+        PASS_THROUGH_FADE_END,
+        PASS_THROUGH_FADE_START,
+        distance
+      );
   });
 
   if (introFinished) return null;

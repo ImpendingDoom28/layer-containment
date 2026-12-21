@@ -10,12 +10,24 @@ import {
   type LanguageId,
 } from "../../core/i18n/languages";
 import {
+  DIFFICULTY_IDS,
+  type DifficultyId,
+} from "../../core/configs/difficultyConfig";
+import {
+  difficultySelector,
   languageSelector,
   pauseWhenTabHiddenSelector,
+  setDifficultySelector,
   setLanguageSelector,
   setPauseWhenTabHiddenSelector,
   useSettingsStore,
 } from "../../core/stores/useSettingsStore";
+
+const DIFFICULTY_LABEL_KEYS = {
+  easy: "menu.difficultyEasy",
+  normal: "menu.difficultyNormal",
+  hard: "menu.difficultyHard",
+} as const satisfies Record<DifficultyId, string>;
 
 export const HUDSettingsGeneralSection: FC = () => {
   const { t } = useTranslation();
@@ -23,6 +35,8 @@ export const HUDSettingsGeneralSection: FC = () => {
   const setPauseWhenTabHidden = useSettingsStore(setPauseWhenTabHiddenSelector);
   const language = useSettingsStore(languageSelector);
   const setLanguage = useSettingsStore(setLanguageSelector);
+  const difficulty = useSettingsStore(difficultySelector);
+  const setDifficulty = useSettingsStore(setDifficultySelector);
 
   return (
     <section className="flex flex-col gap-4">
@@ -50,6 +64,33 @@ export const HUDSettingsGeneralSection: FC = () => {
           ))}
         </UISelect>
       </div>
+      <div className="flex items-center justify-between gap-2">
+        <label
+          htmlFor="settings-difficulty"
+          className="text-sm font-medium leading-none"
+        >
+          {t("settings.difficulty")}
+        </label>
+        <UISelect
+          id="settings-difficulty"
+          data-testid="difficulty-select"
+          className="ml-auto"
+          value={difficulty}
+          aria-label={t("settings.difficulty")}
+          onChange={(event) =>
+            setDifficulty(event.target.value as DifficultyId)
+          }
+        >
+          {DIFFICULTY_IDS.map((difficultyId) => (
+            <option key={difficultyId} value={difficultyId}>
+              {t(DIFFICULTY_LABEL_KEYS[difficultyId])}
+            </option>
+          ))}
+        </UISelect>
+      </div>
+      <UITypography variant="small" className="text-muted-foreground">
+        {t("settings.difficultyHint")}
+      </UITypography>
       <div className="flex items-start gap-2">
         <UICheckbox
           id="pause-when-tab-hidden"

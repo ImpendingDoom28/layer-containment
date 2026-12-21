@@ -1,7 +1,12 @@
 import { create } from "zustand";
 import type { World } from "koota";
 
-import type { EnemyType } from "../types/game";
+import type {
+  EnemyConfig,
+  EnemyType,
+  EnemyUpgradeConfig,
+  EnemyUpgradeId,
+} from "../types/game";
 import type { LevelConfigData } from "../configs/levelConfig";
 import {
   getLevelGridOffset,
@@ -45,8 +50,20 @@ type LevelStoreActions = {
   initializeLevelState: (
     world: World,
     levelData: LevelConfigData,
-    tileSize: number
+    tileSize: number,
+    runtime?: LevelRuntimeConfig
   ) => void;
+};
+
+/**
+ * The difficulty-transformed runtime slice the game session publishes alongside
+ * the level config: the scaled enemy/upgrade catalogs and the full-refund
+ * flag. Absent = the raw game config (the ambient/testing/stress load paths).
+ */
+export type LevelRuntimeConfig = {
+  enemyTypes: Record<EnemyType, EnemyConfig>;
+  enemyUpgrades: Record<EnemyUpgradeId, EnemyUpgradeConfig>;
+  fullRefund: boolean;
 };
 
 type LevelStore = LevelStoreState & LevelStoreActions;
@@ -69,18 +86,19 @@ export const useLevelStore = create<LevelStore>((set) => ({
   initializeLevelState: (
     world,
     levelData: LevelConfigData,
-    tileSize: number
+    tileSize: number,
+    runtime?: LevelRuntimeConfig
   ) => {
     const {
       towerTypes,
-      enemyTypes,
-      enemyUpgrades,
+      enemyTypes: baseEnemyTypes,
+      enemyUpgrades: baseEnemyUpgrades,
       pathWidth,
       towerSellPriceMultiplier,
       towerHeight,
     } = useGameStore.getState();
 
-    if (!towerTypes || !enemyTypes || !enemyUpgrades) return;
+    if (!towerTypes || !baseEnemyTypes || !baseEnemyUpgrades) return;
 
     const {
       gridSize,
@@ -95,6 +113,16 @@ export const useLevelStore = create<LevelStore>((set) => ({
       projectiles,
       enemyWeights,
     } = levelData;
+
+    // The difficulty transform (the game session's `startRun` passes the
+    // scaled catalogs as `runtime`) replaces the raw game config for this run;
+    // the ambient/testing/stress load paths leave `runtime` undefined and
+    // publish the raw config.
+    const enemyTypes = runtime?.enemyTypes ?? baseEnemyTypes;
+    const enemyUpgrades = runtime?.enemyUpgrades ?? baseEnemyUpgrades;
+    // Hard disables the build-phase full refund: the full-refund tag is gated
+    // on this flag (the sell action reads it from the world).
+    const fullRefund = runtime?.fullRefund ?? true;
 
     const gridOffset = getLevelGridOffset(gridSize, tileSize);
     // Bake a bridge elevation into any path that crosses a canyon (flush) or
@@ -182,6 +210,7 @@ export const useLevelStore = create<LevelStore>((set) => ({
       tileSize,
       towerSellPriceMultiplier,
       towerHeight,
+      fullRefund,
     });
 
     const levelEnemies = enemies.map((enemy) => ({

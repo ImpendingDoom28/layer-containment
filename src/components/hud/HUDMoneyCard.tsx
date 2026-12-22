@@ -21,26 +21,16 @@ type HUDMoneyCardProps = {
 
 /**
  * The HUD money display: the number eases to its new value (~250ms ease-out,
- * pure DOM — no 3D cost) and the money's own color briefly changes on every
- * change — gold on a gain, red on a spend.
- *
- * The color change is driven by the `MONEY_CHANGED` game event (the money
- * system raises it on every gain/spend), so it is view-side and never
- * touches the simulation. `is-flashing` + `data-money-flash` live on the
- * simulation. `is-flashing` + `data-money-flash` live on the money wrapper;
- * the CSS animates a hue-rotate/saturate/brightness `filter` on it that
- * remaps the green glyphs (icon + number) onto the target color and back.
- * Re-triggering uses the standard remove-class / force-reflow / re-add
- * dance. Skipped under `prefers-reduced-motion` (the CSS drops the
- * animation; the hook snaps).
+ * pure DOM) and the color briefly flashes on every change (gold gain / red
+ * spend), driven view-side by the `MONEY_CHANGED` event. Re-triggering uses
+ * the remove-class / force-reflow / re-add dance; skipped under reduced motion.
  */
 export const HUDMoneyCard: FC<HUDMoneyCardProps> = ({
   variant = "medium",
   iconSize,
   className,
 }) => {
-  // The balance lives on the world (the run entity); the HUD reads it
-  // through `useTrait` instead of the old level-store mirror.
+  // The balance lives on the world (the run entity).
   const runEntity = useQueryFirst(IsRun);
   const money = useTrait(runEntity, Money)?.balance ?? 0;
   const displayed = useMoneyCounter(money);
@@ -55,8 +45,7 @@ export const HUDMoneyCard: FC<HUDMoneyCardProps> = ({
 
       element.dataset["moneyFlash"] = data.direction;
       element.classList.remove(FLASH_CLASS);
-      // Force a reflow so re-adding the class restarts the animation even when
-      // the previous flash is still running (rapid gains/spends).
+      // Force a reflow so re-adding the class restarts the animation.
       void element.offsetWidth;
       element.classList.add(FLASH_CLASS);
 

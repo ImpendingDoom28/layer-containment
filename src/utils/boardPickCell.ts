@@ -4,18 +4,11 @@ import { flatFieldToGridCell } from "./levelEditor";
 import { GROUND_POLE_EPSILON } from "./planetSurfaceMapping";
 import { CANON_BASIN_DEPTH, type CanyonWorldBBox } from "./canyonBridges";
 
-// The board's north pole sits at world y = -GROUND_POLE_EPSILON (the ground
-// sphere is sunk that far below the deck plane). A pointer ray comes from a
-// camera above the board, so if the ray's origin is at or below the pole
-// plane it cannot hit the board — a free bail before touching the spheres.
+// Free bail: a ray origin at or below the pole plane cannot hit the board.
 const POLE_HEIGHT = -GROUND_POLE_EPSILON;
 
-// Gnomonic inverse: a point on a sphere (center `center`, radius `radius`)
-// back to the flat-field plane (y = center.y + radius) — extend the
-// center→point ray to that plane. The exact undo of the board's mapping, so a
-// hit on the analytic sphere converts to a flat-field coordinate with no
-// approximation. `null` for points at the sphere equator (the ray is parallel
-// to the field; there is no cell under the horizon).
+// Gnomonic inverse of the board's mapping — the exact undo. `null` for points
+// at the sphere equator (ray parallel to the field).
 const spherePointToFlatField = (
   point: { x: number; y: number; z: number },
   center: { x: number; y: number; z: number },
@@ -30,40 +23,19 @@ const spherePointToFlatField = (
   };
 };
 
-// Module-scratch objects, reused across calls so a pointer move allocates
-// nothing (the resolver runs on every move over the board).
+// Module-scratch objects: a pointer move allocates nothing.
 const scratchRay = new Ray();
 const boardSphere = new Sphere();
 const bowlSphere = new Sphere();
 const scratchPoint = new Vector3();
 
 /**
- * The cell under a pointer ray on the board's pick surface.
- *
- * The board is the cap of the planet sphere, so the entry (first) intersection
- * of the ray with the sphere is the board point the camera sees — for any
- * camera above the board the camera is outside the sphere, and the entry hit
- * is the surface point beneath the cursor. Its gnomonic inverse (center → point
- * extended to the flat-field plane) is the exact undo of the board's mapping,
- * so the hit converts to a flat-field coordinate with no approximation, and
- * the cell comes from the analytic hit, never from the pick mesh's triangles.
- *
- * Canyon cells sit at the basin floor, a bowl the depth of the canyon below the
- * surface. Over the canyon rectangle the floor is flat at the full basin depth,
- * so the bowl is exactly the board sphere translated down by
- * `CANON_BASIN_DEPTH`. There the surface is carved away, so the resolver
- * re-intersects with that bowl and uses the bowl hit's cell instead — the cell
- * under the cursor on the visible floor. The bowl branch runs only while both
- * the surface hit and the bowl hit land inside the canyon rectangle: the
- * surface gate keeps a ray over untouched land from resolving to the bowl (its
- * bowl hit can fall inside the rectangle while the surface hit is outside it —
- * the ray crosses the land rim before reaching the carved floor, so the bowl
- * is not visible); a bowl hit outside the rectangle is below the terrain there,
- * and the surface cell wins. This mirrors the per-tile hitbox the canyon tiles
- * used to carry, which covered exactly the canyon rectangle (not the rim fade).
- *
- * `null` when the ray misses the board entirely or its hit falls past the
- * field edge.
+ * The cell under a pointer ray, from the analytic sphere hit (never the pick
+ * mesh's triangles). Over the canyon the surface is carved away, so the resolver
+ * re-intersects with the bowl (board sphere translated down by
+ * `CANON_BASIN_DEPTH`) and uses the bowl hit's cell — but only while both hits
+ * land inside the canyon rectangle; a bowl hit outside it is below the terrain,
+ * so the surface cell wins. `null` on a miss or a hit past the field edge.
  */
 export const resolveBoardPickCell = (
   ray: Ray,

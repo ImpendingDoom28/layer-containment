@@ -37,9 +37,7 @@ export const useGameSessionRuntime = (): GameSessionRuntimeContextValue => {
   return value;
 };
 
-// The scene-less variant: scenes that render a `Tower` without a game session
-// (the static testing-level showcase) get `null` instead of an error, so the
-// tower simply skips session-backed behaviour (the deploy gate).
+// The scene-less variant: scenes without a session get `null` instead of an error.
 export const useGameSessionRuntimeOptional =
   (): GameSessionRuntimeContextValue | null =>
     useContext(GameSessionRuntimeContext);
@@ -60,13 +58,8 @@ export const GameSessionSystem: FC<GameSessionSystemProps> = ({
     projectileSize,
   });
 
-  // Thin adapter: the session owns its simulation clock (pure TS), so the
-  // R3F frame loop only hands it the frame delta and the view clock time.
-  // The clock does the pause/slow-mo bookkeeping, the dilation, and — under
-  // the e2e fast-forward (`SIM_SPEED` > 1) — the `MAX_FRAME_DELTA`-capped
-  // sub-ticking, calling `onStep` for each simulation step. Each step is
-  // already a `SimulationFrame`, so it is handed straight to `session.tick`.
-  // The SIM_SPEED sub-ticking lives in the clock (where it belongs), not here.
+  // The session owns its simulation clock; the R3F frame loop only hands it
+  // the frame delta and the view clock time.
   useFrame((state, delta) => {
     session.clock.tick(delta, state.clock.elapsedTime, (step) => {
       session.tick(step);

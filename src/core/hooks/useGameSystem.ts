@@ -43,16 +43,9 @@ export const useGameSystem = () => {
 
   const pauseWhenTabHidden = useSettingsStore(pauseWhenTabHiddenSelector);
 
-  // The run's live status lives on the world (the `IsRun` entity's
-  // `RunStatus`, the simulation's source of truth). `setRunStatus` is the
-  // single projection: it writes the world trait and mirrors it onto the
-  // store's `gameStatus` (the DOM overlays' reactive source) in one call, so
-  // the pause / game-menu transitions move the sim gates and the overlays
-  // together without a second write here.
+  // `setRunStatus` writes the world trait and mirrors it onto the store in one call.
   const { setRunStatus } = useActions(runActions);
 
-  // The pause gate reads the wave system's published readiness flag straight
-  // from the world (the wave-state entity), not the old wave store.
   const waveStateEntity = useQueryFirst(IsWaveState);
   const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
   const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
@@ -76,14 +69,11 @@ export const useGameSystem = () => {
     isPageVisible,
     pauseWhenTabHidden
   );
-  // The camera locks for the same states as the simulation, except paused —
-  // while paused the frame is held but the player should still be able to
-  // orbit and pan it to inspect the board.
+  // The camera locks for the simulation's states except paused.
   const shouldLockCamera =
     shouldDisableControls ||
     shouldPauseForTabHidden(isPageVisible, pauseWhenTabHidden);
 
-  // Load game config
   useEffect(() => {
     if (isGameConfigLoaded) return;
 
@@ -99,7 +89,6 @@ export const useGameSystem = () => {
 
   const pauseGame = useCallback(() => {
     if (gameStatus === "playing" && !canPause) {
-      // Pausing is disabled while waiting for the next wave.
       return;
     }
     if (gameStatus === "playing") {
@@ -126,7 +115,7 @@ export const useGameSystem = () => {
   }, [debug, setDebug]);
 
   return {
-    // State
+    // State.
     gameStatus,
     shouldDisableControls,
     shouldStopMovement,
@@ -135,7 +124,7 @@ export const useGameSystem = () => {
     debug,
     isGameConfigLoaded,
 
-    // Actions
+    // Actions.
     pauseGame,
     openGameMenu,
     closeGameMenu,

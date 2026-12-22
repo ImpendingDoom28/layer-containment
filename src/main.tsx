@@ -9,8 +9,7 @@ import { useUpdateStore } from "./core/pwa/useUpdateStore";
 import { AppRouter } from "./core/router";
 import { useSettingsStore } from "./core/stores/useSettingsStore";
 
-// AppRouter picks BrowserRouter (http) or HashRouter (file:// for the
-// packaged Electron app) based on the protocol — see src/core/router.tsx.
+// AppRouter picks BrowserRouter (http) or HashRouter (file://) by protocol.
 const Game = () => {
   return (
     <React.StrictMode>
@@ -21,25 +20,19 @@ const Game = () => {
   );
 };
 
-// The settings store hydrates synchronously from localStorage; apply the
-// saved language to i18n before the first render.
+// The store hydrates from localStorage; apply the saved language before the first render.
 void i18n.changeLanguage(useSettingsStore.getState().language);
 
-// data-testid marks that the app shell mounted (the desktop smoke flow's
-// boot step waits for it before interacting with the UI).
+// The desktop smoke flow's boot step waits for this marker.
 const rootElement = document.getElementById("root")!;
 rootElement.dataset["testid"] = "smoke-ready";
 ReactDOM.createRoot(rootElement).render(<Game />);
 
-// PWA: cache the app shell for offline loads (production builds only).
+// Cache the app shell for offline loads (production builds only).
 registerServiceWorker();
 
-// PWA: while the game boots on the last fully-cached version, ask the
-// service worker whether a newer deploy exists and let it precache it in the
-// background (hard 30s budget, enforced in the SW). "update-ready" reloads
-// the page into the new version (GamePage, once back in the main menu);
-// "update-failed" shows a dismissible banner and retries on the next launch.
-// No service worker (dev build, non-secure origin) → no-op.
+// The SW precaches a newer deploy in the background; "update-ready" reloads into it,
+// "update-failed" shows a dismissible banner. No SW (dev / non-secure origin) → no-op.
 const { setUpdateStatus } = useUpdateStore.getState();
 setUpdateStatus("checking");
 void runUpdateCheck(import.meta.env, (result) => {

@@ -20,9 +20,7 @@ import {
   FRUSTUM_CULL_SNAPSHOT_EXCLUDE,
 } from "./frustumCulling";
 
-// Camera at the origin looking down -Z (three.js default orientation): the
-// view frustum contains -Z in front, +Z behind, and the +x side is cut off by
-// the right plane near x = 7.7 at z = -10 (for fov 75, aspect 1).
+// Camera at the origin looking down -Z.
 const makeCamera = () => {
   const camera = new PerspectiveCamera(75, 1, 0.1, 100);
   camera.updateMatrixWorld();
@@ -56,8 +54,7 @@ describe("expandFrustum", () => {
     const hide = new Frustum().copy(show);
     expandFrustum(hide, 2);
 
-    // x = 7.7 is on the right plane of the show frustum at z = -10; a point
-    // 0.5 past it is outside the show frustum but inside the expanded one.
+    // A point past the right plane is outside show, inside expanded.
     const grace = sphere(8.2, 0, -10);
     expect(show.intersectsSphere(grace)).toBe(false);
     expect(hide.intersectsSphere(grace)).toBe(true);
@@ -99,7 +96,7 @@ describe("computeBoundingRadius", () => {
   it("is the farthest corner distance from the group origin", () => {
     const group = new Group();
     group.add(new Mesh(new BoxGeometry(1, 1, 1)));
-    // Half-diagonal of a 1x1x1 box: sqrt(3)/2 ~= 0.866.
+    // Half-diagonal of a 1x1x1 box: sqrt(3)/2.
     expect(computeBoundingRadius(group)).toBeCloseTo(0.866, 3);
   });
 
@@ -108,7 +105,7 @@ describe("computeBoundingRadius", () => {
     const mesh = new Mesh(new BoxGeometry(2, 2, 2));
     mesh.position.set(3, 0, 0);
     group.add(mesh);
-    // Farthest corner is at x = 3 + 1, distance sqrt(4^2 + 1 + 1) ~= 4.243.
+    // Farthest corner is at x = 4, distance sqrt(4^2 + 1 + 1).
     expect(computeBoundingRadius(group)).toBeCloseTo(4.2426, 3);
   });
 
@@ -117,12 +114,7 @@ describe("computeBoundingRadius", () => {
   });
 
   it("bounds the subtree at every root orientation (caches safely across rotation)", () => {
-    // The hook measures the radius once and never tracks the root's own
-    // quaternion, so the cached value must stay a valid bound while the root
-    // spins with the planet. Build an asymmetric "L" (two unit cubes whose
-    // centers sit at distance 2 and 1 from the origin), measure at one
-    // orientation, and check the cached value still covers every corner of
-    // the subtree at every other orientation.
+    // The cached radius must stay a valid bound while the root spins.
     const buildL = () => {
       const group = new Group();
       const a = new Mesh(new BoxGeometry(1, 1, 1));
@@ -153,8 +145,7 @@ describe("computeBoundingRadius", () => {
         (deg * Math.PI) / 180
       );
       const q = rotated.quaternion;
-      // True farthest subtree point (a cube corner) from the root origin at
-      // this orientation — the value the cached radius must never undersize.
+      // True farthest subtree point — the value the cached radius must cover.
       let trueMax = 0;
       for (const corner of [
         ...cubeCorners(new Vector3(2, 0, 0)),
@@ -224,8 +215,7 @@ describe("transform snapshot staleness", () => {
     const { group } = makeGroup();
     const snapshot = captureTransformSnapshot(group);
 
-    // The root moves every frame as the enemy walks; only descendants matter
-    // for staleness, because the sphere center is re-read each frame.
+    // Only descendants matter for staleness.
     group.position.set(10, 20, 30);
     group.rotation.y = 1;
     group.scale.set(2, 2, 2);
@@ -234,8 +224,7 @@ describe("transform snapshot staleness", () => {
 
   it("skips subtrees flagged as perpetually animated (the tower idle tops)", () => {
     const { group, a, b } = makeGroup();
-    // The idle-animation driver writes `a`'s transform every frame (scan +
-    // bob), so its subtree is excluded from the snapshot.
+    // `a`'s subtree is excluded from the snapshot.
     a.userData[FRUSTUM_CULL_SNAPSHOT_EXCLUDE] = true;
     const snapshot = captureTransformSnapshot(group);
 
@@ -243,7 +232,7 @@ describe("transform snapshot staleness", () => {
     a.rotation.y += 0.3;
     expect(isTransformSnapshotStale(group, snapshot)).toBe(false);
 
-    // A sibling subtree still under the snapshot is detected as usual.
+    // A sibling subtree is still detected.
     b.position.x += 1;
     expect(isTransformSnapshotStale(group, snapshot)).toBe(true);
   });

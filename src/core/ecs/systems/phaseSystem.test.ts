@@ -6,7 +6,7 @@ import { EnemyPhase } from "../traits/phase";
 import { testWorld } from "../world";
 import type { Enemy } from "../../../core/types/game";
 
-// The design-doc Phantom tuning: 3 s solid, 2 s phased, 1.5× phase speed.
+// Phantom tuning: 3 s solid, 2 s phased, 1.5× phase speed.
 const phaseConfig = {
   solidSeconds: 3,
   phaseSeconds: 2,
@@ -41,14 +41,13 @@ describe("phaseSystem", () => {
   it("establishes the baseline on the first pass without flipping", () => {
     const entity = enemyActions(testWorld).spawnEnemy(makePhantom(1));
 
-    // No flip on spawn: the cycle starts solid and the first transition is
-    // `solidSeconds` after the spawn frame.
+    // No flip on spawn: the cycle starts solid.
     runPhaseSystem(testWorld, 0);
 
     const phase = entity.get(EnemyPhase);
     expect(phase).toEqual({ isPhased: false, nextTransitionAt: 3 });
 
-    // A mid-game spawn baselines from its spawn time, not zero.
+    // A mid-game spawn baselines from its spawn time.
     const late = enemyActions(testWorld).spawnEnemy(makePhantom(2));
     runPhaseSystem(testWorld, 40);
     expect(late.get(EnemyPhase)).toEqual({
@@ -75,7 +74,6 @@ describe("phaseSystem", () => {
 
     runPhaseSystem(testWorld, 3);
 
-    // Phased from t=3; the next flip (back to solid) is 2 s later.
     expect(entity.get(EnemyPhase)).toEqual({
       isPhased: true,
       nextTransitionAt: 5,
@@ -89,7 +87,6 @@ describe("phaseSystem", () => {
 
     runPhaseSystem(testWorld, 5);
 
-    // Back to solid at t=5; the next flip is a full cycle later.
     expect(entity.get(EnemyPhase)).toEqual({
       isPhased: false,
       nextTransitionAt: 8,
@@ -99,8 +96,8 @@ describe("phaseSystem", () => {
   it("repeats the cycle", () => {
     const entity = enemyActions(testWorld).spawnEnemy(makePhantom(1));
     runPhaseSystem(testWorld, 0);
-    runPhaseSystem(testWorld, 5); // solid → back to solid
-    runPhaseSystem(testWorld, 8); // into the second phase window
+    runPhaseSystem(testWorld, 5);
+    runPhaseSystem(testWorld, 8);
 
     expect(entity.get(EnemyPhase)).toEqual({
       isPhased: true,
@@ -112,9 +109,7 @@ describe("phaseSystem", () => {
     const entity = enemyActions(testWorld).spawnEnemy(makePhantom(1));
     runPhaseSystem(testWorld, 0);
 
-    // A tab-hidden gap of 12.5 s lands mid-solid window (solid 10-13, phase
-    // 13-15): 12.5 s = two full cycles (10 s) plus 2.5 s into the third,
-    // ending solid, with the next flip at the 13 s mark.
+    // A 12.5 s gap lands mid-solid window, ending solid.
     runPhaseSystem(testWorld, 12.5);
 
     expect(entity.get(EnemyPhase)).toEqual({
@@ -125,18 +120,14 @@ describe("phaseSystem", () => {
 
   it("does not undercount a reached deadline by float rounding", () => {
     // 32.3 - 7.3 is 24.999999999999996 in binary, so a naive
-    // floor(remaining / cycle) yields four whole cycles instead of five and
-    // leaves a reached deadline (32.3) behind — the phantom would read as
-    // vulnerable while it is in its phase window.
+    // floor(remaining / cycle) undercounts.
     const entity = enemyActions(testWorld).spawnEnemy(makePhantom(1));
-    // Solid with a deadline at 7.3 — exactly 5 s (one cycle) below 32.3, the
-    // float-precision trap the test guards (the cycle is state-neutral, so the
-    // true state at 32.3 is determined by where 32.3 falls in the window).
+    // Solid with a deadline at 7.3 — the float-precision trap.
     entity.set(EnemyPhase, { isPhased: false, nextTransitionAt: 7.3 });
 
     runPhaseSystem(testWorld, 32.3);
 
-    // 32.3 sits in the phase window [32.3, 34.3): phased, next flip at 34.3.
+    // 32.3 sits in the phase window: phased, next flip at 34.3.
     expect(entity.get(EnemyPhase)).toEqual({
       isPhased: true,
       nextTransitionAt: 34.3,

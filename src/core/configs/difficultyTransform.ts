@@ -9,38 +9,20 @@ import type {
 } from "../types/game";
 
 export type DifficultyTransformResult = {
-  /** The level config with the tier's multipliers applied. */
+  /** Level config with the tier's multipliers applied. */
   levelData: LevelConfigData;
-  /** The enemy catalog with the tier's health/speed/reward multipliers applied. */
+  /** Enemy catalog with the tier's multipliers applied. */
   enemyTypes: Record<EnemyType, EnemyConfig>;
-  /**
-   * The Empower upgrade catalog with the gold bonus disabled when the tier
-   * turns it off (`rewardMultiplier` forced to 1); otherwise unchanged.
-   */
+  /** Empower catalog with the gold bonus disabled when the tier turns it off. */
   enemyUpgrades: Record<EnemyUpgradeId, EnemyUpgradeConfig>;
-  /**
-   * Whether a tower placed between waves keeps its full refund. Hard turns
-   * this off (the 75% sell fraction applies at all times).
-   */
+  /** Whether a tower keeps its full refund (Hard turns this off). */
   fullRefund: boolean;
 };
 
 /**
- * Applies a difficulty tier's multipliers to the level config and the game
- * config's runtime slice. Pure: the level JSONs stay difficulty-agnostic and
- * the caller (the game session's `startRun`) feeds the result into the level
- * load and the world config publish.
- *
- * - `startingMoney` / `startingHealth` are rounded to whole numbers (the HQ
- *   health budget must stay an integer; `startingHealth` never drops below 1).
- * - Enemy health and reward are rounded; speed keeps its fractional multiplier
- *   (a fractional speed is fine for the movement system).
- * - The boss's `baseStats.health` is scaled before `hpGrowthPerAppearance`,
- *   so later appearances on Hard scale harder (intended).
- * - Leak-cap quests get `leakCapAdjustment` added to `counters.leaks` (min 1)
- *   and the matching `labelParams.count` updated so the HUD label agrees.
- * - When `empowerGoldBonus` is false, every Empower tier's `rewardMultiplier`
- *   is forced to 1 (the gold bonus is disabled, the system stays visible).
+ * Applies a difficulty tier's multipliers. Pure: the level JSONs stay
+ * difficulty-agnostic. `startingHealth` never drops below 1; the boss's
+ * health is scaled before `hpGrowthPerAppearance` (intended).
  */
 export const applyDifficulty = (
   levelData: LevelConfigData,

@@ -9,10 +9,7 @@ import { CometReveal, IsLevel, LevelRun } from "../../../core/ecs/traits/level";
 import type { LevelConfigData } from "../../../core/configs/levelConfig";
 import { CometStrike } from "./CometStrike";
 
-// The FX is the only piece of CometStrike this test does not want to exercise
-// (it needs a real WebGL scene + clock). Mock it to a no-op `<group>` and
-// capture its callbacks so a test can drive the strike's lifecycle. `vi.hoisted`
-// keeps the capture array alive above the hoisted mock factory.
+// The FX needs a real WebGL scene + clock; mock it to a no-op and capture its callbacks.
 const fxProps = vi.hoisted(
   () => [] as { onImpact?: (simTime: number) => void }[]
 );
@@ -26,9 +23,7 @@ vi.mock("./CometStrikeFX", () => ({
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-// `initializeLevelState` only indexes the game-config records when the level
-// has towers/enemies; the empty test level never does, so the stubs only need
-// to be non-null for the early return to be skipped.
+// The stubs only need to be non-null for the early return to be skipped.
 const seedGameConfig = () =>
   useGameStore.setState({
     tileSize: 1,
@@ -68,8 +63,7 @@ const levelData: LevelConfigData = {
 
 const fxCount = () => fxProps.length;
 
-// The comet reveal now lives on the world's `IsLevel` entity (the
-// `CometReveal` trait), keyed by the level's `LevelRun` id.
+// The comet reveal lives on the world's `IsLevel` entity, keyed by `LevelRun`.
 const getReveal = () => world.queryFirst(IsLevel)?.get(CometReveal) ?? null;
 const getRun = () => world.queryFirst(IsLevel)?.get(LevelRun)?.run ?? 0;
 const setReveal = (
@@ -100,10 +94,8 @@ describe("CometStrike", () => {
   });
 
   it("re-arms the strike when the level was loaded before the scene mounted", async () => {
-    // The game flow: `startRun` initializes the level (emitting `LEVEL_ENTERED`)
-    // *before* this scene mounts, so the subscription misses the event. On
-    // mount the reveal for the current run is `null` (never armed), so the
-    // catch-up arms it.
+    // `startRun` initializes the level before this scene mounts; on mount the
+    // catch-up arms the reveal.
     useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const run = getRun();
     // Never armed yet: the event fired before any scene was subscribed.
@@ -123,9 +115,7 @@ describe("CometStrike", () => {
       });
       expect(fxCount()).toBe(before + 2);
 
-      // A strike landing flips the reveal to `revealed` (the portals grow out
-      // of the rock) and stamps the impact's simulation time, so the wave
-      // system can hold wave 1 until the portals settle.
+      // A strike landing flips the reveal to `revealed` and stamps the impact's time.
       fxProps[before].onImpact?.(1.2);
       expect(getReveal()).toEqual({
         run,
@@ -138,10 +128,8 @@ describe("CometStrike", () => {
   });
 
   it("restores an in-flight strike when the scene remounts before impact", async () => {
-    // React StrictMode's simulated unmount (dev) tears the FX down without a
-    // level reset, leaving the reveal `armed` for the current run — the portal
-    // is hidden. On remount the catch-up must re-arm the strike (not skip it),
-    // or the portal stays hidden indefinitely.
+    // StrictMode's simulated unmount leaves the reveal `armed`; on remount the
+    // catch-up must re-arm the strike, or the portal stays hidden.
     useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const run = getRun();
 
@@ -154,7 +142,7 @@ describe("CometStrike", () => {
       run,
       phase: "armed",
     });
-    await first.unmount(); // tears the FX down; the reveal stays `armed`
+    await first.unmount();
     expect(getReveal()).toEqual({
       run,
       phase: "armed",
@@ -167,7 +155,7 @@ describe("CometStrike", () => {
       </WorldProvider>
     );
     try {
-      // Re-armed: the FX is mounted again and the reveal still arms this run.
+      // Re-armed: the FX is mounted again.
       expect(fxCount()).toBe(before + 2);
       expect(getReveal()).toEqual({
         run,
@@ -179,11 +167,8 @@ describe("CometStrike", () => {
   });
 
   it("does not replay the strike after it has completed", async () => {
-    // The level is loaded (run N) and its strike has already completed (the
-    // reveal is `revealed` for run N). Mounting must not arm the same run
-    // again, or the portals would hide a second time. The completed state is
-    // set directly on the world (not via the `LEVEL_ENTERED` emit) so the
-    // assertion is isolated from any cross-test subscription.
+    // Mounting must not arm the same run again. The completed state is set
+    // directly on the world so the assertion is isolated.
     useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const run = getRun();
     setReveal({ run, phase: "revealed" });
@@ -195,7 +180,7 @@ describe("CometStrike", () => {
       </WorldProvider>
     );
     try {
-      // No replay: the completed reveal for the current run is left alone.
+      // No replay: the completed reveal is left alone.
       expect(fxCount()).toBe(before);
       expect(getReveal()).toEqual({
         run,
@@ -207,10 +192,7 @@ describe("CometStrike", () => {
   });
 
   it("does not arm a stale reveal from a previous level after a reset", async () => {
-    // A level was loaded (e.g. the menu's ambient level), then a reset clears
-    // the world (the `IsLevel` entity is torn down). Mounting must not arm a
-    // strike for the stale level (its reveal, if any, has a different run id
-    // and is already inert).
+    // Mounting must not arm a strike for the stale level.
     useLevelStore.getState().initializeLevelState(world, levelData, 1);
     useLevelStore.getState().resetLevelState(world);
     expect(world.queryFirst(IsLevel)).toBeUndefined();

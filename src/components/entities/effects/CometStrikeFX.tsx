@@ -31,13 +31,11 @@ import {
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 
-// How far off the surface the comet starts (world units along its incoming
-// direction). Long enough to read as a streak, short enough to land in ~1s.
+// Start distance off the surface: long enough to read as a streak, short
+// enough to land in ~1s.
 const COMET_START_DISTANCE = 26;
-// The comet's incoming direction, in the impact's local frame (local +Y is
-// the surface normal): a steep dive with a random bearing around the sky.
-// Each strike samples its own direction, so the comets of a level appear to
-// come from different places instead of one shared sky corner.
+// Incoming direction in the impact's local frame (+Y = surface normal): a
+// steep dive with a random bearing per strike.
 const COMET_DIVE_MIN = 0.35;
 const COMET_DIVE_MAX = 0.6;
 
@@ -52,30 +50,20 @@ export const sampleCometIncoming = (out = new Vector3()): Vector3 => {
   );
 };
 
-// The tail: a row of additive glow sprites trailing the rocky body (the same
-// shared radial texture the impact fireball uses), each smaller and fainter,
-// so the comet reads as a fading streak without a shader or extra geometry.
+// Tail: a row of additive glow sprites trailing the body.
 const TAIL_SEGMENTS = 5;
 const TAIL_SPACING = 0.95;
 const TAIL_BASE_SCALE = 0.42;
 const TAIL_BASE_OPACITY = 0.5;
-// The impact flash: a quick additive fireball plus a faint ground ripple
-// (the same shared ring geometry family as the rocket explosion), so the
-// impact reads as one family of effects.
+// Impact flash: an additive fireball plus a faint ground ripple.
 const FIREBALL_FRACTION = 0.55;
 const RIPPLE_RADIUS = 2.1;
 const RIPPLE_OPACITY = 0.2;
-// The comet body: a rocky organic chunk (a low-poly geodesic with per-vertex
-// jitter) that falls with its flame at the leading (lower) tip and the tail
-// streaming from its rear. The body is 1.5x the old streak's head.
+// Comet body: a low-poly geodesic with per-vertex jitter.
 const COMET_BODY_RADIUS = 0.5;
-// The flame at the body's lower tip (the part of the rock that meets the
-// ground): a small white-hot core plus a larger warm glow (additive sprites,
-// the same shared radial texture the tail uses), flickering as it falls.
+// Flame at the body's leading (lower) tip: a core plus a warm glow.
 const FLAME_CORE_SCALE = 0.4;
 const FLAME_GLOW_SCALE = 0.8;
-// The hot colours: the white-hot core (bloom picks it up), the warm glow, and
-// the cyan streak the tail keeps from the old comet.
 const COMET_TRAIL_COLOR = new Color("#8be9fd");
 const FLAME_CORE_COLOR = new Color("#fff3c4");
 const FLAME_GLOW_COLOR = new Color("#ff8c3a");
@@ -83,10 +71,8 @@ const ROCK_COLOR = new Color("#6f6a61");
 const ROCK_LIT_COLOR = new Color("#a89c8c");
 const IMPACT_COLOR = new Color("#ffd9a0");
 
-// One shared radial-gradient glow (white core fading to transparent) for
-// the comet's head, its tail, and the impact fireball. Lazily created so
-// importing this module in a DOM-less (node) test environment never touches
-// `document`.
+// Shared radial-gradient glow. Lazily created so importing in a DOM-less
+// (node) test environment never touches `document`.
 let glowTexture: CanvasTexture | null = null;
 const getGlowTexture = (): CanvasTexture | null => {
   if (glowTexture) return glowTexture;
@@ -107,23 +93,18 @@ const getGlowTexture = (): CanvasTexture | null => {
   return glowTexture;
 };
 
-// One shared thin-band ring geometry (local XZ plane) for the impact ripple.
+// Shared thin-band ring geometry for the impact ripple.
 const sharedRingGeometry = new RingGeometry(0.92, 1, 32);
 
-// One shared low-poly shard geometry (a geodesic sphere) for the impact
-// debris — the same "orthodox" pebble the dust burst uses.
+// Shared low-poly shard geometry for the impact debris.
 const sharedShardGeometry = new IcosahedronGeometry(1, 0);
 
-// One shared rocky, organic comet-body geometry: a low-poly geodesic with its
-// vertices jittered (deterministically, per axis) so the chunk reads as a
-// craggy stone rather than a smooth sphere. Built once, shared by every
-// strike.
+// Shared comet-body geometry: a geodesic with deterministic per-vertex jitter
+// (stable across strikes, test-friendly).
 const makeRockGeometry = (): IcosahedronGeometry => {
   const geometry = new IcosahedronGeometry(1, 1);
   const position = geometry.attributes["position"];
   for (let i = 0; i < position.count; i += 1) {
-    // A per-vertex radial jitter (seeded by the vertex's own coordinates, so
-    // the shape is stable across strikes and deterministic for tests).
     const jitter =
       0.8 +
       0.4 *
@@ -176,36 +157,19 @@ const makeShardSeeds = (): ShardSeed[] =>
   }));
 
 type CometStrikeFXProps = {
-  /** World-space point on the planet surface the comet strikes. */
   position: [number, number, number];
-  /** Surface normal at the impact as a quaternion (the group's local +Y). */
   quaternion: Quaternion;
-  /**
-   * Called once, at the moment the comet reaches the surface (the strike).
-   * Receives the simulation time of the impact, so the portal's reveal can be
-   * armed exactly when the rock is hit (not when the level loaded) and the
-   * wave system can hold wave 1 until the portal has settled on the ground.
-   */
+  /** Called once when the comet reaches the surface; receives the simulation
+   * time of the impact so the portal reveal can be armed at the strike and
+   * the wave system can hold wave 1 until the portal settles. */
   onImpact?: (simTime: number) => void;
-  /**
-   * Called once the whole strike (flight + impact) has finished; the scene
-   * unmounts the effect then.
-   */
   onComplete?: () => void;
 };
 
-/**
- * The level-load comet strike: a bright comet streaks in from the sky and
- * hits the spawn portal's tile, and out of the scorch the portal opens.
- *
- * It is a short-lived component mounted only for the strike: the flight and
- * the impact animate in `useFrame` by mutation on the pause-aware simulation
- * clock (the strike freezes with the world on pause), and once the impact
- * settles the component unmounts itself via `onComplete`. Under
- * `prefers-reduced-motion` the comet is skipped entirely — the impact (a
- * brief flash + ripple) still marks where the portal opened, and the portal
- * appears at rest.
- */
+/** Level-load comet strike. Flight and impact animate on the pause-aware
+ * simulation clock and the component unmounts itself via `onComplete`. Under
+ * `prefers-reduced-motion` the comet flight is skipped; the impact flash +
+ * ripple still mark the portal's location. */
 export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
   ({ position, quaternion, onImpact, onComplete }) => {
     const { getSimulationTime } = useSimulationClock();
@@ -219,30 +183,22 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
     const fireballRef = useRef<Sprite>(null);
     const rippleRef = useRef<Mesh>(null);
     const shardRefs = useRef<(Mesh | null)[]>([]);
-    // The simulation time the strike started at (captured on the first
-    // frame), so the whole effect runs on the pause-aware clock and freezes
-    // with the world on pause.
+    // Strike start time on the pause-aware simulation clock.
     const startTimeRef = useRef<number | null>(null);
     const doneRef = useRef(false);
-    // Fires `onImpact` exactly once, at the frame the comet reaches the
-    // surface (the start of the impact phase), so the scene can reveal the
-    // portal at the strike, not when the level loaded.
+    // Fires `onImpact` exactly once, at the moment of the strike.
     const impactFiredRef = useRef(false);
 
-    // This strike's incoming direction, sampled once so the whole flight
-    // (rock + flame + tail) shares one line and the comets of a level come
-    // from different sky bearings.
+    // Sampled once so the whole flight shares one incoming line.
     const incoming = useMemo(() => sampleCometIncoming(), []);
 
-    // Lie the group flat on the planet surface (local +Y = surface normal),
-    // applied imperatively so the group's own quaternion is copied, not
-    // assigned a cross-instance object to a read-only property.
+    // Lie the group flat on the surface; applied imperatively because the
+    // group's quaternion is a read-only property.
     useLayoutEffect(() => {
       groupRef.current?.quaternion.copy(quaternion);
     }, [quaternion]);
 
-    // The rocky body: a lit, flat-shaded craggy chunk (the shared jittered
-    // geodesic), darker than the lit rock so the lit faces read as facets.
+    // The rocky body: darker base color so lit faces read as facets.
     const rockMaterial = useMemo(
       () =>
         new MeshStandardMaterial({
@@ -256,10 +212,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
       []
     );
 
-    // The flame at the body's lower tip (the part that meets the ground): a
-    // small white-hot core plus a larger warm glow, both additive sprites on
-    // the shared radial texture (bloom picks up the core). Per-strike, so
-    // they can flicker on their own timeline.
+    // Flame core/glow: per-strike materials so they can flicker independently.
     const flameCoreMaterial = useMemo(
       () =>
         new SpriteMaterial({
@@ -285,9 +238,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
       []
     );
 
-    // Tail: a row of additive glow sprites behind the head, each smaller
-    // and fainter. The materials are per-strike (each fades on the same
-    // timeline); the texture is shared.
+    // Tail materials are per-strike; the texture is shared.
     const tailMaterials = useMemo(
       () =>
         Array.from(
@@ -305,8 +256,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
       []
     );
 
-    // Impact fireball: the same radial glow sprite as the head, tinted
-    // warm.
+    // Impact fireball: the shared radial glow, tinted warm.
     const fireballMaterial = useMemo(
       () =>
         new SpriteMaterial({
@@ -320,8 +270,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
       []
     );
 
-    // Impact ripple: one per-strike additive material; the geometry is
-    // shared.
+    // Impact ripple: per-strike material; shared geometry.
     const rippleMaterial = useMemo(
       () =>
         new MeshBasicMaterial({
@@ -335,9 +284,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
       []
     );
 
-    // Debris: a handful of rock shards kicked out of the scorch (lit,
-    // flat-shaded, like the dust burst's shards). One shared material —
-    // they all fade on the same timeline.
+    // Debris: one shared material — all shards fade on the same timeline.
     const shardMaterial = useMemo(
       () =>
         new MeshStandardMaterial({
@@ -374,8 +321,8 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
       ]
     );
 
-    // Reset the strike's transform if it is unmounted mid-flight (a scene
-    // transition), so no leftover pose leaks into the next scene.
+    // Reset the transform if unmounted mid-flight (scene transition) so no
+    // leftover pose leaks into the next scene.
     useEffect(() => {
       return () => {
         if (bodyRef.current) bodyRef.current.visible = false;
@@ -409,13 +356,10 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
           ? 0
           : Math.min(impactElapsed / COMET_IMPACT_DURATION_S, 1);
 
-      // Reveal the portal the moment the strike lands, before the completion
-      // return below: a single large delta (e.g. the tab was throttled) can
-      // jump straight past the impact window, and onImpact must still fire
-      // exactly once in that case or the portal stays hidden for the run. The
-      // impact moment is deterministic (flight start + flight duration), so
-      // we report that simulation time, not the (possibly later) observing
-      // frame's time.
+      // Reveal the portal before the completion return: a large delta (throttled
+      // tab) can jump past the impact window, and onImpact must still fire once
+      // or the portal stays hidden. Report the deterministic impact time, not
+      // the observing frame's time.
       if (impactElapsed >= 0 && !impactFiredRef.current) {
         impactFiredRef.current = true;
         onImpact?.((startTimeRef.current ?? 0) + COMET_FLIGHT_DURATION_S);
@@ -440,17 +384,14 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
         return;
       }
 
-      // --- Flight (the rock streaks in, trailing fire, and strikes) ---
+      // --- Flight ---
       const body = bodyRef.current;
       const core = flameCoreRef.current;
       const glow = flameGlowRef.current;
       if (!reducedMotion) {
         if (flightProgress < 1) {
-          // The rock dives from COMET_START_DISTANCE away along the incoming
-          // direction, easing in (it accelerates as it falls); at
-          // flightProgress 1 it is exactly at the impact point. The flame
-          // burns at its lower (leading) tip and the tail streams from the
-          // rear.
+          // Eases in (accelerates); at flightProgress 1 it is at the impact
+          // point. The flame burns at the leading tip, tail streams from the rear.
           const ease = flightProgress ** 1.8;
           const distance = COMET_START_DISTANCE * (1 - ease);
           if (body) {
@@ -460,8 +401,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
               incoming.y * distance,
               incoming.z * distance
             );
-            // A steady tumble, so the rock's facets catch the light as it
-            // falls.
+            // Steady tumble so facets catch the light.
             body.rotation.set(
               elapsed * 0.5,
               elapsed * 0.8,
@@ -470,9 +410,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
             body.scale.setScalar(COMET_BODY_RADIUS);
           }
           const flicker = 0.85 + 0.15 * Math.sin(elapsed * 22);
-          // The flame burns at the rock's lower tip — the point that leads
-          // the dive and meets the ground: a white-hot core with a warm glow
-          // around it, flickering as it falls.
+          // Flame burns at the lower tip, flickering as it falls.
           if (core) {
             core.visible = true;
             core.position.set(
@@ -493,9 +431,8 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
             glow.scale.setScalar(FLAME_GLOW_SCALE * flicker);
             flameGlowMaterial.opacity = 0.7 * flicker;
           }
-          // The tail streams from the rock's rear (the far side of the body
-          // from the flame): each segment sits a spacing behind the previous,
-          // shrinking and fading.
+          // Tail streams from the rock's rear: each segment sits a spacing
+          // behind the previous, shrinking and fading.
           tailRefs.current.forEach((tail, index) => {
             if (!tail) return;
             const offset = COMET_BODY_RADIUS + (index + 1) * TAIL_SPACING;
@@ -513,8 +450,8 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
               TAIL_BASE_OPACITY * 1.3 * fade * (0.4 + 0.6 * flightProgress);
           });
         } else {
-          // The instant of impact: the rock holds at the surface (the fireball
-          // swallows it), the flame is extinguished, and the tail is cut off.
+          // The instant of impact: the rock holds at the surface, flame and
+          // tail are cut off.
           if (body) {
             body.visible = true;
             body.position.set(0, 0, 0);
@@ -527,7 +464,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
           }
         }
       } else {
-        // Reduced motion: no comet, no flight.
+        // Reduced motion: no comet flight.
         if (body) body.visible = false;
         if (core) core.visible = false;
         if (glow) glow.visible = false;
@@ -536,7 +473,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
         }
       }
 
-      // --- Impact (fireball + ripple + debris) ---
+      // --- Impact ---
       if (impactElapsed >= 0) {
         const fb = Math.min(impactProgress / FIREBALL_FRACTION, 1);
         const fbEase = 1 - (1 - fb) ** 2;
@@ -578,7 +515,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
 
     return (
       <group ref={groupRef} position={position}>
-        {/* The comet's rocky body (a craggy, flat-shaded chunk). */}
+        {/* Comet body */}
         <mesh
           ref={bodyRef}
           geometry={sharedRockGeometry}
@@ -587,8 +524,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
           raycast={() => null}
         />
 
-        {/* The fire at the body's lower tip (the point that meets the
-            ground): a white-hot core with a warm glow around it. */}
+        {/* Flame core + glow at the body's lower tip */}
         <sprite
           ref={flameCoreRef}
           material={flameCoreMaterial}
@@ -602,7 +538,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
           raycast={() => null}
         />
 
-        {/* The comet's tail (glow sprites trailing the rocky body). */}
+        {/* Tail */}
         {tailMaterials.map((material, index) => (
           <sprite
             key={`comet-tail-${index}`}
@@ -615,10 +551,10 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
           />
         ))}
 
-        {/* The impact fireball. */}
+        {/* Impact fireball */}
         <sprite ref={fireballRef} material={fireballMaterial} visible={false} raycast={() => null} />
 
-        {/* The impact ripple (a faint ground ring). */}
+        {/* Impact ripple */}
         <mesh
           ref={rippleRef}
           geometry={sharedRingGeometry}
@@ -628,7 +564,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
           raycast={() => null}
         />
 
-        {/* The impact debris (rock shards kicked out of the scorch). */}
+        {/* Impact debris */}
         {seeds.map((_, index) => (
           <mesh
             key={`comet-shard-${index}`}

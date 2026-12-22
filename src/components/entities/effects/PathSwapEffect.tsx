@@ -22,25 +22,18 @@ type PathSwapEffectProps = {
   enemySize: number;
 };
 
-// The path-swap telegraph plays in light blue (sky-300) — distinct from the
-// enemy's own color and from the other effects, so the wind-up reads as the
-// boss "charging up" the front-cross. The body blinks in sync (Enemy.tsx).
+// The path-swap telegraph plays in light blue — distinct from the enemy's own color.
 const PATH_SWAP_COLOR = "#7dd3fc";
 
 // Particles that gather around the ring while the wind-up plays.
 const WIND_UP_PARTICLE_COUNT = 6;
-// Ring radius as a multiple of the enemy size: the ring sits just past the
-// body so it is visible around it from the top-down camera. All ring and
-// particle sizes below are multiples of this, so the whole effect scales with
-// the enemy (the Ferryman at size 1.5 gets a proportionally larger telegraph).
+// Ring radius as a multiple of the enemy size; all sizes below scale with it.
 const RING_RADIUS = 1.3;
-// Unit torus geometry (major radius 1); the mesh is scaled to
-// RING_RADIUS * enemySize so the ring is proportional to the body.
+// Unit torus geometry; the mesh is scaled to RING_RADIUS * enemySize.
 const TORUS_ARGS: [number, number, number, number] = [1, 0.07, 8, 32];
 
 const ARRIVAL_WHITE = "#ffffff";
-// The arrival burst expands from the ring's resting scale outward, mirroring
-// the medic heal burst's expanding rings.
+// The arrival burst expands from the ring's resting scale outward.
 const ARRIVAL_SPEC: DualRingBurstSpec = {
   baseScale: 1, // overridden per-enemy below (see arrivalSpec)
   ring1: {
@@ -61,24 +54,9 @@ const setOpacity = (mesh: Mesh | null, opacity: number): void => {
 const hide = (mesh: Mesh | null): void => setOpacity(mesh, 0);
 
 /**
- * Enemy-anchored visuals for the generic path-swap ability (the Ferryman's
- * front-cross), rendered on the enemy group so they are never occluded by the
- * body the way a ground-level burst is:
- *
- * - **Wind-up:** while a telegraph is in flight (`telegraphReadyAt` is ahead
- *   of the simulation clock) a pulsing double ring around the enemy breathes
- *   and swells toward the jump, with particles rising from it — the ring
- *   vanishes exactly when the jump happens.
- * - **Arrival:** right after a cross (`lastCrossAt` just passed) a quick
- *   expanding dual-ring burst plays at the new position.
- *
- * Like the upgrade visuals, everything is scaled by `enemySize` and driven
- * imperatively in `useFrame` (no per-frame re-renders), writing each mesh's
- * own material/transform via refs. The countdowns run on the simulation clock,
- * so both the freeze and the visuals pause with the game. The trait is present
- * while a wind-up is in flight and for `PATH_SWAP_ARRIVAL_SECONDS` after a
- * cross, so the component is mounted only while something is (or is about to
- * be) visible.
+ * Enemy-anchored visuals for the path-swap ability. Wind-up: a pulsing double
+ * ring while a telegraph is in flight; Arrival: an expanding dual-ring burst
+ * right after a cross. The countdowns run on the simulation clock.
  */
 export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
   ({ entity, enemySize }) => {
@@ -89,13 +67,11 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
     const windupParticleRefs = useRef<(Mesh | null)[]>([]);
     const arrivalRing1Ref = useRef<Mesh>(null);
     const arrivalRing2Ref = useRef<Mesh>(null);
-    // Wind-up progress (0..1) across the current telegraph; reset when a new
-    // telegraph opens so a re-started wind-up doesn't skip ahead.
+    // Wind-up progress (0..1) across the current telegraph.
     const windupProgressRef = useRef(0);
     const prevReadyAtRef = useRef(0);
 
-    // The arrival burst expands from the ring's resting scale, so its base
-    // scale is that resting scale (proportional to the enemy size).
+    // The arrival burst expands from the ring's resting scale.
     const arrivalSpec: DualRingBurstSpec = {
       ...ARRIVAL_SPEC,
       baseScale: RING_RADIUS * enemySize,
@@ -105,7 +81,7 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
       const now = getSimulationTime(state.clock.elapsedTime);
       const swap = entity.get(PathSwap);
       if (!swap) {
-        // The trait was removed (or a one-frame gap): hide everything.
+        // The trait was removed: hide everything.
         hide(windupRingRef.current);
         hide(windupInnerRingRef.current);
         for (const p of windupParticleRefs.current) hide(p);
@@ -117,7 +93,7 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
       const scaledDelta = delta * getTimeScale();
       const baseRadius = RING_RADIUS * enemySize;
 
-      // --- Wind-up (a telegraph is in flight) -------------------------------
+      // --- Wind-up ---
       const inFlight =
         swap.telegraphReadyAt > 0 && swap.telegraphReadyAt > now;
       if (inFlight) {
@@ -139,8 +115,7 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
         for (const particle of windupParticleRefs.current) hide(particle);
       } else {
         const p = windupProgressRef.current;
-        // The rings breathe (~1.5Hz) and swell toward the jump; the last
-        // stretch of the wind-up reads as "jumping now".
+        // The rings breathe (~1.5Hz) and swell toward the jump.
         const breathe = 1 + Math.sin(p * Math.PI * 3) * 0.08;
         const swell = 1 + p * 0.35;
         const s = baseRadius * breathe * swell;
@@ -165,7 +140,7 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
         }
       }
 
-      // --- Arrival (a cross just happened) ----------------------------------
+      // --- Arrival ---
       const since = swap.lastCrossAt > 0 ? now - swap.lastCrossAt : Infinity;
       if (since >= 0 && since < PATH_SWAP_ARRIVAL_SECONDS) {
         applyDualRingBurst(
@@ -182,7 +157,7 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
 
     return (
       <group>
-        {/* Wind-up: double ring + rising particles, around the body. */}
+        {/* Wind-up: double ring + rising particles. */}
         <group>
           <EmissiveTorus
             ref={windupRingRef}
@@ -216,7 +191,7 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
           ))}
         </group>
 
-        {/* Arrival: quick expanding burst at the new position. */}
+        {/* Arrival: quick expanding burst. */}
         <EmissiveTorus
           ref={arrivalRing1Ref}
           torusArgs={TORUS_ARGS}

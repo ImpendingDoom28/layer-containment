@@ -31,8 +31,7 @@ const allPositions = (slabs: WaterVariantSlabs): Float32Array[] => {
   return out;
 };
 
-// Sum of the signed-area-free (absolute) areas of every top-face triangle
-// (all three vertices at y ≈ +halfH) in the given geometry.
+// Sum of the absolute areas of every top-face triangle.
 const topFaceArea = (positions: Float32Array, halfH: number): number => {
   let area = 0;
   for (let i = 0; i < positions.length; i += 9) {
@@ -88,9 +87,7 @@ describe("getWaterVariantSlabs", () => {
   });
 
   it("partitions the tile: water-top and land-top areas sum to the full tile area", () => {
-    // The water and land footprints are complementary convex regions of the
-    // square, so their subdivided/clipped top faces cover the tile exactly
-    // once — the sum of their top-face triangle areas must equal tileSize^2.
+    // The water and land footprints are complementary: the sum must equal tileSize^2.
     for (const variant of PARTIALS) {
       const slabs = getWaterVariantSlabs(variant, TILE_SIZE, HALF_H);
       const waterTop = topFaceArea(
@@ -113,7 +110,6 @@ describe("getWaterVariantSlabs", () => {
     for (const geometry of [slabs.water!, slabs.land!]) {
       const normals = geometry.attributes["normal"];
       expect(normals).toBeDefined();
-      // At least one non-degenerate normal.
       let nonZero = false;
       const arr = normals.array as Float32Array;
       for (let i = 0; i < arr.length; i += 3) {
@@ -125,11 +121,7 @@ describe("getWaterVariantSlabs", () => {
   });
 
   it("places water on the inner side of every partial tile", () => {
-    // Corrected 9-tile scheme: the water sits on the side facing the 3x3
-    // group's center — edge tiles are water on the inner half (cut at the
-    // tile midline) and corner tiles on the cut-off inner-corner triangle
-    // (right angle at the inner corner, hypotenuse through the midpoints of
-    // the two inner edges). Expected footprints in tile-local (u, v), CCW.
+    // Expected footprints in tile-local (u, v), CCW.
     const expected: Record<Exclude<WaterVariant, "full">, [number, number][]> = {
       "half-n": [
         [-A, -A],
@@ -189,10 +181,7 @@ describe("getWaterVariantSlabs", () => {
   });
 
   it("forms one connected octagon across the 3x3 showcase", () => {
-    // Lay the showcase out at its level_testing positions (tile size 1) and
-    // check the union of all water regions is the designed octagon: every
-    // octagon corner lies on the union's boundary and the dry outer corners
-    // stay dry.
+    // Laid out at its level_testing positions (tile size 1).
     const layout: Record<string, [number, number]> = {
       "corner-nw": [-1, 1],
       "half-n": [0, 1],
@@ -227,13 +216,11 @@ describe("getWaterVariantSlabs", () => {
     );
     const inUnion = (p: [number, number]) =>
       waters.some((w: [number, number][]) => inPoly(p, w));
-    // A point on the union's boundary can sit exactly on a footprint edge,
-    // so also accept a point nudged a hair toward the center.
+    // Also accept a point nudged a hair toward the center.
     const inOrOnUnion = (p: [number, number]) =>
       inUnion(p) || inUnion([p[0] * 0.98, p[1] * 0.98]);
 
-    // The octagon's 8 corners (axis-parallel sides at the edge midlines,
-    // diagonals through the corner-tile edge midpoints).
+    // The octagon's 8 corners.
     const octagonCorners: [number, number][] = [
       [-0.5, 1],
       [0.5, 1],
@@ -247,7 +234,7 @@ describe("getWaterVariantSlabs", () => {
     for (const p of octagonCorners) {
       expect(inOrOnUnion(p), `octagon corner ${p}`).toBe(true);
     }
-    // A point inside the union (center of the north edge's water half).
+    // A point inside the union.
     expect(inUnion([0, 0.75])).toBe(true);
     // The dry outer corners and the outer halves of the edge tiles.
     const dryPoints: [number, number][] = [
@@ -273,19 +260,13 @@ describe("getWaterVariantSlabs", () => {
   });
 
   it("splits the water slab side walls at the top face's boundary vertices", () => {
-    // The water slab's side walls must share their top edge with the
-    // subdivided top face (the shader displaces both), so for every variant
-    // each footprint edge gets one wall segment per boundary vertex span:
-    // sum over edges of (vertices - 1) == total boundary vertices - edges.
+    // Each footprint edge gets one wall segment per boundary vertex span.
     for (const variant of PARTIALS) {
       const slabs = getWaterVariantSlabs(variant, TILE_SIZE, HALF_H);
       const positions =
         slabs.water!.attributes["position"].array as Float32Array;
 
-      // A wall triangle spans both -halfH and +halfH (its two per-segment
-      // triangles are (2 bottom, 1 top) and (1 bottom, 2 top)); the top face
-      // sits entirely at +halfH and the bottom fan entirely at -halfH, so a
-      // triangle touching both levels is a wall segment triangle.
+      // A triangle touching both -halfH and +halfH is a wall segment triangle.
       let wallTriangles = 0;
       for (let i = 0; i < positions.length; i += 9) {
         const ys = [positions[i + 1], positions[i + 4], positions[i + 7]];
@@ -304,8 +285,7 @@ describe("getWaterVariantSlabs", () => {
         expectedSegments * 2
       );
 
-      // And the split points must land on the footprint edge (on the grid
-      // lines within the edge), so the wall's top edge follows the boundary.
+      // The split points must land on the footprint edge.
       for (const edge of splits) {
         for (const p of edge) {
           expect(Math.abs(p[0])).toBeLessThanOrEqual(A + 1e-6);

@@ -25,9 +25,7 @@ const getMeshes = (renderer: Renderer): Mesh[] =>
 const countGeometry = (renderer: Renderer, type: string): number =>
   getMeshes(renderer).filter((mesh) => mesh.geometry.type === type).length;
 
-// A stand-in Entity: the view reads the PathSwap trait each frame, so the test
-// only needs `get`/`has` to report the trait. The render loop is not driven by
-// the test renderer, so the initial JSX props are what is asserted.
+// A stand-in Entity: the test only needs `get`/`has` to report the trait.
 const makeFakeEntity = (): Entity =>
   ({
     get: () => ({
@@ -48,12 +46,9 @@ describe("PathSwapEffect", () => {
     );
 
     try {
-      // Four tori: the wind-up double ring (light blue) and the arrival
-      // burst's two rings (light blue + white).
+      // Four tori: the wind-up double ring and the arrival burst's two rings.
       expect(countGeometry(renderer, "TorusGeometry")).toBe(4);
-      // Six rising particles gather around the wind-up ring.
       expect(countGeometry(renderer, "SphereGeometry")).toBe(6);
-      // The wind-up plays in light blue (sky-300), not the enemy's own color.
       const tori = getMeshes(renderer).filter(
         (mesh) => mesh.geometry.type === "TorusGeometry"
       );
@@ -81,7 +76,6 @@ describe("PathSwapEffect", () => {
         (mesh) => mesh.geometry.type === "TorusGeometry"
       );
       expect(tori.length).toBe(4);
-      // The outer (wind-up/arrival) rings rest at RING_RADIUS * enemySize.
       const outerScales = tori
         .map((mesh) => mesh.scale.x)
         .filter((s) => s > 1)

@@ -12,10 +12,9 @@ import {
 } from "../traits/stats";
 
 /**
- * Consumes pending damage/spend/earn receipt entities and folds them into
- * the `IsStats` entity, then destroys the receipts. Mirrors
- * `runApplyEffectSystem` (collect, consume, destroy). When no stats entity
- * exists (main menu), nothing is recorded.
+ * Folds pending damage/spend/earn receipt entities into the `IsStats` entity,
+ * then destroys the receipts. When no stats entity exists (main menu), nothing
+ * is recorded.
  */
 export const runStatsSystem = (world: World): void => {
   const statsEntity = world.queryFirst(IsStats);
@@ -32,8 +31,7 @@ export const runStatsSystem = (world: World): void => {
   const damage = statsEntity.get(DamageByTowerType)!;
   const spend = statsEntity.get(SpendByTowerType)!;
   const kills = statsEntity.get(KillsByTowerType)!;
-  // SoA trait: `get()` returns a per-entity snapshot, so accumulate the total
-  // locally and write it back with `set()` (which signals the change).
+  // SoA trait: accumulate locally, write back with `set()`.
   let earnedTotal = statsEntity.get(MoneyEarned)!.total;
 
   let damageDirty = false;

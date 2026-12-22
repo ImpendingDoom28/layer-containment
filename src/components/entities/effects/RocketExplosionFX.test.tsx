@@ -8,14 +8,11 @@ import { useGameStore } from "../../../core/stores/useGameStore";
 import { useSettingsStore } from "../../../core/stores/useSettingsStore";
 import { RocketExplosionFX } from "./RocketExplosionFX";
 
-// IS_REACT_ACT_ENVIRONMENT is not typed on globalThis
+// Not typed on globalThis.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The test renderer runs in frameloop "never" mode and never advances the
-// THREE clock, so the test drives raw elapsed time by writing to the scene
-// clock directly before each frame (with the clock unpaused, the simulation
-// time equals the raw time and the time scale is 1).
+// The test drives raw elapsed time by writing to the scene clock directly.
 let sceneClock: { elapsedTime: number };
 
 const ClockCapture = () => {
@@ -27,8 +24,7 @@ const ClockCapture = () => {
 type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
 const RADIUS = 1.5;
-// A non-identity surface-normal orientation (tilted ~30° around X) so the
-// orientation test is meaningful (an identity quat would pass trivially).
+// A non-identity orientation so the orientation test is meaningful.
 const QUAT = new Quaternion().setFromUnitVectors(
   new Vector3(0, 1, 0),
   new Vector3(0.5, 0.866, 0).normalize()
@@ -66,9 +62,7 @@ const advanceFrame = async (renderer: Renderer, rawTime: number) => {
   });
 };
 
-// The scene graph objects come from RTTR's own three instance (a different
-// module copy than this file's), so `instanceof` against this file's `three`
-// never matches — match by the `.type` string instead.
+// Match by `.type` string: RTTR's three instance is a different module copy.
 type SceneObject = {
   type: string;
   position: { x: number; y: number; z: number };
@@ -90,7 +84,7 @@ const findFireball = (renderer: Renderer): SceneObject => {
   return found[0];
 };
 
-// The shockwave is a single ring mesh in the group.
+// The shockwave is a single ring mesh.
 const findRing = (renderer: Renderer): SceneObject => {
   const scene = renderer.scene.instance as unknown as SceneObject;
   const found: SceneObject[] = [];
@@ -121,7 +115,6 @@ describe("RocketExplosionFX", () => {
       expect(group.position.x).toBeCloseTo(1, 5);
       expect(group.position.y).toBeCloseTo(2, 5);
       expect(group.position.z).toBeCloseTo(3, 5);
-      // The group's quaternion is the passed surface-normal orientation.
       expect(group.quaternion.x).toBeCloseTo(QUAT.x, 5);
       expect(group.quaternion.y).toBeCloseTo(QUAT.y, 5);
       expect(group.quaternion.z).toBeCloseTo(QUAT.z, 5);
@@ -135,17 +128,13 @@ describe("RocketExplosionFX", () => {
     const { renderer } = await createHarness();
     try {
       const ring = findRing(renderer);
-      // Starts collapsed (the frame loop has not run yet).
       expect(ring.scale.x).toBeLessThanOrEqual(1e-3);
 
-      // Establish the burst's start time on the first frame, then advance
-      // partway through the burst: the ring has swollen toward the radius.
       await advanceFrame(renderer, 0.01);
       await advanceFrame(renderer, 0.3);
       expect(ring.scale.x).toBeGreaterThan(0.5);
       expect(ring.scale.x).toBeLessThan(RADIUS);
 
-      // By the end of the default duration it has landed on the radius.
       await advanceFrame(renderer, 1.0);
       expect(ring.scale.x).toBeCloseTo(RADIUS, 3);
     } finally {
@@ -157,11 +146,9 @@ describe("RocketExplosionFX", () => {
     const { renderer } = await createHarness();
     try {
       const ring = findRing(renderer);
-      // Additive blending (the shockwave glows / the ground shows through) and
-      // transparency — the "see-through but visible" property.
+      // Additive blending and transparency.
       expect(ring.material.blending).toBe(2); // THREE.AdditiveBlending
       expect(ring.material.transparent).toBe(true);
-      // While it is playing it is visible but kept faint (a low opacity).
       await advanceFrame(renderer, 0.01);
       await advanceFrame(renderer, 0.2);
       expect(ring.material.opacity).toBeGreaterThan(0);
@@ -177,14 +164,11 @@ describe("RocketExplosionFX", () => {
       const fireball = findFireball(renderer);
       expect(fireball.visible).toBe(false);
 
-      // Establish the burst's start time on the first frame, then partway
-      // through the fireball window the flash is visible.
       await advanceFrame(renderer, 0.1);
       await advanceFrame(renderer, 0.3);
       expect(fireball.visible).toBe(true);
       expect(fireball.material.opacity).toBeGreaterThan(0);
 
-      // Past the fireball's fraction of the duration the flash is gone.
       await advanceFrame(renderer, 0.9);
       expect(fireball.visible).toBe(false);
     } finally {
@@ -207,7 +191,6 @@ describe("RocketExplosionFX", () => {
       await advanceFrame(renderer, 0.6);
       expect(completed).toBe(1);
 
-      // No further completions after it has already fired.
       await advanceFrame(renderer, 1.2);
       expect(completed).toBe(1);
     } finally {

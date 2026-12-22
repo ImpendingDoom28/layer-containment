@@ -39,39 +39,26 @@ type CanyonTileProps = {
   gridX: number;
   gridZ: number;
   gridSize: number;
-  /** The canyon's world bbox; the tile's features sit at the basin floor —
-      the planet surface lowered by the full depth. Present whenever this is a
-      canyon tile. */
+  /** The canyon's world bbox; the tile's features sit at the basin floor. */
   canyonBBox: CanyonWorldBBox;
-  /** True when this canyon cell also holds a water body (a river in the
-      gorge); the basin floor then shows the animated water surface. */
+  /** True when this cell also holds a water body (a river in the gorge). */
   isWater: boolean;
-  /** The board's pointer input now arrives through the shared pick surface
-      (see `BoardPickSurface`). In the editor (this is true) the tile
-      resolves hover from the editor store; in the game it tracks the game
-      store's hover. */
+  /** In the editor the tile resolves hover from the editor store; in the game, from the game store. */
   editorMode?: boolean;
   /** Optional manual hover override. */
   isHovered?: boolean;
-  /** The editor's placement tint; true = the hovered action is allowed here
-      (primary tint), false/omitted = destructive "cannot place" tint. */
+  /** true = allowed (primary tint); false = destructive "cannot place" tint. */
   canPlace?: boolean;
-  /** Both scenes bake this tile's boulders into the scene-level
-        `CanyonBoulders`, so the tile skips them by default; pass true to
-        render its own copies (e.g. a standalone preview without the bake). */
+  /** Pass true to render this tile's own boulders (a standalone preview without the bake). */
   showBoulders?: boolean;
 };
 
-// The river (water) surface sits a little above the basin floor so its top
-// face reads as water in the bowl; the slab's bottom drops below the floor so
-// it seats in the bed without a coplanar seam.
+// The slab's bottom drops below the floor so it seats in the bed without a coplanar seam.
 const RIVER_HALF_HEIGHT = 0.03;
 const RIVER_CENTER_Y = RIVER_HALF_HEIGHT - 0.02;
-// Local Y of the river's top face (what the water material's mask displaces):
-// half the slab height, since the box is centered on the mesh origin.
+// Local Y of the river's top face, which the water material's mask displaces.
 const RIVER_TOP_Y = RIVER_HALF_HEIGHT;
-// Subdivide the river's top face so the vertex swell has vertices to ripple —
-// a plain box's 4 top corners could only tilt (see `Tile`).
+// Subdivided so the vertex swell has vertices to ripple — a plain box could only tilt.
 const RIVER_TOP_SEGMENTS = 8;
 
 export const CanyonTile: FC<CanyonTileProps> = memo(
@@ -89,11 +76,7 @@ export const CanyonTile: FC<CanyonTileProps> = memo(
     const tileSize = useGameStore(tileSizeSelector);
     const selectedTowerToPlace = useGameStore(selectedTowerTypeToPlaceSelector);
 
-    // The tile tracks its hover through a per-tile primitive flag — the
-    // editor store's in the editor, the world's `HoveredTile` trait (via the
-    // per-tile `useTileHovered` hook) in the game — so only the hovered tile
-    // re-renders on pointer moves: the hook re-renders `this` tile only when
-    // its own boolean flips (the cursor entering or leaving this cell).
+    // Per-tile primitive flag: only the hovered tile re-renders on pointer moves.
     const isGameTileHovered = useTileHovered(gridX, gridZ);
     const isEditorTileHovered = useLevelEditorStore(
       createEditorTileHoveredSelector(gridX, gridZ)
@@ -106,20 +89,14 @@ export const CanyonTile: FC<CanyonTileProps> = memo(
     const worldX = tileToWorldCoordinate(gridX, gridSize, tileSize);
     const worldZ = tileToWorldCoordinate(gridZ, gridSize, tileSize);
 
-    // The tile tints from its own per-tile flag: the editor only when the
-    // active tool can act on the cell (`canPlace` is the scene's
-    // `canHighlightEditorAction`), the game only while a tower type is
-    // selected for placement.
+    // The game tints only while a tower type is selected for placement.
     const isHovered =
       isHoveredProp ??
       (editorMode
         ? isTileHovered && canPlace
         : isTileHovered && selectedTowerToPlace !== null);
 
-    // The tile's features sit at the basin floor — the planet surface at this
-    // tile lowered by the full depth, so the canyon reads as a bowl you can
-    // look down into. The group's local origin is that floor point; local Y+
-    // is toward the surface (up).
+    // The group's local origin is the basin floor point; local Y+ is toward the surface.
     const pose = useMemo(() => {
       const floorY = sampleBasinFloorY(worldX, worldZ, canyonBBox, radius);
       const { normal } = flatFieldToSphereSurface(worldX, worldZ, radius);
@@ -133,16 +110,11 @@ export const CanyonTile: FC<CanyonTileProps> = memo(
       ? getCanyonTileBoulderLayout(gridX, gridZ)
       : null;
 
-    // The basin floor is one shared carved bowl (CanyonBasin), so the tile
-    // renders no floor of its own. The river (when the cell is water) is the
-    // only persistent per-tile feature; on hover it — or, for a dry cell, a
-    // thin tint slab above the bowl — marks the tile.
+    // The basin floor is one shared carved bowl, so the tile renders no floor of its own.
     const isAnimatedRiver = isWater && !isHovered;
     const riverMaterial = useMemo(() => {
       if (!isAnimatedRiver) return null;
-      // The visible surface is this tile, so it carries its own animated ripple
-      // (a per-tile instance, disposed below) — a cached shared body material
-      // must not be disposed here. The top face sits at local y = RIVER_TOP_Y.
+      // A per-tile instance: a cached shared body material must not be disposed here.
       return createWaterMaterial({
         color: getCssColorValue("scene-water"),
         time: waterClock.time,
@@ -152,9 +124,7 @@ export const CanyonTile: FC<CanyonTileProps> = memo(
       });
     }, [isAnimatedRiver, waterClock]);
 
-    // The hover slab marks the placement action on the basin floor: the
-    // allowed-action tint when the active tool can act on this cell, the
-    // "cannot place" tint otherwise (game tower placement always falls here).
+    // Marks the placement action on the basin floor.
     const hoverMaterial = useMemo(() => {
       if (!isHovered) return null;
       const color = getCssColorValue(canPlace ? "primary" : "destructive");
@@ -198,9 +168,7 @@ export const CanyonTile: FC<CanyonTileProps> = memo(
 
     return (
       <group ref={groupRef} position={pose.position} quaternion={pose.quaternion}>
-        {/* River in the gorge (animated water), seated in the basin floor. On
-            hover the slab shows the placement tint instead (the two are
-            mutually exclusive, so exactly one renders). */}
+        {/* Mutually exclusive with the hover slab, so exactly one renders. */}
         {isWater && riverMaterial && (
           <mesh
             position={[0, RIVER_CENTER_Y, 0]}
@@ -229,8 +197,7 @@ export const CanyonTile: FC<CanyonTileProps> = memo(
           </mesh>
         )}
 
-        {/* Bedrock boulders on the floor (the scene-level `CanyonBoulders`
-            bake renders them when mounted). */}
+        {/* Bedrock boulders on the floor. */}
         {boulders?.map((b, i) => (
           <mesh
             key={`b-${i}`}
@@ -242,7 +209,7 @@ export const CanyonTile: FC<CanyonTileProps> = memo(
           </mesh>
         ))}
 
-        {/* Hover tint for a dry cell, floating just above the shared bowl. */}
+        {/* Hover tint for a dry cell, just above the shared bowl. */}
         {!isWater && hoverMaterial && (
           <mesh
             position={[0, 0.006, 0]}

@@ -17,9 +17,7 @@ type LevelEnteredData = {
   portalPositions: { x: number; z: number }[];
 };
 
-// `initializeLevelState` only indexes the game-config records when the level
-// has towers/enemies; the empty test level never does, so the stubs only need
-// to be non-null for the early return to be skipped.
+// The stubs only need to be non-null for the early return to be skipped.
 const seedGameConfig = () =>
   useGameStore.setState({
     tileSize: 1,
@@ -98,10 +96,7 @@ describe("useLevelStore level load", () => {
       { x: 1, z: 2 },
       { x: 0, z: 1 },
     ]);
-    // The store does not arm the reveal itself — the scene's CometStrike
-    // orchestrator does, so a level loaded by a scene without a comet (the
-    // testing level) is unaffected. The reveal now lives on the world's
-    // `IsLevel` entity, so the store field is gone.
+    // The store does not arm the reveal itself — the scene's CometStrike does.
     expect(world.queryFirst(IsLevel)?.get(CometReveal)).toBe(null);
   });
 
@@ -114,14 +109,12 @@ describe("useLevelStore level load", () => {
     const runA = useLevelStore.getState().levelEnterRun;
     expect(runA).toBe(baseline + 1);
 
-    // A reset preserves the monotonic id (so a restart gets a fresh id) and
-    // tears down the level entity (with its reveal).
+    // A reset preserves the monotonic id and tears down the level entity.
     useLevelStore.getState().resetLevelState(world);
     expect(useLevelStore.getState().levelEnterRun).toBe(runA);
     expect(world.queryFirst(IsLevel)).toBeUndefined();
 
-    // The next load gets a strictly higher id, so a restart replays the
-    // comet reveal even on the same level.
+    // The next load gets a strictly higher id.
     useLevelStore.getState().initializeLevelState(world, levelData, 1);
     const runB = useLevelStore.getState().levelEnterRun;
     expect(runB).toBe(runA + 1);
@@ -132,8 +125,7 @@ describe("useLevelStore level load", () => {
   it("omits a path with no waypoints from the portal positions (no throw)", () => {
     seedGameConfig();
     subscribe();
-    // The level-config schema permits an empty inner array; such a path has no
-    // spawn portal, so it must be skipped rather than indexed at `[0]`.
+    // The level-config schema permits an empty inner array; such a path must be skipped.
     const emptyPathLevel: LevelConfigData = {
       ...levelData,
       pathWaypoints: [[{ x: 1, y: 0, z: 2 }], []],
@@ -177,8 +169,7 @@ describe("useLevelStore tile blockage on the level entity", () => {
 
   it("has no level entity (and no blockage) before a level loads", () => {
     expect(world.queryFirst(IsLevel)).toBeUndefined();
-    // The placement check stays usable (and unblocked) pre-load: with no
-    // blockage and no towers, every tile is free.
+    // The placement check stays usable (and unblocked) pre-load.
     expect(
       getTilePlacementState({ gridX: 0, gridZ: 0, blockage: null, towers: [] })
         .isBlocked
@@ -191,12 +182,10 @@ describe("useLevelStore tile blockage on the level entity", () => {
 
     state().initializeLevelState(world, levelData, 1);
 
-    // The blockage rides the world's `IsLevel` entity now (the store keeps no
-    // mirror), so the load's precomputed masks are read off the entity.
+    // The blockage rides the world's `IsLevel` entity now.
     const blockage = world.queryFirst(IsLevel)?.get(LevelBlockage) ?? null;
     expect(blockage).not.toBe(null);
-    // Tile (2,2) holds the level's spawn waypoint (0,1) at its corner, so it
-    // is blocked by the precomputed path mask alone (no tower placed).
+    // Tile (2,2) holds the level's spawn waypoint at its corner.
     expect(
       getTilePlacementState({ gridX: 2, gridZ: 2, blockage, towers: [] })
         .isOnPath

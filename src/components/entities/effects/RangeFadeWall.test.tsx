@@ -34,10 +34,8 @@ const wrap = (children: React.ReactElement) => (
   <SimulationClockProvider>{children}</SimulationClockProvider>
 );
 
-// The test renderer runs in frameloop "never" mode and never advances the
-// THREE clock, so the test drives raw elapsed time by writing to the scene
-// clock directly before each frame (with the clock unpaused, the simulation
-// time equals the raw time).
+// RTTR never advances the THREE clock, so the test writes raw elapsed time
+// directly before each frame.
 let sceneClock: { elapsedTime: number };
 
 const ClockCapture = () => {
@@ -82,9 +80,7 @@ describe("RangeFadeWall", () => {
         count: number;
         getW: (i: number) => number;
       };
-      // A 3-unit ring gets 236 segments (the resolution tracks the
-      // circumference, clamped 128–256); each segment is one quad: 4
-      // vertices and 6 indices.
+      // A 3-unit ring gets 236 segments; each segment is one quad (4 vertices, 6 indices).
       expect(position.count).toBe(944);
       expect(color.count).toBe(944);
       expect(geometry.index!.count).toBe(1416);
@@ -92,8 +88,7 @@ describe("RangeFadeWall", () => {
       const segments = position.count / 4;
       for (let i = 0; i < segments; i += 1) {
         const base = i * 4;
-        // Base vertices: white and solid (the band's alpha, in 0.38–0.56),
-        // standing on the ring line (y = 0, radius exactly the range).
+        // Base vertices: solid (alpha 0.38–0.56), on the ring line (y = 0, radius = range).
         for (const vertex of [base, base + 1]) {
           expect(color.getW(vertex)).toBeGreaterThanOrEqual(0.38);
           expect(color.getW(vertex)).toBeLessThanOrEqual(0.56);
@@ -104,9 +99,7 @@ describe("RangeFadeWall", () => {
           );
           expect(radius).toBeCloseTo(3);
         }
-        // Top vertices: the fade — fully transparent, lifted above the base
-        // (their Y is animated per frame; the initial value is the t = 0
-        // swell at that edge, between the base and the max crest height).
+        // Top vertices: fully transparent, lifted above the base.
         for (const vertex of [base + 2, base + 3]) {
           expect(color.getW(vertex)).toBe(0);
           expect(position.getY(vertex)).toBeGreaterThan(0);
@@ -140,13 +133,10 @@ describe("RangeFadeWall", () => {
       const y0 = crestY();
       await advanceFrame(renderer, 2);
       const y2 = crestY();
-      // Advancing the simulation clock moves the crest (the swell travels).
       expect(Math.abs(y2 - y0)).toBeGreaterThan(0.02);
-      // The crest never exceeds the swell's max height.
       expect(y0).toBeLessThanOrEqual(0.75 + 1e-6);
       expect(y2).toBeLessThanOrEqual(0.75 + 1e-6);
 
-      // Pausing the world freezes the crest.
       useGameStore.setState({ gameStatus: "paused" });
       await advanceFrame(renderer, 3);
       const y3 = crestY();
@@ -169,7 +159,7 @@ describe("RangeFadeWall", () => {
     try {
       const meshA = getWallMesh(a);
       const meshB = getWallMesh(b);
-      // Same range → the same cached geometry instance (no rebuild per wall).
+      // Same range → the same cached geometry instance.
       expect(meshA.geometry).toBe(meshB.geometry);
 
       const material = meshA.material as MeshBasicMaterial;
@@ -179,8 +169,7 @@ describe("RangeFadeWall", () => {
       expect(material.color.getHexString()).toBe("ffffff");
       expect(material.depthWrite).toBe(false);
 
-      // The placement transform lives on the wrapping group (the mesh itself
-      // stays at the ring's local origin).
+      // The placement transform lives on the wrapping group.
       const group = meshA.parent as Group;
       expect(group.position.x).toBeCloseTo(1);
       expect(group.position.y).toBeCloseTo(2);
@@ -201,9 +190,7 @@ describe("RangeFadeWall", () => {
         .findAll((instance) => instance.type === "Mesh")
         .map((entry) => entry.instance) as unknown as Mesh[];
       expect(meshes).toHaveLength(1);
-      // The prewarm's group is hidden (never drawn) but its material is the
-      // shared wall material, so the additive + alpha-vertex-colour program is
-      // in the scene graph for the ShaderReadyGate to compile.
+      // Hidden group, but its shared material lets the ShaderReadyGate compile it.
       expect((meshes[0].parent as Group).visible).toBe(false);
       const material = meshes[0].material as MeshBasicMaterial;
       expect(material.blending).toBe(AdditiveBlending);

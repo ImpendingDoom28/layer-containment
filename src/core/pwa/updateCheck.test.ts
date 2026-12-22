@@ -7,12 +7,10 @@ import {
   type UpdateCheckResult,
 } from "./updateCheck";
 
-// The production env the app runs the check with (vitest's own
-// import.meta.env is a dev env, so it must be passed explicitly).
+// The production env must be passed explicitly (vitest's env is dev).
 const PROD_ENV: UpdateCheckEnv = { DEV: false };
 
-// A minimal event target that only tracks "message" listeners, so the fake
-// ServiceWorkerContainer / window can be fed replies and asserted on.
+// Minimal event target tracking only "message" listeners.
 const createEventTarget = () => {
   const messageListeners = new Set<(e: { data: unknown }) => void>();
   return {
@@ -39,22 +37,17 @@ type WindowTarget = ReturnType<typeof createEventTarget> & {
 type BuildOptions = {
   reply?: UpdateCheckResult | null;
   customPost?: (dispatch: (data: unknown) => void) => void;
-  // Simulates "no registration at all": `ready` never resolves and
-  // `getRegistration` resolves to `undefined` (the worker was never
-  // activated). Absent by default (a fresh registration with the fake worker).
+  // "No registration at all": `ready` never resolves, `getRegistration` → undefined.
   noRegistration?: boolean;
   ready?: Promise<unknown>;
   isSecureContext?: boolean;
   noServiceWorker?: boolean;
-  // Sets the stand-down flag the e2e suite installs on `window` (see
-  // tests/e2e/test.ts); when true the boot update check must not run.
+  // The stand-down flag the e2e suite installs on `window`.
   standDown?: boolean;
 };
 
-// Builds a fake service worker whose postMessage routes the reply to the
-// ServiceWorkerContainer (Chromium delivers Client.postMessage replies on the
-// container, not the ServiceWorker instance or the window), and installs the
-// matching navigator/window globals.
+// The fake worker routes replies to the ServiceWorkerContainer (Chromium's
+// delivery point) and installs the navigator/window globals.
 const build = (options: BuildOptions = {}) => {
   const container = createEventTarget() as Container;
   const windowTarget = createEventTarget() as WindowTarget;
@@ -144,7 +137,7 @@ describe("runUpdateCheck", () => {
 
     const result = await runUpdateCheck(PROD_ENV);
     expect(result).toEqual({ status: "up-to-date" });
-    // The boot update must not ping the worker at all when standing down.
+    // Must not ping the worker when standing down.
     expect(postMessage).not.toHaveBeenCalled();
   });
 
@@ -168,7 +161,6 @@ describe("runUpdateCheck", () => {
 
     const result = await runUpdateCheck(PROD_ENV);
     expect(result).toEqual({ status: "update-ready" });
-    // The app pings the SW with the agreed message.
     expect(postMessage).toHaveBeenCalledWith({ type: "check-for-update" });
   });
 

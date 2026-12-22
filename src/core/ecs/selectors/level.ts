@@ -26,14 +26,9 @@ import {
   LevelWaters,
 } from "../traits/level";
 
-/**
- * The level entity's static data, assembled from its traits. The simulation's
- * systems read the level this way (paths, grid, wave plan, boss, LOS
- * buildings) instead of the level store, which keeps the pipeline portable —
- * a `testWorld` + one `spawnLevelEntity` call needs no zustand.
- */
+// The level entity's static data, assembled from its traits.
 export type LevelData = {
-  /** The load's monotonic id (the level store's `levelEnterRun` counter). */
+  /** The load's monotonic id. */
   run: number;
   gridSize: number;
   radius: number;
@@ -51,10 +46,7 @@ export type LevelData = {
   projectiles: Projectile[];
 };
 
-/**
- * Reads the single `IsLevel` entity's data, or `null` when no level is
- * spawned (the world before a level load, e.g. a fresh `testWorld`).
- */
+// Reads the single `IsLevel` entity's data, or `null` when no level is spawned.
 export const getLevel = (world: World): LevelData | null => {
   const entity = world.queryFirst(IsLevel);
   if (!entity) return null;

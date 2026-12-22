@@ -9,17 +9,8 @@ type HUDPauseOverlayProps = {
 };
 
 /**
- * "Held photograph" treatment for a paused game: the world behind the HUD
- * gently dims and desaturates under a soft vignette so the frozen scene
- * reads as a held frame rather than a live (frozen) simulation.
- *
- * Layering: the vignette sits above the in-game HUD (z-50) so it covers the
- * Tower Shop and stats too. But it must never cover the game menu (also
- * z-50). The two states are mutually exclusive — the vignette is only
- * visible while `paused`, the menu only while `gameMenu` — so the overlay
- * uses z-55 only while paused and drops to z-40 otherwise. When the menu
- * opens from a paused state the status flips instantly, so the overlay is
- * already below the menu by the time it fades out. Never intercepts input.
+ * "Held photograph" treatment for a paused game. The overlay uses z-55 only
+ * while paused and drops to z-40 otherwise, so it never covers the game menu.
  */
 const PAUSE_BACKDROP_FILTER = "brightness(0.9) saturate(0.86)";
 const PAUSE_VIGNETTE =
@@ -34,8 +25,6 @@ export const HUDPauseOverlay: FC<HUDPauseOverlayProps> = ({ gameStatus }) => {
       data-testid="pause-overlay"
       className={cn(
         "pointer-events-none absolute inset-0 overflow-hidden",
-        // Above the HUD while paused; below the game menu in every other
-        // state (see the component docs for why).
         active ? "z-55" : "z-40",
         !reducedMotion && "transition-opacity duration-300",
         active ? "opacity-100" : "opacity-0"

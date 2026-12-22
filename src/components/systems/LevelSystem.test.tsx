@@ -23,7 +23,6 @@ vi.mock("../../core/configs/levelConfig", async (importOriginal) => ({
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 const flushEffects = () => act(() => {});
-// Flush the pending async load effect, then let React process the store update.
 const flushLoad = async () => {
   await act(async () => {
     await Promise.resolve();
@@ -73,9 +72,7 @@ describe("LevelSystem load failure", () => {
     vi.clearAllMocks();
   });
 
-  // `initializeLevelState` only indexes the game-config records when the level
-  // has towers/enemies/upgrades; the empty test level never does, so the stubs
-  // only need to exist.
+  // The empty test level never indexes the records, so the stubs only need to exist.
   const seedGameConfig = () =>
     useGameStore.setState({
       tileSize: 1,
@@ -136,8 +133,6 @@ describe("LevelSystem load failure", () => {
 
       await flushLoad();
       expect(useLevelStore.getState().isLevelConfigLoaded).toBe(true);
-      // The level's statics live on the world's `IsLevel` entity now (the
-      // store keeps no mirror), so the load's grid size is read off the entity.
       expect(getLevel(world)?.gridSize).toBe(8);
     } finally {
       flushEffects();

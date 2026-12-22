@@ -1,22 +1,8 @@
-// Launches the desktop app the same way the installed binary does (main
-// process serves the built app from a loopback http origin).
-//
-// Modes (general -> specific):
-//   npm run run:desktop              # launch the packaged binary in a window
-//   npm run run:desktop -- --rebuild # build it first (npm run build:desktop)
-//   npm run smoke:desktop            # smoke the repo app (`electron .`)
-//   npm run smoke:desktop -- --unpacked
-//                                   # smoke the packaged binary
-//
-// --smoke runs the in-app smoke flow (menu -> level -> tower -> first wave)
-// and exits with its status; --boot-only runs only the boot check. A plain
-// run targets the packaged executable (building it if missing) so the
-// installed build is what gets tested; a plain smoke targets the repo app.
-// --no-sandbox disables the Chromium renderer sandbox (no setuid helper on
-// headless runners). Additional chromium flags
-// (e.g. --disable-gpu, --use-angle=swiftshader for headless software WebGL)
-// are forwarded to the app verbatim; see .github/workflows/desktop.yml for
-// the per-platform CI choices.
+// Launches the desktop app the same way the installed binary does. A plain
+// run targets the packaged executable (building it if missing); a plain smoke
+// targets the repo app. --smoke runs the in-app smoke flow; --boot-only runs
+// only the boot check. --no-sandbox disables the Chromium renderer sandbox.
+// Additional chromium flags are forwarded to the app verbatim.
 import { spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -27,14 +13,10 @@ const require = createRequire(import.meta.url);
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 // require("electron") resolves to the platform executable directly (not the
-// .cmd shim that the .bin entry points to), so spawn works on every OS.
+// .cmd shim), so spawn works on every OS.
 const electronBinary = require("electron");
 
-// Names from package.json. electron-builder derives the packaged executable
-// names from these (see the "build" field):
-//   Linux:   release/linux-unpacked/<npm name, lowercased>
-//   Windows: release/win-unpacked/<build.productName>.exe
-//   macOS:   release/mac-<arch>/<build.productName>.app/Contents/MacOS/<...>
+// electron-builder derives the packaged executable names from these.
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 const productName = pkg.build?.productName ?? pkg.name;
 
@@ -47,17 +29,15 @@ const isExecutable = (file) => {
   }
 };
 
-// Top-level files that are never the app executable (Electron helper binary
-// and the usual non-executable resources).
+// Top-level files that are never the app executable.
 const EXCLUDED_EXE_NAMES = new Set(["chrome_crashpad_handler"]);
 const isAppExecutableCandidate = (name) =>
   !EXCLUDED_EXE_NAMES.has(name) &&
-  !name.includes(".") && // skips .pak/.bin/.dat/.html/.so and directories
+  !name.includes(".") && // skips .pak/.bin/.dat/.html/.so
   name !== "resources" &&
   name !== "locales";
 
-// The app's own resources (resources/, locales, .pak, etc.) are never the
-// executable; only top-level files in the unpacked dir are candidates.
+// Only top-level files in the unpacked dir are candidates.
 const findFirstExecutable = (dir) => {
   if (!existsSync(dir)) return null;
   for (const name of readdirSync(dir).sort()) {
@@ -105,8 +85,8 @@ const findPackagedExecutable = () => {
   return null;
 };
 
-// Flags this script itself understands (everything else starting with -- is
-// forwarded to the app, e.g. --disable-gpu / --use-angle=swiftshader from CI).
+// Flags this script itself understands; everything else starting with -- is
+// forwarded to the app.
 const scriptFlags = new Set([
   "--unpacked",
   "--no-sandbox",
@@ -123,10 +103,8 @@ if (noSandbox) env.ELECTRON_DISABLE_SANDBOX = "1";
 
 const forwardArgs = argv.filter((arg) => arg.startsWith("--") && !scriptFlags.has(arg));
 
-// Target executable: a plain run launches the packaged binary (building it
-// if missing — that is how the installed build is tested); a plain smoke
-// launches `electron .` (the repo app, same main-process code path) unless
-// --unpacked asks for the packaged executable.
+// A plain run launches the packaged binary; a plain smoke launches `electron .`
+// unless --unpacked asks for the packaged executable.
 const usePackaged = argv.includes("--unpacked") || !smoke && !bootOnly;
 
 let executable = electronBinary;

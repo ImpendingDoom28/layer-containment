@@ -4,18 +4,11 @@ import { cn } from "./lib/twUtils";
 import { UITypography, type UITypographyProps } from "./UITypography";
 
 type UITableProps = ComponentProps<"table"> & {
-  /**
-   * Optional header row. The first header is left-aligned, the rest are
-   * right-aligned (stat-table layout).
-   */
+  /** Optional header row. */
   headers?: ReactNode[];
 };
 
-/**
- * Reusable table primitive (header row + body). Cell text is always rendered
- * through UITypography; rows/cells are composed with UITableRow /
- * UITableCell.
- */
+/** Reusable table primitive (header row + body). */
 export const UITable: FC<UITableProps> = ({
   headers,
   className,
@@ -95,12 +88,8 @@ export const UITableRow: FC<UITableRowProps> = ({
 
 type UITableCellProps = ComponentProps<"td"> & {
   align?: "left" | "right";
-  /** Typography variant for the cell's content. */
   variant?: UITypographyProps["variant"];
-  /**
-   * Render the content as-is, without the default UITypography wrapper. Use
-   * for cells that hold a UI component of their own (e.g. UIMoney, buttons).
-   */
+  /** Render the content as-is, without the UITypography wrapper. */
   plain?: boolean;
 };
 

@@ -7,9 +7,7 @@ import {
   type Texture,
 } from "three";
 
-// One soft radial-gradient texture shared by every contact shadow: a dark
-// core fading to transparent at the rim, so the decal reads as ambient
-// occlusion pooling under the unit instead of a hard disc.
+// One shared soft radial-gradient texture.
 let contactShadowTexture: Texture | null = null;
 
 const getContactShadowTexture = (): Texture => {
@@ -36,9 +34,7 @@ const getContactShadowTexture = (): Texture => {
   return contactShadowTexture;
 };
 
-// One shared geometry + material: the decal never varies per unit beyond its
-// scale, so every instance references the same buffers (the R3F rule: share
-// geometries and materials).
+// One shared geometry + material.
 let contactShadowGeometry: CircleGeometry | null = null;
 let contactShadowMaterial: MeshBasicMaterial | null = null;
 
@@ -55,8 +51,7 @@ const getContactShadowMaterial = (): MeshBasicMaterial => {
       map: getContactShadowTexture(),
       transparent: true,
       depthWrite: false,
-      // The decal lies on the surface, so it must not occlude the tile/path
-      // under it; it only darkens what is drawn beneath its own alpha.
+      // The decal must not occlude the tile/path under it.
       blending: NormalBlending,
     });
   }
@@ -64,24 +59,17 @@ const getContactShadowMaterial = (): MeshBasicMaterial => {
 };
 
 type ContactShadowProps = {
-  /** World-space radius of the soft decal (the unit's footprint). */
+  /** World-space radius of the soft decal. */
   radius: number;
-  /** Local offset from the group's origin (the surface plane). */
+  /** Local offset from the group's origin. */
   position?: [number, number, number];
 };
 
-// The default offset is a fixed tuple: a `number[]` default would not satisfy
-// the mesh's `position` prop type.
+// A `number[]` default would not satisfy the mesh's `position` prop type.
 const DEFAULT_POSITION: [number, number, number] = [0, 0, 0];
 
-/**
- * A soft contact-shadow decal that grounds a unit on the planet surface: a
- * radial-gradient disc drawn just above the tile, darkening the regolith
- * under the unit so it sits *in* the surface instead of hovering over it.
- * Shared geometry/material/texture across every instance (the disc never
- * varies beyond its scale); the mesh only writes color, never depth, so it
- * can't z-fight with the tile or the path strips.
- */
+/** A soft contact-shadow decal grounding a unit on the surface; shared
+ * geometry/material/texture, writes color but never depth (no z-fighting). */
 export const ContactShadow: FC<ContactShadowProps> = memo(
   ({ radius, position = DEFAULT_POSITION }) => {
     const geometry = useMemo(() => getContactShadowGeometry(), []);

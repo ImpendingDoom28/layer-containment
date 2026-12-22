@@ -47,15 +47,10 @@ import { SpeedRamp } from "../traits/speedRamp";
 const enemyEntitiesById = new Map<number, Entity>();
 
 /**
- * Fields that may be mutated on a *live* enemy through `updateEnemy`.
- *
- * The `Enemy` render component snapshots the cold visual fields (color, size,
- * upgrades, healPulse, maxHealth, ...) once at mount and updates health
- * imperatively per frame. If a caller could pass those visual fields here,
- * the stored trait would change while the renderer kept the mount-time copy —
- * a stale render. So the update API is restricted to the fields the renderer
- * is already correct about: runtime health, the heal-pulse clock, and the hot
- * position/progress values the movement system owns.
+ * Fields mutable on a *live* enemy through `updateEnemy`. The renderer
+ * snapshots cold visual fields (color, size, upgrades, ...) once at mount, so
+ * allowing them here would cause a stale render — the API is restricted to the
+ * fields the renderer is already correct about.
  */
 export type EnemyRuntimeUpdates = Partial<
   Pick<Enemy, "health" | "nextHealPulseAt" | "x" | "z" | "pathProgress">
@@ -101,10 +96,9 @@ const enemyToFacing = (
   world: World,
   enemyData: Enemy
 ): { x: number; z: number } => {
-  // Face the direction of travel at the spawn point so every enemy — whatever
-  // its type — spawns looking down the path. The level's waypoint array is
-  // read from the `IsLevel` entity (the simulation no longer reads the level
-  // store); the movement system refreshes this as the enemy turns corners.
+  // Face the direction of travel at the spawn point; the level's waypoint
+  // array is read from the `IsLevel` entity (the sim no longer reads the level
+  // store). The movement system refreshes this as the enemy turns corners.
   const level = getLevel(world);
   const path = level?.pathWaypoints[enemyData.pathIndex] ?? [];
   return getPathDirection(path, enemyData.pathProgress);
@@ -116,11 +110,7 @@ const enemyToPosition = (enemyData: Enemy): PositionData => ({
   z: enemyData.z,
 });
 
-/**
- * Resolves the type's animation recipe (`ENEMY_LOCOMOTION`) onto the entity:
- * the bob amplitude ratio becomes world units now that the size is known,
- * and the phase is seeded by the enemy id so a wave never animates in sync.
- */
+// Phase is seeded by enemy id so a wave never animates in sync.
 const enemyToLocomotion = (enemyData: Enemy): EnemyLocomotionData => {
   const spec = ENEMY_LOCOMOTION[enemyData.type];
   return {
@@ -135,16 +125,11 @@ const enemyToLocomotion = (enemyData: Enemy): EnemyLocomotionData => {
   };
 };
 
-/**
- * Settle a kill: reward, kill count, and the `ENEMY_KILLED` receipt (the event
- * sink emits it for the view). Private to the enemy domain. The menu's
- * ambient kills must not count toward the run's stats.
- */
+// Private to the enemy domain. The menu's ambient kills must not count toward
+// the run's stats.
 const handleEnemyDeath = (world: World, enemy: Enemy): void => {
   runMoneyActions(world).addMoney(enemy.reward);
-  // Guarded so the main menu (no stats entity) collects nothing: the kill
-  // total is derived from the stats entity's per-tower-type breakdown, so no
-  // separate counter is kept.
+  // Guarded so the main menu (no stats entity) collects nothing.
   if (world.queryFirst(IsStats)) {
     world.spawn(moneyEarnedRequest({ amount: enemy.reward }));
   }
@@ -165,12 +150,8 @@ const handleEnemyDeath = (world: World, enemy: Enemy): void => {
 };
 
 export const enemyActions = createActions((world) => ({
-  /**
-   * Alive-enemy count without building snapshot objects. The wave system
-   * checks "is the field clear" up to three times per frame; counting the hot
-   * trait fields directly is far cheaper than allocating one `Enemy` per
-   * entity. Read-only query, grouped with the enemy actions.
-   */
+  /** Alive-enemy count without building snapshot objects (the wave system
+   * checks "is the field clear" up to three times per frame). */
   getLivingEnemyCount: (): number => {
     let count = 0;
     world
@@ -182,14 +163,10 @@ export const enemyActions = createActions((world) => ({
   },
 
   /**
-   * Enemies still on the field: alive enemies plus deaths not yet settled
-   * (`requestEnemyDeath`) plus splitter deaths not yet split (`splitRequest`).
-   *
-   * `getLivingEnemyCount` (health > 0) goes to zero the frame a tower lands
-   * the killing blow — before the death system settles the kill and the split
-   * system spawns the children. Counting the pending requests too means the
-   * wave system only sees "the field is cleared up" once every death,
-   * including a splitter's children, has actually resolved. Read-only, cheap.
+   * Alive enemies plus pending deaths (`requestEnemyDeath`) and pending splits
+   * (`splitRequest`). `getLivingEnemyCount` goes to zero the frame the killing
+   * blow lands — counting the pending requests too means the wave system only
+   * sees "cleared" once every death, including splitter children, resolved.
    */
   getRemainingEnemyCount: (): number => {
     let count = 0;
@@ -210,8 +187,7 @@ export const enemyActions = createActions((world) => ({
   spawnEnemy: (enemyData: Enemy): Entity => {
     const existingEntity = enemyEntitiesById.get(enemyData.id);
     if (existingEntity) {
-      // Re-spawn: the replacement is a clean entity — any slow on the old
-      // entity does not carry over.
+      // Re-spawn: any slow on the old entity does not carry over.
       existingEntity.destroy();
     }
 
@@ -227,26 +203,19 @@ export const enemyActions = createActions((world) => ({
     entity.set(Position, enemyToPosition(enemyData));
     entity.set(FacingDirection, enemyToFacing(world, enemyData));
     entity.add(EnemyLocomotion(enemyToLocomotion(enemyData)));
-    // Only enemies whose config defines a `phase` carry the cycle (and the
-    // invulnerability gate on it); the PhaseSystem baselines the timestamp on
-    // its first pass, so the trait here is just the "has the behavior" marker.
+    // Only enemies whose config defines a `phase` carry the cycle; the trait
+    // is the "has the behavior" marker.
     if (enemyData.phase) {
       entity.add(EnemyPhase);
     }
-    // Same for the regenerating tick state: only enemies whose config defines
-    // a `regeneration` carry it (the EnemyRegenerationSystem baselines the
-    // timestamp on its first pass, so the trait is the "has the behavior"
-    // marker); the heal rates stay on the cold `EnemyState`. The trait is
-    // added when either heal source is present — the percent rate or the
-    // flat HP/s rate.
+    // Same for regeneration: the trait is added when either heal source is
+    // present — the percent rate or the flat HP/s rate.
     const hasFlatRate =
       enemyData.regenFlat !== undefined && enemyData.regenFlat > 0;
     if (hasFlatRate) {
       entity.add(EnemyRegeneration);
     }
-    // Same for the speed ramp: only enemies whose config defines one carry
-    // the ability (the SpeedRampSystem advances it; the movement system
-    // applies the permanent tier).
+    // Same for the speed ramp.
     if (enemyData.speedRamp) {
       entity.add(
         SpeedRamp({
@@ -258,13 +227,9 @@ export const enemyActions = createActions((world) => ({
 
     enemyEntitiesById.set(enemyData.id, entity);
 
-    // The run's live status (the `IsRun` entity's `RunStatus`) is the
-    // simulation's source of truth for the almanac discovery gate: a run in
-    // progress discovers the enemy type. The almanac itself is a persisted
-    // view-layer record (localStorage), so the spawn raises a receipt instead
-    // of writing the store — the event sink drains it and calls
-    // `discoverEnemy`. The store's `gameStatus` is the view layer's mirror and
-    // the simulation never reads it.
+    // The run's live status is the source of truth for the almanac discovery
+    // gate; the spawn raises a receipt instead of writing the store (the
+    // almanac is a persisted view-layer record).
     if ((world.queryFirst(IsRun)?.get(RunStatus) ?? "menu") === "playing") {
       world.spawn(enemyDiscoveredReceipt({ enemyType: enemyData.type }));
     }
@@ -300,9 +265,8 @@ export const enemyActions = createActions((world) => ({
     );
     if (!hasChanges) return false;
 
-    // Mirrors the original single-trait `{ ...current, ...updates }`
-    // spread exactly, then mirrors the hot keys onto the hot records
-    // (pathProgress on EnemyMotion, x/z on the generic Position).
+    // Mirrors the original `{ ...current, ...updates }` spread, then mirrors
+    // the hot keys onto the hot records.
     const nextState = { ...state, ...updates } as EnemyStateData;
     const nextMotion: EnemyMotionData = { ...motion };
     const nextPosition: PositionData = { ...position };
@@ -316,8 +280,7 @@ export const enemyActions = createActions((world) => ({
     }
 
     if (nextState.health <= 0) {
-      // Death is not settled here: clamp health and raise the request,
-      // letting the EnemyDeathSystem own the kill.
+      // Death is not settled here: the EnemyDeathSystem owns the kill.
       entity.set(EnemyState, { ...nextState, health: 0 });
       entity.set(EnemyMotion, nextMotion);
       entity.set(Position, nextPosition);
@@ -349,7 +312,6 @@ export const enemyActions = createActions((world) => ({
     const enemy = toEnemySnapshot(state, motion, position);
 
     if (reachedEnd) {
-      // Raise the damage as an ECS request (consumed by the ApplyDamageSystem).
       // Same-frame requests merge so no damage is lost.
       const base = world.queryFirst(isBase);
       if (base) {
@@ -385,11 +347,7 @@ export const enemyActions = createActions((world) => ({
   /**
    * Settles one damage hit. With a `source`, also raises a per-hit stats
    * receipt (effective damage clamped at 0; `killed` on the final hit).
-   * The optional source keeps the existing two-argument calls intact.
-   *
-   * Missing-out enemies roll their dodge chance first: a successful roll
-   * cancels the whole hit (no health change, no stats receipt, no kill) and
-   * raises ENEMY_DODGED so the view layer can show the dodge.
+   * A successful dodge roll cancels the whole hit and raises ENEMY_DODGED.
    */
   damageEnemy: (
     enemyId: number,
@@ -402,9 +360,8 @@ export const enemyActions = createActions((world) => ({
     const enemy = entity.get(EnemyState);
     if (!enemy) return false;
 
-    // A phased Phantom (EnemyPhase present only on phased-cycling enemies,
-    // `isPhased` while in its invulnerable window) drops the whole hit: no
-    // health change, no stats receipt, no kill, no dodge roll.
+    // A phased Phantom drops the whole hit: no health change, no receipt, no
+    // kill, no dodge roll.
     const phase = entity.get(EnemyPhase);
     if (phase?.isPhased) return false;
 
@@ -433,9 +390,7 @@ export const enemyActions = createActions((world) => ({
     const newHealth = enemy.health - damage;
 
     // The entity stays alive (health 0) until EnemyDeathSystem settles the
-    // kill, so further hits can land in that window. Credit the kill only on
-    // the alive-to-dead transition and skip receipts for already-dead enemies
-    // entirely (they deal no effective damage).
+    // kill, so credit the kill only on the alive-to-dead transition.
     if (source && enemy.health > 0 && world.queryFirst(IsStats)) {
       const effectiveDamage = Math.max(0, Math.min(damage, enemy.health));
       world.spawn(
@@ -449,8 +404,7 @@ export const enemyActions = createActions((world) => ({
     }
 
     if (newHealth <= 0) {
-      // Death is not settled here: clamp health and raise the request,
-      // letting the EnemyDeathSystem own the kill.
+      // Death is not settled here: the EnemyDeathSystem owns the kill.
       entity.set(EnemyState, { ...enemy, health: 0 });
       if (!entity.has(requestEnemyDeath)) {
         entity.add(requestEnemyDeath);
@@ -480,7 +434,6 @@ export const enemyActions = createActions((world) => ({
     const effectiveSlowMultiplier = 1 - (1 - slowMultiplier) * (1 - resistance);
     const slowUntil = currentTime + duration * (1 - resistance);
 
-    // Raise the request; the ApplySlowSystem owns the EnemyState write.
     // Same-frame requests merge so no hit is lost.
     const pending = entity.get(slowRequest);
     if (pending) {

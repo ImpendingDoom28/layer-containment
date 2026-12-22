@@ -4,27 +4,15 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The e2e job is split across matrix shards that each run `--shard i/N` with
-// `--reporter blob`, and a separate job merges the blobs with
-// `playwright merge-reports --reporter html`. The HTML reporter inlines a
-// single run's results into its own index.html, so the shards MUST emit blob
-// reports and the merge job MUST re-render HTML from them — a workflow edit
-// that drops either silently produces a report showing only one shard.
-//
-// These assertions read the workflow's *executable* lines (the `run:` commands
-// and the `shard:` matrix entry) rather than regex-scanning the raw text, so a
-// comment that merely mentions `--reporter blob` cannot satisfy them. The
-// shard count and the `--shard i/N` denominator are checked together, so a
-// matrix that lost a shard while the command still says `/N` (incomplete
-// coverage) fails instead of passing.
+// `--reporter blob`; a separate job merges the blobs into one HTML report. The
+// assertions read the workflow's *executable* lines, not raw text.
 const workflowPath = path.resolve(
   import.meta.dirname,
   "../.github/workflows/ci.yml"
 );
 const workflow = readFileSync(workflowPath, "utf8");
 
-// `run:` and `shard:` are YAML keys, so their lines start with the key after
-// optional indentation; comment lines start with `#` and never match. This
-// collects the executable commands and the shard matrix without a YAML parser.
+// Collects the executable commands and the shard matrix without a YAML parser.
 const runCommands = workflow
   .split("\n")
   .map((line) => line.match(/^\s*run:\s*(\S.*)$/)?.[1])
@@ -37,7 +25,7 @@ const shardMatrix = shardLine
 
 describe("e2e sharding workflow", () => {
   it("defines a contiguous 1..N shard matrix", () => {
-    // The shard matrix must be exactly 1..N with no gaps or duplicates.
+    // The shard matrix must be exactly 1..N.
     expect(shardMatrix.length).toBeGreaterThan(0);
     expect(shardMatrix).toEqual(shardMatrix.map((_, i) => i + 1));
   });
@@ -52,8 +40,7 @@ describe("e2e sharding workflow", () => {
   });
 
   it("uploads the shard blob reports and merges them into one HTML report", () => {
-    // A shard must upload its blob report, and the report job must merge the
-    // blob reports into HTML.
+    // A shard must upload its blob report; the report job must merge into HTML.
     expect(workflow).toMatch(/playwright-report-shard-/);
     expect(
       runCommands.find((cmd) => cmd.includes("merge-reports"))

@@ -14,49 +14,30 @@ export type PlanetTileMaterialParams = {
   crackColor?: string;
   crackWidth?: number;
   crackDarkness?: number;
-  /** Normal-tilt strength for the coarse relief (world-space low-frequency
-      height field); shared with the exposed ring so the board and the planet
-      read as one surface. Small values keep the tiles weathered stone, not
-      mountains. */
+  /**
+   * Normal-tilt strength for the coarse relief; shared with the exposed ring so
+   * the board and the planet read as one surface. Small values = weathered stone.
+   */
   reliefStrength?: number;
   transparent?: boolean;
   opacity?: number;
 };
 
 /**
- * The land-tile slab's regolith surface: a procedural stone painted in
- * world-space XZ with the shared planet terrain field (see
- * `terrainNoise`), so the tile tops are one continuous surface that the
- * exposed ground sphere around the board picks up seamlessly — no per-tile
- * patchwork, no UV seams, no texture asset.
+ * The land-tile slab's regolith surface: procedural stone painted in world-space
+ * XZ with the shared planet terrain field, so the tile tops and the exposed
+ * ground sphere form one continuous surface (no UV seams, no texture asset).
  *
- * The top face carries the full treatment: low-frequency mottling and tonal
- * patches (large-scale), FBM grain (fine), sparse mineral specks, dark grit,
- * and faint seams between the slabs. The side faces — visible only at the
- * board's rim, at canyon edges, and in the editor's thin slabs — darken
- * toward the base along the slab's local Y (a vertex-attribute gradient, so
- * no extra geometry) with the same grain, reading as a solid stone block
- * rather than a sticker. The grain also modulates the roughness and the
- * fragment normal (tilted against the FBM's analytic gradient, the same
- * closed-form derivative the path material uses), kept small so the surface
- * reads as weathered regolith, not relief. On top of that fine grain the
- * normal also tilts against a coarse relief height field (the low-frequency
- * tone field as a height map), so the board carries gentle dunes and hollows
- * that catch the light — terrain depth without moving the flat,
- * analytically-picked gameplay surface.
+ * The side faces darken toward the base along the slab's local Y (a vertex-attribute
+ * gradient, so no extra geometry). The fragment normal tilts against both a coarse
+ * relief height field and the fine grain's analytic gradient, kept small so the
+ * surface reads as weathered regolith rather than relief.
  *
- * All tints ride uniforms and the slab half-height is a uniform, so every
- * tile in the scene shares one GLSL program (`customProgramCacheKey`); the
- * slabs share one material per slab height (land regolith is painted in
- * world space, so no per-tile instance is needed at all).
+ * All tints and the slab half-height ride uniforms, so every tile shares one GLSL
+ * program (`customProgramCacheKey`) — no per-tile instance is needed at all.
  *
- * The shared field also carries the planet's crack lines (`planetCrackField`
- * in `terrainNoise`): thin recessed lines (a dark color mix and a roughness
- * lift) carved into the slab tops with the same world-space sample as the
- * exposed ring, so a crack runs continuously from a tile top across the board
- * rim into the planet. The field is evaluated once per fragment and kept to a
- * single FBM octave stack (no domain warp, no normal tilt) so the fragment
- * shader stays cheap under software GL.
+ * The shared field also carries the planet's crack lines (`planetCrackField`), so
+ * a crack runs continuously from a tile top across the board rim into the planet.
  */
 export const createPlanetTileMaterial = (
   params: PlanetTileMaterialParams
@@ -127,22 +108,13 @@ varying float vPlanetLocalY;
 ${TERRAIN_NOISE_GLSL}`
     );
 
-    // Color: the shared regolith field, sampled in world XZ so adjacent tiles
-    // and the ground sphere form one continuous surface. The top face gets
-    // the full treatment; the side faces (the slab's edges, visible at the
-    // board rim / canyon edges / editor) darken toward the base along the
-    // slab's local Y. The crack lines carve recessed cuts into the top face
-    // (the same world-space field the ring samples, so a crack runs
-    // continuously across the board rim).
+    // Sampled in world XZ so adjacent tiles and the ground sphere form one surface.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>
-// The crack field is expensive under software GL (each planetCrackField
-// evaluates three FBM octaves), so it is computed once here at main() scope
-// and reused by the roughness chunk below — re-evaluating it per chunk
-// multiplied the fragment cost and stalled the WebGL scene on the GPU-less CI
-// runners (the Playwright suite ran past its job budget). The recesses read
-// through the colour and roughness alone; a finite-difference normal tilt was
+// Each planetCrackField evaluates three FBM octaves, so it is computed once here at
+// main() scope and reused by the roughness chunk — re-evaluating per chunk stalled
+// the WebGL scene on the GPU-less CI runners. A finite-difference normal tilt was
 // too costly to keep.
 float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 {
@@ -159,9 +131,7 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 	reg = mix( reg, uRegolithHighlight, speckle * 0.16 );
 	reg = mix( reg, uRegolithShadow, grit * 0.22 );
 	reg *= 1.0 - seam * 0.18;
-	// The cracks gather into soft patches (the low-frequency tone field,
-	// already computed above, stands in for a second crack sample): a zero
-	// mask keeps the regolith, a full mask darkens toward the crack tint.
+	// The low-frequency tone field stands in for a second crack sample.
 	float crackMask = smoothstep( 0.0, uCrackWidth, crackField ) * smoothstep( -0.1, 0.35, tone );
 	reg = mix( reg, reg * ( 1.0 - uCrackDarkness ) + uCrackColor * 0.08, crackMask );
 	float side = 1.0 - vPlanetTop;
@@ -172,9 +142,7 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 }`
     );
 
-    // Roughness: matte regolith whose grain breathes the specular slightly;
-    // the cracks read rougher still (the recesses scatter light, not
-    // reflect it).
+    // Matte regolith: the grain breathes the specular slightly, the cracks rougher still.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <roughnessmap_fragment>",
       `#include <roughnessmap_fragment>
@@ -185,13 +153,8 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 }`
     );
 
-    // Bump: tilt the fragment normal against two height fields — the coarse
-    // relief (the low-frequency tone field, the same sample the color uses,
-    // as a height map: gentle dunes and hollows the directional light rakes
-    // across) and the fine grain (the FBM's analytic gradient, closed form,
-    // the same technique as the path material). Both tilts ride the uniform
-    // strength so the tile tops and the exposed ring share one height model;
-    // the minus is what makes light travel across the surface.
+    // Both tilts ride the uniform strength so the tile tops and the exposed ring
+    // share one height model; the minus is what makes light travel across the surface.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
       `#include <normal_fragment_maps>
@@ -206,8 +169,7 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
     );
   };
 
-  // The tint extremes and half-height are uniforms, not program source: all
-  // tiles share one program.
+  // The tint extremes and half-height are uniforms, not program source.
   mat.customProgramCacheKey = () => "planet_tile";
 
   return mat;

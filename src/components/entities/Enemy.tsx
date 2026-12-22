@@ -69,17 +69,13 @@ type EnemyProps = {
   debug?: boolean;
 };
 
-// Shared, never-disposed resources: the body is a unit sphere scaled per
-// enemy, the health bar a unit box, and materials are cached per color/tier.
-// The previous per-enemy geometry + per-render JSX args allocated new GPU
-// buffers on every health change, which at peak waves (183 concurrent
-// enemies under fire) was the last significant per-frame cost.
+// Shared, never-disposed resources: unit-sphere body + unit-box health bar,
+// materials cached per color/tier. Per-enemy geometry allocated GPU buffers on
+// every health change (peak waves: 183 concurrent enemies) — the last per-frame cost.
 const sharedUnitSphere = new SphereGeometry(1, 12, 12);
 const sharedUnitBox = new BoxGeometry(1, 1, 1);
-// Health-bar materials are unlit (basic, not standard): the bar is HUD
-// chrome floating over the battlefield, so it must stay at full brightness
-// from every camera angle — a lit material goes near-black whenever no
-// light hits the camera-facing side.
+// Unlit (basic, not standard): the bar is HUD chrome and must stay at full
+// brightness from every camera angle — a lit one goes near-black.
 const sharedBlackBarMaterial = new MeshBasicMaterial({
   color: getCssColorValue("scene-black"),
 });
@@ -112,19 +108,13 @@ type HealthTier = (typeof HEALTH_TIER_ORDER)[number];
 const getHealthTier = (percent: number): HealthTier =>
   percent > 0.5 ? "high" : percent > 0.25 ? "medium" : "low";
 
-// An enemy pops out of the portal over this window: it scales up from the
-// portal's mouth and fades in from nothing (ease-out), so the portal reads as
-// the source of the enemy rather than a trigger it pops beside. 0.25s is the
-// spec's 0.2-0.3s middle.
+// Portal pop-out window in seconds; 0.25 is the spec's 0.2-0.3 middle.
 const SPAWN_IN_DURATION = 0.25;
-// A floor on the starting scale so a slow first frame doesn't snap the body
-// from full size (the scale-up would otherwise begin from the wrong end).
+// Floor so a slow first frame doesn't snap the body from full size.
 const SPAWN_IN_MIN_SCALE = 0.03;
 
-// Drives the fade on a per-instance material copy: the body's (baked) materials
-// are shared by every enemy of a type, so one enemy fading must not fade its
-// siblings. `transparent` is left false while opaque (no depth-sort cost) and
-// flips only while actually fading.
+// Fades on a per-instance material copy (baked materials are shared per enemy
+// type); `transparent` stays false while opaque to skip the depth-sort cost.
 const setSpawnInOpacity = (material: Material, opacity: number): void => {
   material.opacity = opacity;
   material.transparent = opacity < 0.999;
@@ -136,17 +126,13 @@ export const Enemy: FC<EnemyProps> = memo(
     const { getSimulationTime, getTimeScale } = useSimulationClock();
     const reducedMotion = useReducedMotion();
 
-    // Read the cold state once at mount: every field the JSX uses
-    // (size, color, upgrades, healPulse, maxHealth) is set at spawn and never
-    // mutated afterwards — only health changes over the enemy's lifetime, and
-    // that is handled imperatively in useFrame below instead of through a
+    // Cold state read once at mount: every JSX field is set at spawn and never
+    // mutated; only health changes, handled imperatively in useFrame to avoid a
     // `useTrait` re-render on every hit.
     const [snapshot] = useState(() => entity.get(EnemyState));
 
     const actions = useActions(effectActions);
 
-    // The level's statics live on the world's `IsLevel` entity now (the
-    // simulation and the view read the same source).
     const { gridSize, pathWaypoints } = useLevelStatics();
     const tileSize = useGameStore(tileSizeSelector);
     const pathYOffset = useGameStore(pathYOffsetSelector);
@@ -159,13 +145,10 @@ export const Enemy: FC<EnemyProps> = memo(
     const scratchNormal = useRef(new Vector3());
     const scratchGroupPos = useRef(new Vector3());
     const scratchQuat = useRef(new Quaternion());
-    // Allocation-free scratch for the facing quaternion (local +x along the
-    // stored facing, +y the surface normal — same basis as the path strips).
+    // Scratch facing quaternion: local +x along the stored facing, +y the surface normal.
     const scratchFacingQuat = useRef(new Quaternion());
     const scratchFacingMatrix = useRef(new Matrix4());
-    // The health bar is billboarded by hand in the same frame the group
-    // rotates (drei's Billboard reads the parent's matrix one frame stale,
-    // which shows as a lagging bar during turns).
+    // Billboarded by hand each frame: drei's Billboard reads the parent matrix one frame stale.
     const scratchCameraQuat = useRef(new Quaternion());
     const scratchBillboardQuat = useRef(new Quaternion());
 
@@ -207,31 +190,20 @@ export const Enemy: FC<EnemyProps> = memo(
 
     const meshRef = useRef<Group>(null);
     useFrustumCulling(meshRef);
-    // The Corrupter's field ring (see JSX below): a fixed world radius, not a
-    // body-sized effect. It sits in its own group offset to the feet (the body
-    // group is lifted `size/2`) and is counter-scaled against the portal pop-out
-    // so the radius-2 boundary is visible at full size from the first frame.
+    // Corrupter's field ring: fixed world radius, counter-scaled against the pop-out.
     const auraRef = useRef<Group>(null);
-    // The contact-shadow decal's group: counter-scaled against the portal
-    // pop-out in useFrame (below) so the decal keeps its world size while the
-    // body grows out of the portal, exactly like the corrupter's aura ring.
+    // Counter-scaled against the pop-out so the decal keeps its world size.
     const contactShadowRef = useRef<Group>(null);
     const healthBarRef = useRef<Group>(null);
     const fillBarRef = useRef<Mesh>(null);
-    // The hit marker: `HitFlash` wraps the body and renders a hidden clone of
-    // it re-pointed at the per-enemy `flashMaterial`, so the marker's shape
-    // always matches the body (the model clone, or a sphere for a fallback
-    // body). `hitMarkerRef` is the current marker node; a hit toggles its
-    // `visible` and the decay below drives the shared `flashMaterial` opacity.
+    // `HitFlash` renders a hidden clone of the body re-pointed at `flashMaterial`,
+    // so the marker's shape always matches the body; a hit toggles `visible`.
     const hitMarkerRef = useRef<Object3D | null>(null);
     const bodyModelRef = useRef<Object3D | null>(null);
     const onEnemyModelReady = useCallback((object: Object3D | null) => {
-      // If the model is replaced, the old fade clones are orphaned on the
-      // discarded group. Release them and reset the fade refs so the next frame
-      // re-clones from the new model — the phase/spawn guards then see `null`
-      // and re-register cleanly. The spawn stamp and transform are also reset
-      // so an interrupted pop-out resumes from the start on the replacement
-      // instead of leaving the enemy stuck at its partial scale and lift.
+      // On model replacement the old fade clones are orphaned: release them and
+      // reset the fade refs/stamps so the next frame re-clones from the new model
+      // and an interrupted pop-out resumes from the start.
       if (object == null && bodyModelRef.current != null) {
         if (spawnInMaterialRefs.current) {
           for (const { clone } of spawnInMaterialRefs.current) clone.dispose();
@@ -242,9 +214,7 @@ export const Enemy: FC<EnemyProps> = memo(
           phaseMaterialRefs.current = null;
         }
         phaseFadingRef.current = false;
-        // Only an *interrupted* pop-out needs its transform reset: a spawn that
-        // already settled keeps its completed stamp and rest pose, so restarting
-        // it would replay the pop on a walking enemy.
+        // Only an *interrupted* pop-out resets: a settled spawn keeps its stamp.
         if (spawnInFadingRef.current) {
           spawnInStartRef.current = -1;
           spawnInLiftRef.current = 0;
@@ -258,58 +228,38 @@ export const Enemy: FC<EnemyProps> = memo(
     const hasTriggeredSpawnEffect = useRef(false);
     const [isSlowed, setIsSlowed] = useState(false);
     const isSlowedRef = useRef(false);
-    // The path-swap effect is mounted only while the PathSwap trait is present
-    // (a wind-up in flight, or the arrival burst still playing after a cross),
-    // mirroring the isSlowed slow-effect mount.
+    // Mounted only while the trait is present (wind-up in flight or arrival burst).
     const [hasPathSwap, setHasPathSwap] = useState(false);
     const hasPathSwapRef = useRef(false);
-    // The speed-ramp effect is mounted only while the SpeedRamp trait is
-    // present, mirroring the path-swap mount above.
     const [hasSpeedRamp, setHasSpeedRamp] = useState(false);
     const hasSpeedRampRef = useRef(false);
     const prevHealthRef = useRef(snapshot?.health ?? 0);
     const hitFlashRef = useRef(0);
-    // The portal pop-out (see `useFrame` below): the sim-time the pop started
-    // (`-1` = not started), and whether the fade is in flight.
+    // Sim-time the pop started (`-1` = not started).
     const spawnInStartRef = useRef(-1);
     const spawnInFadingRef = useRef(false);
-    // Extra lift along the surface normal while the pop-out runs. The group is
-    // scaled from the feet, so at scale `s` the body center sits `s*size/2`
-    // above the feet. The portal center is at `pathY + 0.5` while the body
-    // center rests at `pathY + size`. A lift of `(1-s)*(0.5 - size/2)` puts the
-    // point-sized enemy exactly at the portal center at `s→0` and is 0 at `s=1`,
-    // so the enemy materializes at the portal and eases to its walking rest as
-    // it grows (regular enemies sink down to rest, bosses rise up to it) — a
-    // clean "teleport out of the portal" with no snap when it settles.
+    // Extra lift along the surface normal during the pop-out: the group scales from
+    // the feet, so `(1-s)*(0.5 - size/2)` puts the point-sized enemy exactly at the
+    // portal center at `s→0` and 0 at `s=1`, easing to its walking rest as it grows
+    // (regular enemies sink down, bosses rise up) with no snap on settle.
     const spawnInLiftRef = useRef(0);
-    // The body's per-instance material copies (cloned from the baked, shared
-    // ones for the fade), one entry per body mesh: the mesh that holds the
-    // clone, the shared original to restore on settle, and the clone itself.
+    // Per-instance material copies for the fade: holder mesh, shared original to restore, clone.
     const spawnInMaterialRefs = useRef<
       { object: Object3D; original: Material; clone: Material }[] | null
     >(null);
-    // True when the enemy emerged from a portal (path progress near 0 at spawn).
-    // Set in the spawn-effect effect below. Splitter children spawn mid-path, so
-    // they carry no pop-out (they render at rest, fully opaque).
+    // True when the enemy emerged at a portal; splitter children spawn mid-path (no pop-out).
     const spawnFromPortalRef = useRef(true);
 
-    // The Phantom's phase-fade material copies: the body's (baked) materials
-    // are shared by every enemy of a type, so a phased Phantom fading must not
-    // fade its siblings — the clone-once/restore-on-settle pattern the spawn
-    // pop-out uses. `phaseFadingRef` stays true while the body carries its
-    // per-instance copies, so the unmount cleanup knows to restore + dispose
-    // (the koota entity is gone by then, so the trait can't be read).
+    // Phantom phase-fade copies — same clone-once/restore-on-settle pattern as the
+    // spawn pop-out. `phaseFadingRef` stays true while the body carries the copies,
+    // so unmount cleanup knows to restore + dispose (the koota entity is gone by then).
     const phaseMaterialRefs = useRef<
       { object: Object3D; original: Material; clone: Material }[] | null
     >(null);
     const phaseFadingRef = useRef(false);
-    // Per-enemy material for the hit-flash overlay: the body itself shares a
-    // cached material per color, so a flash must live on its own mesh to avoid
-    // lighting every same-colored enemy at once. Emissive is kept dim so the
-    // flash reads as a white highlight instead of a hot white blob — with the
-    // bloom pass on, a full-intensity white emissive blows out and over-glow.
-    // The peak opacity is the per-enemy `hitFlash.peakOpacity` override (the
-    // decay curve is unchanged); absent = the shared default.
+    // Per-enemy flash material: the body shares one per color, so the flash must live
+    // on its own mesh. Dim emissive keeps it a white highlight rather than a blown-out
+    // blob under bloom. Peak opacity is the per-enemy `hitFlash.peakOpacity` override.
     const flashPeakOpacity = snapshot?.hitFlash?.peakOpacity ?? 0.65;
     const flashMaterial = useMemo(
       () =>
@@ -325,8 +275,7 @@ export const Enemy: FC<EnemyProps> = memo(
     );
     useEffect(() => () => flashMaterial.dispose(), [flashMaterial]);
 
-    // The portal pop-out's per-instance material copies are not shared (unlike
-    // the body's baked materials), so dispose them with the enemy.
+    // Dispose the pop-out's per-instance material copies with the enemy.
     useEffect(
       () => () => {
         spawnInMaterialRefs.current?.forEach(({ clone }) => clone.dispose());
@@ -334,10 +283,7 @@ export const Enemy: FC<EnemyProps> = memo(
       []
     );
 
-    // The phase-fade copies are the same: if the enemy unmounts mid-phase the
-    // per-instance clones must go back to the shared originals and be disposed
-    // (the koota entity is already gone, so the restore can't be driven by the
-    // trait anymore).
+    // Same for the phase copies: restore + dispose if the enemy unmounts mid-phase.
     useEffect(
       () => () => {
         if (phaseFadingRef.current && phaseMaterialRefs.current) {
@@ -358,9 +304,6 @@ export const Enemy: FC<EnemyProps> = memo(
 
       const motionData = entity.get(EnemyMotion);
       const atPortal = !!motionData && motionData.pathProgress < 0.01;
-      // A portal spawn: the enemy is still at the portal (progress near 0).
-      // Splitter children spawn mid-path, so they carry no pop-out and render
-      // at rest, fully opaque.
       spawnFromPortalRef.current = atPortal;
       if (atPortal && !hasTriggeredSpawnEffect.current) {
         const spawnPosition = getPositionAlongMultiplePaths(
@@ -404,8 +347,6 @@ export const Enemy: FC<EnemyProps> = memo(
         facing
       );
       meshRef.current.position.copy(footing.position);
-      // The group starts exactly at the target orientation — the smooth
-      // slerp in useFrame is only needed once the facing changes.
       meshRef.current.quaternion.copy(footing.quaternion);
       if (healthBarRef.current) {
         healthBarRef.current.quaternion.identity();
@@ -417,8 +358,6 @@ export const Enemy: FC<EnemyProps> = memo(
       const pos = entity.get(Position);
       if (!live || !pos) return;
 
-      // Mount the path-swap wind-up/arrival visual only while the trait is
-      // present (a telegraph in flight, or the arrival burst still playing).
       const swap = entity.get(PathSwap);
       const hasPathSwapNow = !!swap;
       if (hasPathSwapRef.current !== hasPathSwapNow) {
@@ -433,23 +372,15 @@ export const Enemy: FC<EnemyProps> = memo(
         setHasSpeedRamp(hasSpeedRampNow);
       }
 
-      // Portal pop-out (see the constants above): a portal-born enemy scales
-      // up from the portal's mouth and fades in over `SPAWN_IN_DURATION`
-      // (ease-out), driven off a sim-time stamp so it freezes on pause. The
-      // scale is on the whole enemy group and the fade on a per-instance
-      // material copy of the body (the baked materials are shared by every
-      // enemy of a type, so one fading must not fade its siblings). Splitter
-      // children spawn mid-path and carry no pop-out — they render at rest.
+      // Portal pop-out: sim-time driven so it freezes on pause; the fade rides on
+      // per-instance copies since the baked materials are shared per type.
       const isSpawningIn =
         spawnFromPortalRef.current &&
         (spawnInStartRef.current < 0 || spawnInFadingRef.current);
       if (isSpawningIn) {
         if (reducedMotion) {
-          // Reduced motion: no pop. Settle immediately — restore the shared
-          // materials (disposing the fade clones), reset the scale, and mark
-          // the animation complete so a later preference change can't start or
-          // resume it on an already-walking enemy (which would drop it back to
-          // the tiny, invisible start).
+          // Reduced motion: settle at once, and mark the animation complete so a
+          // later preference change can't resume it on a walking enemy.
           spawnInStartRef.current = 1;
           spawnInFadingRef.current = false;
           if (spawnInMaterialRefs.current) {
@@ -463,10 +394,8 @@ export const Enemy: FC<EnemyProps> = memo(
           spawnInLiftRef.current = 0;
           if (meshRef.current) meshRef.current.scale.setScalar(1);
         } else if (meshRef.current && bodyModelRef.current) {
-          // Clone the body's baked materials once, on the first frame the body
-          // exists, so the fade runs on per-instance copies. The hit-flash
-          // marker's material (a per-enemy instance) stays shared so the enemy's
-          // flash still works.
+          // Clone once on the first frame the body exists; the hit-flash material
+          // stays shared so the enemy's flash still works.
           if (!spawnInMaterialRefs.current) {
             const entries: {
               object: Object3D;
@@ -496,25 +425,18 @@ export const Enemy: FC<EnemyProps> = memo(
             (time - spawnInStartRef.current) / SPAWN_IN_DURATION,
             1
           );
-          // Ease-out: fast start, slow finish (matches the portal's own reveal).
           const eased = 1 - (1 - progress) ** 3;
           const scale = Math.max(SPAWN_IN_MIN_SCALE, eased);
           meshRef.current.scale.setScalar(scale);
-          // Pin the body center to the portal center for the duration of the
-          // pop (see `spawnInLiftRef` above); the movement block below applies
-          // it to the group position.
+          // Applied to the group position by the movement block below.
           spawnInLiftRef.current = (1 - scale) * (0.5 - size / 2);
-          // Multiply by the material's authored opacity so a translucent part
-          // (the Phantom's 0.10 phase shell) fades to its own rest opacity
-          // instead of ending near-opaque and snapping back on settle; opaque
-          // materials (opacity 1) are unaffected.
+          // Multiply by the authored opacity so a translucent part fades to its own
+          // rest opacity instead of snapping back on settle.
           for (const { clone, original } of spawnInMaterialRefs.current!) {
             setSpawnInOpacity(clone, eased * original.opacity);
           }
           if (progress >= 1) {
-            // Settle: full scale, and restore the shared baked materials so the
-            // body stops carrying per-instance copies (and transparency) for the
-            // rest of its life.
+            // Settle: restore the shared materials and drop the per-instance copies.
             spawnInFadingRef.current = false;
             spawnInLiftRef.current = 0;
             meshRef.current.scale.setScalar(1);
@@ -526,29 +448,19 @@ export const Enemy: FC<EnemyProps> = memo(
             spawnInMaterialRefs.current = null;
           }
         } else if (!spawnInFadingRef.current && meshRef.current) {
-          // A portal pop-out whose body isn't mounted yet: hold the rest pose
-          // (the pop starts on the first frame the body exists).
+          // Body not mounted yet: hold the rest pose.
           meshRef.current.scale.setScalar(1);
         }
       }
 
-      // The Corrupter's field ring must stay at its fixed world radius during
-      // the portal pop-out: the ring group inherits `meshRef`'s 0.03 → 1 scale,
-      // so counter-scale it back (at rest the counter is 1). This keeps the
-      // visible radius-2.5 boundary in sync with `corrupterAuraSystem` from the
-      // first frame.
+      // Counter-scale the ring so its world radius stays fixed during the pop-out.
       if (auraRef.current && meshRef.current) {
         const bodyScale = meshRef.current.scale.x;
         auraRef.current.scale.setScalar(1 / bodyScale);
       }
 
-      // The contact-shadow decal shares the pop-out's counter-scale: it sits
-      // in the group's frame (which scales 0.03 → 1 during the pop), so it is
-      // scaled back by the same factor to keep its world size while the body
-      // grows out of the portal. The group's own Y position is also compensated
-      // for the parent scale and the spawn lift, so the decal stays on the
-      // receiving surface (the path / tile) instead of floating through the air
-      // while the body grows.
+      // Same counter-scale for the decal; Y is also compensated for the parent
+      // scale and spawn lift so it stays on the receiving surface.
       if (contactShadowRef.current && meshRef.current) {
         const bodyScale = meshRef.current.scale.x;
         contactShadowRef.current.scale.setScalar(1 / bodyScale);
@@ -557,20 +469,12 @@ export const Enemy: FC<EnemyProps> = memo(
           bodyScale;
       }
 
-      // The Phantom's phase fade: while `isPhased` (toggled by the PhaseSystem)
-      // the body fades to a translucent ghost, solid it fades back to full
-      // opacity. Same clone-once/restore-on-settle pattern as the spawn pop-out
-      // (the baked materials are shared by every enemy of a type, so the fade
-      // rides on per-instance copies). It composes with the pop-out: both use
-      // the same `setSpawnInOpacity` semantics and, while the pop runs, the pop
-      // writes the clones last (it owns them until it settles).
+      // Phantom phase fade — same clone-once/restore-on-settle pattern as the pop-out.
+      // While both run, the pop-out writes the clones last (it owns them until settle).
       if (snapshot?.phase && bodyModelRef.current) {
         const phased = entity.get(EnemyPhase)?.isPhased === true;
         if (phased && !phaseFadingRef.current && !spawnInMaterialRefs.current) {
-          // Clone the body's baked materials once, on the first frame the body
-          // exists while phased, so the fade runs on per-instance copies. The
-          // hit-flash marker's material (a per-enemy instance) stays shared so
-          // the enemy's flash still works.
+          // Clone once on the first frame the body exists while phased.
           const entries: {
             object: Object3D;
             original: Material;
@@ -592,14 +496,9 @@ export const Enemy: FC<EnemyProps> = memo(
           phaseFadingRef.current = true;
         }
         if (phaseFadingRef.current && phaseMaterialRefs.current) {
-          // Eased opacity toward the phased target (frame-rate-independent,
-          // scaled by the time scale so the fade slows into stillness with the
-          // world); the per-enemy cycle offset comes from the sim-time stamp.
-          // Materials that author their own phase alphas (the Phantom's
-          // translucent phase shell, via the GLTF material extras
-          // `lc_idle_alpha` / `lc_phase_alpha`, which GLTFLoader copies to
-          // `userData`) fade between those instead of the body's 1.0 → 0.45,
-          // so the shell never passes through an opaque state.
+          // Materials that author their own phase alphas (GLTF extras
+          // `lc_idle_alpha` / `lc_phase_alpha` in `userData`) fade between those
+          // instead of 1.0 → 0.45, so the shell never passes through an opaque state.
           for (const { clone, original } of phaseMaterialRefs.current) {
             const extras = original.userData;
             const targetOpacity = phased
@@ -615,11 +514,8 @@ export const Enemy: FC<EnemyProps> = memo(
               (targetOpacity - current) *
                 Math.min(1, delta * getTimeScale() * 5);
             setSpawnInOpacity(clone, next);
-            // The status lights author their own emissive per state (amber
-            // vulnerable / cyan phased, GLTF material extras
-            // `lc_vulnerable_emissive` / `lc_phase_emissive`): point the
-            // clone's emissive at the current state so the light reads as a
-            // phase indicator (the shared original stays untouched).
+            // GLTF extras `lc_vulnerable_emissive` / `lc_phase_emissive` point the
+            // clone's emissive at the current state (shared original untouched).
             const emissiveMaterial = clone as MeshStandardMaterial;
             const phaseColor = extras["lc_phase_emissive"];
             const idleColor = extras["lc_vulnerable_emissive"];
@@ -648,8 +544,7 @@ export const Enemy: FC<EnemyProps> = memo(
                 ) < 0.005,
             )
           ) {
-            // Settle: restore the shared baked materials so the body stops
-            // carrying per-instance copies (and transparency) while solid.
+            // Settle: restore the shared materials while solid.
             for (const entry of phaseMaterialRefs.current) {
               (entry.object as unknown as { material: Material }).material =
                 entry.original;
@@ -661,16 +556,11 @@ export const Enemy: FC<EnemyProps> = memo(
         }
       }
 
-      // Dead splitter in its pre-burst window: the ECS holds the entity back
-      // for the squash-stretch anticipation before the split and the burst,
+      // Dead splitter: the ECS holds the entity for the squash-stretch anticipation,
       // so drive the body scale here instead of mirroring motion.
       if (live.health <= 0) {
-        // A dead enemy never reaches the flash decay below — clear any
-        // in-flight flash from the killing blow so the marker doesn't linger
-        // through a squash-stretch anticipation, and hide the empty health
-        // bar so it doesn't hover over the wind-up. The squash itself is
-        // driven by the `EnemyLocomotion` wrapper from the entity's
-        // locomotion trait.
+        // Clear any in-flight flash from the killing blow and hide the empty bar so
+        // they don't linger through the anticipation.
         if (hitFlashRef.current > 0) {
           hitFlashRef.current = 0;
           flashMaterial.opacity = 0;
@@ -680,9 +570,6 @@ export const Enemy: FC<EnemyProps> = memo(
         return;
       }
 
-      // The movement system already advanced the position and facing; this
-      // frame just mirrors both onto the mesh (allocation-free via scratch
-      // vectors). The group's local +x axis points along the path.
       if (meshRef.current) {
         const facing = entity.get(FacingDirection);
         const footing = applySphereFooting(
@@ -693,37 +580,25 @@ export const Enemy: FC<EnemyProps> = memo(
           facing
         );
         meshRef.current.position.copy(footing.position);
-        // While the pop-out runs, shift the group along the surface normal so
-        // it materializes at the portal center and settles to its rest height
-        // as it grows (`applySphereFooting` left the normal in `scratchNormal`).
-        // The lift is positive for regular enemies (they sink down to the
-        // ground) and negative for bosses (they rise up from the portal).
+        // `applySphereFooting` left the surface normal in `scratchNormal`.
         if (spawnInLiftRef.current !== 0) {
           meshRef.current.position.addScaledVector(
             scratchNormal.current,
             spawnInLiftRef.current
           );
         }
-        // Smooth the rotation toward the new facing so corner turns read as
-        // a gradual turn instead of an instant snap (the same ease the old
-        // UpgradeEffect travel-direction smoothing gave).
         meshRef.current.quaternion.slerpQuaternions(
           meshRef.current.quaternion,
           footing.quaternion,
           Math.min(1, delta * getTimeScale() * 8)
         );
 
-        // Billboard the health bar against the camera in this same frame,
-        // so it never lags the group's rotation by a frame (drei's Billboard
-        // reads the parent's world quaternion one frame stale).
+        // Billboard the health bar in this same frame so it never lags the group.
         const bar = healthBarRef.current;
         if (bar) {
-          // Face the bar on the camera: barWorldQ must equal cameraWorldQ, and
-          // barWorldQ = groupWorldQ * barLocalQ, so barLocalQ =
-          // groupWorldQ^-1 * cameraWorldQ. We derive it from the group's
-          // quaternion (already slerped this frame) rather than the bar's own
-          // world quaternion, which would fold the bar's previous rotation back
-          // in and never converge — that caused the per-frame jitter.
+          // Derive barLocalQ from the group's (already-slerped) quaternion: using the
+          // bar's own world quaternion folds its previous rotation back in and never
+          // converges — that caused the per-frame jitter.
           state.camera.getWorldQuaternion(scratchCameraQuat.current);
           meshRef.current.getWorldQuaternion(scratchBillboardQuat.current);
           getBillboardLocalQuaternion(
@@ -734,10 +609,7 @@ export const Enemy: FC<EnemyProps> = memo(
         }
       }
 
-      // Emissive hit-flash: a drop in health bumps a decaying flash shown by
-      // the body's own model-shaped marker (a slightly larger copy of the body
-      // re-pointed at the per-enemy flash material), so the marker's shape
-      // always matches the model.
+      // A drop in health bumps a decaying flash.
       if (live.health < prevHealthRef.current - 1e-6) {
         hitFlashRef.current = Math.min(
           1,
@@ -746,12 +618,8 @@ export const Enemy: FC<EnemyProps> = memo(
       }
       prevHealthRef.current = live.health;
 
-      // The marker shares flashMaterial, so the opacity is driven once and
-      // the current marker's visibility is toggled (only one marker is live at
-      // a time, whichever body HitFlash is currently rendering).
       if (hitFlashRef.current > 0.004) {
-        // Peak opacity kept below full so the flash never reads as a solid
-        // white block (and, with bloom, never over-glow).
+        // Peak below full so the flash never reads as a solid white block.
         flashMaterial.opacity = hitFlashRef.current * flashPeakOpacity;
         if (hitMarkerRef.current) hitMarkerRef.current.visible = true;
         hitFlashRef.current = Math.max(
@@ -763,8 +631,7 @@ export const Enemy: FC<EnemyProps> = memo(
         hitMarkerRef.current.visible = false;
       }
 
-      // Imperative health bar: scale the shared unit box instead of
-      // re-rendering JSX with new geometry args on every hit.
+      // Imperative health bar: scale the shared unit box instead of re-rendering JSX.
       const fillBar = fillBarRef.current;
       if (fillBar) {
         const percent = Math.max(0, Math.min(1, live.health / live.maxHealth));
@@ -780,8 +647,6 @@ export const Enemy: FC<EnemyProps> = memo(
       const now = state.clock.elapsedTime;
       const adjustedTime = getSimulationTime(now);
 
-      // The enemy carries the EnemySlow trait only while a slow is in effect
-      // (the ApplySlowSystem adds/removes it), so absence means full speed.
       const slow = entity.get(EnemySlow);
       const currentlySlowed =
         !!slow && slow.until > adjustedTime && slow.multiplier < 1;
@@ -790,10 +655,7 @@ export const Enemy: FC<EnemyProps> = memo(
         setIsSlowed(currentlySlowed);
       }
 
-      // While a path-swap telegraph is in flight, blink the body: toggle
-      // visibility on the simulation clock (~2 Hz over the 1 s wind-up) so the
-      // boss visibly "charges up" before the cross. Full visibility is
-      // restored the moment the wind-up ends (the cross) or the trait is gone.
+      // Blink the body (~2 Hz) on the simulation clock while the wind-up is in flight.
       const windingUp =
         !!swap &&
         swap.telegraphReadyAt > 0 &&
@@ -807,22 +669,15 @@ export const Enemy: FC<EnemyProps> = memo(
 
     return (
       <group ref={meshRef} userData={{ culledEntity: true }}>
-        {/* Contact shadow: grounds the enemy on the surface. It sits in the
-            group's own frame (the group origin is the body center, lifted
-            `size/2` above the feet), offset down to the feet and counter-
-            scaled against the portal pop-out so the decal keeps its world
-            size while the body grows out of the portal. The offset clears the
-            path strip's rendered top (the path sits `pathYOffset` above the
-            waypoint with a 0.02-tall slab, so its top is `pathYOffset + 0.01`),
-            plus a small clearance, so the decal reads on the path instead of
-            being hidden under it. */}
+        {/* Offset down to the feet, clearing the path strip's rendered top
+            (`pathYOffset + 0.01`) so the decal reads on the path. */}
         <group
           ref={contactShadowRef}
           position={[0, -size / 2 + pathYOffset + 0.02, 0]}
         >
           <ContactShadow radius={size * 0.85} position={[0, 0.02, 0]} />
         </group>
-        {/* Upgrade indicators: one glyph per pick (1 pick = 1 glyph) */}
+        {/* Upgrade indicators: one glyph per pick. */}
         {(snapshot.upgradeStacks?.length ?? 0) > 0 && (
           <UpgradeEffect
             enemySize={size}
@@ -830,12 +685,7 @@ export const Enemy: FC<EnemyProps> = memo(
           />
         )}
 
-        {/* Corrupter's EM field: a ground-level ring with a running current
-            around it (the sim disables towers inside the radius; the ring is
-            the visible boundary of that field). It sits in its own group
-            offset down to the feet (the body group is lifted `size/2`) and is
-            counter-scaled against the portal pop-out (see `useFrame`) so its
-            world radius stays fixed at `corrupterAura.radius`. */}
+        {/* Corrupter's EM field boundary (the sim disables towers inside it). */}
         {snapshot.corrupterAura && (
           <group ref={auraRef} position={[0, -size / 2, 0]}>
             <CorrupterAuraRing
@@ -845,18 +695,14 @@ export const Enemy: FC<EnemyProps> = memo(
           </group>
         )}
 
-        {/* Slow effect indicator */}
         {isSlowed && <SlowEffect enemySize={size} />}
 
-        {/* Path-swap wind-up / arrival visual (mounted while the trait is
-            present: a telegraph in flight, or the arrival burst still playing).
-            The body blinks in sync with the wind-up (see useFrame below). */}
+        {/* Path-swap wind-up / arrival visual. */}
         {hasPathSwap && (
           <PathSwapEffect entity={entity} enemySize={size} />
         )}
 
-        {/* Speed-ramp visual (mounted while the trait is present: the enemy
-            fires a ring burst + speed streaks on each permanent speed-up). */}
+        {/* Speed-ramp visual. */}
         {hasSpeedRamp && (
           <SpeedRampFX
             entity={entity}
@@ -873,20 +719,12 @@ export const Enemy: FC<EnemyProps> = memo(
           />
         )}
 
-        {/* Enemy body: the 3D model of the enemy's type (every enemy type has
-            one). The colored sphere doubles as the model's placeholder while
-            its GLB loads, so a load race degrades to the old look instead of
-            hiding the enemy. The body is wrapped in HitFlash, which provides
-            the hit marker — a hidden clone of the body's own shape re-pointed
-            at the per-enemy flash material — so the marker is automatically
-            model-shaped (the Wraith gets a Wraith-shaped one) with no
-            per-model support. EnemyLocomotion animates the whole body (model
-            or fallback alike) from the entity's locomotion trait. */}
+        {/* The colored sphere doubles as the placeholder while the GLB loads, so a
+            load race degrades instead of hiding the enemy. HitFlash's marker is a
+            hidden clone of the body, so it is automatically model-shaped. */}
         <group position={[0, size / 2, 0]}>
           <EnemyLocomotion entity={entity} modelRef={bodyModelRef}>
-            {/* The Phantom's phase telegraph (glow shell breathing while
-                phased, fading out while solid). Inside the locomotion group
-                so the shell bobs with the body. */}
+            {/* Inside the locomotion group so the shell bobs with the body. */}
             {snapshot.phase && (
               <PhaseGlow entity={entity} enemySize={size} color={snapshot.color} />
             )}
@@ -915,8 +753,7 @@ export const Enemy: FC<EnemyProps> = memo(
           </EnemyLocomotion>
         </group>
 
-        {/* Health bar - faces the camera, billboarded by hand in useFrame so
-            it never lags the group's rotation by a frame */}
+        {/* Health bar — billboarded by hand in useFrame. */}
         <group ref={healthBarRef} position={[0, size + 0.3, 0]}>
           <mesh
             position={[0, 0, 0]}
@@ -933,9 +770,7 @@ export const Enemy: FC<EnemyProps> = memo(
           />
         </group>
 
-        {/* Debug info */}
-        {/* GUIDebugInfo enumerates a plain record; koota's Entity is a
-            branded object, so expose it as one for display. */}
+        {/* koota's Entity is branded; exposed as a plain record for GUIDebugInfo. */}
         {debug && (
           <GUIDebugInfo
             entity={entity as unknown as Record<string, unknown>}

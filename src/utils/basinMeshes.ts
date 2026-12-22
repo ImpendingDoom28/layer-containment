@@ -2,11 +2,9 @@ import { BufferGeometry, Float32BufferAttribute } from "three";
 
 import { flatFieldToSphereSurface } from "./planetSurfaceMapping";
 
-// Vertex grid resolution of the bowl: the floor is a smooth curve, so it needs
-// enough vertices to round (a handful of quads could only tilt like a tile).
+// The floor is a smooth curve, so it needs enough vertices to round.
 const GRID_SEGMENTS = 40;
-// Skirt resolution along each perimeter edge: the wall follows the sphere's
-// curvature, so it needs enough points to track the surface and the floor.
+// The wall follows the sphere's curvature, so it needs enough points.
 const SKIRT_SEGMENTS = 24;
 
 export type BasinBBox = {
@@ -16,9 +14,7 @@ export type BasinBBox = {
   maxZ: number;
 };
 
-// The fine grid over the basin cap (every vertex on the floor sampler),
-// fan-triangulated. The cap is a rectangle, so the grid is a plain square
-// mesh whose vertices the sampler drops below the surface.
+// A plain square mesh whose vertices the sampler drops below the surface.
 export const buildBasinBowlGrid = (
   capBBox: BasinBBox,
   sampleFloorY: (x: number, z: number) => number
@@ -48,9 +44,7 @@ export const buildBasinBowlGrid = (
   return { positions, indices };
 };
 
-// The perimeter of the rectangle as an ordered, closed CCW loop (from above),
-// sampled at SKIRT_SEGMENTS per edge. The first vertex of each edge is the
-// corner; the last is the next corner, so consecutive samples are adjacent.
+// Ordered, closed CCW loop sampled at SKIRT_SEGMENTS per edge.
 const buildPerimeter = (bbox: BasinBBox): Array<[number, number]> => {
   const out: Array<[number, number]> = [];
   const edge = (x0: number, z0: number, x1: number, z1: number) => {
@@ -66,10 +60,8 @@ const buildPerimeter = (bbox: BasinBBox): Array<[number, number]> => {
   return out;
 };
 
-// The vertical wall at the basin's perimeter: for each perimeter sample a
-// quad from the floor (its height there) up to the planet surface — the
-// visible side of the bowl. Winding (from a CCW-perimeter, above) is outward;
-// the material is DoubleSide so the inner face (seen from the floor) renders.
+// The vertical wall from the floor up to the surface; the material is
+// DoubleSide so the inner face renders.
 export const buildBasinSkirt = (
   bbox: BasinBBox,
   sampleFloorY: (x: number, z: number) => number,
@@ -83,16 +75,14 @@ export const buildBasinSkirt = (
     const floorY = sampleFloorY(x, z);
     const { surfacePoint } = flatFieldToSphereSurface(x, z, radius);
     const bottom = positions.length / 3;
-    positions.push(x, floorY, z); // bottom (on the floor)
-    positions.push(x, surfacePoint.y, z); // top (at the surface)
-    // Wrap the last sample back to the first so the wall closes into a loop
-    // (the final edge segment is covered by the wrapping quad).
+    positions.push(x, floorY, z);
+    positions.push(x, surfacePoint.y, z);
+    // Wrap the last sample back to the first so the wall closes.
     const nextBottom = ((i + 1) % perimeter.length) * 2;
     const a = bottom;
-    const b = bottom + 1; // top of current
+    const b = bottom + 1;
     const c = nextBottom;
-    const d = nextBottom + 1; // top of next
-    // (a, b, d) + (a, d, c): outward-facing for a CCW perimeter.
+    const d = nextBottom + 1;
     indices.push(a, b, d, a, d, c);
   }
   return { positions, indices };
@@ -113,13 +103,8 @@ const buildGeometry = (part: {
 };
 
 /**
- * The two meshes a carved basin needs: the **bowl** (a fine grid over the
- * basin cap, every vertex on the floor sampler) and the **skirt** (the
- * vertical wall at the perimeter dropping from the floor to the surface). The
- * floor sampler (the basin's flat bottom eased back to the surface over its
- * bank) is passed in, so the same builders serve the deep canyon basin and
- * the shallow water basins — the difference is the depth and bank width the
- * sampler bakes in.
+ * The bowl and skirt meshes; the floor sampler is passed in so the same
+ * builders serve both the canyon basin and the water basins.
  */
 export const buildBasinMeshes = (
   capBBox: BasinBBox,

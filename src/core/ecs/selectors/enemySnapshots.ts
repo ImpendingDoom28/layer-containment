@@ -14,21 +14,15 @@ import { createWorldRegistry } from "../../../utils/worldRegistry";
 
 type EnemyRow = [EnemyStateData, EnemyMotionData, PositionData];
 
-// The hot enemy query, cached at module scope (the README's `cacheQuery`
-// pattern): the registry refresh and the snapshot reads run every frame (tower
-// targeting, projectile homing), and the cached ref skips the per-call query
-// hashing.
+// Cached at module scope: the refresh and snapshot reads run every frame.
 const enemyQuery = cacheQuery(IsEnemy, EnemyState, EnemyMotion, Position);
 
 const copyEnemyFromRow = (
   enemy: Enemy,
   [state, motion, position]: EnemyRow
 ): void => {
-  // Re-copy every field in place (mirrors toEnemySnapshot): static fields are
-  // re-copied too, so a restart that reuses an enemy id (the id counter
-  // resets to 1) never serves a stale type/name/color/size/upgrades/healthLoss
-  // from the previous run. Array fields are re-pointed at the live trait
-  // references (read-only downstream).
+  // Re-copy every field in place: a restart that reuses an enemy id never
+  // serves stale values from the previous run.
   enemy.name = state.name;
   enemy.type = state.type;
   enemy.health = state.health;
@@ -51,15 +45,11 @@ const copyEnemyFromRow = (
   enemy.nextHealPulseAt = state.nextHealPulseAt;
   enemy.healPulse = state.healPulse;
   enemy.split = state.split;
-  // The optional field is cleared when the replacement has none (a reused id
-  // swapped for a type without an aura), mirroring how the static fields above
-  // never serve stale values across a type change.
+  // Optional fields are cleared when the replacement has none (reused id).
   enemy.corrupterAura = state.corrupterAura;
   enemy.speedRamp = state.speedRamp;
   enemy.model = state.model;
-  // Same treatment for the hit-flash tuning: a replacement without tuning
-  // clears the old value (a reused id swapped for a type without a flash
-  // override must not keep the previous type's).
+  // Same clearing for the hit-flash tuning.
   enemy.hitFlash = state.hitFlash;
 };
 
@@ -92,23 +82,14 @@ export const getLivingEnemySnapshots = (world: World): Enemy[] =>
   getEnemySnapshots(world).filter((enemy) => enemy.health > 0);
 
 /**
- * Pooled enemy registry (object pooling): one `Enemy` object per live entity
- * is created on spawn and then all its fields are re-copied in place each
- * frame, so the hot per-frame consumers (tower targeting, projectile homing)
- * allocate nothing in steady state instead of one object per entity per frame.
- *
- * The registry is refreshed per call by re-reading the hot traits; consumers
- * must use it within a single system pass (the values are live references,
- * not frozen snapshots).
- *
- * One registry per `World` (see `createWorldRegistry`): refreshing a world
- * only mutates that world's registry, so two worlds sharing enemy ids cannot
- * clobber each other.
+ * Pooled enemy registry: one `Enemy` per live entity, re-copied in place each
+ * frame (hot consumers allocate nothing in steady state). Consumers must use
+ * it within a single system pass (values are live references). One registry
+ * per `World`, so two worlds sharing ids cannot clobber each other.
  */
 export const refreshEnemyRegistry = (world: World): Map<number, Enemy> =>
   enemyRegistry.refresh(world);
 
-// Reused across frames so targeting/homing reads allocate no list in steady
-// state. Callers must consume the list within their own system pass.
+// Reused across frames; consume within the caller's system pass.
 export const getLivingEnemyList = (world: World): Enemy[] =>
   enemyRegistry.collect(world, (enemy) => enemy.health > 0);

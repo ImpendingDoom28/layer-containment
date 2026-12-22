@@ -11,7 +11,7 @@ import { testWorld } from "../../../core/ecs/world";
 import { useGameStore } from "../../../core/stores/useGameStore";
 import { getPlanetRadius } from "../../../utils/planetSurfaceMapping";
 
-// IS_REACT_ACT_ENVIRONMENT is not typed on globalThis
+// Not typed on globalThis.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,8 +24,7 @@ const getFocusMesh = (
 const getUniforms = (mesh: Mesh): Uniforms =>
   (mesh.material as unknown as { uniforms: Uniforms }).uniforms;
 
-// `getPlanetRadius(4, 1) === 80`, so a tower at flat (0, 0) sits on the north
-// pole: the surface disc is centred at world (0, 0.2, 0) with normal (0, 1, 0).
+// `getPlanetRadius(4, 1) === 80`, so a tower at (0, 0) sits on the north pole.
 const expectTowerDisc = (uniforms: Uniforms, range: number) => {
   const center = uniforms["uCenter"].value as {
     x: number;
@@ -46,14 +45,10 @@ const expectTowerDisc = (uniforms: Uniforms, range: number) => {
   expect(uniforms["uRadius"].value).toBeCloseTo(range);
 };
 
-// Spawns a basic tower at the origin on `testWorld` and returns its id. The
-// `basic` config (range / damage) is read from the game store's `towerTypes`
-// by `toTowerSnapshot`, so the store is seeded first.
+// Seed the store's `towerTypes` first: the `basic` config is read from there.
 const spawnSelectedTower = (range: number, damage: number): number => {
   useGameStore.setState({
     tileSize: 1,
-    // Only `relay` is indexed by the effective-stats helper; the record is
-    // cast so the partial stub satisfies the store's full `TowerType` map.
     towerTypes: {
       basic: { range, damage },
       relay: { range: 0 },
@@ -74,9 +69,6 @@ describe("FocusDim", () => {
         relay: { range: 0 },
       } as never,
     });
-    // The dim reads the level's grid size from the world's `IsLevel` entity
-    // (the simulation and the view read the same source), so the test spawns
-    // the level entity with the grid size it needs.
     levelActions(testWorld).spawnLevelEntity({
       run: 1,
       gridSize: 4,
@@ -104,8 +96,7 @@ describe("FocusDim", () => {
   });
 
   it("mounts a fullscreen overlay (a single 3-vertex clip-space triangle)", async () => {
-    // A tower exists in the world but is not selected: the dim stays hidden
-    // while the fade is at 0.
+    // Not selected: the dim stays hidden while the fade is at 0.
     spawnSelectedTower(3, 10);
 
     const renderer = await ReactThreeTestRenderer.create(
@@ -116,8 +107,7 @@ describe("FocusDim", () => {
 
     try {
       const mesh = getFocusMesh(renderer);
-      // The mesh renders as one fullscreen triangle (3 vertices, no camera
-      // transform) and starts hidden with no selection.
+      // One fullscreen triangle; starts hidden with no selection.
       expect(
         (mesh.geometry.getAttribute("position") as { count: number }).count
       ).toBe(3);
@@ -146,11 +136,9 @@ describe("FocusDim", () => {
       const mesh = getFocusMesh(renderer);
       const uniforms = getUniforms(mesh);
 
-      // The disc is the tower's real range circle on the surface tangent plane
-      // (the same disc the range ring draws), not a screen circle.
+      // The disc is the tower's real range circle, not a screen circle.
       expectTowerDisc(uniforms, 3);
 
-      // The dim starts off and eases in on the render clock.
       await ReactThreeTestRenderer.act(async () => {
         await renderer.advanceFrames(1, 0.1);
       });
@@ -186,9 +174,8 @@ describe("FocusDim", () => {
         .findAll((instance) => instance.type === "Mesh")
         .map((entry) => entry.instance) as unknown as Mesh[];
       expect(prewarmMeshes).toHaveLength(1);
-      // The prewarm is hidden (never drawn) but holds the same material
-      // instance as the dim, so the dim's shader program is in the scene
-      // graph for the ShaderReadyGate to compile before the first selection.
+      // Holds the dim's material instance, so the program compiles before the
+      // first selection.
       expect((prewarmMeshes[0].parent as { visible: boolean }).visible).toBe(
         false
       );
@@ -220,9 +207,6 @@ describe("FocusDim", () => {
       });
       expect(uniforms["uFade"].value as number).toBeCloseTo(1, 3);
 
-      // Clearing the selection re-renders FocusDim (the `useQueryFirst`
-      // subscription fires); wrapping in `act` flushes that re-render so the
-      // next frame sees the cleared selection.
       await ReactThreeTestRenderer.act(async () => {
         towerActions(testWorld).selectTower(null);
       });

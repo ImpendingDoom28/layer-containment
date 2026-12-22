@@ -33,18 +33,12 @@ import { getCssColorValue } from "../ui/lib/cssUtils";
 
 type PlacementHoverKey = "idle" | "canPlace" | "cannotPlace";
 
-// The land is flush with the ground sphere, and each pool sits in a shallow
-// basin carved in it (see `WaterBasin`, floor at `WATER_BASIN_DEPTH`). The
-// water top face is recessed to the middle of the swell: 0.025 below the
-// shore, so the ±~0.020 swell (WATER_AMPLITUDE × field peak ~0.78) neither
-// pokes through the shoreline (crest at 0.005 below) nor digs through the
-// basin floor (trough at 0.045 below, 0.035 above the 0.08 floor).
+// The water top face is recessed 0.025 below the flush shore so the ±~0.020
+// swell neither pokes through the shoreline nor digs through the basin floor.
 const WATER_TOP_DEPTH = 0.025;
 
-// The hover tints and the dry-land material are identical on every water tile
-// that shows them, so each is a single lazy shared instance (never disposed —
-// the scene's lifetime). The water hover tints differ from the land ones in
-// metalness/roughness to keep the wet look under the tint.
+// Lazy shared instances (never disposed — scene lifetime). Water hover tints
+// differ from land ones in metalness/roughness to keep the wet look.
 const sharedWaterTileMaterialCache = new Map<string, MeshStandardMaterial>();
 const getSharedWaterTileMaterial = (
   key: string,
@@ -79,9 +73,8 @@ const getLandHoverMaterial = (key: "canPlace" | "cannotPlace") => {
   });
 };
 
-// The dry half of a partial water tile is the same world-space regolith as a
-// land tile: the field is sampled in world XZ, so one material serves every
-// dry shore (keyed by slab height only); it lives as long as the scene.
+// World-space sampled field: one material serves every dry shore (keyed by slab
+// height only); lives as long as the scene.
 const landRegolithMaterialCache = new Map<string, MeshStandardMaterial>();
 const getLandRegolithMaterial = (
   pathYOffset: number
@@ -109,16 +102,11 @@ type WaterSurfaceProps = {
   /** The water tile's footprint code (`WATER_VARIANTS` index); 0 = full. */
   waterVariantCode?: number;
   canPlace: boolean;
-  /** The board size; defaults to the published level. The editor passes its
-      draft grid so the tile sits on the matching sphere. */
+  /** The editor passes its draft grid so the tile sits on the matching sphere. */
   gridSize?: number;
-  /** The board's pointer input now arrives through the shared pick surface
-      (see `BoardPickSurface`), not per-tile handlers. In the editor the
-      tile resolves hover itself from the editor store's per-tile hover flag,
-      so only the hovered tile re-renders on pointer moves; in the game the
-      placement overlay owns all feedback, so this is omitted there. */
+  /** In the editor the tile resolves hover itself from the editor store's
+      per-tile hover flag; in the game the placement overlay owns feedback. */
   editorMode?: boolean;
-  /** Optional manual hover override. */
   isHovered?: boolean;
 };
 
@@ -135,24 +123,18 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
     const tileSize = useGameStore(tileSizeSelector);
     const pathYOffset = useGameStore(pathYOffsetSelector);
 
-    // In the editor the water cell tints itself from the editor store's
-    // per-tile hover flag (the board's pick surface writes it); in the game
-    // the placement overlay owns all placement feedback, so the tile stays
+    // In the game the placement overlay owns all feedback, so the tile stays
     // unmarked.
     const isEditorTileHovered = useLevelEditorStore(
       createEditorTileHoveredSelector(gridX, gridZ)
     );
-    // The level's statics live on the world's `IsLevel` entity now (the
-    // simulation and the view read the same source); the prop still wins for
-    // the editor, which passes its draft grid.
+    // The prop still wins for the editor, which passes its draft grid.
     const { gridSize: storeGridSize } = useLevelStatics();
 
     const waterClock = useWaterClock();
     const gridSize = gridSizeProp ?? storeGridSize;
 
-    // In the editor the water cell tints only when the active tool can act on
-    // it (`canPlace` is the scene's `canHighlightEditorAction`); the game
-    // never tints water from here (the overlay covers it).
+    // In the game the overlay covers this, so water is never tinted from here.
     const isHovered =
       isHoveredProp ?? (editorMode && isEditorTileHovered && canPlace);
 
@@ -161,14 +143,8 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       return canPlace ? "canPlace" : "cannotPlace";
     }, [isHovered, canPlace]);
 
-    // The slab's local top face is at local y = pathYOffset/2 (that is what
-    // the material's top-face mask keys off). In the game the pose moves the
-    // slab so that face lands at the water's recessed level (mid-swell,
-    // WATER_TOP_DEPTH below the flush shore), with the slab bottom a slab
-    // height below it — inside the carved basin. In the editor the ground has
-    // no basin cut (the editor's `Ground` renders no water basins), so the
-    // water stays raised at the surface to remain visible against the solid
-    // sphere.
+    // In the game the pose recesses the top face to the mid-swell level; the
+    // editor's ground has no basin cut, so the water stays raised there.
     const waterTopY = pathYOffset / 2;
     const isAnimatedWater = placementHoverKey === "idle";
     const slabGeometry = useMemo(
@@ -187,16 +163,11 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       [gridX, gridZ, gridSize, tileSize, waterTopY, editorMode]
     );
 
-    // The slab keeps the full pathYOffset height; the recess is the pose
-    // itself (top face at the mid-swell level), so the mesh position is the
-    // pose for both the animated and the flat variants.
+    // The recess is the pose itself, so both variants use the same mesh position.
     const waterMeshPosition = planetPose.position;
 
-    // A partial water tile (a non-full `variant`) is drawn as two slabs that
-    // partition the tile: a recessed animated water slab over the wet half,
-    // plus a flush regolith land slab over the dry half, so the water meets
-    // the ground at a crisp shore. `full` (the default) keeps the single
-    // full-tile box above.
+    // A partial tile is two slabs: recessed water over the wet half, flush
+    // regolith over the dry half — a crisp shore. `full` keeps one box.
     const variantSlabs = useMemo(
       () =>
         getWaterVariantSlabs(
@@ -208,8 +179,7 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
     );
     const isPartialWater = variantSlabs.water != null;
 
-    // The dry slab's material is always a shared instance (hover tints, or
-    // the world-space regolith), so it is never disposed with the tile.
+    // Shared instances — never disposed with the tile.
     const landSlab = useMemo(() => {
       if (!isPartialWater) return null;
       if (placementHoverKey === "canPlace") {
@@ -228,9 +198,7 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       if (root) freezeSubtree(root);
     }, [isPartialWater, waterMeshPosition]);
 
-    // The hover tints and the dry-half regolith are shared instances (they
-    // outlive the tile, so they must not be disposed here); only the per-tile
-    // animated water material is tile-owned.
+    // Only the per-tile animated water material is tile-owned.
     const { material, shared } = useMemo(() => {
       if (placementHoverKey === "canPlace") {
         return { material: getWaterHoverMaterial("canPlace"), shared: true };
@@ -238,11 +206,7 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       if (placementHoverKey === "cannotPlace") {
         return { material: getWaterHoverMaterial("cannotPlace"), shared: true };
       }
-      // Non-hover water: the visible surface is this tile, so it carries the
-      // animated ripple (per-tile instance — disposed by the effect below, so
-      // the cached shared body material must not be used here). The top face
-      // sits at local y = pathYOffset/2; the swell amplitude is a small fixed
-      // world offset.
+      // Per-tile animated water material — disposed by the effect below.
       return {
         material: createWaterMaterial({
           color: getCssColorValue("scene-water"),
@@ -262,11 +226,8 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       [material, shared]
     );
 
-    // A partial water tile: the recessed wet half plus the dry half, grouped
-    // so one pointer handler covers the whole tile. The group sits at the
-    // water slab's pose (the same as the full-tile box); the wet slab is at
-    // the group origin and the dry slab rides up a slab half-height, so its
-    // top face is flush with the land (the shore).
+    // Grouped so one pointer handler covers the whole tile; the dry slab rides
+    // up so its top face is flush with the land.
     if (
       isPartialWater &&
       variantSlabs.water != null &&

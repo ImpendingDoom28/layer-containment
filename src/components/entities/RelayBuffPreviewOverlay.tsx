@@ -35,8 +35,7 @@ const PLANE_INSET = 0.98;
 const OVERLAY_OPACITY_BUFF = 0.38;
 const OVERLAY_OPACITY_FOOTPRINT = 0.22;
 
-// The preview renders at most four cells with one of two (color, opacity)
-// pairs, so the planes share one unit geometry and two materials.
+// The planes share one unit geometry and two materials.
 const unitPlane = new PlaneGeometry(1, 1);
 const overlayMaterialCache = new Map<string, MeshBasicMaterial>();
 
@@ -161,12 +160,8 @@ export const RelayBuffPreviewOverlay: FC = memo(() => {
   const selectedTowerType = useGameStore(selectedTowerTypeToPlaceSelector);
   const tileSize = useGameStore(tileSizeSelector);
 
-  // The level's statics live on the world's `IsLevel` entity now (the
-  // simulation and the view read the same source).
   const { gridSize, blockage: tileBlockage } = useLevelStatics();
   const towers = useTowerSnapshots();
-  // Hover is world state now: the pick surface writes the `HoveredTile`
-  // trait on the world; this reads it back (no store mirror).
   const hoveredTile = useHoveredTile();
 
   const hoveredTilePlacementState =
@@ -191,8 +186,7 @@ export const RelayBuffPreviewOverlay: FC = memo(() => {
     return `#${c.getHexString()}`;
   }, []);
 
-  // The land's visible top is flush with the sphere surface, so the
-  // preview planes hover a hair above it.
+  // The preview planes hover a hair above the sphere surface.
   const overlayY = PLACEMENT_OVERLAY_Y_EPSILON;
   const planeSize = tileSize * PLANE_INSET;
   const planetRadius = useMemo(

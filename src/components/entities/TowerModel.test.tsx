@@ -12,19 +12,14 @@ import {
 
 import { buildGhostMaterials, prepareTowerModel } from "./TowerModel";
 
-// The ghost's "invalid" tint reads the destructive CSS colour; in the node test
-// environment (no DOM) pin it to a known red so the tint can be asserted.
+// Pin the "invalid" tint to a known red.
 vi.mock("../ui/lib/cssUtils", () => ({
   getCssColorValue: vi.fn().mockReturnValue("#ff0000"),
 }));
 
 const material = () => new MeshStandardMaterial();
 
-// A stand-in for one extracted Tower_*_ROOT: a root Group sitting at its baked
-// collection offset (the GLB keeps the node at its original world position,
-// e.g. x = 3, z = -3) with a ground-level base plus an elevated part that
-// overhangs it (a barrel or turret). The full model box and the base box
-// disagree — exactly the case the prepare must get right.
+// A stand-in for one extracted Tower_*_ROOT.
 const buildSource = (): Object3D => {
   const root = new Group();
   root.name = "Tower_Slow_ROOT";
@@ -45,8 +40,7 @@ const buildSource = (): Object3D => {
 const worldBox = (obj: Object3D): Box3 => {
   const scene = new Scene();
   scene.add(obj);
-  // setFromObject updates only the object's own matrix (not its children), so
-  // update the whole subtree first, as the app does before measuring.
+  // Update the whole subtree first, as the app does before measuring.
   obj.updateWorldMatrix(true, true);
   return new Box3().setFromObject(obj);
 };
@@ -56,9 +50,7 @@ describe("prepareTowerModel", () => {
     const group = prepareTowerModel(buildSource(), 0.9);
     const fullSize = new Vector3();
     worldBox(group).getSize(fullSize);
-    // The base (span 1.0) is scaled to 0.9; the full box is larger because the
-    // overhang extends beyond the base — proving the base, not the full box,
-    // drove the scale.
+    // The base is scaled to 0.9; the full box is larger because the overhang extends beyond the base.
     expect(Math.min(fullSize.x, fullSize.z)).toBeCloseTo(0.9, 5);
     expect(Math.max(fullSize.x, fullSize.z)).toBeGreaterThan(0.9);
   });
@@ -67,8 +59,7 @@ describe("prepareTowerModel", () => {
     const group = prepareTowerModel(buildSource(), 0.9);
     const fullCenter = new Vector3();
     worldBox(group).getCenter(fullCenter);
-    // The full model center is pulled toward the overhang (+z), while the base
-    // must sit exactly on the tile center.
+    // The full model center is pulled toward the overhang.
     expect(fullCenter.z).toBeGreaterThan(0.05);
 
     const baseCenter = new Vector3();
@@ -134,7 +125,7 @@ describe("prepareTowerModel", () => {
 
 describe("buildGhostMaterials", () => {
   it("returns one translucent clone per mesh, in traverse order", () => {
-    const source = buildSource(); // two meshes (base + overhang)
+    const source = buildSource();
     const ghost = buildGhostMaterials(source, "preview");
     expect(ghost.length).toBe(2);
     for (const entry of ghost) {
@@ -155,7 +146,7 @@ describe("buildGhostMaterials", () => {
       }
     });
     buildGhostMaterials(source, "preview");
-    // The original materials must be untouched (the ghost uses clones).
+    // The original materials must be untouched.
     for (const mat of before) {
       expect(mat.transparent).toBe(false);
       expect(mat.opacity).toBe(1);

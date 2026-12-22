@@ -1,37 +1,26 @@
 import type { EnemyType } from "../core/types/game";
 
-// Idle/death locomotion animation tunables for enemy bodies. The spec map
-// below is the single place that decides *which* enemy type animates *how*;
-// `spawnEnemy` resolves it onto the entity's `EnemyLocomotion` trait, and the
-// renderer (`EnemyLocomotion`) animates purely from that trait — neither side
-// knows about enemy types or models. All animations are driven on the
-// pause-aware simulation clock, so they freeze with the game and speed up
-// with the time scale. Durations are in simulation seconds, frequencies in
-// rad/s, amplitudes in world units, scale units, or radians.
+// The spec map decides which enemy type animates how; the renderer animates
+// purely from the resolved trait, all on the pause-aware simulation clock.
 
-// Biped enemies (troop, R&H drone): alternating leg swings around the
-// model's hip pivots.
+// Biped enemies: alternating leg swings around the hip pivots.
 export const WALK_AMPLITUDE = 0.55;
 export const WALK_FREQUENCY = 9.5;
 
-// Wraith (fast): the drone hovers, bobbing vertically as it travels.
+// Wraith (fast): hovers, bobbing vertically.
 export const WRAITH_BOB_AMPLITUDE_RATIO = 0.12; // of the body radius
 export const WRAITH_BOB_FREQUENCY = 7;
 
-// Splitter: the cell colony breathes like a creature (±3% scale).
+// Splitter: the colony breathes (±3% scale).
 export const SPLITTER_BREATH_AMPLITUDE = 0.03;
 export const SPLITTER_BREATH_FREQUENCY = 3.4;
 
-// Splitter death: the colony lingers this long after the killing blow while
-// the renderer plays the squash-stretch anticipation, then bursts (the split
-// children and the death burst spawn at the end of the window, so the pop
-// and the shrapnel land together).
+// Splitter death: the colony lingers while the anticipation plays; children
+// and burst spawn at the window's end, so they land together.
 export const SPLITTER_DEATH_PREBURST_SECONDS = 0.28;
 
 /**
- * Per-type animation recipe. `bobAmplitudeRatio` is relative to the body
- * radius (resolved to world units at spawn, when the size is known); the rest
- * are absolute. A zero channel is off.
+ * `bobAmplitudeRatio` is relative to the body radius; a zero channel is off.
  */
 export type EnemyLocomotionSpec = {
   bobAmplitudeRatio: number;
@@ -74,9 +63,6 @@ export const ENEMY_LOCOMOTION: Record<EnemyType, EnemyLocomotionSpec> = {
     bobFrequency: WRAITH_BOB_FREQUENCY,
   },
   phantom: {
-    // The wraith hovers with the same bob (it is a flickering wraith); the
-    // phase fade + glow are the renderer's job (driven by the EnemyPhase
-    // trait), not locomotion.
     ...NO_LOCOMOTION,
     bobAmplitudeRatio: WRAITH_BOB_AMPLITUDE_RATIO,
     bobFrequency: WRAITH_BOB_FREQUENCY,
@@ -88,8 +74,6 @@ export const ENEMY_LOCOMOTION: Record<EnemyType, EnemyLocomotionSpec> = {
     deathPreburstSeconds: SPLITTER_DEATH_PREBURST_SECONDS,
   },
   corrupter: {
-    // Hovers like the wraith — it is an electromagnetic unit, not a ground
-    // walker.
     ...NO_LOCOMOTION,
     bobAmplitudeRatio: WRAITH_BOB_AMPLITUDE_RATIO,
     bobFrequency: WRAITH_BOB_FREQUENCY,
@@ -99,14 +83,11 @@ export const ENEMY_LOCOMOTION: Record<EnemyType, EnemyLocomotionSpec> = {
 const easeOutCubic = (t: number): number => 1 - Math.pow(1 - t, 3);
 const easeInCubic = (t: number): number => t * t * t;
 
-/** Fraction of the pre-burst spent squashing down before the upward stretch. */
 const SQUASH_PHASE = 0.45;
 
 /**
- * Squash-stretch scale curve for a death anticipation. Progress 0→0.45
- * squashes the body down and wide (winding up), 0.45→1 stretches it up and
- * narrow (launching into the burst). Returns scale multipliers for the
- * vertical axis and both horizontal axes.
+ * Squash-stretch anticipation: 0→0.45 squashes down and wide, 0.45→1 stretches
+ * up and narrow.
  */
 export const getDeathSquashScale = (
   progress: number
@@ -120,6 +101,6 @@ export const getDeathSquashScale = (
   return { y: 0.62 + 0.78 * t, xz: 1.22 - 0.5 * t };
 };
 
-/** Deterministic per-enemy animation phase so a wave never bobs in sync. */
+// Deterministic per-enemy phase so a wave never bobs in sync.
 export const getLocomotionPhase = (seed: number): number =>
   (seed * 2.399963) % (Math.PI * 2);

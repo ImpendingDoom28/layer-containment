@@ -8,7 +8,7 @@ import {
   getVeinBursts,
 } from "./planetVeins";
 
-// A deterministic random source (so the burst-set tests are reproducible).
+// A deterministic random source so the burst-set tests are reproducible.
 const lcg = (seed: number): (() => number) => {
   let s = seed >>> 0;
   return () => {
@@ -38,8 +38,7 @@ describe("getVeinBursts", () => {
       expect(b.radius).toBeLessThan(8);
       expect(b.cycle).toBeGreaterThanOrEqual(12);
       expect(b.cycle).toBeLessThan(28);
-      // The lit window has a fixed real duration (4.5 s), so duty = lit /
-      // cycle, bounded by the cycle range.
+      // The lit window has a fixed real duration, so duty = lit / cycle.
       expect(b.duty).toBeGreaterThanOrEqual(4.5 / 28);
       expect(b.duty).toBeLessThan(4.5 / 12);
       expect(b.phase).toBeGreaterThanOrEqual(0);
@@ -53,7 +52,7 @@ describe("getVeinBursts", () => {
     const c = getVeinBursts(lcg(8));
     // Same seed: the same burst set.
     expect(a).toEqual(b);
-    // Different seed: a different arrangement (positions or timings differ).
+    // Different seed: a different arrangement.
     expect(a.some((x, i) => x.polar !== c[i].polar || x.azimuth !== c[i].azimuth || x.radius !== c[i].radius)).toBe(true);
   });
 });
@@ -86,14 +85,10 @@ describe("computeVeinBurstShape", () => {
       expect(value).toBeLessThanOrEqual(1);
       min = Math.min(min, value);
       max = Math.max(max, value);
-      // "Lit" = bright enough to read as a filament (above the dim halo
-      // floor): the fraction of the disc the vein channels actually cover.
+      // "Lit" = above the dim halo floor.
       if (value > 0.05) lit += 1;
     }
-    // The burst is a vein network: away from the cracks the shape falls to
-    // ~0 (no centre glow to prop up a floor), the bright filaments cover a
-    // sparse-but-substantial fraction, and the brightest veins are clearly
-    // brighter (structure, not a flat fill).
+    // Away from the cracks the shape falls to ~0 (no centre glow).
     expect(min).toBeLessThan(0.01);
     expect(max).toBeGreaterThan(0.1);
     expect(lit / samples).toBeGreaterThan(0.05);
@@ -101,8 +96,7 @@ describe("computeVeinBurstShape", () => {
   });
 
   it("fades to zero at the disc rim (soft edge, no hard circle)", () => {
-    // The shape is zero just inside the rim while it is nonzero at the
-    // centre (a soft falloff, not a step edge).
+    // Nonzero at the centre, zero just inside the rim (soft falloff).
     let centreMax = 0;
     for (let i = 0; i < 2000; i += 1) {
       const angle = Math.random() * Math.PI * 2;
@@ -139,15 +133,11 @@ describe("computeVeinBurstShape", () => {
       return max;
     };
 
-    // At ignition (front = 0) nothing is revealed yet and there is no centre
-    // glow: the whole disc is dark (the light has not swept out along the
-    // cracks). This is the behaviour the old centre source glow used to mask.
+    // At ignition (front = 0) the whole disc is dark.
     expect(computeVeinBurstShape(0, 0, 0, 0, R, 0)).toBe(0);
     expect(maxOuter(0)).toBe(0);
 
-    // Once the front has passed the rim (fully revealed), the channel is
-    // present out near the rim again (the wave of light swept outward along
-    // the cracks).
+    // Once the front has passed the rim the channel is present out near it.
     expect(maxOuter(1 + 2 * 0.18)).toBeGreaterThan(0.1);
   });
 });
@@ -167,39 +157,29 @@ describe("computeBurstSweep", () => {
     const litDuration = cycle * duty;
     // Just after ignition the front sits at the centre.
     expect(computeBurstSweep(phase + 0.01, cycle, duty, phase)).toBeLessThan(0.05);
-    // It is monotonic over the lit window (the front only moves outward).
+    // Monotonic over the lit window (the front only moves outward).
     let prev = 0;
     for (let i = 0; i <= 200; i += 1) {
       const v = computeBurstSweep(phase + (i / 200) * litDuration * 0.999, cycle, duty, phase);
       expect(v).toBeGreaterThanOrEqual(prev - 1e-9);
       prev = v;
     }
-    // The sweep ends at SWEEP_END of the lit window: the front has grown to
-    // 1 + SWEEP_BAND (the soft edge just touching the rim), and it keeps
-    // growing through the drain — the same uncapped front the shader feeds
-    // to the reveal.
+    // At SWEEP_END the front has grown to 1 + SWEEP_BAND and keeps growing.
     const sweepEnd = 1.5 / 4.5; // of the lit window
     expect(
       computeBurstSweep(phase + sweepEnd * litDuration, cycle, duty, phase)
     ).toBeCloseTo(1 + 0.18, 5);
     expect(computeBurstSweep(phase + 0.9 * litDuration, cycle, duty, phase)).toBeGreaterThan(1 + 0.18);
-    // And it is dark again after the lit window.
+    // Dark again after the lit window.
     expect(computeBurstSweep(phase + litDuration + 0.01, cycle, duty, phase)).toBe(0);
   });
 
   it("keeps the outer channel revealed once the front has passed the rim", () => {
-    // The shader computes front = (lit / SWEEP_END) * (1 + SWEEP_BAND) with no
-    // upper cap, and reveal over (front - band - dNorm). Once the front has
-    // passed the rim the outer channel stays fully revealed (the reveal is 1
-    // out there) — the fade-out is the separate radial drain, so the reveal
-    // itself does not go dark. The JS port must give the same composed shape:
-    // a capped front (stopped at 1) would not fully reveal the outer band.
+    // A capped front (stopped at 1) would not fully reveal the outer band.
     const front = computeBurstSweep(phase + 0.9 * cycle * duty, cycle, duty, phase);
     expect(front).toBeGreaterThan(1 + 0.18);
 
-    // The shape at a set of sample points out in the outer band, for a given
-    // front (drainFront 0 — nothing has drained yet, so the whole revealed
-    // network is lit).
+    // Sample points out in the outer band, drainFront 0.
     const R = 6;
     const points = Array.from({ length: 2000 }, () => {
       const angle = Math.random() * Math.PI * 2;
@@ -209,24 +189,19 @@ describe("computeBurstSweep", () => {
     const atFront = (f: number): number[] =>
       points.map(([x, z]) => computeVeinBurstShape(x, z, x, z, R, f));
     const maxOf = (v: number[]): number => Math.max(...v);
-    // The front past the rim gives the same fully-revealed shape as the
-    // uncapped state, and a brighter outer band than a front stopped at 1
-    // (which would leave the outer channel partly unrevealed).
+    // The front past the rim matches the uncapped state.
     expect(atFront(front)).toEqual(atFront(Number.POSITIVE_INFINITY));
     expect(maxOf(atFront(front))).toBeGreaterThan(maxOf(atFront(1)));
   });
 
   it("wraps to the previous cycle for t before the phase (matches the shader's mod)", () => {
-    // A sample before the phase wraps into the previous cycle's lit window:
-    // t = 1 → local 3 s → lit 0.667, well past the sweep end (0.333), so the
-    // front is fully out (past 1, still growing).
+    // A sample before the phase wraps into the previous cycle's lit window.
     expect(computeBurstSweep(1, 20, 4.5 / 20, 18)).toBeGreaterThan(1 + 0.18);
-    // A mid-sweep sample that wraps too (t = -1 → local 1 s → lit 0.222, in
-    // the middle of the sweep) is neither at the centre nor fully out.
+    // A mid-sweep sample that wraps too is neither at the centre nor fully out.
     const mid = computeBurstSweep(-1, 20, 4.5 / 20, 18);
     expect(mid).toBeGreaterThan(0);
     expect(mid).toBeLessThan(1);
-    // And a sample that wraps into the previous cycle's dark tail is dark.
+    // A sample that wraps into the previous cycle's dark tail is dark.
     expect(computeBurstSweep(8, 20, 4.5 / 20, 18)).toBe(0);
   });
 
@@ -244,39 +219,32 @@ describe("computeBurstPhase", () => {
   const phase = 5;
 
   it("is zero outside the burst's lit window", () => {
-    // Well before and after the pulse (and after its lit fraction ends) the
-    // burst is dark.
+    // Well before and after the pulse the burst is dark.
     expect(computeBurstPhase(0, cycle, duty, phase)).toBe(0);
     expect(computeBurstPhase(phase + 0.5 * cycle, cycle, duty, phase)).toBe(0);
     expect(computeBurstPhase(phase + 0.9 * cycle, cycle, duty, phase)).toBe(0);
   });
 
   it("is a one-shot pulse: quick rise to full brightness that holds for the window", () => {
-    // Scan the pulse over its lit window (the duty fraction of the cycle).
+    // Scan the pulse over its lit window.
     const litDuration = cycle * duty;
     const N = 400;
     const samples: number[] = [];
     for (let i = 0; i <= N; i += 1) {
       samples.push(computeBurstPhase(phase + (i / N) * litDuration, cycle, duty, phase));
     }
-    // It rises to full brightness and holds there for the rest of the window —
-    // the fade-out is the radial drain (computeBurstDrain), not a uniform
-    // brightness envelope, so there is no fade-down here.
+    // It rises to full brightness and holds — the fade-out is the radial drain.
     expect(Math.max(...samples)).toBe(1);
-    // Quick rise: it reaches half brightness within the first quarter of the
-    // lit window.
+    // Quick rise: half brightness within the first quarter of the window.
     const firstLit = samples.findIndex((v) => v >= 0.5);
     expect(firstLit).toBeGreaterThan(0);
     expect(firstLit).toBeLessThan(0.25 * N);
-    // It stays at full brightness through the window (no uniform fade-down):
-    // the last bright sample is the final one before the window's end, where
-    // the pulse goes dark (sample N lands exactly on the window end, which is
-    // already dark).
+    // It stays at full brightness through the window.
     const lastLit = N - [...samples].reverse().findIndex((v) => v >= 0.5);
     expect(lastLit).toBe(N - 1);
-    // And it ends dark (a one-shot flash, not a steady glow).
+    // Ends dark (a one-shot flash, not a steady glow).
     expect(samples[N]).toBe(0);
-    // The pulse is a sparse fraction of the cycle (most of the cycle is dark).
+    // The pulse is a sparse fraction of the cycle.
     const wholeCycle: number[] = [];
     for (let i = 0; i <= 400; i += 1) {
       wholeCycle.push(computeBurstPhase(phase + (i / 400) * cycle, cycle, duty, phase));
@@ -287,12 +255,9 @@ describe("computeBurstPhase", () => {
   });
 
   it("wraps to the previous cycle for t before the phase (matches the shader's mod)", () => {
-    // GLSL's `mod` wraps a negative offset into the previous cycle, so a
-    // sample before the phase falls into the tail of the pulse that started
-    // in the previous cycle (the JS `%` would have kept the sign and gone
-    // dark instead).
+    // GLSL's `mod` wraps a negative offset into the previous cycle.
     expect(computeBurstPhase(1, 20, 0.5, 18)).toBe(1);
-    // And a sample that wraps into the previous cycle's dark tail is dark.
+    // A sample that wraps into the previous cycle's dark tail is dark.
     expect(computeBurstPhase(8, 20, 0.5, 18)).toBe(0);
   });
 
@@ -321,8 +286,7 @@ describe("computeBurstDrain", () => {
     // Nothing has drained while the light is still sweeping out.
     expect(computeBurstDrain(phase + 0.2 * sweepEnd * litDuration, cycle, duty, phase)).toBe(0);
     expect(computeBurstDrain(phase + sweepEnd * litDuration, cycle, duty, phase)).toBe(0);
-    // It is monotonic over the drain part of the window (the front only moves
-    // outward).
+    // Monotonic over the drain part of the window.
     let prev = 0;
     for (let i = 0; i <= 200; i += 1) {
       const lit = sweepEnd + (i / 200) * (1 - sweepEnd) * 0.999;
@@ -330,8 +294,7 @@ describe("computeBurstDrain", () => {
       expect(v).toBeGreaterThanOrEqual(prev - 1e-9);
       prev = v;
     }
-    // By the end of the lit window the front has grown to 1 + FADE_BAND (the
-    // soft edge just past the rim, so even the rim has drained).
+    // By the end of the lit window the front has grown to 1 + FADE_BAND.
     expect(
       computeBurstDrain(phase + 0.999 * litDuration, cycle, duty, phase)
     ).toBeLessThanOrEqual(1 + 0.35);
@@ -341,11 +304,7 @@ describe("computeBurstDrain", () => {
   });
 
   it("drains the centre before the rim (the darkness travels outward)", () => {
-    // A sample mid-drain: the darkness has travelled outward from the centre,
-    // so the central band has already drained while the outer band still holds
-    // light. Compare the brightest crack value in a central band against an
-    // outer band (the network is sparse, so exact points would not reliably
-    // land on a filament).
+    // Compare the brightest crack value in a central band against an outer band.
     const litDuration = cycle * duty;
     const sweepEnd = 1.5 / 4.5;
     const lit = sweepEnd + 0.5 * (1 - sweepEnd);
@@ -362,15 +321,12 @@ describe("computeBurstDrain", () => {
       }
       return max;
     };
-    // The central band has drained (dim) while the outer band still holds
-    // light — the darkness travels from the centre outward, the edges last.
+    // The central band has drained while the outer band still holds light.
     expect(maxIn(0, 0.2)).toBeLessThan(maxIn(0.7, 0.9));
   });
 
   it("wraps to the previous cycle for t before the phase (matches the shader's mod)", () => {
-    // A sample before the phase wraps into the previous cycle's lit window:
-    // t = 1 → local 3 s → lit 0.667, past the sweep end, so the drain has
-    // started (front > 0).
+    // A sample before the phase wraps into the previous cycle's lit window.
     expect(computeBurstDrain(1, 20, 4.5 / 20, 18)).toBeGreaterThan(0);
     // A sample that wraps into the previous cycle's dark tail is dark.
     expect(computeBurstDrain(8, 20, 4.5 / 20, 18)).toBe(0);

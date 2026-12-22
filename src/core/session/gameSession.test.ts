@@ -49,8 +49,7 @@ import { gameEvents } from "../../utils/eventEmitter";
 import { createGameSession } from "./gameSession";
 import type { SimulationFrame } from "./types";
 
-// The session's `startRun` loads the difficulty config (a shared in-flight
-// promise), so the test serves the real file like the app serves it.
+// `startRun` loads the difficulty config; the test serves the real file.
 const rawDifficultyConfig = readFileSync(
   "public/configs/difficulty.json",
   "utf-8"
@@ -162,10 +161,8 @@ const clearWorld = () => {
   projectileActions(testWorld).clearProjectiles();
   worldBaseActions(testWorld).removeBase();
   statsActions(testWorld).endRunStats();
-  // The wave system's per-run entities (the IsRun, the IsWave, the pending
-  // spawns, the portals) leak across tests on the shared `testWorld` too:
-  // clear the portals first (their `SpawnsFrom` spawns cascade), then sweep
-  // the rest — mirroring the session's `clearRunState`.
+  // Clear the portals first (their `SpawnsFrom` spawns cascade), mirroring
+  // the session's `clearRunState`.
   runActions(testWorld).endRun();
   portalActions(testWorld).clearPortals();
   waveActions(testWorld).resetWaveState();
@@ -199,8 +196,6 @@ describe("createGameSession lifecycle", () => {
 
     expect(useGameStore.getState().gameStatus).toBe("playing");
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(true);
-    // The run's money balance lives on the `IsRun` entity now (the level
-    // store no longer mirrors it).
     expect(testWorld.queryFirst(IsRun)?.get(Money)?.balance).toBe(100);
     expect(testWorld.queryFirst(isBase)?.get(HealthInfo)).toMatchObject({
       currentHealth: 37,
@@ -222,12 +217,8 @@ describe("createGameSession lifecycle", () => {
 
     await session.startRun("level_1");
 
-    // The level's pre-placed towers land on the session's world (testWorld)
-    // alongside the run's enemies.
     expect(testWorld.query(IsTower)).toHaveLength(2);
-    // The run reset the shared counter to 1, then the level's two pre-placed
-    // towers must have pushed it past their max — the first player-placed
-    // tower is id 3, not 1 (which would collide with the pre-placed tower).
+    // The counter must be pushed past the pre-placed towers' max.
     expect(towerIds.getNextId()).toBe(3);
   });
 
@@ -238,8 +229,6 @@ describe("createGameSession lifecycle", () => {
     session.tick(frame);
     const firstRunEnemyId = getEnemySnapshots(testWorld)[0].id;
 
-    // A projectile in flight when the run restarts: the restart must tear the
-    // projectile entities down with the run.
     projectileActions(testWorld).spawnProjectile({
       id: 999,
       towerId: 1,
@@ -262,8 +251,6 @@ describe("createGameSession lifecycle", () => {
     effectActions(testWorld).spawnEffect([0, 0, 0], "#fff", "spawn");
     effectActions(testWorld).requestSpawnEffect([0, 0, 0], "#fff", "end");
     testWorld.spawn(moneyEarnedRequest({ amount: 9 }));
-    // The run's upgrade pick stack rides the run entity now: seed a pick so
-    // the restart must tear it down with the run.
     const runEntity = testWorld.queryFirst(IsRun);
     runEntity?.set(UpgradeStack, ["armored"]);
 
@@ -274,10 +261,7 @@ describe("createGameSession lifecycle", () => {
     expect(testWorld.query(IsEffect)).toHaveLength(0);
     expect(testWorld.query(spawnEffectRequest)).toHaveLength(0);
     expect(testWorld.query(moneyEarnedRequest)).toHaveLength(0);
-    // A fresh run's stack is empty (the old run's pick died with its entity).
     expect(testWorld.queryFirst(IsRun)?.get(UpgradeStack)).toEqual([]);
-    // The run's wave counter lives on the `IsRun` entity now (the wave
-    // system and the wave actions read/write it from the world).
     expect(
       testWorld.queryFirst(IsRun)?.get(WaveCounter)?.currentWave ?? 0
     ).toBe(0);
@@ -291,10 +275,8 @@ describe("createGameSession lifecycle", () => {
   });
 
   it("sweeps the previous run's pending receipts at the run boundary", async () => {
-    // The sink drains receipts only at the end of a tick, so a boundary
-    // crossed before the next tick (startWave -> restartRun) must not leak
-    // the pending receipts into the fresh run: the new run's first fold would
-    // count them as its own (wavesStarted 1 while currentWave 0).
+    // A boundary crossed before the next tick must not leak pending receipts
+    // into the fresh run.
     const { session } = makeSession();
     await session.startRun("level_1");
     session.startWave();
@@ -330,9 +312,7 @@ describe("createGameSession lifecycle", () => {
 
     const starting = session.startRun("level_1");
 
-    // The scene/camera mount on "playing", and they must mount while the level
-    // store is still reset so the camera's first frames see the same framing
-    // as before the session refactor.
+    // The scene mounts on "playing" while the level store is still reset.
     expect(session.isRunStarting).toBe(true);
     expect(useGameStore.getState().gameStatus).toBe("playing");
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
@@ -343,8 +323,6 @@ describe("createGameSession lifecycle", () => {
 
     expect(session.isRunStarting).toBe(false);
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(true);
-    // The level's statics live on the world's `IsLevel` entity now (the store
-    // keeps no mirror), so the load's grid size is read off the entity.
     expect(getLevel(testWorld)?.gridSize).toBe(8);
     expect(testWorld.queryFirst(isBase)).toBeDefined();
   });
@@ -378,9 +356,7 @@ describe("createGameSession lifecycle", () => {
     resolveLevel(makeLevel());
     await expect(starting).resolves.toBe(false);
 
-    // The stale load must not populate the level after disposal (e.g. the
-    // page was unmounted mid-start), and the caller can tell the run was not
-    // applied so it skips run-specific follow-up (e.g. a stress base).
+    // The stale load must not populate the level after disposal.
     expect(session.isRunStarting).toBe(false);
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
     expect(testWorld.queryFirst(isBase)).toBeUndefined();
@@ -389,7 +365,6 @@ describe("createGameSession lifecycle", () => {
   it("reports that an unapplied restart left no base behind", async () => {
     const { session } = makeSession();
 
-    // No run has started, so a restart cannot apply one.
     await expect(session.restartRun()).resolves.toBe(false);
     expect(testWorld.queryFirst(isBase)).toBeUndefined();
   });
@@ -448,7 +423,6 @@ describe("createGameSession pipeline integration", () => {
     session.startWave();
     session.tick(frame); // the single enemy spawns
 
-    // The wave clears when its only enemy is gone.
     enemyActions(testWorld).removeEnemy(
       getEnemySnapshots(testWorld)[0].id,
       false
@@ -457,17 +431,10 @@ describe("createGameSession pipeline integration", () => {
     session.tick({ ...frame, simulationTimeSeconds: 2 });
     offWin();
 
-    // The wave system raised `requestWin` and the pipeline resolved it in the
-    // very same pass: the status flipped, the run's terminal stats were
-    // marked ended, and `GAME_WON` fired — a no-op `runWinSystem` would leave
-    // the status "playing" and the request still on the run entity.
     expect(useGameStore.getState().gameStatus).toBe("won");
     expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(false); // consumed by the win system
     expect(testWorld.queryFirst(IsStats, RunEnded)).toBeUndefined(); // run end flushed the terminal tag
-    // The kill total is derived from the stats entity's per-tower-type
-    // breakdown (the old store mirror is gone). This enemy was removed by a
-    // direct `removeEnemy` (no tower hit), so no kill is attributed — the
-    // end screen's count tracks tower-attributed kills only.
+    // No tower hit, so no kill is attributed.
     const killsByTowerType = testWorld
       .queryFirst(IsStats)
       ?.get(KillsByTowerType);
@@ -511,9 +478,7 @@ describe("createGameSession level progression", () => {
   });
 
   it("marks the level beaten on a win", async () => {
-    // A level above the default index (level_2 = registry index 1): the
-    // assertion distinguishes "completed" from the empty-storage state (-1),
-    // which a level_1 (index 0) run could not.
+    // level_2 (index 1) distinguishes "completed" from the empty state (-1).
     const { session } = makeSession();
     await session.startRun("level_2");
     expect(getBeatenLevelIndex()).toBe(-1); // unchanged before any progress
@@ -544,9 +509,7 @@ describe("createGameSession level progression", () => {
   });
 
   it("does not mark the level beaten on the first tick of a run", async () => {
-    // The build-phase run is "playing" with no win request: the record must
-    // not advance before the win actually resolves (a run started above the
-    // stored index must not unlock anything on its first tick).
+    // The record must not advance before the win actually resolves.
     const { session } = makeSession();
     await session.startRun("level_2");
     session.tick(frame);

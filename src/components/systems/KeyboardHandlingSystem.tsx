@@ -44,7 +44,7 @@ export const KeyboardHandlingSystem = ({
     setSelectedTowerTypeToPlaceSelector
   );
   const towerTypes = useGameStore(towerTypesSelector);
-  // The run's money balance lives on the world (the run entity), like the HUD.
+  // The run's money balance lives on the world.
   const runEntity = useQueryFirst(IsRun);
   const money = useTrait(runEntity, Money)?.balance ?? 0;
 
@@ -55,7 +55,6 @@ export const KeyboardHandlingSystem = ({
   const selectedTower = useSelectedTower();
   const { selectTower } = useActions(towerActions);
 
-  // Game controls
   useEffect(() => {
     if (gameStatus === "menu") {
       return;
@@ -100,11 +99,7 @@ export const KeyboardHandlingSystem = ({
         gameStatus === "playing" ||
         gameStatus === "paused"
       ) {
-        // Tower hotkeys: select the tower bound to the pressed slot (same
-        // order the shop renders), or deselect it when it is already selected
-        // — mirroring the shop row's click toggle.
-        // Auto-repeat must not toggle or replay the denial feedback while the
-        // key is held (the camera handler keeps its own held-key behavior).
+        // Auto-repeat must not toggle or replay the denial feedback.
         if (e.repeat) {
           return;
         }
@@ -119,13 +114,10 @@ export const KeyboardHandlingSystem = ({
           if (towerType) {
             e.preventDefault();
             if (selectedTowerType === towerType) {
-              // Deselecting the already-selected tower is always allowed —
-              // even when funds dropped below its cost after a purchase.
+              // Deselecting is always allowed, even if funds dropped below cost.
               setSelectedTowerType(null);
             } else {
-              // An unaffordable tower is never selected: play the same
-              // denial feedback the shop button gives (row shake + camera
-              // shake + cue), instead of selecting it.
+              // An unaffordable tower is never selected: play the shop's denial feedback.
               const cfg = towerTypes?.[towerType];
               if (cfg && money < cfg.cost) {
                 gameEvents.emit(GameEvent.UI_ACTION_DENIED, {

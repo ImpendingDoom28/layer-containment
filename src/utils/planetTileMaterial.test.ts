@@ -4,9 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createPlanetTileMaterial } from "./planetTileMaterial";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
-// three r183 no longer exports the old `Shader` type; onBeforeCompile now
-// receives WebGLProgramParametersWithUniforms. The tests only need the three
-// mutable fields the hook patches.
+// three r183 dropped the old `Shader` type; the tests only need these fields.
 type ShaderStub = Pick<
   WebGLProgramParametersWithUniforms,
   "uniforms" | "vertexShader" | "fragmentShader"
@@ -43,8 +41,7 @@ describe("createPlanetTileMaterial", () => {
     expect(mat.customProgramCacheKey).toBeDefined();
     const key = mat.customProgramCacheKey?.();
     expect(key).toBe("planet_tile");
-    // The tint extremes and half-height are uniforms, not program source: all
-    // tiles share one program.
+    // Tint/half-height are uniforms, not program source: all tiles share one program.
     const otherMat = createPlanetTileMaterial({
       ...sampleParams,
       tileHalfHeight: 0.75,
@@ -69,9 +66,7 @@ describe("createPlanetTileMaterial", () => {
       {} as WebGLRenderer
     );
 
-    // The shared planet field is inlined verbatim, and sampled in world XZ
-    // (the vertex shader carries the world position), so adjacent tiles and
-    // the ground sphere form one continuous surface.
+    // Field inlined verbatim, sampled in world XZ — one continuous surface.
     expect(shader.fragmentShader).toContain(TERRAIN_NOISE_GLSL);
     expect(shader.vertexShader).toContain("vPlanetWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
     expect(shader.fragmentShader).toContain("varying vec3 vPlanetWorldPos;");
@@ -81,8 +76,7 @@ describe("createPlanetTileMaterial", () => {
     expect(shader.uniforms["uRegolithHighlight"]).toBeDefined();
     expect(shader.uniforms["uRegolithShadow"]).toBeDefined();
 
-    // Top-face mask plus the side-face local-Y gradient (the slab's edges
-    // darken toward the base).
+    // Top-face mask plus the side-face local-Y gradient.
     expect(shader.fragmentShader).toContain("vPlanetTop");
     expect(shader.fragmentShader).toContain("vPlanetLocalY");
 
@@ -92,15 +86,12 @@ describe("createPlanetTileMaterial", () => {
     expect(shader.fragmentShader).toContain("uRegolithHighlight, speckle * 0.16");
     expect(shader.fragmentShader).toContain("uRegolithShadow, grit * 0.22");
 
-    // Roughness: a matte ground whose grain breathes the specular slightly.
+    // Roughness: grain breathes the specular slightly.
     expect(shader.fragmentShader).toContain(
       "roughnessFactor *= 0.92 + 0.08 * ( 0.5 + rGrain * 0.5 );"
     );
 
-    // Bump: two height fields tilt the normal — the coarse relief (the
-    // low-frequency tone field as a height map) and the fine grain (the FBM's
-    // closed-form gradient), the tilt strength riding a uniform shared with
-    // the exposed ring.
+    // Bump: two height fields tilt the normal; the strength is a shared uniform.
     expect(shader.uniforms["uReliefStrength"]).toBeDefined();
     expect(shader.fragmentShader).toContain(
       "reliefWorldGrad = terrainFbmGradient( bp * 0.35 + vec2( 4.7, 9.1 ) ) * 0.35"
@@ -133,16 +124,13 @@ describe("createPlanetTileMaterial", () => {
       {} as WebGLRenderer
     );
 
-    // The crack tint/width/darkness ride uniforms (one program for every tile).
+    // Crack tint/width/darkness ride uniforms (one program for every tile).
     expect(shader.uniforms["uCrackColor"]).toBeDefined();
     expect(shader.uniforms["uCrackWidth"]).toBeDefined();
     expect(shader.uniforms["uCrackDarkness"]).toBeDefined();
 
-    // The tile tops carry the same crack field as the ground sphere, sampled
-    // in world XZ, so the cracks run continuously across the board rim. The
-    // field is computed once at main() scope and reused by the roughness chunk
-    // (the expensive crack evaluation is not paid per chunk; a finite-difference
-    // normal tilt was too costly to keep under software GL).
+    // Same crack field as the ground sphere (world XZ); computed once at
+    // main() scope — a normal tilt was too costly under software GL.
     expect(shader.fragmentShader).toContain(
       "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );"
     );

@@ -7,13 +7,8 @@ export type BossInfo = {
   name: string;
   health: number;
   maxHealth: number;
-  /**
-   * Present while the boss carries the Phantom phase behavior (`EnemyPhase`).
-   * `isPhased` is the live invulnerability flag (the bar shows the phased
-   * state + the countdown to the next flip); `nextTransitionAt` is the
-   * pause-adjusted simulation timestamp of that flip (`-1` before the Phase
-   * System's first pass has baselined it).
-   */
+  /** `nextTransitionAt` is the pause-adjusted flip timestamp (`-1` before the
+   *  Phase System's first pass baselines it). */
   phase?: {
     isPhased: boolean;
     nextTransitionAt: number;
@@ -21,11 +16,8 @@ export type BossInfo = {
 };
 
 /**
- * The active level boss: the first live entity carrying `IsBoss` (at most one
- * exists at a time — the boss bar shows it while it is on the field and hides
- * it once it dies). `null` when no boss is present. Reads the `EnemyState`
- * directly, so the bar's health tracks the boss without re-rendering the
- * scene.
+ * The first live `IsBoss` entity (`null` when none). Reads `EnemyState`
+ * directly, so the bar tracks health without re-rendering the scene.
  */
 export const useBossInfo = (): BossInfo | null => {
   const boss = useQueryFirst(IsBoss);

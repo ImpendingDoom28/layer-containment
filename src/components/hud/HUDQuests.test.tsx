@@ -65,14 +65,11 @@ const COUNTERS: QuestCountersData = {
   totalGoldEarned: 0,
 };
 
-// The quest config (static level data) and the live counters (per-run data)
-// now live on the world — the level entity and the per-run quest entity — so
-// the test seeds the `testWorld` and reads the component off it.
+// The quest config and the live counters live on the world's level and quest entities.
 const setQuestConfig = (quests: QuestConfig[]): void => {
   const level = testWorld.queryFirst(IsLevel);
   if (!level) {
-    // Spawn with the trait inline (the level entity always carries it); a
-    // tag-only spawn leaves the AoS store unallocated, so it cannot be set.
+    // A tag-only spawn leaves the AoS store unallocated.
     testWorld.spawn(IsLevel, LevelQuests(quests));
   } else {
     level.set(LevelQuests, quests);
@@ -150,14 +147,12 @@ describe("HUDQuests", () => {
     mount();
     const main = container.querySelector('[data-testid="quests-main"]');
     const bonus = container.querySelector('[data-testid="quests-additional"]');
-    // Main section holds the two non-additional quests; bonus the two additional.
     expect(main?.querySelectorAll('[data-testid^="quest-row-"]').length).toBe(
       2
     );
     expect(bonus?.querySelectorAll('[data-testid^="quest-row-"]').length).toBe(
       2
     );
-    // The bonus section sits below the main one in the DOM.
     expect(
       main!.compareDocumentPosition(bonus!) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
@@ -165,22 +160,18 @@ describe("HUDQuests", () => {
 
   it("shows current/target per quest and marks completed ones", () => {
     mount();
-    // start-2-waves: 2/2 complete (wavesStarted reached).
     const startRow = container.querySelector(
       '[data-testid="quest-row-start-2-waves"]'
     );
     expect(startRow?.textContent).toContain("2/2");
-    // hold-front (leaks cap): 0 leaks, cap 3 -> 3/3 complete.
     const holdRow = container.querySelector(
       '[data-testid="quest-row-hold-front"]'
     );
     expect(holdRow?.textContent).toContain("3/3");
-    // kill-3-tanks: 3/3 complete.
     const tankRow = container.querySelector(
       '[data-testid="quest-row-kill-3-tanks"]'
     );
     expect(tankRow?.textContent).toContain("3/3");
-    // place-2-towers: 1/2 not complete.
     const placeRow = container.querySelector(
       '[data-testid="quest-row-place-2-towers"]'
     );
@@ -198,14 +189,12 @@ describe("HUDQuests", () => {
 
   it("exposes each quest's state as localized text in the accessible name", () => {
     mount();
-    // kill-3-tanks is complete -> "... — Completed".
     const tankBox = container
       .querySelector('[data-testid="quest-row-kill-3-tanks"]')
       ?.querySelector("button");
     expect(tankBox?.getAttribute("aria-label")).toBe(
       "Defeat 3 Tankee — Completed"
     );
-    // place-2-towers is open (1/2) -> "... — In progress".
     const placeBox = container
       .querySelector('[data-testid="quest-row-place-2-towers"]')
       ?.querySelector("button");
@@ -220,7 +209,6 @@ describe("HUDQuests", () => {
       .querySelector('[data-testid="quest-row-start-2-waves"]')
       ?.querySelector("p");
     expect(startLabel?.className).toContain("line-through");
-    // An incomplete quest is not struck through.
     const placeLabel = container
       .querySelector('[data-testid="quest-row-place-2-towers"]')
       ?.querySelector("p");
@@ -241,7 +229,6 @@ describe("HUDQuests", () => {
 
   it("reflects quest progress updates from the counters", () => {
     mount();
-    // Bump towersPlaced to 2 -> place-2-towers completes.
     act(() => {
       setCounters({ towersPlaced: 2 });
     });
@@ -268,13 +255,11 @@ describe("HUDQuests", () => {
       '[data-testid="quest-row-hold-front"]'
     );
     expect(holdRow?.getAttribute("data-state")).toBe("failed");
-    // The checkbox shows the failed state instead of a check.
     expect(holdRow?.querySelector('[data-state="failed"]')).not.toBeNull();
   });
 
   it("keeps a deferred leak cap open mid-run even while the cap holds", () => {
     mount();
-    // hold-front is deferred (level 1): holding the cap is not yet a win.
     const holdRow = container.querySelector(
       '[data-testid="quest-row-hold-front"]'
     );
@@ -287,18 +272,14 @@ describe("HUDQuests", () => {
     act(() => {
       setCounters({ runOver: true });
     });
-    // place-2-towers was the only incomplete quest (1/2) -> now failed.
     const placeRow = container.querySelector(
       '[data-testid="quest-row-place-2-towers"]'
     );
     expect(placeRow?.getAttribute("data-state")).toBe("failed");
-    // The completed quests stay complete, not failed.
     const startRow = container.querySelector(
       '[data-testid="quest-row-start-2-waves"]'
     );
     expect(startRow?.getAttribute("data-state")).toBe("complete");
-    // hold-front is deferred: a lost run means the line was not held to the
-    // end, so the still-open cap quest fails (it is not "complete" anymore).
     const holdRow = container.querySelector(
       '[data-testid="quest-row-hold-front"]'
     );
@@ -315,7 +296,6 @@ describe("HUDQuests", () => {
     );
     expect(placeRow?.getAttribute("data-state")).toBe("open");
     expect(placeRow?.querySelector('[data-state="failed"]')).toBeNull();
-    // The deferred leak cap completes on the win (the line was held to the end).
     const holdRow = container.querySelector(
       '[data-testid="quest-row-hold-front"]'
     );

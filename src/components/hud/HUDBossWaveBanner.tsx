@@ -21,25 +21,10 @@ type BannerState = {
 };
 
 /**
- * A one-shot "BOSS WAVE" flash shown when a boss wave starts. Reads the
- * active wave's number (the `IsWave` entity's `WaveProgress`) and the level's
- * boss (the `IsLevel` entity's `LevelBoss`) from the world, and when the
- * active wave is one of the level's boss waves it mounts a centered banner
- * that plays a fade-in/hold/fade-out animation once (the inner element is
- * keyed so the animation restarts on each boss wave) and unmounts itself
- * after the animation completes. It does not block camera input
- * (`pointer-events-none`).
- *
- * Deriving the trigger from world state (the wave entity) instead of the
- * `WAVE_STARTED` event keeps the banner free of the event bus: the world is
- * the source of truth for "which wave is active", and the banner just reacts
- * to it being a boss wave. The "already announced for this wave" memory is
- * the `BossWaveAnnounced` tag on the wave entity, not this component's state:
- * the game menu unmounts and remounts this component while a wave is active,
- * and an in-component ref would replay the banner for the same wave after a
- * remount. The tag lives with the wave (a fresh entity per wave, destroyed at
- * the wave's end), so a new boss wave announces again and a menu round-trip
- * does not.
+ * One-shot "BOSS WAVE" flash on a boss wave, derived from world state (not the
+ * event bus). The `BossWaveAnnounced` tag on the wave entity — not component
+ * state — is the across-remount memory: a menu round-trip does not replay the
+ * banner, a new boss wave announces again.
  */
 export const HUDBossWaveBanner: FC = () => {
   const { t } = useTranslation();

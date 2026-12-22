@@ -2,21 +2,13 @@ import type { EnemyUpgradeId, EnemyUpgradeStackTier } from "../core/types/game";
 
 import { countUpgradePicks } from "./enemyUpgradeTierEffects";
 
-/**
- * One visual cluster per upgrade the enemy carries: the upgrade id plus how
- * many times it was picked (1-3), which is the glyph count the enemy shows.
- */
+/** One visual cluster per upgrade: the id plus its pick count (1-3). */
 export type UpgradeStack = {
   id: EnemyUpgradeId;
   tier: EnemyUpgradeStackTier;
 };
 
-/**
- * Derives the per-upgrade pick stacks from the full pick stack, preserving
- * first-pick order. `tier` is the number of times the upgrade was picked
- * (capped at 3), so the tier-1 visual is exactly one glyph and each further
- * pick adds one more.
- */
+/** Derives per-upgrade pick stacks from the full stack, preserving order. */
 export const getUpgradeStacks = (
   stack: readonly EnemyUpgradeId[]
 ): UpgradeStack[] => {

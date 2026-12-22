@@ -1,13 +1,6 @@
 /**
- * A/B attribution harness: measures the stress scene's frame rate with each
- * visual layer hidden, so we can attribute frame time to specific scene parts.
- *
- * Usage: node stress/scripts/attribute-layers.mjs
- *
- * Prints a table: layer | draw calls (visible/hidden) | triangles | FPS.
- *
- * Requires the stress scene to expose `window.__stressScene` /
- * `window.__stressGl` (see SceneDebugBridge in stress/app).
+ * A/B attribution harness: measures frame rate with each visual layer hidden
+ * to attribute frame time to specific scene parts.
  */
 import { chromium } from "@playwright/test";
 
@@ -27,7 +20,6 @@ const LAYERS = [
 const readOverlay = async (page) =>
   (await page.getByTestId("stress-stats-overlay").textContent()) ?? "";
 
-// Measures rAF FPS + three.js gl.info over `seconds` of steady rendering.
 const measure = async (page, seconds) => {
   return page.evaluate(async (secs) => {
     const gl = window.__stressGl;
@@ -57,9 +49,7 @@ const measure = async (page, seconds) => {
   }, seconds);
 };
 
-// Collects long-task (main-thread blocking) entries over `seconds` of
-// rendering: a proxy for CPU (JS) cost. If long-task time per frame is high,
-// JS is the bottleneck; if it is low, the GPU/present is.
+// Long-task time per frame is a proxy for CPU (JS) cost.
 const measureLongTasks = async (page, seconds) => {
   return page.evaluate(async (secs) => {
     const entries = [];

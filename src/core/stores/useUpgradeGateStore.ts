@@ -3,13 +3,8 @@ import { create } from "zustand";
 import type { EnemyUpgradeId } from "../types/game";
 
 /**
- * The view-side mirror of the upgrade gate's pending offer. The simulation
- * raises the gate as a world receipt (drained onto the bus as
- * `UPGRADE_GATE_OPENED`); this store keeps the catalog + drawn choices so the
- * panel can reopen after a remount (the player presses Escape while the gate
- * is open, `GamePage` unmounts the panel, and the receipt is already gone).
- * Scoped to the run: cleared on run reset / leaving the run, never across a
- * restart.
+ * The view-side mirror of the upgrade gate's pending offer, kept so the panel can
+ * reopen after a remount (the receipt is gone by then). Scoped to the run.
  */
 type UpgradeGateStoreState = {
   pendingGateCatalog: EnemyUpgradeId[] | null;

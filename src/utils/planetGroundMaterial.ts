@@ -80,6 +80,13 @@ export const createPlanetGroundMaterial = (
       value: params.reliefStrength ?? 0.9,
     };
 
+    // The regolith field is sampled in the sphere's OWN (object) space, not
+    // world space: the surface texture then turns WITH the sphere when it
+    // rotates (the main menu spins the planet beneath a stationary camera),
+    // instead of staying pinned to the world. The sphere is centred on the
+    // origin with no rotation or scale of its own, so its object space is the
+    // surface's natural frame — a tile top and the ring still read as one
+    // continuous field because both sample the same object-space positions.
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
       `#include <common>
@@ -89,7 +96,7 @@ varying vec3 vPlanetWorldPos;`
     shader.vertexShader = shader.vertexShader.replace(
       "#include <project_vertex>",
       `#include <project_vertex>
-vPlanetWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`
+vPlanetWorldPos = transformed;`
     );
 
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -105,11 +112,13 @@ varying vec3 vPlanetWorldPos;
 ${TERRAIN_NOISE_GLSL}`
     );
 
-    // Color: the tile regolith field at the sphere's own world position
-    // (offset from the tile tops' sample points) — the exact same treatment
-    // as the tile tops, so the ring and the board are one color; the crack
-    // lines carve the surface recessed (a dark mix toward the crack tint,
-    // kept narrow) on top of it.
+    // Color: the tile regolith field at the sphere's own (object) position —
+    // the exact same treatment as the tile tops, so the ring and the board are
+    // one color; the crack lines carve the surface recessed (a dark mix toward
+    // the crack tint) on top of it. The crack field is widened on the exposed
+    // ring so the planet's rotation reads: the surface is a near-uniform
+    // regolith field, and without visible features the spin is invisible even
+    // though the geometry turns. The board tiles keep their narrow cracks.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>
@@ -120,7 +129,7 @@ ${TERRAIN_NOISE_GLSL}`
 // runners (the Playwright suite ran past its job budget). The recesses read
 // through the colour and roughness alone; a finite-difference normal tilt was
 // too costly to keep.
-float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
+float crackField = planetCrackField( vPlanetWorldPos.xz * 1.1 );
 {
 	vec2 gp = vPlanetWorldPos.xz;
 	float mottle = terrainFbm( gp * 0.9 );
@@ -129,9 +138,25 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 	float speckle = smoothstep( 0.32, 0.46, terrainValueNoise( gp * 14.0 ) );
 	float grit = smoothstep( 0.36, 0.5, terrainValueNoise( gp * 26.0 + vec2( 3.7, 9.2 ) ) );
 	float seam = smoothstep( 0.47, 0.5, abs( terrainValueNoise( gp * 4.5 + vec2( 7.3, 1.9 ) ) ) );
+	// Large-scale surface features so the planet's rotation reads. The disc is
+	// ~700 units across while every fine field here is ~1 unit, which averages
+	// to a uniform colour at this scale and made the spin invisible. Two
+	// low-frequency fields (features ~40-120 units across) turn with the
+	// sphere: a broad tonal mottling and a few distinct dark basins, so the
+	// surface visibly sweeps as the planet rotates.
+	float broadTone = terrainFbm( gp * 0.05 + vec2( 2.3, 5.1 ) );
+	float basin = smoothstep( 0.15, 0.45, terrainFbm( gp * 0.03 + vec2( 8.9, 1.7 ) ) );
 	vec3 reg = diffuseColor.rgb;
 	reg *= 0.92 + 0.16 * ( 0.5 + mottle * 0.6 + grain * 0.4 );
 	reg *= 1.0 + tone * 0.12;
+	// The broad tonal mottling is pushed hard so the planet's rotation reads:
+	// the disc is ~700 units across and every fine field is ~1 unit, which
+	// averages to a flat colour at this scale. A ±0.8 brightness sweep over
+	// ~40-120-unit features turns with the sphere and is clearly visible.
+	reg *= 1.0 + broadTone * 0.8;
+	// The basins darken the surface toward the regolith shadow tint, giving the
+	// rotating planet a few readable dark patches instead of a flat disc.
+	reg = mix( reg, uRegolithShadow, basin * 0.7 );
 	reg = mix( reg, uRegolithHighlight, speckle * 0.16 );
 	reg = mix( reg, uRegolithShadow, grit * 0.22 );
 	reg *= 1.0 - seam * 0.18;
@@ -139,7 +164,9 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 	// already computed above, stands in for a second crack sample), carved
 	// as recesses on top of the ring's board-matched color: a zero mask
 	// keeps the regolith, a full mask darkens toward the crack tint.
-	float crackMask = smoothstep( 0.0, uCrackWidth, crackField ) * smoothstep( -0.1, 0.35, tone );
+	// The exposed ring's cracks are widened (a larger crack width) so the
+	// planet's rotation reads against the near-uniform regolith.
+	float crackMask = smoothstep( 0.0, uCrackWidth * 4.0, crackField ) * smoothstep( -0.1, 0.35, tone );
 	reg = mix( reg, reg * ( 1.0 - uCrackDarkness ) + uCrackColor * 0.08, crackMask );
 	diffuseColor.rgb = reg;
 }`

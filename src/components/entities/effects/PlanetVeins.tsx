@@ -65,14 +65,20 @@ const FADE_BAND = 0.35;
 
 const VEIN_VERTEX_SHADER = /* glsl */ `
 varying vec3 vDir;
-varying vec3 vWorldPos;
+varying vec3 vLocalPos;
 
 void main() {
   // The mesh is a sphere centred on the planet, so the normalised local
   // position is the surface direction (1 at the north pole, 0 at the
   // horizon's up component).
   vDir = normalize(position);
-  vWorldPos = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
+  // The crack network is sampled in the sphere's OWN (object) space, matching
+  // the ground regolith (which also samples object space), so the pulses light
+  // exactly the cracks the surface carved AND the whole network turns with the
+  // sphere when the main menu spins the planet. A world-space sample would pin
+  // the cracks to the world and let the pulses slide across the surface as it
+  // rotates.
+  vLocalPos = position;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
@@ -100,7 +106,7 @@ uniform float uCrackSoftness;
 uniform float uPeak;
 
 varying vec3 vDir;
-varying vec3 vWorldPos;
+varying vec3 vLocalPos;
 
 ${TERRAIN_NOISE_GLSL}
 
@@ -143,13 +149,14 @@ void main() {
     if (lit >= 1.0) continue;
     float ignite = lit < uRiseEnd ? smoothstep(0.0, uRiseEnd, lit) : 1.0;
 
-    // The planet's crack field, sampled in world XZ at the same scale as the
-    // regolith shaders, so the pulse lights exactly the cracks the surface
-    // carved — the glow rides through the recesses, not on top of them. The
-    // field is softened over uCrackSoftness so it reads as light diffusing
-    // through the rock around the channel; the core is a thin bright line,
-    // the halo a wide dim spread.
-    float field = planetCrackField( vWorldPos.xz * uCrackScale );
+    // The planet's crack field, sampled in the sphere's own (object) XZ at the
+    // same scale as the regolith shaders, so the pulse lights exactly the cracks
+    // the surface carved — the glow rides through the recesses, not on top of
+    // them — and the whole network turns with the sphere when the main menu
+    // spins the planet. The field is softened over uCrackSoftness so it reads as
+    // light diffusing through the rock around the channel; the core is a thin
+    // bright line, the halo a wide dim spread.
+    float field = planetCrackField( vLocalPos.xz * uCrackScale );
     float soft = smoothstep( 0.0, uCrackSoftness, field );
     float core = pow( soft, uCorePower );
     float halo = pow( soft, uHaloPower ) * uHaloStrength;

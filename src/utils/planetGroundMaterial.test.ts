@@ -48,7 +48,7 @@ describe("createPlanetGroundMaterial", () => {
     );
   });
 
-  it("injects the shared regolith field sampled in world XZ", () => {
+  it("injects the shared regolith field sampled in the sphere's object XZ", () => {
     const mat = createPlanetGroundMaterial(sampleParams);
     const shader: ShaderStub = {
       uniforms: { ...minimalShaderForHook.uniforms },
@@ -66,10 +66,11 @@ describe("createPlanetGroundMaterial", () => {
     );
 
     // The same shared planet field as the tile material (inlined verbatim),
-    // sampled in world XZ so the exposed ring and the tile tops form one
-    // continuous surface.
+    // sampled in the sphere's own (object) XZ so the surface texture turns
+    // WITH the sphere when it rotates (the main menu spins the planet beneath
+    // a stationary camera) instead of staying pinned to the world.
     expect(shader.fragmentShader).toContain(TERRAIN_NOISE_GLSL);
-    expect(shader.vertexShader).toContain("vPlanetWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
+    expect(shader.vertexShader).toContain("vPlanetWorldPos = transformed;");
     expect(shader.fragmentShader).toContain("varying vec3 vPlanetWorldPos;");
     expect(shader.fragmentShader).toContain("vPlanetWorldPos.xz");
 
@@ -136,7 +137,7 @@ describe("createPlanetGroundMaterial", () => {
     // chunk, so the expensive crack evaluation is not paid per chunk (a
     // finite-difference normal tilt was too costly to keep under software GL).
     expect(shader.fragmentShader).toContain(
-      "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );"
+      "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.1 );"
     );
     expect(shader.fragmentShader).toContain("uCrackDarkness");
     // Roughness: the recesses read rougher still.

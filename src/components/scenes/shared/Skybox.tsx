@@ -10,6 +10,7 @@ import {
 } from "three";
 import type { Group } from "three";
 
+import { useMainMenuIntroStore } from "../../../core/stores/useMainMenuIntroStore";
 import { getCssColorValue } from "../../ui/lib/cssUtils";
 
 const SKYBOX_RADIUS = 100;
@@ -221,7 +222,17 @@ export const Skybox: FC<SkyboxProps> = memo(
     }, [starGeometry, skyMaterial, starMaterial]);
 
     useFrame((state) => {
-      starMaterial.uniforms["uTime"].value = state.clock.elapsedTime;
+      // The stars hold still while the title screen is up: the planet turns
+      // beneath a stationary camera and logo, so a drifting star field would
+      // read as "the sky is spinning" and fight the planet's spin. The drift
+      // (and the twinkle) freeze at the dismissal instant and resume once the
+      // flight begins, so the sky is static during the intro and alive after.
+      const introStarted = useMainMenuIntroStore.getState().introStarted;
+      if (introStarted) {
+        driftTimeRef.current += state.clock.elapsedTime - lastTimeRef.current;
+      }
+      lastTimeRef.current = state.clock.elapsedTime;
+      starMaterial.uniforms["uTime"].value = driftTimeRef.current;
       starMaterial.uniforms["uPixelRatio"].value = state.gl.getPixelRatio();
       // Keep the sky sphere outside the camera: the group's scale is written
       // directly each frame (the group is NOT frozen — its scale changes with
@@ -236,6 +247,12 @@ export const Skybox: FC<SkyboxProps> = memo(
     });
 
     const groupRef = useRef<Group>(null);
+    // The drift/twinkle clock: it advances only once the title screen is
+    // dismissed (see the useFrame above), so the sky is static during the
+    // intro and alive after. `lastTimeRef` tracks the previous frame's clock
+    // reading so the delta is the wall-clock gap, not the accumulated time.
+    const driftTimeRef = useRef(0);
+    const lastTimeRef = useRef(0);
 
     return (
       <group name="skybox" ref={groupRef}>

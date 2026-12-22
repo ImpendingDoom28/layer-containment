@@ -94,13 +94,11 @@ export const MainMenuScene: FC = () => {
 
       <Skybox />
       <Light />
-      <Ground />
-      {/* The menu's planet ring carries the same living energy veins as the
-          in-game scene, so the backdrop behind the ambient enemies stays alive. */}
-      <PlanetVeins />
       {/* The atmosphere shell: the scene's green horizon aura, attached to the
           planet instead of the camera — clear air in front, haze toward the
-          horizon (see PlanetAtmosphere). */}
+          horizon (see PlanetAtmosphere). It is a rotationally symmetric shell
+          (its haze reads off the view ray, not the surface), so it stays outside
+          the spin group. */}
       <PlanetAtmosphere />
       {/* The title text as real 3D geometry: the DOM logo hands over to this
           plane once the flight starts, and the camera flies through it (see
@@ -109,12 +107,20 @@ export const MainMenuScene: FC = () => {
 
       <MainMenuCamera />
 
-      {/* The board content (paths, tiles, props, towers, effects, comet) turns
-          slowly around the pole while the title screen is up, so the surface
-          reads as rotating beneath the stationary camera and logo (the stars
-          and space stay still — see `MainMenuCamera`). The title text and the
-          planet's static spheres are deliberately OUTSIDE this group. */}
+      {/* The planet itself turns slowly around its pole while the title screen
+          is up, so the surface reads as rotating beneath the stationary camera
+          and logo (the stars and space stay still — see `MainMenuCamera`). The
+          ground sphere, the energy-vein shell and the board content all live in
+          this group and turn together; the title text and the atmosphere shell
+          are deliberately OUTSIDE it. */}
       <PlanetSpin>
+        <Ground />
+        {/* The menu's planet ring carries the same living energy veins as the
+            in-game scene, so the backdrop behind the ambient enemies stays
+            alive. The veins turn with the ground so the crack network the
+            pulses light stays aligned with the surface as it rotates. */}
+        <PlanetVeins />
+
         {pathWaypoints.map((_, index) => (
           <Path key={index} pathIndex={index} />
         ))}

@@ -213,9 +213,11 @@ export const EndBuilding: FC<EndBuildingProps> = memo(
         <ModelLoader
           url={BASE_MODEL.url}
           node={BASE_MODEL.node}
+          lodVariants={BASE_MODEL.lod}
           prepare={prepareBaseModel}
           fallback={<PrimitiveBuilding />}
           onObjectReady={onModelReady}
+          lod
         />
       </group>
     );

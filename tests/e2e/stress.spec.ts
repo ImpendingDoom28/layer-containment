@@ -3,12 +3,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 // The real enemy GLB, served through Playwright's request interception to
-// simulate a delayed or a failed model download.
+// simulate a delayed or a failed model download. The enemy now loads from the
+// pre-baked `lod-high` variant, so the interception matches that path.
 const TROOP_GLB_PATH = join(
   process.cwd(),
   "public",
   "assets",
   "models",
+  "lod-high",
   "troop.glb",
 );
 
@@ -170,7 +172,7 @@ test("reports MODELS loading until a delayed model settles, then valid", async (
   const troopGlb = await readFile(TROOP_GLB_PATH);
   let releaseHold: () => void;
   const hold = new Promise<void>((resolve) => (releaseHold = resolve));
-  await page.route(/assets\/models\/troop\.glb/, async (route) => {
+  await page.route(/assets\/models\/lod-high\/troop\.glb/, async (route) => {
     await hold;
     await route.fulfill({
       status: 200,
@@ -202,7 +204,7 @@ test("marks the run invalid when a model fails to load", async ({ page }) => {
   // model to its primitive fallback (the existing `ModelLoader` behavior) and
   // must be reported invalid, with the average window never opened.
   await page.route(
-    /assets\/models\/troop\.glb/,
+    /assets\/models\/lod-high\/troop\.glb/,
     (route) => route.fulfill({ status: 404, body: "not found" }),
   );
 

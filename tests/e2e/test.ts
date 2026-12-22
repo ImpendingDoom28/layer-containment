@@ -36,7 +36,7 @@ export const test = base.extend({
     await page.addInitScript((speed) => {
       (window as { __SIM_SPEED__?: number }).__SIM_SPEED__ = speed;
     }, 20);
-    if (baseURL && !new URL(baseURL).port.includes(PWA_BASE_PORT)) {
+    if (baseURL && new URL(baseURL).port !== PWA_BASE_PORT) {
       await page.addInitScript((flag) => {
         (window as unknown as Record<string, unknown>)[flag] = true;
       }, UPDATE_CHECK_STAND_DOWN_FLAG);

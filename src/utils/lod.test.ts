@@ -350,6 +350,35 @@ describe("lod", () => {
     expect(geomA).toBe(geomB);
   });
 
+  it("does not reuse a baked template across different mid/low sources", () => {
+    const high = buildSource();
+    const midA = buildSource();
+    const lowA = buildSource();
+    const midB = buildSource();
+    const lowB = buildSource();
+    const templateA = buildBakedLodTemplate({
+      high,
+      mid: midA,
+      low: lowA,
+    });
+    // A second spec sharing the same high node but different lower variants
+    // must get its own template (the cache keys the full triple).
+    const templateB = buildBakedLodTemplate({
+      high,
+      mid: midB,
+      low: lowB,
+    });
+    expect(templateB).not.toBe(templateA);
+    // The same triple still reuses its template.
+    expect(
+      buildBakedLodTemplate({
+        high,
+        mid: midB,
+        low: lowB,
+      })
+    ).toBe(templateB);
+  });
+
   it("keeps the runtime-critical nodes in every baked level", () => {
     const leg = new Object3D();
     leg.name = "Leg_L";

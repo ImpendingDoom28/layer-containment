@@ -274,8 +274,11 @@ export type BakedLodSources = {
 };
 
 // The baked-template cache, keyed by the high-detail parsed node (shared by
-// every instance through the `useGLTF` cache), so the bake runs once per model.
-const bakedLodCache = new WeakMap<Object3D, LOD>();
+// every instance through the `useGLTF` cache) and validated against the mid
+// and low sources of the call, so the bake runs once per (high, mid, low)
+// triple: two specs sharing the high node but differing in a lower variant
+// must not reuse each other's template.
+const bakedLodCache = new WeakMap<Object3D, { mid: Object3D; low: Object3D; lod: LOD }>();
 
 /**
  * Returns the `LOD` template for a model whose lower levels are **pre-baked
@@ -295,7 +298,13 @@ export const buildBakedLodTemplate = (
   sources: BakedLodSources
 ): LOD => {
   const cached = bakedLodCache.get(sources.high);
-  if (cached !== undefined) return cached;
+  if (
+    cached !== undefined &&
+    cached.mid === sources.mid &&
+    cached.low === sources.low
+  ) {
+    return cached.lod;
+  }
 
   const lod = new LOD();
   const levels: Array<[Object3D, number]> = [
@@ -319,7 +328,11 @@ export const buildBakedLodTemplate = (
     );
   }
 
-  bakedLodCache.set(sources.high, lod);
+  bakedLodCache.set(sources.high, {
+    mid: sources.mid,
+    low: sources.low,
+    lod,
+  });
   return lod;
 };
 

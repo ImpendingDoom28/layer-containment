@@ -110,10 +110,18 @@ const ModelLoaderModel: FC<ModelLoaderModelProps> = ({
   onObjectReady,
   lod,
 }) => {
-  const gltf = useGLTF(url);
-  const midGltf = useGLTF(lodVariants?.mid ?? url);
-  const lowGltf = useGLTF(lodVariants?.low ?? url);
   const lodMode = useLodMode();
+  const gltf = useGLTF(url);
+  // The variant requests only run when the LOD is actually enabled (the
+  // `LodProvider` mode and the caller's `lod` flag): a disabled LOD must not
+  // fetch (or be held back by a failure of) a variant it never renders — the
+  // testing-level showcase ("none") and the preview/disabled tower looks
+  // would otherwise degrade to the fallback when an unused variant fails.
+  const lodActive = lod && lodMode === "lod";
+  const midUrl = lodActive ? lodVariants?.mid : undefined;
+  const lowUrl = lodActive ? lodVariants?.low : undefined;
+  const midGltf = useGLTF(midUrl ?? url);
+  const lowGltf = useGLTF(lowUrl ?? url);
   const source = gltf.scene.getObjectByName(node);
   const midSource = midGltf.scene.getObjectByName(node);
   const lowSource = lowGltf.scene.getObjectByName(node);
@@ -127,7 +135,7 @@ const ModelLoaderModel: FC<ModelLoaderModelProps> = ({
       // shared geometry/materials. With `lodVariants` the levels are the
       // pre-baked mid/low files; otherwise they are runtime-decimated clones.
       let target: Object3D = source;
-      if (lod && lodMode === "lod") {
+      if (lodActive) {
         target =
           lodVariants && midSource && lowSource
             ? buildBakedLod({ high: source, mid: midSource, low: lowSource })
@@ -135,7 +143,7 @@ const ModelLoaderModel: FC<ModelLoaderModelProps> = ({
       }
       return prepare ? prepare(target) : target.clone(true);
     },
-    [source, midSource, lowSource, lodVariants, prepare, lod, lodMode]
+    [source, midSource, lowSource, lodVariants, prepare, lodActive]
   );
 
   // Report the object to the consumer when it appears (or changes) and notify

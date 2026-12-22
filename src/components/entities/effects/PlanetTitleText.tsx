@@ -169,16 +169,24 @@ export const PlanetTitleText: FC = memo(() => {
     return {
       logo: new MeshStandardMaterial({
         color: new Color(LOGO_COLOR),
+        // Transparent so the letters sort into the transparent pass *after*
+        // the atmosphere shell (three renders every opaque object before any
+        // transparent one, so an opaque letter would sit under the veil no
+        // matter the renderOrder). `depthWrite` stays on, so the letters are
+        // still solid slabs — no see-through between their own faces.
+        transparent: true,
         metalness: 0.1,
         roughness: 0.55,
       }),
       accent: new MeshStandardMaterial({
         color: new Color(LOGO_ACCENT_COLOR),
+        transparent: true,
         metalness: 0.1,
         roughness: 0.55,
       }),
       prompt: new MeshStandardMaterial({
         color: new Color(PROMPT_COLOR),
+        transparent: true,
         metalness: 0.05,
         roughness: 0.7,
       }),

@@ -449,8 +449,8 @@ describe("createTowerCombatSystem turret aim", () => {
     expect(fired[0].targetId).toBe(1);
   });
 
-  it("spawns the projectile at the barrel tip once the turret node is registered", () => {
-    const node = registerTurretNode(); // identity, at the origin
+  it("spawns the projectile at the barrel tip mapped through the sphere surface", () => {
+    registerTurretNode(); // identity, at the origin
     // Target straight ahead on the rest muzzle axis (+Z), so the barrel does
     // not swing and the node stays at identity — the tip is the rest muzzle.
     enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
@@ -460,21 +460,58 @@ describe("createTowerCombatSystem turret aim", () => {
 
     const muzzle = basicConfig.muzzle.muzzle!;
     const shot = shots()[0];
-    // The node is at the origin with identity orientation, so the world
-    // barrel tip is the local rest muzzle.
-    expect(shot.startX).toBeCloseTo(muzzle.x, 5);
-    expect(shot.startY).toBeCloseTo(muzzle.y, 5);
-    expect(shot.startZ).toBeCloseTo(muzzle.z, 5);
+    // The muzzle tip is a local-frame offset from the tower: the combat system
+    // maps it through the same sphere projection as the targets (the projectile
+    // sim and the beam pools live in the flat, unrotated planet frame — see
+    // `towerCombatSystem`), so the expected start is the flat point under the
+    // tip lifted along the surface normal by the tip's height.
+    const expected = flatCombatPointToWorldPosition(
+      tower.x + muzzle.x,
+      tower.z + muzzle.z,
+      1 * muzzle.y,
+      getPlanetRadius(8, 1)
+    );
+    expect(shot.startX).toBeCloseTo(expected.x, 5);
+    expect(shot.startY).toBeCloseTo(expected.y, 5);
+    expect(shot.startZ).toBeCloseTo(expected.z, 5);
     // The fire receipt carries the same world position the sound reads.
     const fireWorld = testWorld
       .queryFirst(towerFireReceipt)
       ?.get(towerFireReceipt)?.worldPosition;
     expect(fireWorld).not.toBeNull();
-    expect(fireWorld!.x).toBeCloseTo(muzzle.x, 5);
-    expect(fireWorld!.y).toBeCloseTo(muzzle.y, 5);
-    expect(fireWorld!.z).toBeCloseTo(muzzle.z, 5);
-    // The node mirrors the logical aim (here the rest direction, yaw 0).
-    expect(node.rotation.y).toBeCloseTo(0, 5);
+    expect(fireWorld!.x).toBeCloseTo(expected.x, 5);
+    expect(fireWorld!.y).toBeCloseTo(expected.y, 5);
+    expect(fireWorld!.z).toBeCloseTo(expected.z, 5);
+  });
+
+  it("ignores the turret node's world transform when baking the muzzle", () => {
+    // The node carries a rotated, translated world transform (the tower group
+    // rides the planet's spin while the title screen is up). The shot must
+    // still spawn at the flat-space muzzle: baking the node's live matrix
+    // would double-rotate the beam whenever the planet itself spins.
+    const node = registerTurretNode();
+    node.position.set(3, 7, -2);
+    node.rotation.y = Math.PI / 3;
+    node.updateMatrixWorld(true);
+    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
+
+    // Let the barrel swing onto the target first (the fire gate holds off
+    // until the aim settles), then fire.
+    tick(0.5);
+    tick(1);
+    expect(shots()).toHaveLength(1);
+
+    const muzzle = basicConfig.muzzle.muzzle!;
+    const shot = shots()[0];
+    const expected = flatCombatPointToWorldPosition(
+      tower.x + muzzle.x,
+      tower.z + muzzle.z,
+      1 * muzzle.y,
+      getPlanetRadius(8, 1)
+    );
+    expect(shot.startX).toBeCloseTo(expected.x, 5);
+    expect(shot.startY).toBeCloseTo(expected.y, 5);
+    expect(shot.startZ).toBeCloseTo(expected.z, 5);
   });
 
   it("falls back to the tower-centre emitter while the turret node is missing", () => {

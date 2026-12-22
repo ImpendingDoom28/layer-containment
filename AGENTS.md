@@ -44,6 +44,7 @@
   3. Confirm the baked files keep the same root node name (`*_ROOT`) and every runtime-critical pivot name (`Azimuth`/`Elevation`/`Field_Array`/`Pulse_Array` for towers, `Leg_L`/`Leg_R` for walk-rig enemies) — the runtime looks these up by name.
   4. Wire the URLs: towers via `model.lod` in `public/configs/game.json`, enemies and the base via `lod: { mid, low }` on their spec in `src/constants/models.ts` (`?v=1` cache-bust on every variant URL). The loader picks the baked path automatically when the variants are present; preloads pick them up from the same specs.
   5. Verify in the live game (place/spawn the model, zoom out past the 12/20-unit LOD thresholds) — shapes must hold at distance with no holes; then `npm run test:unit` + `npm run typecheck`.
+   Ratios are a floor, not a mandate: if a model's silhouette mangles at 0.22 (the player base does — its corner pillars collapse), render a ratio sweep and ship the lowest ratio that still reads as itself (the base ships low at 0.35).
 
 ## koota
 - When using entity actions (e.g. `enemyActions`), use them through koota's `useActions` hook so the code looks cleaner.

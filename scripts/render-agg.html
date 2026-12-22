@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#111;display:flex}div{flex:1;text-align:center;color:#8f8;font:12px monospace}canvas{width:100%;display:block}</style></head>
+<body><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const params = new URLSearchParams(location.search);
+const models = params.get("models").split(",");
+const labels = params.get("labels").split(",");
+const W = 320, H = 320;
+const loader = new GLTFLoader();
+let done = 0;
+models.forEach((url, i) => {
+  const div = document.createElement("div");
+  div.textContent = labels[i] || "";
+  document.body.appendChild(div);
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  div.appendChild(canvas);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setSize(W, H);
+  loader.load(url, (gltf) => {
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1a2e);
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 2.2));
+    const dir = new THREE.DirectionalLight(0xffffff, 1.5); dir.position.set(3, 5, 4); scene.add(dir);
+    const root = gltf.scene;
+    const box = new THREE.Box3().setFromObject(root);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3()).length();
+    root.position.sub(center);
+    scene.add(root);
+    camera.position.set(size * 0.9, size * 0.7, size * 1.1);
+    camera.lookAt(0, 0, 0);
+    renderer.render(scene, camera);
+    done++;
+    if (done === models.length) window.__done = true;
+  });
+});
+</script></body></html>

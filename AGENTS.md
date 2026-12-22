@@ -38,6 +38,12 @@
 
 ## Effects & assets
 - When designing or changing a visual effect or 3D asset, follow `.agents/rules/effects-and-assets.md`: judge it in the rendered app before shipping — zoomed-in Playwright stills (SwiftShader) for shape/placement, an `ffmpeg` GIF for motion, Blender for new models. The `/testing-level` showcase is frozen-clock (static simulation effects), so motion must be judged in a live game.
+- **Baking a pre-baked LOD variant for a model** (towers, enemies, and the player base ship these; see the LOD bullet in `README.md`). Per model, after the source GLB is in `public/assets/models/`:
+  1. Copy the original to `public/assets/models/lod-high/<name>.glb` (the high level IS the original file, moved under the folder).
+  2. Bake the two lower levels with the script: `Blender --background --python scripts/blender-lodbake.py -- public/assets/models/lod-high/<name>.glb public/assets/models/lod-mid/<name>.glb 0.6` and the same with `lod-low/... 0.45` (Blender lives at `/Applications/Blender.app/Contents/MacOS/Blender`). The script welds + decimates and prints per-mesh boundary counts — every mesh must report `boundary=0` (a torn bake is visible immediately; never ship one). The GLB export re-splits vertices by normal, so a re-import in Blender shows boundary edges again — that is expected, the in-session count is the truth.
+  3. Confirm the baked files keep the same root node name (`*_ROOT`) and every runtime-critical pivot name (`Azimuth`/`Elevation`/`Field_Array`/`Pulse_Array` for towers, `Leg_L`/`Leg_R` for walk-rig enemies) — the runtime looks these up by name.
+  4. Wire the URLs: towers via `model.lod` in `public/configs/game.json`, enemies and the base via `lod: { mid, low }` on their spec in `src/constants/models.ts` (`?v=1` cache-bust on every variant URL). The loader picks the baked path automatically when the variants are present; preloads pick them up from the same specs.
+  5. Verify in the live game (place/spawn the model, zoom out past the 12/20-unit LOD thresholds) — shapes must hold at distance with no holes; then `npm run test:unit` + `npm run typecheck`.
 
 ## koota
 - When using entity actions (e.g. `enemyActions`), use them through koota's `useActions` hook so the code looks cleaner.

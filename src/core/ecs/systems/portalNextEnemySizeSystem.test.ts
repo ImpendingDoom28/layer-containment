@@ -130,6 +130,7 @@ describe("runPortalNextEnemySizeSystem", () => {
       tileSize: 1,
       towerSellPriceMultiplier: 1,
       towerHeight: 1,
+      fullRefund: true,
     });
   });
 

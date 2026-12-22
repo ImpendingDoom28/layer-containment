@@ -15,7 +15,7 @@ import { towerActions } from "../ecs/actions/towerActions";
 import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { moneySpentRequest } from "../ecs/traits/stats";
 import { IsRun } from "../ecs/traits/gameRun";
-import { Money } from "../ecs/traits/money";
+import { Money, moneyChangedRequest } from "../ecs/traits/money";
 import { EntityIdProvider } from "../contexts/EntityIdContext";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
@@ -98,6 +98,14 @@ beforeEach(() => {
   // Both worlds are module singletons: `testWorld`'s placed towers and
   // fixture towers leak across tests, so clear them every time.
   towerActions(testWorld).clearAllTowers();
+  // Unfolded `moneyChangedRequest` receipts leak across tests too (a
+  // placement raises one and only `runMoneySystem` folds it), and the
+  // placement validation reads the *effective* balance — so drain them
+  // before seeding, or the previous test's spend poisons the next one's
+  // affordability check.
+  for (const receipt of testWorld.query(moneyChangedRequest)) {
+    receipt.destroy();
+  }
   useLevelStore.getState().resetLevelState(world);
   // The placement validation reads the run's money balance from the world, so
   // every test starts with a run carrying the old store fixture's grant.
@@ -142,6 +150,7 @@ beforeEach(() => {
     tileSize: 1,
     towerSellPriceMultiplier: 1,
     towerHeight: 1,
+    fullRefund: true,
   });
 
   gameEvents.on(GameEvent.UI_ACTION_DENIED, (data) => deniedSpy(data));
@@ -305,6 +314,80 @@ describe("useLevelSystem.placeTower denial feedback", () => {
         towerType: "basic",
         elementId: "tower-shop-row-basic",
       });
+    } finally {
+      renderer.unmount();
+    }
+  });
+});
+
+describe("useLevelSystem.placeTower selection after purchase", () => {
+  it("deselects the pending tower type when the purchase drains the balance", async () => {
+    // Exactly one tower's cost left: the placement succeeds, and the next
+    // one would be unaffordable, so the pending selection must drop now.
+    seedRun(10);
+    useGameStore.setState({ selectedTowerTypeToPlace: "basic" });
+
+    const renderer = await renderSystem();
+    try {
+      const ok = system.placeTower(1, 1, "basic");
+
+      foldMoney();
+      expect(ok).toBe(true);
+      expect(useGameStore.getState().selectedTowerTypeToPlace).toBeNull();
+    } finally {
+      renderer.unmount();
+    }
+  });
+
+  it("keeps the pending selection when the player can still afford another", async () => {
+    seedRun(100);
+    useGameStore.setState({ selectedTowerTypeToPlace: "basic" });
+
+    const renderer = await renderSystem();
+    try {
+      const ok = system.placeTower(1, 1, "basic");
+
+      foldMoney();
+      expect(ok).toBe(true);
+      expect(useGameStore.getState().selectedTowerTypeToPlace).toBe("basic");
+    } finally {
+      renderer.unmount();
+    }
+  });
+
+  it("leaves a pending selection of another type untouched when it drains the balance", async () => {
+    // The player has "laser" (cost 5) pending, but places a "basic" (cost 10)
+    // that drains the balance to 5 — below the pending laser's cost. The
+    // deselect only ever targets the placed type, so the pending "laser"
+    // stays (the player can still place it with the 5 left).
+    seedRun(15);
+    useGameStore.setState({
+      towerTypes: {
+        basic: makeTowerConfig("basic", 10),
+        laser: makeTowerConfig("laser", 5),
+      } as Record<TowerType, TowerConfig>,
+      selectedTowerTypeToPlace: "laser",
+    });
+    publishGameConfigToWorld(testWorld, {
+      towerTypes: {
+        basic: makeTowerConfig("basic", 10),
+        laser: makeTowerConfig("laser", 5),
+      } as Record<TowerType, TowerConfig>,
+      enemyTypes: null,
+      enemyUpgrades: null,
+      tileSize: 1,
+      towerSellPriceMultiplier: 1,
+      towerHeight: 1,
+      fullRefund: true,
+    });
+
+    const renderer = await renderSystem();
+    try {
+      const ok = system.placeTower(1, 1, "basic");
+
+      foldMoney();
+      expect(ok).toBe(true);
+      expect(useGameStore.getState().selectedTowerTypeToPlace).toBe("laser");
     } finally {
       renderer.unmount();
     }

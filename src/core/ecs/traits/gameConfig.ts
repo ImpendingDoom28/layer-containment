@@ -44,9 +44,16 @@ export const GameConfigScalars = trait({
   tileSize: 0,
   towerSellPriceMultiplier: 0,
   towerHeight: 0,
+  /**
+   * Whether a tower placed between waves keeps its full refund. Hard sets this
+   * false (the 75% sell fraction applies at all times); the sell action reads
+   * it from the world.
+   */
+  fullRefund: true,
 });
 export type GameConfigScalarsData = {
   tileSize: number;
   towerSellPriceMultiplier: number;
   towerHeight: number;
+  fullRefund: boolean;
 };

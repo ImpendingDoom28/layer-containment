@@ -8,9 +8,9 @@ name: CI
 # these runs are free.
 #
 # The jobs run in parallel. `build` produces `dist/` once and publishes it
-# as an artifact; `e2e` and `pwa` download it and serve it with
-# `vite preview` — no dev-server transforms, no second build, and the
-# Playwright browser install is cached.
+# as an artifact; `e2e` (sharded across matrix runners) and `pwa` download
+# it and serve it with `vite preview` — no dev-server transforms, no second
+# build, and the Playwright browser install is cached.
 
 on:
   pull_request:
@@ -78,20 +78,32 @@ jobs:
         run: npm run test:unit
 
   e2e:
-    name: E2E (Playwright)
-    runs-on: ubuntu-latest
     # The GPU-less runner renders with SwiftShader (see playwright.config.ts),
-    # so the WebGL scene is slow per test, and the previous serial job's
-    # 30-minute budget was not enough (the last few master runs were
-    # cancelled by the timeout). The suite itself is faster now (preview
-    # build, sim fast-forward), but the planet's procedural regolith and its
-    # crack lines add fragment-shader work that the software renderer pays per
-    # fragment, which pushed the suite back past 45 minutes. Master's runtime
-    # has since trended up (44 → 54 min across recent runs), so 60 is nearly
-    # exhausted — the job was cancelled by the timeout at ~59 min with the
-    # suite still passing. 75 keeps headroom for the slowest runner.
-    timeout-minutes: 75
+    # so the WebGL scene is slow per test, and the suite must run with a
+    # single worker per job (concurrent SwiftShader workers starve each
+    # other). That made one serial job too slow — its budget kept being
+    # raised (30 → 60 min) as the scene's fragment-shader work grew. The
+    # suite is now split across 4 matrix runners with `--shard i/4`; each
+    # shard stays single-worker, so wall time drops roughly proportionally
+    # while every test still runs exactly once.
+    name: E2E (Playwright ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    # Per-shard budget: the suite ran ~45 min serially with one worker, but
+    # Playwright shards by test *count*, not duration, so the heavy canvas
+    # tests cluster unevenly — one 4-shard run gave a shard 16 of the 37
+    # tests that hit the 35-min cap mid-suite (the light shards finished in
+    # ~18 min). 45 leaves headroom for the heaviest shard, its CI retries,
+    # and the slowest runner, while still well under the old 60-min serial
+    # budget.
+    timeout-minutes: 45
     needs: build
+    strategy:
+      # One shard timing out or flaking out must not cancel the others —
+      # the run fails either way, but the other shards' reports stay
+      # available for diagnosis.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -105,44 +117,72 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Download dist
-        uses: actions/download-artifact@v4
-        with:
-          name: dist
-          # The artifact stores the *contents* of dist/ (see the build job),
-          # so extract into dist/ — otherwise they land at the workspace root
-          # and `vite preview` serves a missing directory (a webServer timeout).
-          path: dist
-
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          # The lockfile pins the Playwright (and hence browser) version.
-          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
-
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-
-      # Fails fast with a clear message if the artifact layout is ever wrong
-      # (a nested `dist/dist/` would otherwise surface only as a
-      # `config.webServer` timeout after 120s).
-      - name: Verify dist
-        run: |
-          test -f dist/index.html || { ls -R dist; echo "dist/index.html missing — artifact layout changed?"; exit 1; }
+      - name: Prepare e2e runner
+        uses: ./.github/workflows/e2e-setup
 
       # The Playwright config, when the CI env var is set (GitHub Actions
       # provides it automatically), serves the downloaded `dist/` with
       # `vite preview` on the baseURL port — no dev server — and runs a
       # single worker with retries (concurrent SwiftShader workers starve
-      # each other; see playwright.config.ts).
-      - name: E2E tests
-        run: npm run test:e2e
+      # each other; see playwright.config.ts). `--shard i/4` runs only the
+      # shard of the test list this job owns; the four jobs together cover
+      # every test exactly once. `--reporter blob` writes a versioned zip of
+      # the raw test events instead of the HTML report (whose results are
+      # inlined into its own index.html and cannot be merged across shards);
+      # the `e2e-report` job re-renders one HTML report from the blobs.
+      - name: E2E tests (shard ${{ matrix.shard }}/4)
+        run: npm run test:e2e -- --shard ${{ matrix.shard }}/4 --reporter blob
 
-      - name: Upload Playwright report
-        if: failure()
+      - name: Upload blob report
+        # `!cancelled()` (not `failure()`) so a shard that ran also uploads
+        # its report when a *sibling* shard failed — the merged report then
+        # shows the whole run, not just the failing shard.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          # One artifact per shard — the blob reporters all write into
+          # `blob-report/` (the blob reporter's default output dir), so a
+          # shared name would collide.
+          name: playwright-report-shard-${{ matrix.shard }}
+          path: blob-report/
+          if-no-files-found: ignore
+
+  e2e-report:
+    name: E2E report
+    if: ${{ !cancelled() }}
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Download shard blob reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: playwright-report-shard-*
+          path: blob-reports/
+          merge-multiple: true
+
+      # The shards each emit a blob report (`--reporter blob`), a versioned
+      # `.zip` of the raw test events. The HTML reporter inlines a single
+      # run's results into its own `index.html`, so merging the HTML
+      # directories would keep only one shard's results; `merge-reports`
+      # instead reads the blob zips and re-renders one HTML report over all
+      # of them.
+      - name: Merge shard reports
+        run: npx playwright merge-reports --reporter html blob-reports
+
+      - name: Upload merged report
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report

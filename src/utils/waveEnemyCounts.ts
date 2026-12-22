@@ -84,6 +84,31 @@ export const applyEnemyUpgradeCounts = (
   return { groups: out, total };
 };
 
+/**
+ * Reinforcements also speeds the wave up: each pick shaves seconds off every
+ * group's `spawnInterval` (a per-wave reduction, not per-pick stacking — the
+ * tier value is absolute). The result never drops below 0.1 s per spawn.
+ */
+export const applyWaveSpawnIntervalReduction = (
+  groups: WaveEnemyGroup[],
+  stack: readonly EnemyUpgradeId[],
+  enemyUpgrades: Record<EnemyUpgradeId, EnemyUpgradeConfig> | null | undefined
+): WaveEnemyGroup[] => {
+  const id = "reinforcements" as const;
+  const tier = countUpgradePicks(stack, id);
+  if (tier === 0 || !enemyUpgrades) return groups;
+  const config = enemyUpgrades[id];
+  if (!config) return groups;
+  const reduction =
+    getTieredUpgradeEffect(config, Math.min(tier, 3) as 1 | 2 | 3)
+      .spawnIntervalReduction ?? 0;
+  if (reduction <= 0) return groups;
+  return groups.map((group) => ({
+    ...group,
+    spawnInterval: Math.max(0.1, group.spawnInterval - reduction),
+  }));
+};
+
 export type WaveSpawnQueueItem = {
   type: WaveEnemyGroup["type"];
   delay: number;
@@ -219,7 +244,11 @@ export const buildWaveQueue = (
   // the queue items carry it as-is).
   const waveUpgrades = [...stack];
   const availableEnemyTypes = applyEnemyUpgradeCounts(
-    waveConfig.enemies,
+    applyWaveSpawnIntervalReduction(
+      waveConfig.enemies,
+      waveUpgrades,
+      enemyUpgrades
+    ),
     waveUpgrades,
     enemyUpgrades,
     waveConfig.totalEnemies

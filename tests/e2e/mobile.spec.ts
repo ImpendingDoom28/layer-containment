@@ -1,7 +1,7 @@
 import { type Locator, type Page } from "@playwright/test";
 
 import { onOpenGame, onOpenMainMenu } from "./fixtures/navigation";
-import { expect, test } from "./test";
+import { expect, standDownUpdateCheck, test } from "./test";
 
 // Mobile layout checks at a typical phone portrait viewport. The HUD is
 // adaptive below the 768px `md` breakpoint, so every assertion here must hold
@@ -162,12 +162,16 @@ test("game menu opens from the mobile menu button", async ({ page }) => {
 // side of an iPhone in landscape.
 test("landscape touch phone keeps the mobile HUD layout", async ({
   browser,
+  baseURL,
 }) => {
   const context = await browser.newContext({
     viewport: { width: 812, height: 375 },
     hasTouch: true,
   });
   const page = await context.newPage();
+  // This test builds its own context/page, bypassing the `page` fixture, so it
+  // stands the boot update check down explicitly (see `tests/e2e/test.ts`).
+  await standDownUpdateCheck(page, baseURL);
   try {
     await onOpenGame(page);
 

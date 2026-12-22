@@ -62,9 +62,9 @@ const regeneratingBase: EnemyUpgradeConfig = {
   description: "",
   displayRank: 2,
   tiers: [
-    { regeneration: 5, rewardMultiplier: 1.15 },
-    { regeneration: 10, rewardMultiplier: 1.1 },
-    { regeneration: 15, rewardMultiplier: 1.145 },
+    { regenFlat: 7.5, rewardMultiplier: 1.15 },
+    { regenFlat: 15, rewardMultiplier: 1.1 },
+    { regenFlat: 22.5, rewardMultiplier: 1.145 },
   ],
   indicatorColor: "#22c55e",
 };
@@ -75,9 +75,9 @@ const reinforcementsBase: EnemyUpgradeConfig = {
   description: "",
   displayRank: 2,
   tiers: [
-    { countGrowth: 0.2, rewardMultiplier: 1 },
-    { countGrowth: 0.4, rewardMultiplier: 1.08 },
-    { countGrowth: 0.65, rewardMultiplier: 1.18 },
+    { countGrowth: 0.2, spawnIntervalReduction: 0.1, rewardMultiplier: 1 },
+    { countGrowth: 0.4, spawnIntervalReduction: 0.15, rewardMultiplier: 1 },
+    { countGrowth: 0.65, spawnIntervalReduction: 0.2, rewardMultiplier: 1 },
   ],
   indicatorColor: "#f97316",
 };
@@ -88,9 +88,9 @@ const missingOutBase: EnemyUpgradeConfig = {
   description: "",
   displayRank: 2,
   tiers: [
-    { dodgeChance: 0.05, rewardMultiplier: 1.1 },
-    { dodgeChance: 0.1, rewardMultiplier: 1.1 },
+    { dodgeChance: 0.075, rewardMultiplier: 1.1 },
     { dodgeChance: 0.15, rewardMultiplier: 1.1 },
+    { dodgeChance: 0.25, rewardMultiplier: 1.1 },
   ],
   indicatorColor: "#38bdf8",
 };
@@ -140,9 +140,9 @@ describe("getTieredUpgradeEffect", () => {
   });
 
   it("reads each tier's absolute regeneration from the config", () => {
-    expect(getTieredUpgradeEffect(regeneratingBase, 1).regeneration).toBe(5);
-    expect(getTieredUpgradeEffect(regeneratingBase, 2).regeneration).toBe(10);
-    expect(getTieredUpgradeEffect(regeneratingBase, 3).regeneration).toBe(15);
+    expect(getTieredUpgradeEffect(regeneratingBase, 1).regenFlat).toBe(7.5);
+    expect(getTieredUpgradeEffect(regeneratingBase, 2).regenFlat).toBe(15);
+    expect(getTieredUpgradeEffect(regeneratingBase, 3).regenFlat).toBe(22.5);
   });
 
   it("treats a tier without a field as granting nothing of that kind", () => {
@@ -184,22 +184,23 @@ describe("getTieredUpgradeEffect", () => {
     expect(formatTieredUpgradeSummary(armoredBase, 1)).toBe("+50% HP");
   });
 
-  it("describes each reinforcement tier as the absolute +X% enemies", () => {
+  it("describes each reinforcement tier as the absolute +X% enemies and the spawn-interval cut", () => {
     expect(formatTieredUpgradeSummary(reinforcementsBase, 1)).toBe(
-      "+20% enemies"
+      "+20% enemies · -0.1s spawn interval"
     );
     expect(formatTieredUpgradeSummary(reinforcementsBase, 2)).toBe(
-      "+40% enemies"
+      "+40% enemies · -0.15s spawn interval"
     );
     expect(formatTieredUpgradeSummary(reinforcementsBase, 3)).toBe(
-      "+65% enemies"
+      "+65% enemies · -0.2s spawn interval"
     );
   });
 
   it("keeps the stacked total effect at the top-tier count multiplier", () => {
     const total = getTotalUpgradeEffectForStack(reinforcementsBase, 3);
     expect(total.countMultiplier).toBe(1.65);
-    expect(total.rewardMultiplier).toBeCloseTo(1 * 1.08 * 1.18, 5);
+    expect(total.rewardMultiplier).toBe(1);
+    expect(total.spawnIntervalReduction).toBe(0.2);
   });
 
   it("reports the per-pick gold bonus percentage", () => {
@@ -209,17 +210,17 @@ describe("getTieredUpgradeEffect", () => {
   });
 
   it("reads each tier's absolute dodge chance from the config", () => {
-    expect(getTieredUpgradeEffect(missingOutBase, 1).dodgeChance).toBe(0.05);
-    expect(getTieredUpgradeEffect(missingOutBase, 2).dodgeChance).toBe(0.1);
-    expect(getTieredUpgradeEffect(missingOutBase, 3).dodgeChance).toBe(0.15);
+    expect(getTieredUpgradeEffect(missingOutBase, 1).dodgeChance).toBe(0.075);
+    expect(getTieredUpgradeEffect(missingOutBase, 2).dodgeChance).toBe(0.15);
+    expect(getTieredUpgradeEffect(missingOutBase, 3).dodgeChance).toBe(0.25);
   });
 
   it("describes Missing Out as a % chance to dodge tower hits", () => {
     expect(formatTieredUpgradeSummary(missingOutBase, 1)).toBe(
-      "5% chance to dodge tower hits"
+      "7.5% chance to dodge tower hits"
     );
     expect(formatTieredUpgradeSummary(missingOutBase, 3)).toBe(
-      "15% chance to dodge tower hits"
+      "25% chance to dodge tower hits"
     );
   });
 });

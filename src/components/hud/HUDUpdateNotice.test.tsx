@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { i18n } from "../../core/i18n/i18n";
 import { useUpdateStore } from "../../core/pwa/useUpdateStore";
@@ -14,6 +14,14 @@ let container: HTMLElement;
 let root: Root;
 
 beforeAll(() => {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn(() => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+  );
   container = document.createElement("div");
   document.body.appendChild(container);
 });
@@ -41,44 +49,60 @@ const setUpdateStatus = (
 };
 
 describe("HUDUpdateNotice", () => {
-  it("renders nothing while the update is in flight", () => {
+  it("shows an updating toast while the update is in flight", () => {
     mount();
     setUpdateStatus("checking");
-    expect(container.querySelector('[data-testid="hud-update-notice"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="update-in-progress"]')
+    ).not.toBeNull();
     setUpdateStatus("updating");
-    expect(container.querySelector('[data-testid="hud-update-notice"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="update-in-progress"]')
+    ).not.toBeNull();
   });
 
   it("renders nothing when up-to-date (idle)", () => {
     mount();
-    expect(container.querySelector('[data-testid="hud-update-notice"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="update-in-progress"]')
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="update-failure-banner"]')
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="update-ready-banner"]')
+    ).toBeNull();
   });
 
-  it("shows no banner for a ready update in the main menu (it auto-reloads)", () => {
+  it("shows no toast for a ready update in the main menu (it auto-reloads)", () => {
     mount("menu");
     setUpdateStatus("ready");
-    expect(container.querySelector('[data-testid="hud-update-notice"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="update-ready-banner"]')
+    ).toBeNull();
   });
 
-  it("shows a restart banner for a ready update mid-run", () => {
+  it("shows a restart toast for a ready update mid-run", () => {
     mount("playing");
     setUpdateStatus("ready");
 
-    const banner = container.querySelector('[data-testid="update-ready-banner"]');
-    expect(banner).not.toBeNull();
-    // The banner says the game restarts when returning to the menu.
-    expect(
-      banner?.textContent
-    ).toContain(i18n.t("common.updateReadyTitle"));
+    const toast = container.querySelector('[data-testid="update-ready-banner"]');
+    expect(toast).not.toBeNull();
+    // The toast says a new version is ready.
+    expect(toast?.textContent).toContain(
+      i18n.t("common.updateReadyTitle")
+    );
   });
 
-  it("shows the failure banner and dismisses it for this launch", () => {
+  it("shows the failure toast and dismisses it for this launch", () => {
     mount();
     setUpdateStatus("failed");
 
-    const banner = container.querySelector('[data-testid="update-failure-banner"]');
-    expect(banner).not.toBeNull();
-    expect(banner?.textContent).toContain(i18n.t("common.updateFailed"));
+    const toast = container.querySelector(
+      '[data-testid="update-failure-banner"]'
+    );
+    expect(toast).not.toBeNull();
+    expect(toast?.textContent).toContain(i18n.t("common.updateFailed"));
 
     const dismiss = container.querySelector(
       '[data-testid="update-failure-dismiss"]'
@@ -102,7 +126,7 @@ describe("HUDUpdateNotice", () => {
       container.querySelector('[data-testid="update-failure-banner"]')
     ).toBeNull();
 
-    // A recheck that fails again must not pop the banner back up...
+    // A recheck that fails again must not pop the toast back up...
     setUpdateStatus("idle");
     setUpdateStatus("failed");
     expect(
@@ -110,7 +134,7 @@ describe("HUDUpdateNotice", () => {
     ).toBeNull();
   });
 
-  it("renders a restart banner in the game menu (not just mid-run)", () => {
+  it("renders a restart toast in the game menu (not just mid-run)", () => {
     mount("gameMenu");
     setUpdateStatus("ready");
     expect(

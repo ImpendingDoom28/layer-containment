@@ -282,6 +282,7 @@ describe("runWaveSystem", () => {
       tileSize: 1,
       towerSellPriceMultiplier: 1,
       towerHeight: 1,
+      fullRefund: true,
     });
     // `currentWave` is the run's progress (the `IsRun` entity's wave
     // counter); the wave plan lives on the level entity.
@@ -619,6 +620,7 @@ describe("runWaveSystem", () => {
         tileSize: 1,
         towerSellPriceMultiplier: 1,
         towerHeight: 1,
+        fullRefund: true,
       });
       // A slow tower as an ECS entity: the wave system's gate reads the
       // world, not the store mirror.
@@ -670,6 +672,7 @@ describe("runWaveSystem", () => {
         tileSize: 1,
         towerSellPriceMultiplier: 1,
         towerHeight: 1,
+        fullRefund: true,
       });
       // No tower entity in the world (the `beforeEach` cleared them).
 
@@ -714,6 +717,7 @@ describe("runWaveSystem", () => {
         tileSize: 1,
         towerSellPriceMultiplier: 1,
         towerHeight: 1,
+        fullRefund: true,
       });
       // The receipts are drained by the event sink (which the tests do not
       // run): clear any earlier test's leftovers first.
@@ -913,6 +917,7 @@ describe("runWaveSystem", () => {
         tileSize: 1,
         towerSellPriceMultiplier: 1,
         towerHeight: 1,
+        fullRefund: true,
       });
       upgradeActions(testWorld).pickUpgrade("armored");
 

@@ -164,6 +164,7 @@ beforeEach(() => {
     tileSize: 1,
     towerSellPriceMultiplier: 1,
     towerHeight: 1,
+    fullRefund: true,
   });
   // The tower is an ECS entity now: spawn it through the tower actions
   // (the spawn recomputes the relay-adjusted effective stats).

@@ -1,0 +1,35 @@
+{
+  "easy": {
+    "goldMultiplier": 1.33,
+    "healthMultiplier": 1.5,
+    "enemyHealthMultiplier": 0.8,
+    "enemySpeedMultiplier": 0.9,
+    "rewardMultiplier": 1.25,
+    "bossHealthMultiplier": 0.7,
+    "empowerGoldBonus": false,
+    "leakCapAdjustment": 2,
+    "fullRefundAlways": true
+  },
+  "normal": {
+    "goldMultiplier": 1,
+    "healthMultiplier": 1,
+    "enemyHealthMultiplier": 1,
+    "enemySpeedMultiplier": 1,
+    "rewardMultiplier": 1,
+    "bossHealthMultiplier": 1,
+    "empowerGoldBonus": true,
+    "leakCapAdjustment": 0,
+    "fullRefundAlways": true
+  },
+  "hard": {
+    "goldMultiplier": 1.67,
+    "healthMultiplier": 0.6,
+    "enemyHealthMultiplier": 1.15,
+    "enemySpeedMultiplier": 1.05,
+    "rewardMultiplier": 0.8,
+    "bossHealthMultiplier": 1.5,
+    "empowerGoldBonus": true,
+    "leakCapAdjustment": -1,
+    "fullRefundAlways": false
+  }
+}

@@ -151,10 +151,17 @@ export type EnemyUpgradeTier = {
   speedMultiplier?: number;
   /** Reinforcements: fraction of extra enemies per wave (e.g. 0.2 = +20%). */
   countGrowth?: number;
+  /**
+   * Reinforcements: seconds this tier shaves off the wave's spawn interval.
+   * Applied per wave (the wave's groups all share the same reduction).
+   */
+  spawnIntervalReduction?: number;
   /** Slow resistance for this tier (0-1; 1 = immune). */
   slowResistance?: number;
-  /** Flat HP/sec regeneration for this tier. */
-  regeneration?: number;
+  /**
+   * Regenerating: flat HP healed per second.
+   */
+  regenFlat?: number;
   /**
    * Missing out: chance (0-1) to dodge an incoming tower damage hit at this
    * tier. Each hit rolls independently.
@@ -369,7 +376,10 @@ export type Enemy = Omit<EnemyConfig, "id"> & {
   z: number;
   upgrades: EnemyUpgradeId[];
   upgradeStacks?: EnemyUpgradeStack[];
-  regeneration?: number;
+  /**
+   * Regenerating: the flat HP/s heal rate for this enemy.
+   */
+  regenFlat?: number;
   slowResistance?: number;
   /** Missing-out: chance (0-1) to dodge an incoming tower damage hit. */
   dodgeChance?: number;

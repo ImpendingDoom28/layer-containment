@@ -16,6 +16,9 @@ export const en = {
     motionBlurHint:
       "A light radial smear while you move the camera, so fast moves feel physical instead of teleporting. Automatically off on software (CPU) renderers and under reduced motion.",
     language: "Language",
+    difficulty: "Difficulty",
+    difficultyHint:
+      "Applies to the next level. Changing it mid-run does not affect the current one.",
     audio: "Audio",
     mute: "Mute",
     unmute: "Unmute",
@@ -65,6 +68,13 @@ export const en = {
     levelLocked: "Locked — beat the previous level to unlock",
     waves: "{{count}} wave",
     waves_other: "{{count}} waves",
+    difficulty: "Difficulty",
+    difficultyEasy: "Easy",
+    difficultyNormal: "Normal",
+    difficultyHard: "Hard",
+    difficultyEasyDescription: "Story mode — enjoy the journey, no pressure.",
+    difficultyNormalDescription: "Standard challenge — the intended experience.",
+    difficultyHardDescription: "For veterans — tighter economy, tougher enemies.",
   },
   gameMenu: {
     title: "Game Menu",
@@ -215,7 +225,8 @@ export const en = {
     hp: "+{{percent}}% HP",
     speed: "+{{percent}}% speed",
     count: "+{{percent}}% enemies",
-    regen: "{{amount}} HP/s regen",
+    spawnInterval: "-{{seconds}}s spawn interval",
+    regenFlat: "+{{amount}} HP/s",
     slowImmune: "Slow immune",
     slowResistance: "+{{percent}}% slow resistance",
     dodge: "{{percent}}% chance to dodge tower hits",
@@ -440,17 +451,18 @@ export const en = {
     },
     regenerating: {
       name: "Regenerating",
-      description: "Heals 5 HP/sec. Tier II: 10, tier III: 15.",
+      description:
+        "Heals 7.5 HP per second. Tier II: 15 HP/s, tier III: 22.5 HP/s.",
     },
     reinforcements: {
       name: "Reinforcements",
       description:
-        "+20% more enemies spawn each wave. Tier 2: +40%, tier 3: +65%.",
+        "+20% more enemies spawn each wave, and each pick shortens the spawn interval by 0.1 s. Tier 2: +40% and -0.2 s, tier 3: +65% and -0.3 s. Paying the extra enemies costs no gold.",
     },
     missingOut: {
       name: "Missing Out",
       description:
-        "Enemies dodge any incoming tower damage with a 5% chance. Tier II: 10%, tier III: 15%.",
+        "Enemies dodge any incoming tower damage with a 7.5% chance. Tier II: 15%, tier III: 25%.",
     },
   },
   testingLevel: {

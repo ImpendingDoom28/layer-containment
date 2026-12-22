@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   runUpdateCheck,
+  UPDATE_CHECK_STAND_DOWN_FLAG,
   type UpdateCheckEnv,
   type UpdateCheckResult,
 } from "./updateCheck";
@@ -45,6 +46,9 @@ type BuildOptions = {
   ready?: Promise<unknown>;
   isSecureContext?: boolean;
   noServiceWorker?: boolean;
+  // Sets the stand-down flag the e2e suite installs on `window` (see
+  // tests/e2e/test.ts); when true the boot update check must not run.
+  standDown?: boolean;
 };
 
 // Builds a fake service worker whose postMessage routes the reply to the
@@ -84,11 +88,19 @@ const build = (options: BuildOptions = {}) => {
   container.getRegistration = vi.fn().mockResolvedValue(registrationValue);
   windowTarget.isSecureContext = options.isSecureContext ?? true;
 
+  const navigatorValue: Record<string, unknown> = options.noServiceWorker
+    ? {}
+    : { serviceWorker: container };
   Object.defineProperty(globalThis, "navigator", {
-    value: options.noServiceWorker ? {} : { serviceWorker: container },
+    value: navigatorValue,
     configurable: true,
     writable: true,
   });
+  if (options.standDown) {
+    (windowTarget as unknown as Record<string, unknown>)[
+      UPDATE_CHECK_STAND_DOWN_FLAG
+    ] = true;
+  }
   Object.defineProperty(globalThis, "window", {
     value: windowTarget,
     configurable: true,
@@ -122,6 +134,26 @@ describe("runUpdateCheck", () => {
 
     const result = await runUpdateCheck(PROD_ENV);
     expect(result).toEqual({ status: "up-to-date" });
+  });
+
+  it("stands down when the e2e suite set the flag (the precache would starve the render)", async () => {
+    const { postMessage } = build({
+      standDown: true,
+      reply: { status: "update-ready" },
+    });
+
+    const result = await runUpdateCheck(PROD_ENV);
+    expect(result).toEqual({ status: "up-to-date" });
+    // The boot update must not ping the worker at all when standing down.
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("runs the check when the stand-down flag is absent", async () => {
+    const { postMessage } = build({ reply: { status: "up-to-date" } });
+
+    const result = await runUpdateCheck(PROD_ENV);
+    expect(result).toEqual({ status: "up-to-date" });
+    expect(postMessage).toHaveBeenCalledWith({ type: "check-for-update" });
   });
 
   it("reports up-to-date when the service worker says so", async () => {

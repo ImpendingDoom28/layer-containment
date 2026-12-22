@@ -65,6 +65,7 @@ describe("runMainMenuAmbientSpawnSystem", () => {
       tileSize: 1,
       towerSellPriceMultiplier: 1,
       towerHeight: 1,
+      fullRefund: true,
     });
     // A single path so the ambient enemies have somewhere to walk, and a
     // weighted table (all basic) so the type pick is deterministic. Both are

@@ -39,16 +39,15 @@ import { bakeStaticModel } from "./bakeStaticModel";
 /**
  * How much of the source's triangle budget a level keeps (1 = full detail).
  *
- * These are deliberately gentle: the kit's models are already low-poly
- * (a few hundred to a few thousand triangles) hard-surface shapes, so a greedy
- * vertex collapse has little "fat" to trim and eats the silhouette fast — at
- * the old 0.22 the far level collapsed a tower's barrel into a blob and the
- * model stopped reading as itself. The ratios below stay above the ~0.35 floor
- * where the shape still survives (verified by rendering the sweep in the
- * inspection scene), trading a smaller triangle saving for a model that still
- * looks like itself at every distance.
+ * These match the offline-baked variants' ratios (the Blender weld + decimate
+ * in `scripts/blender-lodbake.py` bakes mid at 0.5 and low at 0.22) so the
+ * runtime-decimated fallback and the pre-baked levels agree. The old 0.5/0.22
+ * runtime ratios tore silhouettes because `SimplifyModifier` ran on the
+ * unwelded source shells; the baked path welds first, which is what makes the
+ * aggressive ratios safe (verified by rendering the sweep: tracks, coils and
+ * limbs all survive at 0.22).
  */
-const LEVEL_TRIANGLE_RATIOS = [1, 0.6, 0.45] as const;
+const LEVEL_TRIANGLE_RATIOS = [1, 0.5, 0.22] as const;
 /**
  * Distance (world units, camera to object) each level takes over at. Tuned for
  * the game's fixed top-down rig (a 45° pitch, so the camera's horizontal offset

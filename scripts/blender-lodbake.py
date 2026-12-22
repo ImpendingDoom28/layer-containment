@@ -9,7 +9,7 @@ up by name), so the runtime can use it as a pre-baked LOD level.
 
 Usage (after `--`, Blender passes these to the script):
     Blender --background --python scripts/blender-lodbake.py -- \
-        <in.glb> <out.glb> <ratio>
+        <in.glb> <out.glb> <ratio>   (mid = 0.5, low = 0.22)
 
 The script prints per-mesh boundary-edge counts (edges with a single face) so
 a torn (non-watertight) bake is visible immediately: 0 means clean.

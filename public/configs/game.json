@@ -273,7 +273,11 @@
       "id": "basic",
       "model": {
         "node": "Tower_Basic_ROOT",
-        "url": "assets/models/tower_basic.glb?v=3"
+        "url": "assets/models/lod-high/tower_basic.glb?v=1",
+        "lod": {
+          "mid": "assets/models/lod-mid/tower_basic.glb?v=1",
+          "low": "assets/models/lod-low/tower_basic.glb?v=1"
+        }
       },
       "muzzle": {
         "muzzle": {

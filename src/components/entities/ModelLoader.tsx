@@ -10,7 +10,7 @@ import { useGLTF } from "@react-three/drei";
 import { type Object3D } from "three";
 
 import { useLodMode } from "../../core/contexts/LodContext";
-import { buildLod } from "../../utils/lod";
+import { buildBakedLod, buildLod } from "../../utils/lod";
 import { ModelLoadErrorBoundary } from "./ModelLoadErrorBoundary";
 
 type ModelLoaderProps = {
@@ -18,6 +18,13 @@ type ModelLoaderProps = {
   url: string;
   /** Name of the node inside the GLB to render (a file may hold many). */
   node: string;
+  /**
+   * Optional pre-baked lower-detail variants (mid and low) of the same model.
+   * When set and `lod` is enabled, the LOD levels come from these files
+   * instead of runtime decimation (see `buildBakedLod`). Each variant keeps
+   * the same root `node` name as `url`.
+   */
+  lodVariants?: { mid: string; low: string };
   /**
    * Optional per-model transform (rescale, recenter, reorient, ...) applied
    * once to the loaded node before it is rendered. Must not mutate
@@ -53,6 +60,7 @@ type ModelLoaderProps = {
 type ModelLoaderModelProps = {
   url: string;
   node: string;
+  lodVariants?: { mid: string; low: string };
   prepare?: (source: Object3D) => Object3D;
   onObjectReady?: (object: Object3D | null) => void;
   lod?: boolean;
@@ -76,12 +84,13 @@ type ModelLoaderModelProps = {
  * unchanged.
  */
 export const ModelLoader: FC<ModelLoaderProps> = memo(
-  ({ url, node, prepare, fallback, onObjectReady, lod = false }) => (
+  ({ url, node, lodVariants, prepare, fallback, onObjectReady, lod = false }) => (
     <ModelLoadErrorBoundary fallback={fallback}>
       <Suspense fallback={fallback}>
         <ModelLoaderModel
           url={url}
           node={node}
+          lodVariants={lodVariants}
           prepare={prepare}
           onObjectReady={onObjectReady}
           lod={lod}
@@ -96,25 +105,37 @@ ModelLoader.displayName = "ModelLoader";
 const ModelLoaderModel: FC<ModelLoaderModelProps> = ({
   url,
   node,
+  lodVariants,
   prepare,
   onObjectReady,
   lod,
 }) => {
   const gltf = useGLTF(url);
+  const midGltf = useGLTF(lodVariants?.mid ?? url);
+  const lowGltf = useGLTF(lodVariants?.low ?? url);
   const lodMode = useLodMode();
   const source = gltf.scene.getObjectByName(node);
+  const midSource = midGltf.scene.getObjectByName(node);
+  const lowSource = lowGltf.scene.getObjectByName(node);
   const object = useMemo(
     () => {
       if (!source) return null;
       // The scene's `LodProvider` gates the LOD (the testing-level showcase
       // keeps the full detail); the `LOD` template itself is cached per parsed
-      // node (the decimation runs once per URL), and the clone keeps the
+      // node (the bake/decimation runs once per URL), and the clone keeps the
       // instances from sharing one scene-graph node while still referencing the
-      // shared geometry/materials.
-      const target = lod && lodMode === "lod" ? buildLod(source) : source;
+      // shared geometry/materials. With `lodVariants` the levels are the
+      // pre-baked mid/low files; otherwise they are runtime-decimated clones.
+      let target: Object3D = source;
+      if (lod && lodMode === "lod") {
+        target =
+          lodVariants && midSource && lowSource
+            ? buildBakedLod({ high: source, mid: midSource, low: lowSource })
+            : buildLod(source);
+      }
       return prepare ? prepare(target) : target.clone(true);
     },
-    [source, prepare, lod, lodMode]
+    [source, midSource, lowSource, lodVariants, prepare, lod, lodMode]
   );
 
   // Report the object to the consumer when it appears (or changes) and notify

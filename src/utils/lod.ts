@@ -263,6 +263,74 @@ export const buildLod = (source: Object3D): LOD =>
   buildLodTemplate(source).clone(true) as LOD;
 
 /**
+ * The pre-baked level sources: the parsed root nodes of the high/mid/low GLB
+ * variants of one model (each file keeps the same root node name, so the
+ * runtime-critical pivots survive every level).
+ */
+export type BakedLodSources = {
+  high: Object3D;
+  mid: Object3D;
+  low: Object3D;
+};
+
+// The baked-template cache, keyed by the high-detail parsed node (shared by
+// every instance through the `useGLTF` cache), so the bake runs once per model.
+const bakedLodCache = new WeakMap<Object3D, LOD>();
+
+/**
+ * Returns the `LOD` template for a model whose lower levels are **pre-baked
+ * GLB variants** (`lod-high`/`lod-mid`/`lod-low` folders) instead of runtime
+ * decimation: every level is the variant's root node baked the same way the
+ * runtime path bakes level 0 (same-material meshes merged, runtime-critical
+ * nodes kept), and the renderer switches between them by camera distance with
+ * the same distances and hysteresis as the decimated path. The baked variants
+ * are authored watertight offline (welded + decimated in Blender), so no
+ * `SimplifyModifier` run tears holes into them at runtime.
+ *
+ * Like `buildLodTemplate`, the template is cached per source node and every
+ * caller receives a *clone* (the instances must not share one scene-graph
+ * node); the clone only references the shared geometry/materials.
+ */
+export const buildBakedLodTemplate = (
+  sources: BakedLodSources
+): LOD => {
+  const cached = bakedLodCache.get(sources.high);
+  if (cached !== undefined) return cached;
+
+  const lod = new LOD();
+  const levels: Array<[Object3D, number]> = [
+    [sources.high, LEVEL_DISTANCES[0]],
+    [sources.mid, LEVEL_DISTANCES[1]],
+    [sources.low, LEVEL_DISTANCES[2]],
+  ];
+  for (const [source, distance] of levels) {
+    const level = bakeStaticModel(source, isRuntimeCriticalNode);
+    level.traverse((child) => {
+      if ((child as Partial<Mesh>).isMesh) {
+        const mesh = child as Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+      }
+    });
+    lod.addLevel(
+      level,
+      distance,
+      distance === LEVEL_DISTANCES[0] ? 0 : LOD_HYSTERESIS
+    );
+  }
+
+  bakedLodCache.set(sources.high, lod);
+  return lod;
+};
+
+/**
+ * Returns a fresh baked-variant `LOD` instance (a clone of the cached
+ * template) — see `buildBakedLodTemplate`.
+ */
+export const buildBakedLod = (sources: BakedLodSources): LOD =>
+  buildBakedLodTemplate(sources).clone(true) as LOD;
+
+/**
  * The distance thresholds the `LOD` levels switch at (world units, camera to
  * object). Exported so the testing-level showcase and the stress scene can
  * verify the levels without hard-coding the numbers.

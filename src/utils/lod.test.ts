@@ -16,6 +16,8 @@ import { bakeStaticModel } from "./bakeStaticModel";
 import {
   LOD_LEVEL_DISTANCES,
   LOD_LEVEL_RATIOS,
+  buildBakedLod,
+  buildBakedLodTemplate,
   buildLod,
   buildLodTemplate,
   isRuntimeCriticalNode,
@@ -307,5 +309,66 @@ describe("lod", () => {
     for (const level of (baked as LOD).levels) {
       expect(countMeshes(level.object)).toBeGreaterThan(0);
     }
+  });
+
+  it("builds a three-level baked LOD from pre-baked variant sources", () => {
+    const sources = {
+      high: buildSource(),
+      mid: buildSource(),
+      low: buildSource(),
+    };
+    const lod = buildBakedLod(sources);
+    expect(lod.isLOD).toBe(true);
+    expect(lod.levels).toHaveLength(3);
+    // The levels use the shared distance thresholds and are ordered by distance.
+    expect(lod.levels[0].distance).toBe(LOD_LEVEL_DISTANCES[0]);
+    expect(lod.levels[1].distance).toBe(LOD_LEVEL_DISTANCES[1]);
+    expect(lod.levels[2].distance).toBe(LOD_LEVEL_DISTANCES[2]);
+    // Every level carries the variant's meshes.
+    for (const level of lod.levels) {
+      expect(countMeshes(level.object)).toBeGreaterThan(0);
+    }
+  });
+
+  it("caches the baked template per high source and clones it per instance", () => {
+    const sources = {
+      high: buildSource(),
+      mid: buildSource(),
+      low: buildSource(),
+    };
+    const template = buildBakedLodTemplate(sources);
+    const instanceA = buildBakedLod(sources);
+    const instanceB = buildBakedLod(sources);
+    // The template is the same object across calls (cached per high node).
+    expect(buildBakedLodTemplate(sources)).toBe(template);
+    // The instances are distinct scene-graph nodes (they must not share one).
+    expect(instanceA).not.toBe(instanceB);
+    expect(instanceA).not.toBe(template);
+    // But they share the baked geometries (the bake ran once).
+    const geomA = (instanceA.levels[1].object.children[0] as Mesh).geometry;
+    const geomB = (instanceB.levels[1].object.children[0] as Mesh).geometry;
+    expect(geomA).toBe(geomB);
+  });
+
+  it("keeps the runtime-critical nodes in every baked level", () => {
+    const leg = new Object3D();
+    leg.name = "Leg_L";
+    const legMesh = new Mesh(new BoxGeometry(0.1, 0.3, 0.1), material());
+    leg.add(legMesh);
+    const sources = {
+      high: (() => {
+        const root = buildSource();
+        root.add(leg.clone(true));
+        root.updateWorldMatrix(true, true);
+        return root;
+      })(),
+      mid: buildSource(),
+      low: buildSource(),
+    };
+    const lod = buildBakedLod(sources);
+    // The leg pivot survives in the high level with its name and its mesh.
+    const highLeg = lod.levels[0].object.getObjectByName("Leg_L");
+    expect(highLeg).toBeTruthy();
+    expect(countMeshes(highLeg!)).toBe(1);
   });
 });

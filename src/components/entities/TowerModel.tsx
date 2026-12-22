@@ -274,6 +274,7 @@ export const TowerModel: FC<TowerModelProps> = memo(
       <ModelLoader
         url={model.url}
         node={model.node}
+        lodVariants={model.lod}
         prepare={prepare}
         fallback={fallback}
         onObjectReady={onModelReady}

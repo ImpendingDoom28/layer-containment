@@ -132,6 +132,13 @@ export type TowerModelSpec = {
   /** Relative GLB URL, served from `public/`. */
   url: string;
   node: string;
+  /**
+   * Pre-baked lower-detail variants (mid and low) of the same model, used by
+   * the LOD levels instead of runtime decimation. Each variant keeps the same
+   * root node name as `url`, so the runtime-critical pivots survive. Absent =
+   * the model falls back to runtime decimation (`buildLod`).
+   */
+  lod?: { mid: string; low: string };
 };
 
 /**

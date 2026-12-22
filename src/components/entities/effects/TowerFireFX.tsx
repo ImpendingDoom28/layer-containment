@@ -7,6 +7,7 @@ import {
   Sprite,
   SpriteMaterial,
   Vector3,
+  type LOD,
   type Object3D,
 } from "three";
 
@@ -15,6 +16,18 @@ import { gameEvents } from "../../../utils/eventEmitter";
 import { GameEvent } from "../../../core/types/enums/events";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
+
+// Walks up the parent chain looking for an ancestor `LOD` (the prepared model
+// group wraps it). The driven node lives *inside* a level, so the LOD is an
+// ancestor — `findLod` (which searches downward) never reaches it from here.
+const findAncestorLod = (node: Object3D): LOD | null => {
+  let current: Object3D | null = node;
+  while (current) {
+    if ((current as Partial<LOD>).isLOD === true) return current as LOD;
+    current = current.parent;
+  }
+  return null;
+};
 
 // Sub-0.1s flash spike; strobes under fast fire.
 const FLASH_DURATION = 0.07;
@@ -93,6 +106,57 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
   } | null>(null);
   // Recoil offset: axis from barrel tip toward base plus length.
   const recoilVecRef = useRef<{ axis: Vector3; length: number } | null>(null);
+  // The barrel's same-named nodes in the LOD's other levels: a recoil write
+  // on the level-0 barrel is mirrored into the decimated levels (they are the
+  // levels the distant camera sees), and the rest-pose restore carries the
+  // same pose. Resolved once per barrel node (a rebuilt model swaps it).
+  const barrelMirrorsRef = useRef<Object3D[] | null>(null);
+  const barrelMirrorKeyRef = useRef<Object3D | null>(null);
+  // The model's `LOD`: the muzzle flash must stay visible when a distant level
+  // is selected, so the sprite is re-parented into the active level (the `LOD`
+  // hides the inactive levels, and the sprite parented to the level-0 turret
+  // would vanish with it). Resolved from the turret independently of the
+  // barrel — a tower without a `barrelNode` (the BRL) still needs the active
+  // level for the flash.
+  const modelLodRef = useRef<LOD | null>(null);
+  const modelLodKeyRef = useRef<Object3D | null>(null);
+
+  const ensureModelLod = (node: Object3D): void => {
+    if (modelLodKeyRef.current === node) return;
+    modelLodKeyRef.current = node;
+    modelLodRef.current = findAncestorLod(node);
+  };
+
+  const ensureBarrelMirrors = (barrel: Object3D): void => {
+    if (barrelMirrorKeyRef.current === barrel) return;
+    barrelMirrorKeyRef.current = barrel;
+    const lod = modelLodRef.current;
+    // The mirrors live in the LOD's *other* levels, resolved by name from the
+    // LOD itself: `findLod` only searches downward, and the barrel sits inside
+    // level 0, so the LOD is an ancestor here, not a descendant of the barrel.
+    if (!lod || lod.levels.length < 2) {
+      barrelMirrorsRef.current = null;
+      return;
+    }
+    const mirrors: Object3D[] = [];
+    for (let i = 1; i < lod.levels.length; i++) {
+      const mirror = lod.levels[i].object.getObjectByName(barrel.name);
+      if (mirror) mirrors.push(mirror);
+    }
+    barrelMirrorsRef.current = mirrors.length > 0 ? mirrors : null;
+  };
+
+  // Copies the level-0 barrel's recoil pose (position + scale) into the LOD's
+  // other levels so the distant camera sees the same kick.
+  const copyBarrelPose = (): void => {
+    const barrel = barrelNodeRef.current;
+    const mirrors = barrelMirrorsRef.current;
+    if (!barrel || !mirrors) return;
+    for (const mirror of mirrors) {
+      mirror.position.copy(barrel.position);
+      mirror.scale.copy(barrel.scale);
+    }
+  };
 
   // Per-tower material: each tower's flash decays on its own shot.
   const spriteMaterial = useMemo(() => {
@@ -150,14 +214,44 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
     const barrel = barrelNodeRef.current;
     const sprite = flashSprite;
 
+    // Resolve the model's `LOD` and the barrel's cross-level mirrors first,
+    // so both the sprite anchoring and the recoil writes below read the
+    // current model's LOD.
+    if (node) ensureModelLod(node);
+    if (barrel) ensureBarrelMirrors(barrel);
+
     // Keep the flash sprite at the muzzle that fired, parented to the turret
     // node (which carries the aim rotation). Falls back to the centre emitter
-    // while the model is still loading.
+    // while the model is still loading. When an `LOD` is active, the sprite
+    // is re-parented into the active level (the LOD hides inactive levels).
     const firedMuzzle = lastFiredMuzzleRef.current ?? tower.muzzle?.muzzle;
     if (node && firedMuzzle) {
-      if (sprite.parent !== node) {
+      const lod = modelLodRef.current;
+      // Resolve the active level against the *current* camera: `LOD.update`
+      // otherwise runs later in the render (the renderer auto-updates the LOD
+      // in `projectObject`), so a threshold crossed during the flash window
+      // would leave the sprite anchored to the level the previous frame
+      // selected — which the render then hides. `LOD.update` reads the camera's
+      // and the LOD's `matrixWorld`, which still hold the previous render's
+      // values here, so refresh both (camera + LOD only — not the whole scene)
+      // before updating. The refresh is idempotent: the same camera picks the
+      // same level in the render's own update.
+      if (lod) {
+        state.camera.updateMatrixWorld();
+        lod.updateWorldMatrix(true, false);
+        lod.update(state.camera);
+      }
+      const activeLevel =
+        lod && lod.levels.length > 1
+          ? (lod.levels[lod.getCurrentLevel()]?.object ?? null)
+          : null;
+      const spriteAnchor =
+        lod && activeLevel && activeLevel !== lod.levels[0].object
+          ? (activeLevel.getObjectByName(node.name) ?? node)
+          : node;
+      if (sprite.parent !== spriteAnchor) {
         if (sprite.parent) sprite.parent.remove(sprite);
-        node.add(sprite);
+        spriteAnchor.add(sprite);
       }
       if (
         sprite.position.x !== firedMuzzle.x ||
@@ -222,6 +316,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       barrel.scale.setScalar(
         rest.scale * (RECOIL_MIN_SCALE + (1 - RECOIL_MIN_SCALE) * ease)
       );
+      copyBarrelPose();
     } else if (barrel && barrelRestRef.current) {
       const rest = barrelRestRef.current;
       if (
@@ -234,6 +329,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       if (barrel.scale.x !== rest.scale) {
         barrel.scale.setScalar(rest.scale);
       }
+      copyBarrelPose();
     }
 
     // Muzzle flash.

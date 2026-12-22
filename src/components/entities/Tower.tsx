@@ -438,6 +438,10 @@ export const Tower: FC<TowerProps> = memo(
                   ? "disabled"
                   : "solid"
             }
+            // The LOD only pays off on the placed towers (the preview follows
+            // the cursor, always near the camera); the disabled look keeps the
+            // full detail so the discharge FX reads around it.
+            lod={!isPreview && !disabled}
             fallback={towerBody}
             onModelReady={onModelReady}
           />

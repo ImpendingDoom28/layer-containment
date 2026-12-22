@@ -8,8 +8,27 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// The result is cached per source node (a WeakMap, released when the GLTF is collected).
-const bakedCache = new WeakMap<Object3D, Object3D>();
+// A `LOD`'s levels must not be merged across each other (the merge would weld
+// the full-detail and the decimated levels into one buffer and collapse the
+// LOD into a single mesh), and its full-detail level is already baked by
+// `buildLodTemplate` — so an `LOD` source is returned as a plain clone.
+const isLod = (object: Object3D): boolean =>
+  (object as Partial<{ isLOD: boolean }>).isLOD === true;
+
+// Merging is the expensive part, so the result is cached per source node *and
+// exclusion policy*: useGLTF hands the same cached node to every instance of a
+// model, so each instance receives a cheap clone that shares the merged
+// geometry instead of re-merging. The bake depends on `exclude` (which meshes
+// stay untouched), so the policy is part of the key — a caller that excludes a
+// node's runtime-critical pivots must not receive the first caller's
+// fully-merged result for the same node, and vice versa. Keyed by the source
+// node, then by the predicate (both WeakMaps) so entries are released when the
+// parsed GLTF or the predicate is collected. The predicates are module-level
+// stable functions, so every caller of one policy shares the entry.
+const bakedCache = new WeakMap<
+  Object3D,
+  WeakMap<(object: Object3D) => boolean, Object3D>
+>();
 
 // Zero-filling a missing attribute is visually inert and only needed so
 // mergeGeometries does not bail out.
@@ -56,7 +75,9 @@ export const bakeStaticModel = (
   source: Object3D,
   exclude: (object: Object3D) => boolean
 ): Object3D => {
-  const cached = bakedCache.get(source);
+  if (isLod(source)) return source.clone(true);
+
+  const cached = bakedCache.get(source)?.get(exclude);
   if (cached !== undefined) return cached.clone(true);
 
   const baked = source.clone(true);
@@ -109,6 +130,18 @@ export const bakeStaticModel = (
     baked.add(mergedMesh);
   }
 
-  bakedCache.set(source, baked);
+  let byPolicy = bakedCache.get(source);
+  if (!byPolicy) {
+    byPolicy = new WeakMap();
+    bakedCache.set(source, byPolicy);
+  }
+  byPolicy.set(exclude, baked);
   return baked.clone(true);
 };
+
+// A stable no-exclusion predicate for the callers that bake everything (the
+// static buildings and the player base). The bake cache is keyed by the
+// predicate's identity, so passing a fresh `() => false` inline would miss the
+// entry on every preparation and re-run the merge; a module-level reference
+// keeps equivalent calls sharing their cache entry.
+export const NEVER_EXCLUDE = (): boolean => false;

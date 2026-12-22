@@ -9,7 +9,7 @@ import {
 
 import { BUILDING_MODELS } from "../../constants/models";
 import type { Building as BuildingInstance } from "../../core/types/game";
-import { bakeStaticModel } from "../../utils/bakeStaticModel";
+import { NEVER_EXCLUDE, bakeStaticModel } from "../../utils/bakeStaticModel";
 import { GUIDebugInfo } from "../gui/GUIDebugInfo";
 import { ModelLoader } from "./ModelLoader";
 import { PrimitiveBuilding } from "./PrimitiveBuilding";
@@ -45,7 +45,7 @@ const prepareBuildingModel = (
   height: number,
   yaw: number
 ): Group => {
-  const clone = bakeStaticModel(source, () => false);
+  const clone = bakeStaticModel(source, NEVER_EXCLUDE);
   clone.traverse((child) => {
     if ((child as Partial<Mesh>).isMesh) {
       (child as Mesh).castShadow = true;

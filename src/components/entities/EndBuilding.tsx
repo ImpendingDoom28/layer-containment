@@ -12,7 +12,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { BASE_MODEL } from "../../constants/models";
-import { bakeStaticModel } from "../../utils/bakeStaticModel";
+import { NEVER_EXCLUDE, bakeStaticModel } from "../../utils/bakeStaticModel";
 import { freezeSubtree } from "../../utils/freezeSubtree";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import { ModelLoader } from "./ModelLoader";
@@ -30,7 +30,7 @@ const BASE_MODEL_SCALE = 0.75;
 // Static base: same-material meshes baked into one mesh per material; the
 // display scale and shadow flags aren't part of the GLTF, so they're set here.
 const prepareBaseModel = (source: Object3D): Object3D => {
-  const clone = bakeStaticModel(source, () => false);
+  const clone = bakeStaticModel(source, NEVER_EXCLUDE);
   clone.scale.setScalar(BASE_MODEL_SCALE);
   clone.traverse((child) => {
     if ((child as Partial<Mesh>).isMesh) {
@@ -181,9 +181,11 @@ export const EndBuilding: FC<EndBuildingProps> = memo(
         <ModelLoader
           url={BASE_MODEL.url}
           node={BASE_MODEL.node}
+          lodVariants={BASE_MODEL.lod}
           prepare={prepareBaseModel}
           fallback={<PrimitiveBuilding />}
           onObjectReady={onModelReady}
+          lod
         />
       </group>
     );

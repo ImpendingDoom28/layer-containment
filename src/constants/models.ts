@@ -8,6 +8,13 @@ import type { BuildingShape, EnemyType } from "../core/types/game";
 export type EnemyModelSpec = {
   url: string;
   node: string;
+  /**
+   * Pre-baked lower-detail variants (mid and low) of the same model, used by
+   * the LOD levels instead of runtime decimation. Each variant keeps the same
+   * root node name as `url`, so the runtime-critical pivots survive. Absent =
+   * the model falls back to runtime decimation (`buildLod`).
+   */
+  lod?: { mid: string; low: string };
 };
 
 // The `?v=` cache-buster matters: the PWA service worker serves assets
@@ -15,32 +22,60 @@ export type EnemyModelSpec = {
 // keep the old bytes.
 export const ENEMY_MODELS = {
   basic: {
-    url: "assets/models/troop.glb?v=3",
+    url: "assets/models/lod-high/troop.glb?v=1",
     node: "Enemy_Basic_ROOT",
+    lod: {
+      mid: "assets/models/lod-mid/troop.glb?v=1",
+      low: "assets/models/lod-low/troop.glb?v=1",
+    },
   },
   fast: {
-    url: "assets/models/wraith.glb?v=4",
+    url: "assets/models/lod-high/wraith.glb?v=1",
     node: "Enemy_Fast_ROOT",
+    lod: {
+      mid: "assets/models/lod-mid/wraith.glb?v=1",
+      low: "assets/models/lod-low/wraith.glb?v=1",
+    },
   },
   medic: {
-    url: "assets/models/medic.glb?v=3",
+    url: "assets/models/lod-high/medic.glb?v=1",
     node: "Enemy_Medic_ROOT",
+    lod: {
+      mid: "assets/models/lod-mid/medic.glb?v=1",
+      low: "assets/models/lod-low/medic.glb?v=1",
+    },
   },
   splitter: {
-    url: "assets/models/splitter.glb?v=3",
+    url: "assets/models/lod-high/splitter.glb?v=1",
     node: "Enemy_Splitter_ROOT",
+    lod: {
+      mid: "assets/models/lod-mid/splitter.glb?v=1",
+      low: "assets/models/lod-low/splitter.glb?v=1",
+    },
   },
   tank: {
-    url: "assets/models/tankee.glb?v=3",
+    url: "assets/models/lod-high/tankee.glb?v=1",
     node: "Enemy_Tank_ROOT",
+    lod: {
+      mid: "assets/models/lod-mid/tankee.glb?v=1",
+      low: "assets/models/lod-low/tankee.glb?v=1",
+    },
   },
   phantom: {
-    url: "assets/models/phantom.glb?v=7",
+    url: "assets/models/lod-high/phantom.glb?v=1",
     node: "Enemy_Phantom_ROOT",
+    lod: {
+      mid: "assets/models/lod-mid/phantom.glb?v=1",
+      low: "assets/models/lod-low/phantom.glb?v=1",
+    },
   },
   corrupter: {
-    url: "assets/models/corrupter.glb?v=2",
+    url: "assets/models/lod-high/corrupter.glb?v=1",
     node: "Enemy_Corrupter_ROOT",
+    lod: {
+      mid: "assets/models/lod-mid/corrupter.glb?v=1",
+      low: "assets/models/lod-low/corrupter.glb?v=1",
+    },
   },
 } as const satisfies Record<EnemyType, EnemyModelSpec>;
 
@@ -67,8 +102,12 @@ export const RUBBLE_MODELS: readonly RubbleModelSpec[] = [
 // Rest transform is already the scene's (grounded at y = 0, centered on x/z),
 // so `EndBuilding` renders it as-is.
 export const BASE_MODEL: EnemyModelSpec = {
-  url: "assets/models/player_base.glb?v=3",
+  url: "assets/models/lod-high/player_base.glb?v=1",
   node: "Player_Base_ROOT",
+  lod: {
+    mid: "assets/models/lod-mid/player_base.glb?v=1",
+    low: "assets/models/lod-low/player_base.glb?v=1",
+  },
 };
 
 // Grounded at y = 0 and centered at a 0.93 × 1.0 footprint, so `Building`
@@ -106,8 +145,12 @@ const BOSS_MODEL_URLS = [
 // What the readiness gate waits on: all static assets, so the level editor
 // (which has no loading gate) never shows primitive fallbacks.
 const BOOT_MODEL_URLS = [
-  ...Object.values(ENEMY_MODELS).map((model) => model.url),
-  BASE_MODEL.url,
+  ...Object.values(ENEMY_MODELS).flatMap((model) =>
+    model.lod ? [model.url, model.lod.mid, model.lod.low] : [model.url]
+  ),
+  ...(BASE_MODEL.lod
+    ? [BASE_MODEL.url, BASE_MODEL.lod.mid, BASE_MODEL.lod.low]
+    : [BASE_MODEL.url]),
   ...RUBBLE_MODELS.map((model) => model.url),
   ...Object.values(BUILDING_MODELS).map((model) => model.url),
 ];

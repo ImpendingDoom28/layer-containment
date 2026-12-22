@@ -156,7 +156,7 @@ const getPreviewMaterials = (
   return materials;
 };
 
-type TowerModelProps = {
+type TowerModelBaseProps = {
   type: TowerType;
   model: TowerModelSpec;
   size: number;
@@ -167,11 +167,25 @@ type TowerModelProps = {
   onModelReady?: (object: Object3D | null) => void;
 };
 
+type TowerModelProps = TowerModelBaseProps & {
+  /** Render through a three.js `LOD` (pre-baked or decimated levels, see
+   * `src/utils/lod.ts`). Only the solid variants take it. */
+  lod?: boolean;
+};
+
 /** Renders a tower type's 3D model. Loading is delegated to `ModelLoader`;
  * `prepare` fits/recenters/grounds the base, and ghost variants re-point
  * materials. `type` keys the ghost-material cache. */
 export const TowerModel: FC<TowerModelProps> = memo(
-  ({ type, model, size, variant = "solid", fallback, onModelReady }) => {
+  ({
+    type,
+    model,
+    size,
+    variant = "solid",
+    fallback,
+    onModelReady,
+    lod = false,
+  }) => {
     const prepare = useCallback(
       (source: Object3D) => {
         const group = prepareTowerModel(source, size);
@@ -197,9 +211,11 @@ export const TowerModel: FC<TowerModelProps> = memo(
       <ModelLoader
         url={model.url}
         node={model.node}
+        lodVariants={model.lod}
         prepare={prepare}
         fallback={fallback}
         onObjectReady={onModelReady}
+        lod={lod}
       />
     );
   }

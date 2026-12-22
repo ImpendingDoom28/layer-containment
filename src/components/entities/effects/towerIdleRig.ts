@@ -2,6 +2,7 @@ import { MeshStandardMaterial, type Mesh, type Object3D } from "three";
 
 import type { Tower as TowerInstance } from "../../../core/types/game";
 import { FRUSTUM_CULL_SNAPSHOT_EXCLUDE } from "../../../utils/frustumCulling";
+import { mirrorNodeTransformAcrossLodLevels } from "../../../utils/lod";
 
 // Idle motion: slow sines on the pause-aware simulation clock with a
 // per-tower phase offset. The scan fades in over SCAN_FADE_IN and is timed
@@ -43,6 +44,14 @@ export type TowerIdleRig = {
   heldYaw: number;
   /** Sim time the tower went idle (drives the fade-in). */
   idleSince: number | null;
+  /**
+   * The named top node mirrored into every LOD level (the turret / relay
+   * array): the sim and the idle scan drive the level-0 node, and the mirror
+   * keeps the same node in the decimated levels at the same pose, so a level
+   * switch never snaps the turret back to its baked rest. `null` when the
+   * model has no top node or renders without LOD levels.
+   */
+  mirroredTopNodes: Object3D[] | null;
 };
 
 // Keyed by tower id; the shared driver iterates this from one `useFrame`.
@@ -101,6 +110,21 @@ export const registerTowerIdleAnimation = (
   // centimeters, far inside the culling margin.
   if (topNode) topNode.userData[FRUSTUM_CULL_SNAPSHOT_EXCLUDE] = true;
   const modelScale = modelGroup.scale.x || 1;
+  // Mirror the top node's pose into the LOD's other levels (the tower model
+  // renders through an `LOD` when it is not a preview): the sim drives the
+  // level-0 node's yaw, and the mirror carries it to the decimated levels so
+  // a level switch never snaps the turret back to its baked rest.
+  const mirroredTopNodes = topNode
+    ? mirrorNodeTransformAcrossLodLevels(modelGroup, topNode.name, topNode)
+    : null;
+  // The mirrored pivots swing every frame too, so they carry the same
+  // culling-snapshot exclusion (otherwise the bounding-sphere re-measure
+  // would run every frame on the mirror writes).
+  if (mirroredTopNodes) {
+    for (const mirror of mirroredTopNodes) {
+      mirror.userData[FRUSTUM_CULL_SNAPSHOT_EXCLUDE] = true;
+    }
+  }
   const rig: TowerIdleRig = {
     towerId: tower.id,
     topNode,
@@ -110,6 +134,7 @@ export const registerTowerIdleAnimation = (
     phase: phaseForTower(tower.id),
     heldYaw: topNode?.rotation.y ?? 0,
     idleSince: null,
+    mirroredTopNodes,
   };
   idleRigs.set(tower.id, rig);
   return () => unregisterTowerIdleAnimation(tower.id);
@@ -123,6 +148,11 @@ export const unregisterTowerIdleAnimation = (towerId: number): void => {
     // Restore the baseline so a later re-registration captures the rest pose.
     rig.topNode.position.y = rig.restY;
     delete rig.topNode.userData[FRUSTUM_CULL_SNAPSHOT_EXCLUDE];
+  }
+  if (rig.mirroredTopNodes) {
+    for (const mirror of rig.mirroredTopNodes) {
+      delete mirror.userData[FRUSTUM_CULL_SNAPSHOT_EXCLUDE];
+    }
   }
   for (const { material, base } of rig.emissives) {
     material.emissiveIntensity = base;
@@ -145,6 +175,7 @@ export const updateTowerIdleRig = (
     if (topNode) {
       topNode.position.y = rig.restY;
       if (!isAiming) topNode.rotation.y = rig.heldYaw;
+      copyNodePose(rig.mirroredTopNodes, topNode);
     }
     for (const { material, base } of rig.emissives) {
       material.emissiveIntensity = base;
@@ -166,6 +197,7 @@ export const updateTowerIdleRig = (
   if (isAiming) {
     rig.heldYaw = topNode.rotation.y;
     rig.idleSince = null;
+    copyNodePose(rig.mirroredTopNodes, topNode);
     return;
   }
   if (rig.idleSince === null) rig.idleSince = simTime;
@@ -176,4 +208,22 @@ export const updateTowerIdleRig = (
     SCAN_AMPLITUDE *
       fadeIn *
       Math.sin(SCAN_SPEED * (simTime - rig.idleSince));
+  copyNodePose(rig.mirroredTopNodes, topNode);
+};
+
+/**
+ * Copies the level-0 top node's transform into the mirrored nodes of the LOD's
+ * other levels (no-op when the model renders without LOD levels). Called after
+ * every pose write so the decimated levels always carry the current aim / bob.
+ */
+const copyNodePose = (
+  mirrored: Object3D[] | null,
+  source: Object3D
+): void => {
+  if (!mirrored) return;
+  for (const node of mirrored) {
+    node.position.copy(source.position);
+    node.quaternion.copy(source.quaternion);
+    node.scale.copy(source.scale);
+  }
 };

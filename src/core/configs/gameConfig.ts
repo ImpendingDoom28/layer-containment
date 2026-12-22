@@ -76,6 +76,12 @@ const enemyUpgradeIdSchema = z.enum([
 const towerModelSchema = z.object({
   url: z.string(),
   node: z.string(),
+  lod: z
+    .object({
+      mid: z.string(),
+      low: z.string(),
+    })
+    .optional(),
 });
 const muzzlePointSchema = z.object({
   x: z.number(),

@@ -96,9 +96,11 @@ export const EnemyModel: FC<EnemyModelProps> = memo(
       <ModelLoader
         url={model.url}
         node={model.node}
+        lodVariants={model.lod}
         prepare={prepare}
         fallback={fallback}
         onObjectReady={onModelReady}
+        lod
       />
     );
   }

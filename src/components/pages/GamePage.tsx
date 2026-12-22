@@ -90,8 +90,10 @@ export const GamePage: FC<GamePageProps> = ({
   useEffect(() => {
     if (!towerTypes) return;
     let active = true;
-    const towerModelUrls = Object.values(towerTypes).map(
-      (tower) => tower.model.url
+    const towerModelUrls = Object.values(towerTypes).flatMap((tower) =>
+      tower.model.lod
+        ? [tower.model.url, tower.model.lod.mid, tower.model.lod.low]
+        : [tower.model.url]
     );
     getAreModelsLoaded(towerModelUrls).then(() => {
       if (active) setAreModelsReady(true);

@@ -16,7 +16,7 @@
       "corrupterAura": {
         "radius": 2.5
       },
-      "description": "Disruptor unit. Projects an electromagnetic field around itself that disables enemy towers inside it — they cannot fire or track targets while the field is active.",
+      "description": "Disruptor unit. Projects an electromagnetic field around itself that disables enemy towers inside it \u2014 they cannot fire or track targets while the field is active.",
       "health": 60,
       "healthLoss": 2,
       "id": "corrupter",
@@ -54,7 +54,7 @@
     },
     "phantom": {
       "color": "#a855f7",
-      "description": "Evader. Cycles between a solid window (vulnerable, normal speed) and a phase window (invulnerable — all damage is dropped — and 1.5x faster). Concentrate damage in the solid window.",
+      "description": "Evader. Cycles between a solid window (vulnerable, normal speed) and a phase window (invulnerable \u2014 all damage is dropped \u2014 and 1.5x faster). Concentrate damage in the solid window.",
       "health": 70,
       "healthLoss": 2,
       "id": "phantom",
@@ -246,15 +246,35 @@
       "minRange": 2.5,
       "model": {
         "node": "Tower_AOE_ROOT",
-        "url": "assets/models/tower_aoe.glb?v=3"
+        "url": "assets/models/lod-high/tower_aoe.glb?v=1",
+        "lod": {
+          "mid": "assets/models/lod-mid/tower_aoe.glb?v=1",
+          "low": "assets/models/lod-low/tower_aoe.glb?v=1"
+        }
       },
       "muzzle": {
         "muzzle": null,
         "muzzleOffsets": [
-          { "x": -0.22, "y": 0.78, "z": -0.16 },
-          { "x": 0.22, "y": 0.78, "z": -0.16 },
-          { "x": -0.22, "y": 0.78, "z": 0.19 },
-          { "x": 0.22, "y": 0.78, "z": 0.19 }
+          {
+            "x": -0.22,
+            "y": 0.78,
+            "z": -0.16
+          },
+          {
+            "x": 0.22,
+            "y": 0.78,
+            "z": -0.16
+          },
+          {
+            "x": -0.22,
+            "y": 0.78,
+            "z": 0.19
+          },
+          {
+            "x": 0.22,
+            "y": 0.78,
+            "z": 0.19
+          }
         ],
         "turretNode": "Azimuth001"
       },
@@ -276,7 +296,11 @@
       "id": "basic",
       "model": {
         "node": "Tower_Basic_ROOT",
-        "url": "assets/models/tower_basic.glb?v=3"
+        "url": "assets/models/lod-high/tower_basic.glb?v=1",
+        "lod": {
+          "mid": "assets/models/lod-mid/tower_basic.glb?v=1",
+          "low": "assets/models/lod-low/tower_basic.glb?v=1"
+        }
       },
       "muzzle": {
         "muzzle": {
@@ -307,7 +331,11 @@
       "maxChainHops": 3,
       "model": {
         "node": "Tower_Chain_ROOT",
-        "url": "assets/models/tower_chain.glb?v=3"
+        "url": "assets/models/lod-high/tower_chain.glb?v=1",
+        "lod": {
+          "mid": "assets/models/lod-mid/tower_chain.glb?v=1",
+          "low": "assets/models/lod-low/tower_chain.glb?v=1"
+        }
       },
       "muzzle": {
         "muzzle": {
@@ -337,7 +365,11 @@
       "maxPierce": 5,
       "model": {
         "node": "Tower_Laser_ROOT",
-        "url": "assets/models/tower_laser.glb?v=3"
+        "url": "assets/models/lod-high/tower_laser.glb?v=1",
+        "lod": {
+          "mid": "assets/models/lod-mid/tower_laser.glb?v=1",
+          "low": "assets/models/lod-low/tower_laser.glb?v=1"
+        }
       },
       "muzzle": {
         "muzzle": {
@@ -366,7 +398,11 @@
       "id": "relay",
       "model": {
         "node": "Tower_Relay_ROOT",
-        "url": "assets/models/tower_relay.glb?v=3"
+        "url": "assets/models/lod-high/tower_relay.glb?v=1",
+        "lod": {
+          "mid": "assets/models/lod-mid/tower_relay.glb?v=1",
+          "low": "assets/models/lod-low/tower_relay.glb?v=1"
+        }
       },
       "idleNode": "Pulse_Array",
       "muzzle": {
@@ -393,7 +429,11 @@
       "id": "slow",
       "model": {
         "node": "Tower_Slow_ROOT",
-        "url": "assets/models/tower_slow.glb?v=3"
+        "url": "assets/models/lod-high/tower_slow.glb?v=1",
+        "lod": {
+          "mid": "assets/models/lod-mid/tower_slow.glb?v=1",
+          "low": "assets/models/lod-low/tower_slow.glb?v=1"
+        }
       },
       "muzzle": {
         "muzzle": {

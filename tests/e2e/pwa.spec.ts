@@ -390,7 +390,7 @@ test.describe("PWA versioned cache and updates", () => {
     test.setTimeout(150_000);
     await bootMenu(page);
 
-    const url = "/assets/models/troop.glb";
+    const url = "/assets/models/lod-high/troop.glb";
     const result = await page.evaluate(async (assetUrl) => {
       try {
         const response = await fetch(assetUrl);

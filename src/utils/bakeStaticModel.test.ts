@@ -9,7 +9,7 @@ import {
   type Object3D,
 } from "three";
 
-import { bakeStaticModel } from "./bakeStaticModel";
+import { NEVER_EXCLUDE, bakeStaticModel } from "./bakeStaticModel";
 
 const isUnderLeg = (object: Object3D): boolean => {
   let node: Object3D | null = object;
@@ -161,6 +161,55 @@ describe("bakeStaticModel", () => {
     expect(first).not.toBe(second);
     const firstMerged = first.children.find((child) => child.name === "Baked_armor") as Mesh;
     const secondMerged = second.children.find((child) => child.name === "Baked_armor") as Mesh;
+    expect(firstMerged.geometry).toBe(secondMerged.geometry);
+  });
+
+  it("keys the cache by exclusion policy, not just the source node", () => {
+    // The bake result depends on `exclude`, so two policies over the same node
+    // must not collide: the second caller must not receive the first caller's
+    // fully-merged result (a static building baking the node first would
+    // otherwise hand a LOD caller a bake with its runtime-critical pivots
+    // merged into the root mesh).
+    const { root } = buildSource();
+    // The leg-excluding policy merges the two armor meshes and leaves the leg.
+    const legPolicy = bakeStaticModel(root, isUnderLeg);
+    const legPolicyMerged = legPolicy.children.find(
+      (child) => child.name === "Baked_armor"
+    ) as Mesh;
+    expect(legPolicyMerged).toBeDefined();
+    // A no-exclusion policy over the same node must merge the leg's meshes
+    // too (they share the "leg" material) — it cannot reuse the leg-policy
+    // bake, which excluded them.
+    const mergeAll = bakeStaticModel(root, () => false);
+    const mergeAllMerged = mergeAll.children.find(
+      (child) => child.name === "Baked_leg"
+    ) as Mesh;
+    expect(mergeAllMerged).toBeDefined();
+    // The two bakes are independent: the no-exclusion bake merged a group the
+    // leg-policy bake left untouched.
+    expect(legPolicyMerged.geometry).not.toBe(mergeAllMerged.geometry);
+    // A repeat call of the same policy still hits its cache entry.
+    const legPolicyAgain = bakeStaticModel(root, isUnderLeg);
+    const legPolicyAgainMerged = legPolicyAgain.children.find(
+      (child) => child.name === "Baked_armor"
+    ) as Mesh;
+    expect(legPolicyAgainMerged.geometry).toBe(legPolicyMerged.geometry);
+  });
+
+  it("shares the cache entry across repeat calls of a stable no-exclusion predicate", () => {
+    // The static-building callers pass the module-level `NEVER_EXCLUDE`, so
+    // every preparation of the same source hits its cache entry instead of
+    // re-running the merge (a fresh `() => false` would miss it each time).
+    const { root } = buildSource();
+    const first = bakeStaticModel(root, NEVER_EXCLUDE);
+    const second = bakeStaticModel(root, NEVER_EXCLUDE);
+    expect(first).not.toBe(second);
+    const firstMerged = first.children.find(
+      (child) => child.name === "Baked_armor"
+    ) as Mesh;
+    const secondMerged = second.children.find(
+      (child) => child.name === "Baked_armor"
+    ) as Mesh;
     expect(firstMerged.geometry).toBe(secondMerged.geometry);
   });
 

@@ -60,6 +60,7 @@ const makeRig = (towerId: number): RigFixture => {
     phase: phaseForTower(towerId),
     heldYaw: 0.3,
     idleSince: null,
+    mirroredTopNodes: null,
   };
   return { rig, top, material };
 };

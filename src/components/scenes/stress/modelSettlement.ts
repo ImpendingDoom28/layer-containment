@@ -24,8 +24,12 @@ export const classifyModelStatuses = (
 
 // All model URLs the stress scene renders.
 export const stressModelUrls = (towerModelUrls: string[]): string[] => [
-  ...Object.values(ENEMY_MODELS).map((model) => model.url),
-  BASE_MODEL.url,
+  ...Object.values(ENEMY_MODELS).flatMap((model) =>
+    model.lod ? [model.url, model.lod.mid, model.lod.low] : [model.url]
+  ),
+  ...(BASE_MODEL.lod
+    ? [BASE_MODEL.url, BASE_MODEL.lod.mid, BASE_MODEL.lod.low]
+    : [BASE_MODEL.url]),
   ...towerModelUrls,
 ];
 

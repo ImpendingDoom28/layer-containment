@@ -1,12 +1,5 @@
-/**
- * Drei Instance Slot Pool
- *
- * A pool that manages acquire/release of Instance slots from
- * @react-three/drei's <Instances>/<Instance> components.
- *
- * Operates on PositionMesh transforms (position, quaternion, scale, color)
- * and drei handles syncing to the GPU each frame.
- */
+/** Pool managing acquire/release of drei <Instances>/<Instance> slots; drei
+ * syncs the transforms to the GPU each frame. */
 
 import { RefObject } from "react";
 import * as THREE from "three";

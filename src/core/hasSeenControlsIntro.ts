@@ -3,11 +3,8 @@ import { GAME_NAME_ID } from "../constants/game";
 const CONTROLS_INTRO_SEEN_KEY = `${GAME_NAME_ID}-controls-intro-seen`;
 
 /**
- * Whether the player has already seen the controls intro modal.
- *
- * Missing or throwing storage counts as seen: the flag cannot be persisted
- * anyway, so showing the intro on every run would be worse than never
- * showing it.
+ * Whether the player has seen the controls intro modal. Missing/throwing storage
+ * counts as seen (the flag can't persist anyway).
  */
 export const hasSeenControlsIntro = (): boolean => {
   try {
@@ -19,13 +16,11 @@ export const hasSeenControlsIntro = (): boolean => {
   }
 };
 
-/**
- * Remembers that the player has seen the controls intro modal.
- */
+/** Remembers that the player has seen the controls intro modal. */
 export const markControlsIntroSeen = (): void => {
   try {
     globalThis.localStorage?.setItem(CONTROLS_INTRO_SEEN_KEY, "1");
   } catch {
-    // Blocked storage (e.g. private browsing): the intro just won't be remembered.
+    // Blocked storage (e.g. private browsing): not remembered.
   }
 };

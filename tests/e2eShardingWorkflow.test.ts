@@ -1,0 +1,52 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+// The e2e job is split across matrix shards that each run `--shard i/N` with
+// `--reporter blob`; a separate job merges the blobs into one HTML report. The
+// assertions read the workflow's *executable* lines, not raw text.
+const workflowPath = path.resolve(
+  import.meta.dirname,
+  "../.github/workflows/ci.yml"
+);
+const workflow = readFileSync(workflowPath, "utf8");
+
+// Collects the executable commands and the shard matrix without a YAML parser.
+const runCommands = workflow
+  .split("\n")
+  .map((line) => line.match(/^\s*run:\s*(\S.*)$/)?.[1])
+  .filter((cmd): cmd is string => cmd !== undefined);
+
+const shardLine = workflow.match(/^\s*shard:\s*\[([^\]]*)\]/m)?.[1];
+const shardMatrix = shardLine
+  ? shardLine.split(",").map((entry) => Number(entry.trim()))
+  : [];
+
+describe("e2e sharding workflow", () => {
+  it("defines a contiguous 1..N shard matrix", () => {
+    // The shard matrix must be exactly 1..N.
+    expect(shardMatrix.length).toBeGreaterThan(0);
+    expect(shardMatrix).toEqual(shardMatrix.map((_, i) => i + 1));
+  });
+
+  it("runs each shard with --shard i/N whose N matches the matrix size", () => {
+    const shardRun = runCommands.find((cmd) => cmd.includes("--shard"));
+    // A shard step must run --shard.
+    expect(shardRun).toBeDefined();
+    const denominator = Number(shardRun!.match(/--shard \$\{\{ matrix\.shard \}\}\/(\d+)/)?.[1]);
+    expect(denominator).toBe(shardMatrix.length);
+    expect(shardRun).toMatch(/--reporter blob/);
+  });
+
+  it("uploads the shard blob reports and merges them into one HTML report", () => {
+    // A shard must upload its blob report; the report job must merge into HTML.
+    expect(workflow).toMatch(/playwright-report-shard-/);
+    expect(
+      runCommands.find((cmd) => cmd.includes("merge-reports"))
+    ).toBeDefined();
+    expect(runCommands.find((cmd) => cmd.includes("merge-reports"))).toMatch(
+      /playwright merge-reports --reporter html/
+    );
+  });
+});

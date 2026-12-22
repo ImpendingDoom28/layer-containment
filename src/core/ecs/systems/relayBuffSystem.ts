@@ -12,31 +12,13 @@ import { isAdjacent4 } from "../../../utils/mathUtils";
 import type { TowerConfig } from "../../types/game";
 
 /**
- * Recomputes `TowerEffectiveStats` for every tower from the relay buffs of
- * adjacent relay towers.
- *
- * The old `getEffectiveTowerCombatStats` re-scanned the whole tower list per
- * tower per frame (an O(n²) pass in the combat system). This recompute does
- * the same adjacency math once per change of the tower set. It is called
- * explicitly by the tower actions after every mutation that changes the set
- * or the layout (place / sell / remove / clear / level load) — koota does not
- * persist SoA writes made from inside an `onQueryAdd` handler (the query is
- * mid-add at that point), so the recompute must run on a settled world, not
- * from a query event.
- *
- * A tower only picks up buffs from *adjacent* relays. Relays are excluded from
- * the recompute (the `Not` modifier below): they never attack, nothing reads
- * their effective stats, so a relay's `TowerEffectiveStats` keeps its default
- * `{ damage: 0, range: 0 }` rather than being written its configured base
- * values.
+ * Recomputes `TowerEffectiveStats` from adjacent relay buffs, once per change
+ * of the tower set (koota does not persist SoA writes from inside `onQueryAdd`,
+ * so this runs on a settled world, not from a query event). Towers only pick
+ * up buffs from *adjacent* relays.
  */
 
-// Relays are excluded at the query level (the `Not` modifier): they never
-// attack, so nothing reads their effective stats (the combat query excludes
-// them the same way), and skipping them saves the per-relay base-stat write.
-// The query is cached at module scope (the README's `cacheQuery` pattern):
-// the recompute runs on every tower-set change, and the cached ref skips the
-// per-call query hashing.
+// Relays excluded (they never attack); query cached to skip per-call hashing.
 const attackingTowerQuery = cacheQuery(
   IsTower,
   Not(RelayBuffSource),
@@ -45,12 +27,10 @@ const attackingTowerQuery = cacheQuery(
 );
 
 const recomputeTowerStats = (world: World): void => {
-  // The tower catalog is the game config, published on the world (the sim
-  // reads it from there instead of the game store).
+  // The tower catalog is published on the world (the sim reads it from there).
   const towerTypes = world.get(GameConfigTowerTypes) ?? null;
 
-  // Gather the relay buff sources (SoA relay config) — relays are the only
-  // buff sources, so this is a small list.
+  // Relays are the only buff sources, so this list is small.
   const relaySources: Array<{
     entity: Entity;
     source: RelayBuffSourceData;
@@ -105,10 +85,8 @@ const recomputeTowerStats = (world: World): void => {
 };
 
 /**
- * Recomputes every tower's relay-adjusted combat stats on a settled world.
- * Called by the tower actions after any change to the tower set (and by level
- * load to seed pre-placed towers). Safe to call repeatedly — it is a pure
- * re-derivation from the current grid layout.
+ * Recomputes every tower's relay-adjusted stats on a settled world; safe to
+ * call repeatedly (pure re-derivation).
  */
 export const recomputeTowerStatsForWorld = (world: World): void => {
   recomputeTowerStats(world);

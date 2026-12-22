@@ -32,8 +32,6 @@ describe("runEnemySplitSystem", () => {
 
   beforeEach(() => {
     useLevelStore.getState().resetLevelState(testWorld);
-    // The run's live status (the almanac gate's source) lives on the world
-    // now: start a run so the spawned splitters count as discovered.
     runActions(testWorld).startRun();
     useGameStore.setState({
       enemyTypes: {
@@ -71,34 +69,24 @@ describe("runEnemySplitSystem", () => {
 
     for (const child of children) {
       expect(child.reward).toBe(0);
-      // 90 * 0.3 = 27 health, 0.45 * 0.6 = 0.27 size.
       expect(child.health).toBe(27);
       expect(child.maxHealth).toBe(27);
       expect(child.size).toBeCloseTo(0.27);
       expect(child.speed).toBe(1.5);
       expect(child.type).toBe("splitter");
-      // Children continue from near the death point: the path progress is
-      // the death progress plus a small random scatter (±0.06), so they
-      // spread along the path instead of stacking at one spot.
       expect(child.pathProgress).toBeGreaterThanOrEqual(0.4 - 0.06);
       expect(child.pathProgress).toBeLessThanOrEqual(0.4 + 0.06);
       expect(child.pathIndex).toBe(1);
-      // x/z are the parent's death location at spawn; the movement system
-      // re-derives them from pathProgress on the next frame.
       expect(child.x).toBe(3);
       expect(child.z).toBe(4);
-      // No split config — a child can never split again.
       expect(child.split).toBeUndefined();
     }
 
-    // The request entity is consumed.
     expect(testWorld.queryFirst(splitRequest)).toBeUndefined();
-    // Children drew ids from the injected counter.
     expect(ids).toHaveLength(children.length);
   });
 
   it("scatters children along the path around the death progress", () => {
-    // Force the max child count so the scatter has room to show.
     testWorld.spawn(
       splitRequest(splitterRequest({ minChildren: 4, maxChildren: 4 }))
     );
@@ -106,20 +94,16 @@ describe("runEnemySplitSystem", () => {
 
     const children = getEnemySnapshots(testWorld);
     expect(children).toHaveLength(4);
-    // All within ±0.06 of the death progress...
     for (const child of children) {
       expect(child.pathProgress).toBeGreaterThanOrEqual(0.34);
       expect(child.pathProgress).toBeLessThanOrEqual(0.46);
     }
-    // ...and not all stacked at the exact death progress.
     const progresses = children.map((child) => child.pathProgress);
     expect(new Set(progresses).size).toBeGreaterThan(1);
   });
 
   it("keeps children below the path exit when the death is near the end", () => {
-    // A parent dying at 0.99 must not produce a child at progress 1: the
-    // movement system's isAtPathEnd threshold (0.99) would treat it as
-    // having reached the end, triggering the end handling (base damage).
+    // A child at progress ≥ 0.99 would trip the isAtPathEnd threshold.
     testWorld.spawn(
       splitRequest(splitterRequest({ minChildren: 4, maxChildren: 4, pathProgress: 0.99 }))
     );
@@ -140,7 +124,6 @@ describe("runEnemySplitSystem", () => {
   });
 
   it("normalizes a misordered min > max to the smaller/larger bounds", () => {
-    // Bounds are treated as unordered: 5 and 2 become the range [2, 5].
     testWorld.spawn(splitRequest(splitterRequest({ minChildren: 5, maxChildren: 2 })));
     runEnemySplitSystem(testWorld, nextId);
 

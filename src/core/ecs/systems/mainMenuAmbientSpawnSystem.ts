@@ -34,16 +34,10 @@ const selectWeightedEnemyType = (
 };
 
 /**
- * The main menu's ambient enemy spawner, as a stateless system: all of its
- * state lives on the `IsAmbientSpawner` entity's `AmbientSpawnState` (the last
- * spawn's simulation time). The menu streams backdrop enemies (no waves, no
- * portals), so it is driven by the menu scene's own frame loop — not the
- * session pipeline — because it must read the scene's pause-aware simulation
- * clock: the spawn interval and the comet-settle gate are both measured in
- * simulation seconds, and the gate compares against the same clock the portals'
- * own reveal runs on (a hidden tab freezes it, so neither the pacing nor the
- * gate drifts). `simulationTimeSeconds` is the scene's `getSimulationTime`
- * each frame.
+ * Stateless system: state lives on `AmbientSpawnState`. Driven by the menu
+ * scene's own frame loop (not the session pipeline) because it must read the
+ * scene's pause-aware simulation clock — a hidden tab freezes it, so neither
+ * the pacing nor the gate drifts.
  */
 export const runMainMenuAmbientSpawnSystem = (
   world: World,
@@ -53,16 +47,12 @@ export const runMainMenuAmbientSpawnSystem = (
   const spawner = world.queryFirst(IsAmbientSpawner);
   if (!spawner) return;
 
-  // Hold the ambient spawns until the level-load comet has struck and the
-  // spawn portals have finished rising out of the scorch (the same gate the
-  // wave system uses for wave 1); without it the first enemies spawn at the
-  // first waypoint, in mid-air, before the portals are even on the ground.
+  // Hold until the comet struck and the portals rose out of the scorch; without
+  // it, the first enemies spawn in mid-air.
   if (!isRevealSettled(world, simulationTimeSeconds)) return;
 
   const state = spawner.get(AmbientSpawnState)!;
-  // `lastSpawnAt` is seeded at 0 (the default), so a fresh spawner measures the
-  // interval from sim time 0 — the first spawn waits a full random interval,
-  // exactly the scene's original `lastSpawnTime = 0`.
+  // Seeded at 0: a fresh spawner measures from sim time 0.
   const timeSinceLastSpawn = simulationTimeSeconds - state.lastSpawnAt;
   const spawnInterval =
     MAIN_MENU_ENEMY_SPAWN_CONFIG.spawnIntervalMin +
@@ -78,8 +68,7 @@ export const runMainMenuAmbientSpawnSystem = (
     return;
   }
 
-  // The level's ambient-spawn weights are the level's static data (the
-  // `IsLevel` entity); a level with no weights falls back to a single type.
+  // A level with no weights falls back to a single type.
   const level = getLevel(world);
   const enemyType = selectWeightedEnemyType(level?.enemyWeights ?? null);
   const enemy = spawnLevelEnemy(world, getNextEnemyId, enemyType);

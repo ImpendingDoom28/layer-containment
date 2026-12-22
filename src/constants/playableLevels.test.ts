@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -9,12 +9,8 @@ const REPO_ROOT = path.resolve(fileURLToPath(import.meta.url), "../../..");
 const LEVELS_DIR = path.join(REPO_ROOT, "public", "configs", "levels");
 const levelFile = (id: string) => path.join(LEVELS_DIR, `${id}.json`);
 
-// The level registry in `playableLevels.ts` is the single place a new level id
-// is added: the `LevelConfigFiles` union is derived from it, and the service
-// worker's precache list is generated from it at build time (the
-// `vite:inject-sw-level-ids` plugin rewrites the `__LEVEL_CONFIG_FILE_IDS__`
-// marker in the emitted `public/sw.js`). These guards keep that handoff honest
-// without running a build — adding a level must never require a second edit.
+// The level registry is the single place a level id is added; these guards keep
+// the build-time handoffs honest without running a build.
 describe("level registry", () => {
   it("every registered level id has a JSON config file on disk", () => {
     for (const id of LEVEL_CONFIG_FILE_IDS) {
@@ -38,9 +34,8 @@ describe("level registry", () => {
       match,
       "sw.js must keep the __LEVEL_CONFIG_FILE_IDS__ list the build plugin rewrites"
     ).toBeTruthy();
-    // The committed placeholder is a build-time fallback (the plugin overwrites
-    // it with the registry), so it need not equal the registry — but every id
-    // it names must be a real level file.
+    // The committed placeholder is a build-time fallback, but every id it names
+    // must be a real level file.
     const placeholderIds = (match?.[1] ?? "")
       .split(",")
       .map((id) => id.trim().replace(/^"|"$/g, ""))

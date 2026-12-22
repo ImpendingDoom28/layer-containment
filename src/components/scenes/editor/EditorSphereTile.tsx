@@ -19,9 +19,7 @@ import {
   useLevelEditorStore,
 } from "../../../core/stores/useLevelEditorStore";
 
-/** The editor tile slab height. The editor has no `pathYOffset` (it is a
-    design surface), so tiles use a thin fixed slab; canyon tiles are pushed
-    down to the basin floor instead. */
+/** Editor tile slab height; canyon tiles are pushed down to the basin floor. */
 export const LEVEL_EDITOR_TILE_HEIGHT = 0.02;
 
 const toolTokenMap: Record<LevelEditorTool, ColorToken> = {
@@ -38,14 +36,10 @@ const toolTokenMap: Record<LevelEditorTool, ColorToken> = {
 const getToolPreviewColor = (tool: LevelEditorTool): string =>
   getCssColorValue(toolTokenMap[tool]);
 
-// The non-land slabs (path, water, canyon, hover tints) are identical on
-// every tile that shows them: one material per (colour, hovered) pair
-// instead of one per tile (never disposed — the scene's lifetime).
+// One material per (colour, hovered) pair; never disposed.
 const editorTileMaterialCache = new Map<string, MeshStandardMaterial>();
 
-// The plain land slabs are identical on every land tile (the regolith is
-// painted in world space, so the per-tile seed is gone): one material per
-// land color, never disposed (the scene's lifetime).
+// One material per land color; never disposed.
 const editorLandMaterialCache = new Map<string, MeshStandardMaterial>();
 const getEditorLandRegolithMaterial = (landBaseColor: string) => {
   const entry = editorLandMaterialCache.get(landBaseColor);
@@ -90,8 +84,7 @@ type EditorSphereTileProps = {
   placementState: TilePlacementState;
   canHighlightEditorAction: boolean;
   activeTool: LevelEditorTool;
-  /** The canyon's world bbox; null when the level has no canyons. A canyon
-      tile's slab sits at the basin floor instead of the surface. */
+  /** The canyon's world bbox; a canyon tile's slab sits at the basin floor. */
   canyonBBox: CanyonWorldBBox | null;
 };
 
@@ -107,11 +100,7 @@ export const EditorSphereTile: FC<EditorSphereTileProps> = memo(
     activeTool,
     canyonBBox,
   }) => {
-    // The tile tracks the editor's `hoveredTile` itself through a primitive
-    // per-tile flag, so only the hovered tile re-renders on pointer moves
-    // (the scene no longer re-renders at all). The material below picks the
-    // can-place tint or the active tool's preview colour from
-    // `canHighlightEditorAction`, exactly as the old `isHovered` prop did.
+    // Only the hovered tile re-renders on pointer moves.
     const isHovered = useLevelEditorStore(
       createEditorTileHoveredSelector(gridX, gridZ)
     );
@@ -123,9 +112,8 @@ export const EditorSphereTile: FC<EditorSphereTileProps> = memo(
     const worldX = tileToWorldCoordinate(gridX, gridSize, tileSize);
     const worldZ = tileToWorldCoordinate(gridZ, gridSize, tileSize);
 
-    // The group always sits on the surface; the visible slab then drops to
-    // the basin floor for canyon tiles — the bowl bed the carved basin
-    // reveals — or stays on the surface for land tiles (local Y offset).
+    // The group sits on the surface; the slab drops to the basin floor for
+    // canyon tiles.
     const surfacePose = useMemo(
       () =>
         getSphereTilePose(
@@ -146,8 +134,7 @@ export const EditorSphereTile: FC<EditorSphereTileProps> = memo(
       return -(depth + LEVEL_EDITOR_TILE_HEIGHT / 2);
     }, [worldX, worldZ, radius, placementState.isCanyon, canyonBBox]);
 
-    // All slabs are shared instances (the world-space regolith field needs no
-    // per-tile material), so none are disposed here.
+    // All slabs are shared instances; none are disposed here.
     const material = useMemo(() => {
       if (
         !placementState.isOnPath &&
@@ -189,8 +176,7 @@ export const EditorSphereTile: FC<EditorSphereTileProps> = memo(
         position={surfacePose.position}
         quaternion={surfacePose.quaternion}
       >
-        {/* The visible slab: on the surface for land tiles, dropped to the
-            basin floor for canyon tiles (the bowl bed). */}
+        {/* The visible slab. */}
         <mesh
           position={[0, slabLocalY, 0]}
           geometry={getSlabGeometry(tileSize, LEVEL_EDITOR_TILE_HEIGHT, false)}

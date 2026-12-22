@@ -4,9 +4,8 @@ import { describe, expect, it } from "vitest";
 import { createPathMaterial } from "./pathMaterial";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
-// three r183 no longer exports the old `Shader` type; onBeforeCompile now
-// receives WebGLProgramParametersWithUniforms. The tests only need the three
-// mutable fields the hook patches.
+// three r183 no longer exports the old `Shader` type; only the three mutable
+// fields the hook patches are needed here.
 type ShaderStub = Pick<
   WebGLProgramParametersWithUniforms,
   "uniforms" | "vertexShader" | "fragmentShader"
@@ -35,8 +34,7 @@ describe("createPathMaterial", () => {
 
     expect(a).not.toBe(b);
     expect(a.customProgramCacheKey?.()).toBe("path_stone");
-    // Colors ride uniforms, not program variants: one program serves the
-    // whole scene regardless of the per-material color.
+    // Colors ride uniforms, not program variants.
     expect(b.customProgramCacheKey?.()).toBe(a.customProgramCacheKey?.());
   });
 
@@ -57,23 +55,18 @@ describe("createPathMaterial", () => {
       {} as WebGLRenderer
     );
 
-    // The material's own color rides the standard `diffuse` uniform; only
-    // the tint extremes are custom uniforms.
+    // Only the tint extremes are custom uniforms.
     expect(shader.uniforms["uPathHighlight"]).toBeDefined();
     expect(shader.uniforms["uPathShadow"]).toBeDefined();
 
-    // The pattern is sampled in world space so every strip chunk of the
-    // merged path shares one continuous surface: the vertex shader carries
-    // the world position, the fragment shader receives it as a varying.
+    // The pattern is sampled in world space so the merged path shares one surface.
     expect(shader.vertexShader).toContain(
       "vPathWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;"
     );
     expect(shader.fragmentShader).toContain("varying vec3 vPathWorldPos;");
     expect(shader.fragmentShader).toContain("vPathWorldPos.xz");
 
-    // The worn-stone field is the planet's shared regolith noise (the same
-    // field as the tile and ground materials), inlined verbatim so the GLSL
-    // and the JS port in `terrainNoise.test.ts` can never drift apart.
+    // Inlined verbatim so the GLSL and the JS port can never drift apart.
     expect(shader.fragmentShader).toContain(TERRAIN_NOISE_GLSL);
     for (const fn of [
       "terrainHash",
@@ -84,14 +77,11 @@ describe("createPathMaterial", () => {
       expect(shader.fragmentShader).toContain(fn);
     }
 
-    // Color terms: mottling, grain, sparse specks, dark grit. No crack web —
-    // at the game's camera distance it read as scribbled lines, so the
-    // surface is a painted stone ground instead.
+    // No crack web — at the game's camera distance it read as scribbled lines.
     expect(shader.fragmentShader).toContain("uPathHighlight, fleck * 0.10");
     expect(shader.fragmentShader).toContain("uPathShadow, grit * 0.20");
-    // The speckle masks are band-limited (lattice-interpolated noise), not a
-    // thresholded raw per-cell hash — otherwise they alias and flicker when
-    // the camera pans.
+    // Band-limited (lattice-interpolated) masks, not a thresholded raw per-cell
+    // hash — the latter aliases and flickers when the camera pans.
     expect(shader.fragmentShader).toContain(
       "smoothstep( 0.30, 0.44, terrainValueNoise( pp * 12.0 ) )"
     );
@@ -99,13 +89,12 @@ describe("createPathMaterial", () => {
       "smoothstep( 0.34, 0.46, terrainValueNoise( pp * 22.0 + vec2( 3.7, 9.2 ) ) )"
     );
 
-    // Roughness: a matte ground whose grain breathes the specular slightly.
+    // Roughness: matte ground whose grain breathes the specular slightly.
     expect(shader.fragmentShader).toContain(
       "roughnessFactor *= 0.9 + 0.1 * ( 0.5 + rGrain * 0.5 );"
     );
 
-    // Bump: the grain tilts the normal against the slope (the minus, like the
-    // water ripple) along the closed-form FBM gradient, kept small.
+    // Bump: the grain tilts the normal along the closed-form FBM gradient.
     expect(shader.fragmentShader).toContain(
       "pathViewGrad = ( viewMatrix * vec4( pathWorldGrad, 0.0 ) ).xyz"
     );

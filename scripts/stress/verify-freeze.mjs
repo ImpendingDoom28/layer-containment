@@ -1,14 +1,7 @@
 /**
- * Correctness check for the frozen-subtree optimization:
- *  1. Numerically verify every frozen node's baked `matrixWorld` is exactly
- *     equal to what a fresh full recompute (unfreeze + updateMatrixWorld)
- *     produces — i.e. no stale matrices.
- *  2. Screenshot the stress scene with the freeze active as a visual sanity
- *     check that tiles / path / ground / skybox / end-building are placed
- *     correctly.
- *
- * The check toggles only the originally-frozen nodes, so dynamic nodes
- * (enemies/towers) keep their per-frame updates throughout.
+ * Frozen-subtree correctness check: verify every frozen node's baked
+ * `matrixWorld` matches a fresh full recompute (no stale matrices). Only the
+ * originally-frozen nodes are toggled, so dynamic nodes keep updating.
  */
 import { chromium } from "@playwright/test";
 
@@ -42,18 +35,17 @@ const result = await page.evaluate(() => {
     if (o.matrixWorldAutoUpdate === false) frozen.push(o);
   });
 
-  // Capture each frozen node's baked world matrix (ground truth to compare).
+  // Capture each baked world matrix (ground truth).
   const baked = frozen.map((o) => ({ o, m: o.matrixWorld.clone() }));
 
-  // Unfreeze exactly those nodes and recompute the whole scene (all the
-  // ancestors/descendants that feed their world matrices get recomputed too).
+  // Unfreeze and recompute the whole scene.
   for (const o of frozen) {
     o.matrixAutoUpdate = true;
     o.matrixWorldAutoUpdate = true;
   }
   scene.updateMatrixWorld(true);
 
-  // Compare each frozen node's baked matrix against the fresh recompute.
+  // Compare against the fresh recompute.
   let maxDiff = 0;
   let badNodes = 0;
   for (const { o, m } of baked) {
@@ -71,9 +63,7 @@ const result = await page.evaluate(() => {
     if (d > maxDiff) maxDiff = d;
   }
 
-  // Restore the app state: recompute (everything live), then re-freeze the
-  // original set. `traverse` is parent-first, so re-baking each node's local
-  // matrix then its world matrix from its already-re-baked parent is exact.
+  // Restore: recompute, then re-freeze (parent-first is exact).
   scene.updateMatrixWorld(true);
   for (const o of frozen) {
     o.matrixAutoUpdate = false;

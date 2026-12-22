@@ -8,8 +8,7 @@ import { useGameStore } from "../../core/stores/useGameStore";
 import { useSettingsStore } from "../../core/stores/useSettingsStore";
 import { Portal } from "./Portal";
 
-// Portal resolves its palette from CSS custom properties, which require a DOM;
-// the node test environment has none, so stub a constant colour.
+// node has no DOM, so stub a colour.
 vi.mock("../ui/lib/cssUtils", () => ({
   getCssColorValue: () => "#00ff00",
 }));
@@ -19,9 +18,7 @@ vi.mock("../ui/lib/cssUtils", () => ({
 
 type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
-// The test renderer runs in frameloop "never" mode and does not tick the
-// THREE clock, so the test advances it by hand before each frame — the exact
-// value `useFrame` readers observe in the real app.
+// The renderer runs in frameloop "never" mode, so the test ticks the clock by hand.
 let sceneClock: { elapsedTime: number };
 
 const PortalHarness = ({
@@ -43,8 +40,7 @@ const getMeshes = (renderer: Renderer): Mesh[] =>
     .findAll((node) => node.type === "Mesh")
     .map((node) => node.instance as Mesh);
 
-// The outer ring is the only torus with radius 0.4, so it is an unambiguous
-// probe of the portal's animation.
+// The only torus with radius 0.4, so it is an unambiguous animation probe.
 const getOuterRing = (renderer: Renderer): Mesh => {
   const ring = getMeshes(renderer).find(
     (m) =>
@@ -94,8 +90,6 @@ describe("Portal pause behaviour", () => {
 
     try {
       for (let i = 0; i < 10; i++) await advanceFrame(renderer);
-      // The outer ring rotates with the (paused-unaware) simulation clock, so
-      // a playing world shows a non-zero rotation after a few frames.
       expect(getOuterRing(renderer).rotation.y).toBeGreaterThan(0);
     } finally {
       await renderer.unmount();
@@ -107,20 +101,14 @@ describe("Portal pause behaviour", () => {
     const renderer = await ReactThreeTestRenderer.create(<PortalHarness />);
 
     try {
-      // Warm up while playing so the portal has a non-zero rotation.
       for (let i = 0; i < 10; i++) await advanceFrame(renderer);
 
-      // Pause. The time-scale eases to 0 over ~200ms, so let the ramp finish
-      // before sampling (12 frames x 0.016s is the full ramp; use a margin).
       await setGameStatus("paused");
       for (let i = 0; i < 30; i++) await advanceFrame(renderer);
 
       const ring = getOuterRing(renderer);
       const frozenRotation = ring.rotation.y;
 
-      // The world clock keeps advancing while paused; if the portal were still
-      // driven by it, its rotation would keep changing. With the fix the
-      // simulation clock is frozen, so it stays constant.
       for (let i = 0; i < 10; i++) await advanceFrame(renderer);
       expect(ring.rotation.y).toBeCloseTo(frozenRotation, 5);
     } finally {
@@ -139,7 +127,6 @@ describe("Portal comet reveal (entry)", () => {
       expect(group.visible).toBe(true);
       expect(group.scale.x).toBeCloseTo(1, 5);
 
-      // At rest the portal keeps its idle animation: the outer ring rotates.
       for (let i = 0; i < 10; i++) await advanceFrame(renderer);
       expect(getOuterRing(renderer).rotation.y).toBeGreaterThan(0);
     } finally {
@@ -154,7 +141,6 @@ describe("Portal comet reveal (entry)", () => {
     );
 
     try {
-      // Hidden on the first render (before any frame) and through the flight.
       expect(getPortalGroup(renderer).visible).toBe(false);
       for (let i = 0; i < 10; i++) await advanceFrame(renderer);
       expect(getPortalGroup(renderer).visible).toBe(false);
@@ -170,23 +156,16 @@ describe("Portal comet reveal (entry)", () => {
     );
 
     try {
-      // The reveal starts from a collapsed pose (squashed against the
-      // surface) and eases out to the rest pose over ENTRY_DURATION. The
-      // scale is applied in useFrame, so establish the start pose on the first
-      // frame: with the reveal clock at 0 the portal is squashed flat.
       await advanceFrame(renderer);
       const startScale = getPortalGroup(renderer).scale.x;
       expect(startScale).toBeLessThan(0.55);
 
-      // Partway through the reveal the portal has grown partway to full
-      // scale and is visible.
       for (let i = 0; i < 15; i++) await advanceFrame(renderer); // ~0.24s
       const midScale = getPortalGroup(renderer).scale.x;
       expect(getPortalGroup(renderer).visible).toBe(true);
       expect(midScale).toBeGreaterThan(startScale);
       expect(midScale).toBeLessThan(0.99);
 
-      // After the reveal window the portal is at its rest scale.
       for (let i = 0; i < 80; i++) await advanceFrame(renderer); // ~1.5s total
       expect(getPortalGroup(renderer).scale.x).toBeCloseTo(1, 2);
     } finally {

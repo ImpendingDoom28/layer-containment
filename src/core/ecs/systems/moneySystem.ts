@@ -6,22 +6,14 @@ import type { MoneyChangedData } from "../../types/game";
 import { IsRun } from "../traits/gameRun";
 import { Money, moneyChangedRequest } from "../traits/money";
 
-/**
- * Folds the `moneyChangedRequest` receipts raised this frame onto the run
- * entity's `Money` balance, then raises the view-side bus events
- * (`MONEY_CHANGED` with the new total + direction, `MONEY_EARNED` for gains
- * only — the same payloads the old level-store actions emitted) and destroys
- * the receipts. The bus events stay the audio/FX/HUD-flash channel; the
- * balance itself now lives only on the world.
- */
+/** Folds this frame's `moneyChangedRequest` receipts onto the run's `Money` balance. */
 export const runMoneySystem = (world: World): void => {
   const receipts = world.query(moneyChangedRequest);
   if (receipts.length === 0) return;
 
   const run = world.queryFirst(IsRun);
   if (!run) {
-    // No run (the menu's ambient scene): the receipts would never be folded,
-    // so drain them instead of leaking them into the next run.
+    // Drain instead of leaking into the next run.
     for (const entity of receipts) {
       entity.destroy();
     }

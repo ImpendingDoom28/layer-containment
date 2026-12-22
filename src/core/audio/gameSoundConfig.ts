@@ -59,8 +59,7 @@ export const SOUND_CONFIGS = defineSoundConfigs(
     [GameEvent.PROJECTILE_HIT]: {
       category: "sfx",
     },
-    // Visual-only micro camera punches (they reuse the denied-shake
-    // machinery, not audio); registered so the `GameEvent` map is complete.
+    // Visual-only micro camera punches; registered to complete the `GameEvent` map.
     [GameEvent.PROJECTILE_EXPLOSION]: {
       category: "sfx",
       spatial: false,
@@ -69,14 +68,12 @@ export const SOUND_CONFIGS = defineSoundConfigs(
       category: "sfx",
       spatial: false,
     },
-    // HUD-only money feedback (tween + card flash, no audio); registered so
-    // the `GameEvent` map is complete.
+    // HUD-only money feedback (no audio); registered to complete the map.
     [GameEvent.MONEY_CHANGED]: {
       category: "sfx",
       spatial: false,
     },
-    // HUD-only "earned gold" counter (no audio); registered so the `GameEvent`
-    // map stays complete.
+    // HUD-only "earned gold" counter (no audio).
     [GameEvent.MONEY_EARNED]: {
       category: "sfx",
       spatial: false,
@@ -85,8 +82,7 @@ export const SOUND_CONFIGS = defineSoundConfigs(
       category: "sfx",
       spatial: false,
     },
-    // Visual-only camera punch on the comet impact (the whoosh already spans
-    // into the strike); registered so the `GameEvent` map stays complete.
+    // Visual-only camera punch on the comet impact.
     [GameEvent.COMET_IMPACT]: {
       category: "sfx",
       spatial: false,
@@ -94,21 +90,17 @@ export const SOUND_CONFIGS = defineSoundConfigs(
     [GameEvent.WAVE_STARTED]: {
       category: "sfx",
     },
-    // The last-enemy slow-mo beat drives the clock engine's dilation, not a
-    // sound; registered so the `GameEvent` map stays complete.
+    // Drives the clock engine's dilation, not a sound.
     [GameEvent.WAVE_CLEARED]: {
       category: "sfx",
       spatial: false,
     },
-    // The upgrade gate opening is a view concern (the modal is drawn from the
-    // world's stack + catalog); registered so the `GameEvent` map stays
-    // complete.
+    // The upgrade gate opening is a view concern; no audio.
     [GameEvent.UPGRADE_GATE_OPENED]: {
       category: "sfx",
       spatial: false,
     },
-    // The gate closing is a view concern (the mobile controls reappear); no
-    // audio. Registered so the `GameEvent` map stays complete.
+    // The gate closing is a view concern; no audio.
     [GameEvent.UPGRADE_GATE_CLOSED]: {
       category: "sfx",
       spatial: false,
@@ -203,8 +195,7 @@ export type AudioEventDataMap = {
     run: number;
     portalPositions: { x: number; z: number }[];
   };
-  // The flat-field position of the comet's impact point (the spawn portal the
-  // camera punch kicks toward).
+  // The flat-field position of the comet's impact point.
   comet_impact: {
     worldPosition: { x: number; z: number };
   };
@@ -212,9 +203,8 @@ export type AudioEventDataMap = {
     waveNumber: number;
     worldPosition: WorldPosition;
   };
-  // The last-enemy slow-mo beat: the field just cleared. Carries the
-  // simulation time of the clear (the pause-clock engine consumes it to
-  // open its slow-mo segment).
+  // The last-enemy slow-mo beat: carries the sim time of the clear (the
+  // pause-clock engine consumes it to open its slow-mo segment).
   wave_cleared: {
     clearedAt: number;
   };

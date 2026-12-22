@@ -9,21 +9,16 @@ import { useMoneyCounter } from "./useMoneyCounter";
 (globalThis as unknown as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] =
   true;
 
-// Reduced motion is OFF by default; the single reduced-motion test flips it.
+// Reduced motion is OFF by default.
 const reducedMotion = { value: false };
 const matchMedia = vi.fn((query: string) => ({
   matches: query === "(prefers-reduced-motion: reduce)" && reducedMotion.value,
 }));
 
-/**
- * The tween is driven by `requestAnimationFrame`; we stub rAF to capture the
- * callbacks and drive them at explicit timestamps (deterministic, no reliance
- * on fake-timer rAF auto-advance).
- */
+/** Stubs rAF to drive the callbacks at explicit timestamps. */
 class RafDriver {
   callbacks: ((now: number) => void)[] = [];
-  // Align the fake rAF timestamps with the real `performance.now()` the hook
-  // reads as its tween start, so `advance()` yields valid elapsed deltas.
+  // Align with the real `performance.now()` the hook reads as its tween start.
   now = performance.now();
 
   raf = (cb: (now: number) => void): number => {
@@ -106,8 +101,7 @@ describe("useMoneyCounter", () => {
   it("tweens a large change over ~250ms with an ease-out curve", () => {
     setTarget(400);
 
-    // Mid-flight (halfway through the 250ms window): past the midpoint already
-    // (ease-out front-loads the travel), but not yet at the target.
+    // Mid-flight: past the midpoint (ease-out front-loads), not at target.
     act(() => {
       raf.advance(125);
     });
@@ -116,7 +110,6 @@ describe("useMoneyCounter", () => {
     expect(mid).toBeLessThan(400);
     expect(mid).toBeGreaterThan(250);
 
-    // By the end of the window the value lands exactly on the target.
     act(() => {
       raf.advance(250);
     });
@@ -135,7 +128,7 @@ describe("useMoneyCounter", () => {
     });
     expect(Number(displayedText())).toBeGreaterThan(100);
 
-    // A new target while the tween is still running must converge on it.
+    // A new target mid-flight must converge on it.
     setTarget(50);
     act(() => {
       raf.advance(400);

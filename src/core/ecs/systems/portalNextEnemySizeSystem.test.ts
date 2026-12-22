@@ -24,9 +24,7 @@ import {
 import { testWorld } from "../world";
 import { runPortalNextEnemySizeSystem } from "./portalNextEnemySizeSystem";
 
-// Body radii for the enemy types used below (the system reads `size` off the
-// game config published on the world, so each is a full config with only
-// `size` varied).
+// Body radii for the enemy types used below.
 const enemyType = (id: EnemyType, size: number): EnemyConfig => ({
   id,
   name: id,
@@ -51,9 +49,8 @@ const BOSS: BossSpawnStats = {
 const spawnPortal = (index: number): Entity =>
   testWorld.spawn(IsPortal, PortalPath({ index }));
 
-// A queued (not yet emitted) spawn. `portal` is the `SpawnsFrom` target (null
-// = no portal, e.g. a path index outside the level's portal count). The
-// relation — not `pathIndex` — drives the per-portal preview.
+// A queued (not yet emitted) spawn; `portal` is the `SpawnsFrom` target (null =
+// no portal). The relation — not `pathIndex` — drives the per-portal preview.
 const spawnPending = (
   order: number,
   type: EnemyType,
@@ -77,18 +74,14 @@ const spawnPending = (
 
 describe("runPortalNextEnemySizeSystem", () => {
   beforeEach(() => {
-    // `testWorld` is a module singleton: sweep the portals / pending spawns
-    // left by the previous test, and reset the store the system publishes to.
+    // `testWorld` is a module singleton: sweep leftovers from the previous test.
     for (const entity of testWorld.query(IsPendingSpawn)) entity.destroy();
     for (const entity of testWorld.query(IsPortal)) entity.destroy();
     for (const entity of testWorld.query(IsWaveState)) entity.destroy();
-    // The system publishes onto the wave-state entity (spawned by the wave
-    // system on its first tick); the fixture spawns it so the system has a
-    // target to write. The preview record is an AoS trait: spawn it with the
-    // entity (a tag-only spawn leaves the store unallocated).
+    // The preview record is an AoS trait: spawn it with the entity (a tag-only
+    // spawn leaves the store unallocated).
     testWorld.spawn(IsWaveState, PortalNextEnemySize());
-    // The system reads the level's paths from the `IsLevel` entity (no store
-    // in the sim).
+    // The system reads the level's paths from the `IsLevel` entity.
     levelActions(testWorld).spawnLevelEntity({
       run: 1,
       gridSize: 10,
@@ -116,8 +109,7 @@ describe("runPortalNextEnemySizeSystem", () => {
       } as Record<EnemyType, EnemyConfig>,
       enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
     });
-    // The simulation reads the enemy catalog from the world, so the fixture
-    // publishes it like the level load does (the config is a parameter now).
+    // The simulation reads the enemy catalog from the world.
     publishGameConfigToWorld(testWorld, {
       towerTypes: null,
       enemyTypes: {
@@ -130,10 +122,11 @@ describe("runPortalNextEnemySizeSystem", () => {
       tileSize: 1,
       towerSellPriceMultiplier: 1,
       towerHeight: 1,
+      fullRefund: true,
     });
   });
 
-  /** The published per-portal previews (the wave-state entity's trait). */
+  /** The published per-portal previews. */
   const readSizes = (): Record<number, number | null> =>
     testWorld.queryFirst(IsWaveState)!.get(PortalNextEnemySize)!;
 
@@ -151,7 +144,6 @@ describe("runPortalNextEnemySizeSystem", () => {
 
   it("reports the first (next) enemy per portal, in queue order", () => {
     const portal = spawnPortal(0);
-    // The next enemy for portal 0 is the fast (0.3), not the later tank.
     spawnPending(0, "fast", portal);
     spawnPending(1, "tank", portal);
     spawnPending(2, "basic", portal);
@@ -190,8 +182,7 @@ describe("runPortalNextEnemySizeSystem", () => {
       0: 0.3,
       1: 0.55,
     });
-    // After the first two emit, portal 0's next is the basic, portal 1's the
-    // medic.
+    // After the first two emit, portal 0's next is the basic, portal 1's the medic.
     fast0.destroy();
     tank1.destroy();
     runPortalNextEnemySizeSystem(testWorld);
@@ -205,20 +196,16 @@ describe("runPortalNextEnemySizeSystem", () => {
     const portal = spawnPortal(0);
     const boss = spawnPending(0, "tank", portal, BOSS);
     const fast = spawnPending(1, "fast", portal);
-    // The boss (order 0) is skipped; portal 0 sizes to the fast.
     runPortalNextEnemySizeSystem(testWorld);
     expect(readSizes()).toEqual({ 0: 0.3 });
-    // Once the fast emits too, the portal emits nothing more.
     fast.destroy();
     runPortalNextEnemySizeSystem(testWorld);
     expect(readSizes()).toEqual({ 0: null });
-    // The boss is still queued, but it never sizes its portal.
     expect(boss).toBeDefined();
   });
 
   it("ignores a spawn whose path has no portal entity", () => {
     const p0 = spawnPortal(0);
-    // Portal 1 exists but has no queued spawns: it reports `null`.
     spawnPortal(1);
     // No portal 5: this spawn carries no `SpawnsFrom`, so it sizes no portal.
     spawnPending(0, "tank", null);

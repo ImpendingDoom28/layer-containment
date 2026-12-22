@@ -18,15 +18,12 @@ import { IsLevel, LevelProjectiles } from "../../core/ecs/traits/level";
 import { useQueryFirst, useTrait } from "koota/react";
 import type { Projectile as ProjectileInstance } from "../../core/types/game";
 
-// Shared unit geometries, scaled per instance: a unit sphere (single/aoe
-// projectiles), a unit cylinder (beam/chain bolts) and a unit ring (aoe blast
-// radius, 0.85 inner radius — the constant ratio the ring used to bake in).
+// Shared unit geometries, scaled per instance.
 const unitSphere = new SphereGeometry(1, 16, 16);
 const unitCylinder = new CylinderGeometry(1, 1, 1, 8);
 const unitRing = new RingGeometry(0.85, 1, 32);
 
-// Shared rocket body (body + nose + two fins, authored along +Y), matching the
-// in-game rocket pool, so a static showcase rocket reads as a rocket.
+// Shared rocket body (body + nose + two fins).
 const buildStaticRocketGeometry = (): BufferGeometry => {
   const body = new CylinderGeometry(0.05, 0.05, 0.18, 8);
   body.translate(0, 0.09, 0);
@@ -43,10 +40,7 @@ const rocketGeometry = buildStaticRocketGeometry();
 
 const UP = new Vector3(0, 1, 0);
 
-// One material per (shape kind, colour) instead of one per projectile mesh;
-// the kinds differ only in emissive strength and transparency, so the cache
-// key is the kind plus the colour. Never disposed (same lifetime as the
-// shared unit geometries).
+// One material per (shape kind, colour) instead of one per projectile mesh.
 type MaterialKind = "beam" | "chain" | "rocket" | "sphere" | "ring";
 
 const materialCache = new Map<string, MeshStandardMaterial | MeshBasicMaterial>();
@@ -91,20 +85,10 @@ type StaticProjectilesProps = {
   yOffset?: number;
 };
 
-/**
- * Renders the level's static (non-fired) projectiles as frozen visuals.
- *
- * The live instanced-pool only draws projectiles towers actually fire, so the
- * testing level's showcase row of projectiles would otherwise be invisible.
- * Each entry is drawn in the shape the in-game pool uses for its type: a
- * sphere for single/aoe, an oriented cylinder for beam (laser) and chain
- * bolts, with an aoe-radius ring for aoe shots.
- */
+/** Renders the level's static (non-fired) projectiles as frozen visuals. */
 export const StaticProjectiles: FC<StaticProjectilesProps> = memo(
   ({ yOffset = 0.5 }) => {
-    // The level's statics live on the world's `IsLevel` entity now (the
-    // simulation and the view read the same source): the showcase projectiles
-    // come off the level entity.
+    // The level's statics live on the world's `IsLevel` entity.
     const levelEntity = useQueryFirst(IsLevel);
     const projectiles = useTrait(levelEntity, LevelProjectiles) ?? [];
 
@@ -161,8 +145,7 @@ const StaticProjectile: FC<StaticProjectileProps> = memo(
       const quaternion = new Quaternion().setFromUnitVectors(UP, direction);
       const midpoint = start.clone().add(target).multiplyScalar(0.5);
 
-      // Beam (laser) is a chunkier, more transparent column; chain is a thin
-      // bright bolt — matching the in-game pool radii.
+      // Beam (laser) is a chunkier column; chain is a thin bolt.
       const radius = projectile.projectileType === "beam" ? 0.06 : 0.03;
 
       return (
@@ -180,8 +163,7 @@ const StaticProjectile: FC<StaticProjectileProps> = memo(
       );
     }
 
-    // The BRL rocket rests at the launch tube as a small rocket body, with the
-    // blast radius marked on the ground just like the aoe shot.
+    // The BRL rocket rests at the launch tube as a small rocket body.
     if (projectile.projectileType === "rocket") {
       return (
         <>

@@ -1,24 +1,32 @@
 import { expect, test as base } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-// Fast-forward the game simulation for the e2e suite. The wave-completion tests
-// are bound by *simulation* time — a wave must be traversed by the enemies
-// before it can clear — which on the GPU-less CI runner (SwiftShader) means tens
-// of seconds of wall time per test. `__SIM_SPEED__` is read once at app boot
-// (see `src/core/flags/simSpeed.ts`); this init script sets it before any page
-// script runs, so the session advances the simulation 20× per wall second
-// (sub-ticked in `GameSessionSystem`, so nothing tunnels). The override runs
-// for every page via the `page` fixture, before the test's first navigation.
-//
-// The sim cost is a fixed amount per wall second (frame-rate independent — see
-// the sub-tick loop), and the menu load ("Preparing graphics") is wall-bound
-// and unaffected, so this mostly shrinks the two wave tests and the flake
-// retries they forced. Non-wave tests are unaffected (the menu, settings,
-// editor and the frozen testing-level scene are not sim-bound).
+import { UPDATE_CHECK_STAND_DOWN_FLAG } from "../../src/core/pwa/updateCheck";
+
+// The PWA suite drives the real update flow on purpose; the stand-down flag is
+// keyed on the port so the PWA suite keeps it.
+const PWA_BASE_PORT = "5198";
+
+// `__SIM_SPEED__` is read once at app boot, so the session advances the
+// simulation 20× per wall second (sub-ticked, so nothing tunnels). The same
+// fixture stands the boot-time PWA update check down for non-PWA suites;
+// tests building their own page call `standDownUpdateCheck` directly.
+export const standDownUpdateCheck = async (
+  page: Page,
+  baseURL: string | undefined,
+): Promise<void> => {
+  if (baseURL && new URL(baseURL).port === PWA_BASE_PORT) return;
+  await page.addInitScript((flag) => {
+    (window as unknown as Record<string, unknown>)[flag] = true;
+  }, UPDATE_CHECK_STAND_DOWN_FLAG);
+};
+
 export const test = base.extend({
-  page: async ({ page }, use) => {
+  page: async ({ page, baseURL }, use) => {
     await page.addInitScript((speed) => {
       (window as { __SIM_SPEED__?: number }).__SIM_SPEED__ = speed;
     }, 20);
+    await standDownUpdateCheck(page, baseURL);
     await use(page);
   },
 });

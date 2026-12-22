@@ -15,10 +15,8 @@ import {
   type KeybindingsConfig,
 } from "./keybindingsConstants";
 
-/**
- * Normalizes a key input into a binding token. Returns null for bare
- * modifier presses and for forbidden chords so the caller can ignore them.
- */
+/** Normalizes a key input into a binding token; null for bare modifier presses
+ * and forbidden chords. */
 export const normalizeKeyToBinding = (
   event: KeybindingEvent
 ): string | null => {
@@ -43,12 +41,8 @@ export const normalizeKeyToBinding = (
   return `${parts.join("+")}+${event.code}`;
 };
 
-/**
- * Whether a key input matches a stored binding token (a bare key code or a
- * "Ctrl+Shift+Alt+KeyD"-style chord). Bare keys require no modifiers; chords
- * require exactly the listed modifiers. Used by every consumer so matching
- * behavior stays identical.
- */
+/** Whether a key input matches a stored binding token. Bare keys require no
+ * modifiers; chords require exactly the listed modifiers. */
 export const matchesKeybinding = (
   token: string,
   event: KeybindingEvent
@@ -76,10 +70,7 @@ export const matchesKeybinding = (
   );
 };
 
-/**
- * Resolves the stored token for a binding, falling back to the default when
- * the stored value is missing (e.g. a config saved before this feature).
- */
+/** Resolves the stored token for a binding, falling back to the default. */
 export const resolveKeybinding = (
   config: Partial<KeybindingsConfig>,
   definition: KeybindingDefinition
@@ -91,10 +82,7 @@ export const resolveKeybinding = (
     : DEFAULT_KEYBINDINGS[definition.key];
 };
 
-/**
- * Whether a binding set is exactly one of the named scheme presets (used by
- * the Settings UI to highlight the matching scheme).
- */
+/** Whether a binding set is exactly one of the named scheme presets. */
 export const matchesControlSchemePreset = (
   config: Partial<KeybindingsConfig>,
   scheme: ControlSchemeId
@@ -120,14 +108,9 @@ const tokenKeyCode = (token: string): string => {
   return parts[parts.length - 1] ?? token;
 };
 
-/**
- * Returns every camera movement bound to the given physical key for the given
- * event phase. Arrow keys are always active. On "down" a binding is matched
- * with its exact modifier state; on "up" only the physical key is matched,
- * because the modifiers held when a key is released can differ from when it was
- * pressed (e.g. releasing a chord's key before its modifiers) and a
- * modifier-aware match would leave the movement stuck on.
- */
+/** Returns camera movements bound to the given key. On "up" only the physical
+ * key is matched — modifier-aware matching would leave movements stuck on when
+ * a key is released before its modifiers. */
 export const getCameraMovesForEvent = (
   config: Partial<KeybindingsConfig>,
   event: KeybindingEvent,

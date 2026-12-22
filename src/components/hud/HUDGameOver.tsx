@@ -29,8 +29,7 @@ import { cn } from "../ui/lib/twUtils";
 import { HUDOverlay } from "./HUDOverlay";
 import { QuestList } from "./HUDQuests";
 
-// Damage totals grow into the thousands over a full run; trim them so the
-// stats table stays readable (980 -> "980", 1234 -> "1.2k", 45678 -> "46k").
+// Trim large damage totals so the stats table stays readable.
 const formatDamage = (damage: number): string => {
   if (damage < 1000) return String(Math.round(damage));
   if (damage < 10000) return `${(damage / 1000).toFixed(1)}k`;
@@ -43,10 +42,7 @@ type HUDGameOverProps = {
   stats: RunStatsSnapshot;
   onRestart: () => void;
   onGoToMainMenu: () => void;
-  /**
-   * Starts the level after the current one. Offered on a win only when the
-   * caller supplies a handler (i.e. the current level is not the last one).
-   */
+  /** Starts the next level; offered on a win only when supplied. */
   onNextLevel?: () => void | Promise<void>;
 };
 
@@ -60,31 +56,24 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  // The run's wave counter lives on the `IsRun` entity now (the wave system
-  // and the wave actions read/write it from the world).
+  // The run's wave counter lives on the `IsRun` entity.
   const runEntity = useQueryFirst(IsRun);
   const waveCounter = useTrait(runEntity, WaveCounter);
   const currentWave = waveCounter?.currentWave ?? 0;
 
-  // Tower/enemy types come from the game config, so new types added there
-  // show up in the stats table automatically.
+  // Types come from the game config.
   const towerTypes = useGameStore(towerTypesSelector);
   const enemyTypes = useGameStore(enemyTypesSelector);
-  // The level's statics live on the world's `IsLevel` entity now (the
-  // simulation and the view read the same source): the wave plan comes off
-  // the level entity.
+  // The level's statics live on the world's `IsLevel` entity.
   const levelEntity = useQueryFirst(IsLevel);
   const levelWaves = useTrait(levelEntity, LevelWaves);
   const totalWaves = levelWaves?.totalWaves ?? 0;
   const { quests: questConfigs, counters: questCounters } = useQuests();
 
-  // Keep the overlay mounted through its exit animation: `hasOpened` stays
-  // true while the card slides out, then everything resets and it unmounts.
+  // Keep the overlay mounted through its exit animation.
   const [hasOpened, setHasOpened] = useState(false);
   const [closing, setClosing] = useState(false);
-  // The game keeps running while the result screen animates out (status flips
-  // to "playing" or "menu"); remember the final stats and outcome so they
-  // stay stable during the exit.
+  // Remember the final stats/outcome so they stay stable during the exit.
   const [frozen, setFrozen] = useState({
     currentWave,
     totalWaves,
@@ -126,8 +115,7 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
   ]);
 
   const handleCardAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
-    // Only the card's own exit animation unmounts the overlay (child
-    // animations bubble up, so check the target).
+    // Child animations bubble up, so check the target.
     if (
       event.target === event.currentTarget &&
       event.animationName === "exit"
@@ -142,7 +130,7 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
   const { isWin, quests, counters } = frozen;
   const runStats = frozen.stats;
 
-  // Types come from the config so new tower/enemy types appear automatically.
+  // Types come from the config.
   const allTowerTypes = Object.keys(towerTypes ?? {}) as TowerType[];
   const allEnemyTypes = Object.keys(enemyTypes ?? {}) as EnemyType[];
 
@@ -152,8 +140,7 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
       0
     );
 
-  // Only tower types that actually did something (spent, dealt damage, or
-  // got kills) appear in the table.
+  // Only tower types that did something appear in the table.
   const activeTowerTypes = allTowerTypes.filter((towerType) => {
     const damage = runStats.damageByTowerType[towerType] ?? 0;
     const spend = runStats.spendByTowerType[towerType] ?? 0;
@@ -163,8 +150,7 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
   return (
     <HUDOverlay
       className={cn(closing && "pointer-events-none")}
-      // The result screen carries stats plus the quest summary, so it gets a
-      // wider content box than the overlay default.
+      // Wider content box than the overlay default.
       contentClassName={cn(
         "max-w-xl md:max-w-2xl",
         closing && "pointer-events-none"
@@ -244,9 +230,7 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
             </div>
           </div>
 
-          {/* The level's objectives and how the run settled them (from the
-              frozen snapshot, so the verdicts stay stable during the exit
-              animation). */}
+          {/* Quests from the frozen snapshot, stable during the exit. */}
           <QuestList quests={quests} counters={counters} />
 
           {activeTowerTypes.length > 0 && (
@@ -318,8 +302,7 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
           <UIButton onClick={onGoToMainMenu} variant={"ghost"}>
             {t("gameOver.goToMainMenu")}
           </UIButton>
-          {/* "Next Level" takes the primary slot on a win; "Play Again" steps
-              back to outline so there is a single clear call to action. */}
+          {/* "Next Level" takes the primary slot on a win. */}
           <UIButton
             onClick={onRestart}
             variant={isWin && onNextLevel ? "outline" : "default"}

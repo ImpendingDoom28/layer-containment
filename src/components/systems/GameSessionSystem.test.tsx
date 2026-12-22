@@ -23,11 +23,8 @@ vi.mock("../../core/hooks/useInstancedProjectiles", () => ({
   }),
 }));
 
-// The e2e fast-forward factor (`SIM_SPEED`) is read at module load from
-// `window.__SIM_SPEED__`; this mock re-exposes it as a getter over a mutable
-// global so each test can switch between the production single-tick path
-// (`__SIM_SPEED_TEST__ === 1`) and the sub-ticked fast-forward path (any value
-// > 1) without reloading modules.
+// This mock re-exposes `SIM_SPEED` as a getter over a mutable global, so each test
+// can switch between the single-tick and sub-ticked paths without reloading.
 vi.mock("../../core/flags/simSpeed", () => ({
   get SIM_SPEED() {
     return (globalThis as { __SIM_SPEED_TEST__?: number }).__SIM_SPEED_TEST__ ?? 1;
@@ -57,8 +54,7 @@ const createSession = () => {
 
 describe("GameSessionSystem", () => {
   beforeEach(() => {
-    // Default to the production single-tick path; the fast-forward test opts
-    // into the sub-ticked path explicitly.
+    // Default to the production single-tick path.
     (globalThis as { __SIM_SPEED_TEST__?: number }).__SIM_SPEED_TEST__ = 1;
     useGameStore.getState().setGameStatus("playing");
     useGameStore.getState().setIsPageVisible(true);
@@ -98,12 +94,9 @@ describe("GameSessionSystem", () => {
   });
 
   it("keeps simulation time continuous across a hidden-tab gap", async () => {
-    // Regression: while the tab is hidden, requestAnimationFrame is
-    // suspended and the background ticker is off, so no frame runs. The
-    // pause segment must still be recorded (from the store-driven flag,
-    // not a frame), or the wall-driven clock resumes with the whole hidden
-    // duration baked into simulation time and the wave queue spawns in a
-    // burst.
+    // Regression: while the tab is hidden no frame runs, but the pause segment
+    // must still be recorded from the store-driven flag — or the whole hidden
+    // duration leaks into simulation time.
     const clockHolder: { current: Clock | null } = { current: null };
     const ClockCapture: FC = () => {
       useFrame((state) => {
@@ -113,8 +106,7 @@ describe("GameSessionSystem", () => {
     };
 
     const { session } = createSession();
-    // "Pause when tab hidden" must be on: it is the setting that makes
-    // `isPageVisible` feed into `shouldStopMovement`.
+    // "Pause when tab hidden" must be on.
     useSettingsStore.getState().setPauseWhenTabHidden(true);
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
@@ -130,9 +122,7 @@ describe("GameSessionSystem", () => {
     );
 
     try {
-      // The game has been running, visible, for 10s of wall time. The first
-      // frame captures the clock; the second establishes the anchor (the
-      // last frame's clock time) before the tab hides.
+      // The first frame captures the clock; the second establishes the anchor.
       await ReactThreeTestRenderer.act(async () => {
         await renderer.advanceFrames(1, 0.016);
       });
@@ -143,18 +133,14 @@ describe("GameSessionSystem", () => {
         await renderer.advanceFrames(1, 0.016);
       });
 
-      // The tab hides. The store update (not a frame) is what the fix
-      // observes: the pause segment is begun at the last frame's clock time
-      // (10) even though no frame runs while hidden.
+      // The store update (not a frame) begins the pause segment at the anchor time.
       await ReactThreeTestRenderer.act(async () => {
         useGameStore.getState().setIsPageVisible(false);
       });
       // No frames run while hidden: no advanceFrames here.
 
-      // The tab returns 30s later. The THREE clock is wall-driven and never
-      // stopped, so the next frame reports the full wall time (40), not the
-      // frozen value. The pause segment is closed at that first frame's clock
-      // time, folding the whole hidden gap into one pause segment.
+      // The wall-driven clock reports the full time (40); the pause segment is
+      // closed at that first frame's clock time.
       clock.elapsedTime = 40;
       await ReactThreeTestRenderer.act(async () => {
         useGameStore.getState().setIsPageVisible(true);
@@ -163,9 +149,7 @@ describe("GameSessionSystem", () => {
         await renderer.advanceFrames(1, 0.016);
       });
 
-      // Without the fix the 30s hidden gap leaks into simulation time (40
-      // instead of 10) and the wave queue spawns in a burst. The effective
-      // time must be the 10s frozen at hide, not the 40s wall time.
+      // Without the fix the 30s hidden gap leaks into simulation time.
       expect(session.tick).toHaveBeenLastCalledWith({
         deltaSeconds: expect.closeTo(0.016, 3),
         simulationTimeSeconds: expect.closeTo(10, 3),
@@ -179,10 +163,8 @@ describe("GameSessionSystem", () => {
   });
 
   it("sub-ticks the frame when the e2e fast-forward is enabled", async () => {
-    // With `SIM_SPEED` 20 a 0.1 s frame must advance simulation time by
-    // 0.1 × 20 = 2 s — split into sub-ticks no larger than `MAX_FRAME_DELTA`
-    // (so an enemy cannot skip a corner and a projectile cannot tunnel),
-    // unlike the production path where simulation time only advances ~0.1 s.
+    // With `SIM_SPEED` 20 a 0.1 s frame advances 2 s, split into sub-ticks no
+    // larger than `MAX_FRAME_DELTA` (so enemies/projectiles cannot tunnel).
     (globalThis as { __SIM_SPEED_TEST__?: number }).__SIM_SPEED_TEST__ = 20;
     const { session } = createSession();
     const renderer = await ReactThreeTestRenderer.create(
@@ -202,16 +184,14 @@ describe("GameSessionSystem", () => {
         await renderer.advanceFrames(1, 0.1);
       });
 
-      // 2 s of simulation time over a 0.1 s frame: ceil(2 / 0.05) = 40
-      // sub-ticks of 0.05 s each (exactly `MAX_FRAME_DELTA`).
+      // 2 s over a 0.1 s frame: ceil(2 / 0.05) = 40 sub-ticks.
       expect(session.tick).toHaveBeenCalledTimes(40);
       for (const call of vi.mocked(session.tick).mock.calls) {
         expect(call[0].deltaSeconds).toBeLessThanOrEqual(
           MAX_FRAME_DELTA + 1e-9
         );
       }
-      // `viewTimeSeconds` is the view-clock time where the reveal gate reads
-      // `revealedAt` from; on the first frame the view clock is at 0.
+      // `viewTimeSeconds` is where the reveal gate reads `revealedAt` from.
       expect(session.tick).toHaveBeenLastCalledWith({
         deltaSeconds: expect.closeTo(0.05, 9),
         simulationTimeSeconds: expect.closeTo(2, 6),

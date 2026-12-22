@@ -1,18 +1,6 @@
-/**
- * Regenerates the static SVG icon assets in src/components/ui/assets/icons
- * from the icon node data of the installed lucide-react package.
- *
- * The app renders icons through <img> (src/components/ui/Icon.tsx), so these
- * files are the single source of truth for the icons. Run this script when
- * adding or replacing an icon:
- *
- *   node scripts/generate-icon-svgs.mjs
- *
- * <img>-loaded SVGs cannot inherit the page's text color (currentColor
- * resolves to black in an <img>), so every variant bakes its stroke color in.
- * Each icon ships a white (foreground) base file plus one file per additional
- * color it is used in (COLOR_VARIANTS).
- */
+/** Regenerates the static SVG icon assets from the installed lucide-react
+ * package. `<img>`-loaded SVGs cannot inherit text color, so every variant
+ * bakes its stroke color in. Run: node scripts/generate-icon-svgs.mjs */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -22,7 +10,7 @@ const repoRoot = path.resolve(__dirname, "..");
 const outDir = path.join(repoRoot, "src/components/ui/assets/icons");
 
 // Worktrees share no node_modules with the main checkout, so walk up the
-// parent directories until the installed lucide-react is found.
+// parents until lucide-react is found.
 const findPackage = (dir, name) => {
   for (let cursor = dir; ; cursor = path.dirname(cursor)) {
     const candidate = path.join(cursor, "node_modules", name);
@@ -38,9 +26,7 @@ if (!lucideDir) {
   );
 }
 
-/**
- * PascalCase icon name -> lucide icon file (dist/esm/icons/<file>.js).
- */
+/** PascalCase icon name -> lucide icon file. */
 const ICONS = {
   AlertCircle: "alert-circle",
   AlertTriangle: "alert-triangle",
@@ -89,10 +75,7 @@ const ICONS = {
   Zap: "zap",
 };
 
-/**
- * Extra color variants per icon, beyond the white (foreground) base. The key
- * is the value of the `color` prop on <Icon />; see COLOR_HEX for the mapping.
- */
+/** Extra color variants per icon, beyond the white base. */
 const COLOR_VARIANTS = {
   AlertCircle: ["amber"],
   AlertTriangle: ["destructive"],
@@ -126,10 +109,9 @@ const COLOR_VARIANTS = {
 };
 
 const COLOR_HEX = {
-  // muted-foreground
   muted: "#B3B3B3",
   primary: "#FF6900",
-  // primary at 70% opacity (text-primary/70)
+  // primary at 70% opacity
   primary70: "#FF6900B3",
   destructive: "#FF6467",
   green: "#4ADE80",
@@ -142,12 +124,7 @@ const COLOR_HEX = {
 };
 const FOREGROUND_HEX = "#FAFAFA";
 
-/**
- * Icons that are not in lucide (custom, fill-based). Their SVG content is
- * owned by this script so the icons directory stays fully regeneratable.
- * The base file uses the foreground fill; `CUSTOM_ICON_VARIANTS` lists the
- * extra colors to emit (the fill hex is swapped per variant).
- */
+/** Icons not in lucide (custom, fill-based), owned by this script. */
 const CUSTOM_ICONS = {
   Pause: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="#FAFAFA" stroke="none"><rect x="5" y="4" width="5.5" height="16" rx="1" /><rect x="13.5" y="4" width="5.5" height="16" rx="1" /></svg>`,
   Github: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="#FAFAFA" stroke="none"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.111.825-.261.825-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.385-1.335-1.755-1.335-1.755-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.305-5.466-1.332-5.466-5.93 0-1.31.468-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 21.795 24 17.31 24 12c0-6.63-5.37-12-12-12z" /></svg>`,
@@ -171,9 +148,8 @@ const renderElement = ([tag, attrs]) => {
 const iconFileUrl = (relativePath) =>
   pathToFileURL(path.join(lucideDir, "dist/esm/icons", relativePath)).href;
 
-// Some icons are aliases that re-export a canonical icon (e.g.
-// alert-circle -> circle-alert); follow the chain until the module carries
-// the __iconNode data.
+// Some icons are aliases; follow the chain until the module carries the
+// __iconNode data.
 const resolveIconModule = async (file) => {
   let current = `${file}.js`;
   for (let depth = 0; depth < 5; depth += 1) {

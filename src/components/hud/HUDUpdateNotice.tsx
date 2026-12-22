@@ -10,25 +10,12 @@ import {
 } from "../../core/pwa/useUpdateStore";
 
 /**
- * Maps the background-update store onto a small toast pill (one slot —
- * statuses are mutually exclusive, so at most one toast ever shows):
- * - "checking" / "updating": the background update is in flight. Shown
- *   anywhere (menu or mid-run) — the check can still be running when a run
- *   starts.
- * - "failed": the new version could not be downloaded in time (the game keeps
- *   running on the last saved version; the retry happens on the next launch).
- *   Dismissible for this launch.
- * - "ready" mid-run: a new version is fully cached but the run is in progress,
- *   so the page reloads itself as soon as the player returns to the main menu
- *   (the GamePage's auto-reload effect handles that).
- * Returns null when nothing needs to be said: a "ready" update in the main
- * menu auto-reloads instead of prompting.
+ * Maps the background-update store onto a toast pill. A "ready" update
+ * mid-run shows a banner but does not reload until the player returns to
+ * the menu (the GamePage's auto-reload handles that).
  */
 type HUDUpdateNoticeProps = {
-  /**
-   * The current game status — a "ready" update mid-run must not reload the
-   * page, it waits for the player to return to the main menu.
-   */
+  /** The current game status. */
   gameStatus: string;
 };
 

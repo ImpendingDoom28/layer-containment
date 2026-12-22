@@ -8,9 +8,7 @@ import {
   type WaterTimeUniform,
 } from "./waterMaterial";
 
-// three r183 no longer exports the old `Shader` type; onBeforeCompile now
-// receives WebGLProgramParametersWithUniforms. The tests only need the three
-// mutable fields the hook patches.
+// The tests only need the three mutable fields the hook patches.
 type ShaderStub = Pick<
   WebGLProgramParametersWithUniforms,
   "uniforms" | "vertexShader" | "fragmentShader"
@@ -50,8 +48,7 @@ describe("getWaterMaterial", () => {
     expect(mat.customProgramCacheKey).toBeDefined();
     const key = mat.customProgramCacheKey?.();
     expect(key).toBeTruthy();
-    // Color/amplitude ride uniforms, not program variants: one program serves
-    // the whole scene regardless of body color or size.
+    // Color/amplitude ride uniforms, not program variants.
     const otherMat = getWaterMaterial(
       "#ff0000",
       sampleParams.time,
@@ -88,7 +85,7 @@ describe("getWaterMaterial", () => {
     );
     expect(other).not.toBe(a);
 
-    // Same color, different swell: distinct materials (different uniforms).
+    // Same color, different swell: distinct materials.
     const deeper = getWaterMaterial(
       sampleParams.color,
       sampleParams.time,
@@ -118,7 +115,7 @@ describe("getWaterMaterial", () => {
       sampleParams.topY
     );
 
-    // Same color, different clocks: distinct materials, each bound to its clock.
+    // Same color, different clocks: distinct materials.
     expect(onB).not.toBe(onA);
   });
 
@@ -158,29 +155,24 @@ describe("getWaterMaterial", () => {
     // The ripple is sampled in world space so adjacent bodies share one wave.
     expect(shader.fragmentShader).toContain("waterRipple( vWaterWorldPos.xz )");
     expect(shader.fragmentShader).not.toContain("vWaterLocalPos");
-    // Reflections must visibly move: roughness shimmers and the normal is
-    // perturbed along the wave field's gradient (view space via viewMatrix).
+    // Reflections must visibly move: roughness shimmers and the normal is perturbed.
     expect(shader.fragmentShader).toContain(
       "roughnessFactor = roughnessFactor * ( 0.7 + 0.6 * waterR );"
     );
     expect(shader.fragmentShader).toContain("waterRippleGradient( vWaterWorldPos.xz )");
     expect(shader.fragmentShader).toContain("( viewMatrix * vec4( waterWorldGrad, 0.0 ) ).xyz");
-    // A height-field normal tilts against the slope (minus sign), and the
-    // gradient carries the world XZ components (gz in the Z slot).
+    // A height-field normal tilts against the slope (minus sign).
     expect(shader.fragmentShader).toContain(
       "normal = normalize( normal - 0.12 * waterViewGrad );"
     );
     expect(shader.fragmentShader).toContain("vec3( gx, 0.0, gz )");
-    // Depth: the vertex shader displaces the top surface along local Y,
-    // sampled in world-space XZ so adjacent tiles swell as one field.
+    // The vertex shader displaces the top surface along local Y.
     expect(shader.vertexShader).toContain("waterElevated( waterLocal.y )");
     expect(shader.vertexShader).toContain("waterHeight( waterWorldXZ )");
     expect(shader.vertexShader).toContain(
       "transformed.y += uWaterAmplitude * waterHeight( waterWorldXZ ) * waterElevated( waterLocal.y );"
     );
-    // Organic motion: the field is sines plus drifting FBM noise, and the
-    // gradient is a central difference of the full field (sines + noise share
-    // one exact derivative).
+    // The field is sines plus drifting FBM noise.
     for (const fn of ["waterHash", "waterValueNoise", "waterFbm"]) {
       expect(shader.vertexShader).toContain(fn);
       expect(shader.fragmentShader).toContain(fn);
@@ -190,9 +182,7 @@ describe("getWaterMaterial", () => {
   });
 });
 
-// JS port of the GLSL field (t = 0) so the tests can bound it numerically:
-// the swell must stay smaller than the tile's 0.05 recess or it pokes
-// through the shoreline.
+// JS port of the GLSL field so the tests can bound it numerically.
 const waterHash = (x: number, y: number) => {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
   return s - Math.floor(s);
@@ -238,8 +228,7 @@ const waterHeightAt = (x: number, y: number, t: number) => {
 
 describe("wave field range", () => {
   it("keeps the swell within the shore clearance at the tile amplitude", () => {
-    // The water top face sits mid-swell (0.025 below the flush shore, 0.055
-    // above the basin floor), so the swell must stay under 0.025 both ways.
+    // The water top face sits mid-swell, so the swell must stay under 0.025.
     let maxAbs = 0;
     for (let t = 0; t < 30; t += 0.5) {
       for (let x = -5; x <= 5; x += 0.25) {
@@ -248,8 +237,7 @@ describe("wave field range", () => {
         }
       }
     }
-    // The field's real peak is ~0.78; cap it so the clearance below keeps
-    // margin, and assert the swell (amplitude × field) fits the basin.
+    // Assert the swell (amplitude × field) fits the basin.
     expect(maxAbs).toBeLessThan(0.9);
     expect(WATER_AMPLITUDE * maxAbs).toBeLessThan(0.025);
   });

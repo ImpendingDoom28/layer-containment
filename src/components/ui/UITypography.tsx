@@ -54,19 +54,7 @@ export type UITypographyProps = {
   variant?: UITypographyVariant;
   className?: string;
   whiteSpace?: "nowrap" | "normal";
-  /**
-   * Use this property if you want to render
-   * a specific element of html
-   *
-   * @example
-   *  <UITypography
-   *  variant={"h2"}
-   *  as={'time'} // will render UITypography as 'time' HTML element
-   * >
-   *  {"12.06.2022"}
-   * </UITypography>
-   *
-   */
+  /** Renders a specific HTML element, e.g. `as={'time'}` renders as `<time>`. */
   as?: keyof React.JSX.IntrinsicElements;
 } & Record<string, unknown>;
 

@@ -3,15 +3,9 @@ import { type Page } from "@playwright/test";
 import { onOpenGame, onOpenMainMenu } from "./fixtures/navigation";
 import { expect, test } from "./test";
 
-// These tests share the onOpenMainMenu fixture with the rest of the suite,
-// which is tight under parallel-worker load (see .agents/smoke-test-handoff.md).
-// Give them headroom so a slow first navigation doesn't read as a regression.
+// Headroom so a slow first navigation doesn't read as a regression.
 test.setTimeout(60_000);
 
-// Settings → Controls: switching between the keyboard and the mobile (touch)
-// control scheme. Each scheme is a preset of keybindings: switching replaces
-// the whole binding set, persists it, and the mobile scheme additionally
-// drives the on-screen D-pad on small screens.
 
 const SETTINGS_STORAGE_KEY = "containment-layer-settings-v1";
 
@@ -43,13 +37,11 @@ test("shows the control scheme switcher in Settings and applies the mobile prese
 
   await selectScheme(page, "mobile");
 
-  // The mobile preset binds the four camera moves to the number row.
   await expect(page.getByTestId("keybinding-row-cameraForward")).toContainText("8");
   await expect(page.getByTestId("keybinding-row-cameraBackward")).toContainText("2");
   await expect(page.getByTestId("keybinding-row-cameraLeft")).toContainText("4");
   await expect(page.getByTestId("keybinding-row-cameraRight")).toContainText("6");
 
-  // The scheme persists across reloads.
   await expect
     .poll(() => readScheme(page), { timeout: 5_000 })
     .toBe("mobile");
@@ -77,7 +69,6 @@ test("keeps per-key rebinding after a scheme switch", async ({ page }) => {
   await openSettings(page);
 
   await selectScheme(page, "mobile");
-  // Rebind one control of the mobile scheme; the rest of the preset stays.
   await page.getByTestId("keybinding-row-cameraForward").click();
   await expect(page.getByTestId("keybinding-row-cameraForward")).toContainText(
     "Press a key"
@@ -89,7 +80,6 @@ test("keeps per-key rebinding after a scheme switch", async ({ page }) => {
   await page.keyboard.press("q");
   await expect(page.getByTestId("keybinding-row-cameraLeft")).toContainText("Q");
 
-  // The Reset button returns to the *scheme* preset (mobile), not to WASD.
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(page.getByTestId("keybinding-row-cameraLeft")).toContainText("4");
   await expect(page.getByTestId("keybinding-row-cameraForward")).toContainText("8");
@@ -109,10 +99,8 @@ test("shows the on-screen D-pad on mobile with the mobile scheme", async ({
   await onOpenGame(page);
   await expect(page.getByTestId("tower-shop")).toBeVisible({ timeout: 20_000 });
 
-  // Keyboard scheme (the default): no D-pad.
   await expect(page.getByTestId("mobile-dpad")).toBeHidden();
 
-  // Switch to the mobile scheme from the in-game menu.
   await openInGameSettings(page);
   await selectScheme(page, "mobile");
   await closeInGameMenu(page);
@@ -122,18 +110,15 @@ test("shows the on-screen D-pad on mobile with the mobile scheme", async ({
     await expect(page.getByTestId(`mobile-dpad-${move}`)).toBeVisible();
   }
 
-  // The D-pad sits on the right, above the tower shop bar in the lower half
-  // of the screen (zoom is the two-finger pinch, so there is no joystick).
+  // The D-pad sits on the right, above the shop bar.
   const dpad = await page.getByTestId("mobile-dpad").boundingBox();
   const shop = await page.getByTestId("tower-shop").boundingBox();
   expect(dpad).not.toBeNull();
   expect(shop).not.toBeNull();
 
-  // In the lower half, above the shop bar.
   expect(dpad!.y).toBeGreaterThan(667 * 0.5);
   expect(dpad!.y).toBeLessThan(shop!.y);
 
-  // D-pad on the right half.
   expect(dpad!.x + dpad!.width / 2).toBeGreaterThan(375 / 2);
 });
 
@@ -147,19 +132,14 @@ const openInGameSettings = async (page: Page) => {
 const closeInGameMenu = async (page: Page) => {
   await page.locator('[data-slot="card-title"] button').first().click();
   await page.getByRole("button", { name: "Continue" }).click();
-  // No explicit timeout here: the config raises the expect budget to 60 s
-  // under SwiftShader (CI_EXPECT_TIMEOUT_MS), and an explicit value would
-  // replace — not add to — that budget.
+  // No explicit timeout: it would replace the config's SwiftShader budget.
   await expect(page.getByRole("heading", { name: "Game Menu" })).toBeHidden();
 };
 
 test("hides the D-pad when switching back to the keyboard scheme on mobile", async ({
   page,
 }) => {
-  // Two full open-game flows (each boots the WebGL scene on SwiftShader) fit
-  // the file-wide 60 s budget only on an idle runner; the loaded CI workers
-  // pushed the second flow's D-pad wait past it (the sibling specs carry 90 s
-  // for the same reason).
+  // Two open-game flows on SwiftShader need more than the 60 s budget.
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.addInitScript(() => {
@@ -168,8 +148,6 @@ test("hides the D-pad when switching back to the keyboard scheme on mobile", asy
   await onOpenGame(page);
   await expect(page.getByTestId("tower-shop")).toBeVisible({ timeout: 20_000 });
 
-  // While the game menu is open the whole in-game HUD (and the D-pad with
-  // it) is hidden, so switch the scheme first, then inspect.
   await openInGameSettings(page);
   await selectScheme(page, "mobile");
   await closeInGameMenu(page);

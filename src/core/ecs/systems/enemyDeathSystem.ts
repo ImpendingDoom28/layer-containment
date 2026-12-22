@@ -7,18 +7,9 @@ import { Position } from "../traits/position";
 import { EnemyMotion } from "../traits/enemy";
 import { splitRequest } from "../traits/split";
 
-/**
- * Consumes `requestEnemyDeath` via the enemy domain's own `removeEnemy`
- * action. A splitter raises a `splitRequest` first so the EnemySplitSystem
- * can spawn its death-children from the captured death location.
- *
- * An enemy whose `EnemyLocomotion` carries a `deathPreburstSeconds` window is
- * held back first: the killing blow stamps the request with the simulation
- * time and the dead enemy lingers (frozen, still counted by
- * `getRemainingEnemyCount`) while the renderer plays the squash-stretch
- * anticipation, so the burst (and the split shrapnel) land at the end of the
- * squash.
- */
+/** Consumes `requestEnemyDeath`. An enemy with a `deathPreburstSeconds` window
+ * lingers frozen while the renderer plays its squash anticipation, so the
+ * burst lands at the end of the squash. */
 export const runEnemyDeathSystem = (
   world: World,
   simulationTimeSeconds: number

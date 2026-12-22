@@ -8,30 +8,22 @@ import http from "node:http";
 import path from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
 
-// The Vite dev server URL; the dev:desktop launch script sets this (see
-// scripts/dev-desktop.mjs).
+// Set by the dev:desktop launch script (see scripts/dev-desktop.mjs).
 const DEV_SERVER_URL =
   process.env.VITE_DEV_SERVER_URL ?? "http://localhost:5173";
 
-// `--smoke` boots the packaged code path (local static server, no dev server)
-// even when unpackaged, runs a full menu→gameplay flow, prints diagnostics,
-// and exits with 0/1. Run: `npm run build && tsc -p electron/tsconfig.json
-// && npm run smoke:desktop -- --no-sandbox`.
-// `--smoke-boot` is the same without WebGL: it only verifies the packaged
-// binary launches, serves the app over loopback, and the app shell loads
-// (used on headless CI where software WebGL cannot be guaranteed).
+// `--smoke` runs a full menu→gameplay flow over the packaged code path and exits 0/1.
+// `--smoke-boot` is the same without WebGL (headless CI).
 const isSmoke = process.argv.includes("--smoke");
 const isSmokeBoot = process.argv.includes("--smoke-boot");
 const isSmokeAny = isSmoke || isSmokeBoot;
 
-// Dev loads the Vite dev server; everything else (packaged or smoke) serves
-// the built app over a loopback http server — see startAppServer.
+// Dev loads the Vite dev server; everything else serves the built app over loopback.
 const useDevServer = !app.isPackaged && !isSmokeAny;
 
 let mainWindow: BrowserWindow | null = null;
 let appServerUrl = "";
-// Set before an intentional quit so the crash handlers (which also fire when
-// the renderer is torn down during shutdown) don't show a spurious dialog.
+// Set before an intentional quit so the crash handlers don't fire a spurious dialog.
 let isQuitting = false;
 
 const resolveIndexHtml = () =>
@@ -48,12 +40,8 @@ const appendLog = (line: string) => {
   }
 };
 
-// The packaged app used to load dist/index.html over file://, where Chromium
-// treats the origin as opaque: Web Workers (the background game loop mounts
-// on the main menu) cannot start and the game dies on a WebGL context error.
-// Serving the same local files from loopback http keeps everything local and
-// trusted while giving the renderer a real origin, so workers, config
-// fetches, and WebGL behave exactly like the web build.
+// Loopback http rather than file://: over file:// Chromium treats the origin as opaque,
+// so Web Workers (the background game loop) can't start and WebGL fails.
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -81,8 +69,7 @@ const startAppServer = async (): Promise<string> => {
   const distDir = path.join(app.getAppPath(), "dist");
 
   const server = http.createServer((req, res) => {
-    // decodeURIComponent throws on malformed percent-encoding (e.g. "/%"),
-    // so keep it inside a try: a bad request must not crash the handler.
+    // decodeURIComponent throws on malformed percent-encoding (e.g. "/%").
     let urlPath: string;
     try {
       urlPath = decodeURIComponent(
@@ -99,7 +86,7 @@ const startAppServer = async (): Promise<string> => {
       res.end("Forbidden");
       return;
     }
-    // SPA fallback: unknown paths without an extension serve the app shell.
+    // SPA fallback: unknown extension-less paths serve the app shell.
     if (!path.extname(filePath) && !existsSync(filePath)) {
       filePath = path.join(distDir, "index.html");
     }
@@ -123,8 +110,7 @@ const startAppServer = async (): Promise<string> => {
 
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    // Loopback-only on a random port: nothing outside this machine can
-    // reach it.
+    // Loopback-only on a random port.
     server.listen(0, "127.0.0.1", () => {
       server.removeListener("error", reject);
       resolve();
@@ -188,8 +174,7 @@ const createMainWindow = () => {
   Menu.setApplicationMenu(null);
   window.setMenuBarVisibility(false);
 
-  // Links must never open a remote page in a child window or navigate the
-  // app away from its local content — hand them to the OS browser instead.
+  // Hand remote links to the OS browser instead of a child window.
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) {
       void shell.openExternal(url);
@@ -197,8 +182,7 @@ const createMainWindow = () => {
     return { action: "deny" };
   });
   window.webContents.on("will-navigate", (event, url) => {
-    // In-app navigation over the local origin stays; anything else is an
-    // external link and belongs to the OS browser.
+    // Anything off the local origin belongs to the OS browser.
     const localRoots = useDevServer ? [DEV_SERVER_URL] : [appServerUrl];
     if (!localRoots.some((root) => url.startsWith(root))) {
       event.preventDefault();
@@ -209,7 +193,6 @@ const createMainWindow = () => {
   });
 
   window.webContents.on("before-input-event", (event, input) => {
-    // Keep the app keyboard-first (camera movement, pause, tower hotkeys).
     if (
       input.type === "keyDown" &&
       input.key === "F12" &&
@@ -221,9 +204,7 @@ const createMainWindow = () => {
     }
   });
 
-  // Crash diagnostics: every renderer console message and uncaught error is
-  // mirrored to <userData>/game.log, and uncaught errors also surface as a
-  // dialog so the user can see (and copy) what happened.
+  // Every renderer console message is mirrored to <userData>/game.log.
   window.webContents.on(
     "console-message",
     (_event, level, message, line, sourceId) => {
@@ -279,14 +260,8 @@ const runSmoke = (window: BrowserWindow, bootOnly: boolean) => {
     console.log("DID-FAIL-LOAD:", code, desc, url);
   });
 
-  // Full flow: boot → main menu → Play → level pick → tower placed → wave
-  // started. Each step reports where it got stuck, so a failure is
-  // diagnosable from the log alone. The canvas points are calibrated for the
-  // fixed 1280x720 window (same as the e2e fixture).
-  // Boot-only flow (no WebGL): proves the packaged binary launches, the
-  // loopback server works, and the app shell loads. Used on headless CI where
-  // software WebGL cannot be guaranteed. The full gameplay smoke (--smoke)
-  // additionally needs a working GPU.
+  // Each step reports where it got stuck, so a failure is diagnosable from the log
+  // alone. The canvas points are calibrated for the fixed 1280x720 window.
   const bootFlow = `new Promise((resolve) => {
     const out = { steps: [], errors: [], ok: false };
     const log = (step, data) => out.steps.push({ step, ...data });
@@ -345,9 +320,7 @@ const runSmoke = (window: BrowserWindow, bootOnly: boolean) => {
     };
     const run = async () => {
       try {
-        // GPU/WebGL fingerprint for the log: when the game scene cannot boot
-        // (usually a missing or software-only WebGL context) this is what
-        // tells you why.
+        // GPU/WebGL fingerprint for the log: this is what tells you why the scene can't boot.
         const gl = document.createElement("canvas").getContext("webgl");
         let glInfo = { ok: false };
         if (gl) {
@@ -367,9 +340,7 @@ const runSmoke = (window: BrowserWindow, bootOnly: boolean) => {
           return;
         }
         log("boot", { pass: true, url: location.href });
-        // Config fetch + render-loop health: the menu only appears once the
-        // shader gate (driven by the R3F frame loop) reports ready, so if the
-        // loop is not ticking the app is stuck on "Preparing graphics".
+        // If the render loop is not ticking the app is stuck on "Preparing graphics".
         const cfg = await fetch("/configs/game.json")
           .then((r) => r.ok)
           .catch(() => false);
@@ -403,8 +374,7 @@ const runSmoke = (window: BrowserWindow, bootOnly: boolean) => {
           webglContextLost: glLost,
           rootText: (document.getElementById("root")?.innerText ?? "").replace(/\s+/g, " ").slice(0, 160),
         });
-        // The shader gate can take up to two 10s compile timeouts before it
-        // proceeds anyway, so allow ~35s for the menu to appear.
+        // The shader gate can take two 10s compile timeouts, so allow ~35s.
         if (!await poll(() => !!findByTestId("main-menu-play"), 35000)) {
           log("main-menu", { fail: "Play button never appeared (scene/shader gate stuck?)" });
           return;
@@ -425,12 +395,8 @@ const runSmoke = (window: BrowserWindow, bootOnly: boolean) => {
           return;
         }
         log("tower-shop", { pass: true });
-        // Tower placement is best-effort: it needs real canvas raycasting,
-        // which synthetic pointer events don't always satisfy in a headless
-        // run. Reaching the tower shop already proves the game scene booted
-        // (config + shaders + canvas), which is what "passed the main screen"
-        // means. We still attempt it so the log shows whether the canvas is
-        // interactive.
+        // Best-effort: synthetic pointer events don't always satisfy real raycasting.
+        // Reaching the tower shop already proves the game scene booted.
         if (tryClick(findByTestId("tower-basic"))) {
           log("tower-select", { pass: true });
           const canvas = document.querySelector("canvas");
@@ -490,8 +456,7 @@ const runSmoke = (window: BrowserWindow, bootOnly: boolean) => {
 
 const onAppReady = async () => {
   if (!useDevServer && !existsSync(resolveIndexHtml())) {
-    // Launched without the web build (e.g. a dev shortcut) — fail loudly
-    // rather than showing a blank window.
+    // Fail loudly rather than showing a blank window.
     console.error("dist/index.html is missing — run `npm run build` first.");
     app.exit(1);
   }
@@ -520,18 +485,15 @@ const onAppReady = async () => {
   });
 };
 
-// The sandboxed preload bridges uncaught renderer exceptions over this IPC
-// channel; log them and surface a crash dialog.
+// The sandboxed preload bridges uncaught renderer exceptions over this channel.
 ipcMain.on("renderer-uncaught-error", (event, payload) => {
   onRendererCrash(event, payload);
 });
 
 app.whenReady().then(onAppReady);
 
-// Quit on every platform when the last window closes (not just on Windows/
-// Linux as the macOS convention would): a dev launcher that started the Vite
-// server (or a CI smoke run) must not linger with its helper processes alive
-// after the window goes away.
+// Quit on every platform when the last window closes: a dev launcher or CI smoke
+// run must not linger with its helper processes alive.
 app.on("window-all-closed", () => {
   isQuitting = true;
   app.quit();

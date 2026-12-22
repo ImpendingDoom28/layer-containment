@@ -1,10 +1,8 @@
 import { Seconds } from "./utils";
 
-// Game status types
 export type GameStatus =
   "menu" | "playing" | "paused" | "gameMenu" | "gameOver" | "won";
 
-// Tower types
 export type TowerType = "basic" | "slow" | "brl" | "laser" | "relay" | "chain";
 export type TowerTargeting =
   | "nearest"
@@ -13,15 +11,7 @@ export type TowerTargeting =
   | "highest"
   | "focused";
 
-/**
- * Payload of the `UI_ACTION_DENIED` event. `elementId` names the HUD element
- * (its `data-hud-animation-id` attribute) that should play the denial shake;
- * omitted when the denied action has no targetable element. `worldPosition`
- * is the flat-field (x, z, 0) point of the rejected action — set for a
- * `blocked_tile` placement denial, where the scene plays the red "X" ripple
- * on the blocked tile; omitted when there is no on-field position (the
- * unaffordable case denies on the shop row, not on a tile).
- */
+/** `UI_ACTION_DENIED` payload. `elementId` (a `data-hud-animation-id`) names the HUD element that plays the denial shake; `worldPosition` is the rejected flat-field (x, z, 0) point, set only for `blocked_tile` (red "X" ripple) — the unaffordable case denies on the shop row. */
 export type UiActionDeniedData = {
   reason: "insufficient_funds" | "blocked_tile";
   towerType: TowerType;
@@ -29,22 +19,13 @@ export type UiActionDeniedData = {
   worldPosition?: { x: number; z: number };
 };
 
-// Enemy types
-/**
- * Payload of the `MONEY_CHANGED` event: the money after the change and
- * whether it went up (a gain, e.g. a kill reward or a tower sell) or down
- * (a spend, e.g. a tower purchase).
- */
+/** `MONEY_CHANGED` payload: the resulting balance and whether it went up or down. */
 export type MoneyChangedData = {
   amount: number;
   direction: "increase" | "decrease";
 };
 
-/**
- * Payload of the `MONEY_EARNED` event: the amount of gold just gained (a gain
- * only — a kill reward or a tower sell). Unlike `MoneyChangedData.amount`,
- * this is the change itself, not the resulting balance.
- */
+/** `MONEY_EARNED` payload: the change itself (a gain only), not the resulting balance. */
 export type MoneyEarnedData = {
   amount: number;
 };
@@ -64,59 +45,34 @@ export type HealPulseConfig = {
   healAmount: number;
 };
 
-/**
- * Phantom phase cycling: the enemy alternates between a `solid` window
- * (vulnerable, full speed) and a `phase` window (invulnerable — every damage
- * hit is dropped — and `phaseSpeedMultiplier`× faster). `solidSeconds` /
- * `phaseSeconds` are the window lengths in simulation seconds; the cycle
- * starts solid at spawn.
- */
+/** Phantom phase cycling: alternates `solid` (vulnerable) and `phase` (invulnerable, `phaseSpeedMultiplier`× faster) windows, in simulation seconds; starts solid at spawn. */
 export type PhaseConfig = {
   solidSeconds: number;
   phaseSeconds: number;
   phaseSpeedMultiplier: number;
 };
 
-/**
- * Splitter death behavior: on death the enemy spawns a random number of
- * weaker children (between `minChildren` and `maxChildren` inclusive) with
- * zero gold reward.
- */
+/** Splitter death: spawns `minChildren`–`maxChildren` (inclusive) weaker children with zero gold reward. */
 export type SplitConfig = {
   minChildren: number;
   maxChildren: number;
 };
 
-/**
- * Corrupter corruption field: while the enemy lives, every tower within
- * `radius` (flat-field world units) is disabled — it stops firing and tracking
- * and crackles with blue discharge. The field is the enemy's own static aura
- * (not a wave mechanic): the `CorrupterAuraSystem` reads the `corrupterAura`
- * trait to disable every tower inside the radius.
- */
+/** Corrupter aura: disables every tower within `radius` (flat-field world units) while the enemy lives. */
 export type CorrupterAuraConfig = {
   radius: number;
 };
 
-/**
- * Speed-ramp rule set (the generic "accelerates as it goes" ability): every
- * `tilesPerStep` path tiles the enemy covers permanently raises its speed to
- * the current tier's speed multiplier, which compounds by `multiplierGrowth`
- * per step until it hits `maxMultiplier`. See `src/core/ecs/traits/speedRamp`
- * for the trait that carries this on an entity and the system that advances it.
- */
+/** Speed-ramp rule set: every `tilesPerStep` path tiles covered permanently raises speed; the multiplier compounds by `multiplierGrowth` per step up to `maxMultiplier`. */
 export type SpeedRampConfig = {
-  /** Path tiles one ramp step covers (the threshold scales with the level's `tileSize`). */
+  /** Path tiles per ramp step (threshold scales with the level's `tileSize`). */
   tilesPerStep: number;
-  /** First step's speed multiplier. */
   baseMultiplier: number;
-  /** Compounding factor between steps (step N: `baseMultiplier * multiplierGrowth^N`). */
+  /** Compounding factor: step N = `baseMultiplier * multiplierGrowth^N`. */
   multiplierGrowth: number;
-  /** The multiplier a ramp never exceeds. */
   maxMultiplier: number;
 };
 
-// Enemy upgrade types
 export type EnemyUpgradeId =
   | "armored"
   | "swift"
@@ -127,45 +83,31 @@ export type EnemyUpgradeId =
 
 export type EnemyUpgradeStackTier = 1 | 2 | 3;
 
-/**
- * One upgrade the enemy carries, with how many times it was picked (1-3).
- * The pick count is the glyph count shown on the enemy (1 pick = 1 glyph,
- * 3 picks = 3 glyphs).
- */
+/** One upgrade carried by an enemy; `tier` is the pick count (1-3), shown as that many glyphs on the enemy. */
 export type EnemyUpgradeStack = {
   id: EnemyUpgradeId;
   tier: EnemyUpgradeStackTier;
 };
 
 /**
- * Absolute effect of one upgrade tier. Each tier fully describes its effect
- * (no cumulative stacking): picking a higher tier replaces the previous
- * tier's value, so balancing is a matter of editing the tier values in
- * `public/configs/game.json`. All fields are optional; an absent field means
- * the tier grants nothing of that kind. `rewardMultiplier` is the gold
- * multiplier applied on that pick (picks still stack multiplicatively).
+ * Absolute effect of one upgrade tier — a higher tier replaces, never stacks on,
+ * the previous tier's value (edit tier values in `public/configs/game.json` to
+ * balance). Absent field = the tier grants nothing of that kind.
  */
 export type EnemyUpgradeTier = {
+  /** Gold multiplier applied on that pick (picks still stack multiplicatively). */
   rewardMultiplier?: number;
   healthMultiplier?: number;
   speedMultiplier?: number;
-  /** Reinforcements: fraction of extra enemies per wave (e.g. 0.2 = +20%). */
+  /** Reinforcements: fraction of extra enemies per wave (0.2 = +20%). */
   countGrowth?: number;
-  /**
-   * Reinforcements: seconds this tier shaves off the wave's spawn interval.
-   * Applied per wave (the wave's groups all share the same reduction).
-   */
+  /** Reinforcements: seconds shaved off the wave's spawn interval (shared by all the wave's groups). */
   spawnIntervalReduction?: number;
-  /** Slow resistance for this tier (0-1; 1 = immune). */
+  /** Slow resistance (0-1; 1 = immune). */
   slowResistance?: number;
-  /**
-   * Regenerating: flat HP healed per second.
-   */
+  /** Regenerating: flat HP healed per second. */
   regenFlat?: number;
-  /**
-   * Missing out: chance (0-1) to dodge an incoming tower damage hit at this
-   * tier. Each hit rolls independently.
-   */
+  /** Missing out: per-hit dodge chance (0-1), rolled independently. */
   dodgeChance?: number;
 };
 
@@ -174,52 +116,38 @@ export type EnemyUpgradeConfig = {
   name: string;
   description: string;
   displayRank: 1 | 2 | 3;
-  /**
-   * One absolute effect per tier (index 0 = tier I, index 2 = tier III).
-   * Higher tiers replace — not add to — the previous tier's effect.
-   */
   tiers: [EnemyUpgradeTier, EnemyUpgradeTier, EnemyUpgradeTier];
   indicatorColor: string;
 };
 
 export type ProjectileType = "aoe" | "single" | "beam" | "chain" | "rocket";
 
-// Path waypoint
 export type PathWaypoint = {
   x: number;
   y: number;
   z: number;
 };
 
-// The 3D model a tower type renders, referenced from the game config
-// (`public/configs/game.json`).
 export type TowerModelSpec = {
-  /** Relative GLB URL, served from `public/` at the app root. */
+  /** Relative GLB URL, served from `public/`. */
   url: string;
-  /** Name of the model root node inside the GLB. */
   node: string;
 };
 
-// The rotating part of a tower model and where its barrel tip sits at rest
-// (the muzzle the shot, beam, and fire sound leave). `turretNode` is the node
-// rotated toward the target at runtime; `muzzle` is the barrel tip in the
-// turret node's local frame at rest, or `null` for a tower that never fires
-// (the relay, whose "Azimuth003" is an empty pivot). `barrelNode` is the
-// turret's barrel subtree (a node name relative to the turret node) that the
-// firing feedback's recoil punch animates.
+/**
+ * Turret/muzzle geometry: `turretNode` is rotated toward the target at runtime;
+ * `muzzle` is the barrel tip in the turret's local rest frame, or `null` for a
+ * tower that never fires (the relay). `barrelNode` (relative to the turret) is
+ * the barrel subtree the recoil punch animates.
+ */
 export type TowerMuzzleSpec = {
   turretNode?: string;
   barrelNode?: string;
   muzzle: { x: number; y: number; z: number } | null;
-  /**
-   * Multiple muzzle points in the turret node's local rest frame, cycled per
-   * shot (the BRL fires from each of its launcher tubes in turn). When present
-   * it takes precedence over the single `muzzle` point.
-   */
+  /** Multiple muzzle points cycled per shot (BRL launcher tubes); takes precedence over `muzzle`. */
   muzzleOffsets?: Array<{ x: number; y: number; z: number }>;
 };
 
-// Tower configuration
 export type TowerConfig = {
   id: TowerType;
   name: string;
@@ -227,11 +155,7 @@ export type TowerConfig = {
 
   damage: number;
   range: number;
-  /**
-   * Minimum effective range (the artillery dead-zone): the tower refuses to
-   * target enemies closer than this. Absent for towers that can engage at any
-   * distance.
-   */
+  /** Minimum effective range (artillery dead-zone); absent = can engage at any distance. */
   minRange?: number;
   fireRate: number;
   targeting: TowerTargeting;
@@ -246,35 +170,27 @@ export type TowerConfig = {
   color: string;
   description: string;
 
-  /** The 3D model body this tower type renders. */
   model: TowerModelSpec;
-  /** The rotating turret node and its rest muzzle (the shot origin). */
   muzzle: TowerMuzzleSpec;
-  /**
-   * The decorative top node the idle animation scans and bobs for a tower
-   * without a firing turret (the relay's "Pulse_Array"). Towers with a
-   * `muzzle.turretNode` animate that node instead.
-   */
+  /** Decorative node the idle animation bobs for towers without a firing turret; towers with `muzzle.turretNode` animate that instead. */
   idleNode?: string;
 
   topShape?: "cone" | "sphere" | "cylinder" | "flat" | "coil";
   bodyWidthScale?: number;
   topScale?: number;
 
-  /** Relay: fraction added to neighbor damage per source before diminishing (e.g. 0.15 = +15% first relay). */
+  /** Relay: fraction added to neighbor damage per source before diminishing (0.15 = +15%). */
   relayNeighborDamageBonusFraction?: number;
-  /** Relay: fraction added to neighbor range per source before diminishing. */
   relayNeighborRangeBonusFraction?: number;
-  /** Relay: multiplier for each additional adjacent relay (default 0.5). */
+  /** Relay: multiplier per additional adjacent relay (default 0.5). */
   relayDiminishingFactor?: number;
 
-  /** Chain: max hops after first hit (default 3). */
+  /** Chain: max hops after the first hit (default 3). */
   maxChainHops?: number;
-  /** Chain: damage multiplier per hop after first hit (default 0.85). */
+  /** Chain: damage multiplier per hop (default 0.85). */
   chainDamageMultiplierPerHop?: number;
 };
 
-// Tower instance
 export type Tower = Omit<TowerConfig, "id"> & {
   id: number;
   type: TowerType;
@@ -283,25 +199,12 @@ export type Tower = Omit<TowerConfig, "id"> & {
   gridZ: number;
   x: number;
   z: number;
-  /**
-   * Whether the tower was placed in the *current* build phase (no wave active
-   * when it was placed) and no wave has started since. Such towers are fully
-   * refundable (see `getTowerSellPrice`). The wave system clears the flag the
-   * moment the next wave starts, so a tower from an earlier build phase, a
-   * tower placed during an active wave, and level pre-placed towers (absent
-   * here) all sell at the standard fraction.
-   */
+  /** True if placed in the current build phase with no wave started since (fully refundable, see `getTowerSellPrice`); the wave system clears it when the next wave starts. */
   placedBetweenWaves?: boolean;
-  /**
-   * True while a corrupter's field (or any other disable source) holds the
-   * tower: it neither fires nor tracks. The `IsDisabled` tag on the tower
-   * entity is the source of truth; this snapshot field lets the render layer
-   * dim the body and run the discharge effect.
-   */
+  /** True while any disable source holds the tower (neither fires nor tracks); the `IsDisabled` ECS tag is the source of truth, this snapshot field drives the render-layer dim/discharge. */
   disabled?: boolean;
 };
 
-// Enemy configuration
 export type EnemyConfig = {
   id: EnemyType;
   name: string;
@@ -313,52 +216,27 @@ export type EnemyConfig = {
   healthLoss: number;
   description?: string;
   healPulse?: HealPulseConfig;
-  /** Present on the Splitter: on death, spawns 2-4 weaker zero-reward children. */
   split?: SplitConfig;
-  /** Present on the Phantom: solid/phase cycling (periodic invulnerability). */
   phase?: PhaseConfig;
-  /** Present on the Corrupter: disables every tower within the radius. */
   corrupterAura?: CorrupterAuraConfig;
-  /** Present on speed-ramp enemies: permanently faster every N tiles of path covered. */
   speedRamp?: SpeedRampConfig;
-  /**
-   * Optional GLB override for this enemy's body (the level boss carries its
-   * own; absent = the type's default model from `ENEMY_MODELS`).
-   */
+  /** Optional GLB override for this enemy's body; absent = the type's default from `ENEMY_MODELS`. */
   model?: { url: string; node: string };
-  /**
-   * Optional hit-flash tuning for this enemy type (the generic per-enemy flash
-   * override; the level boss can carry its own on top of the type's). Absent =
-   * the shared defaults (a full-body white overlay).
-   */
   hitFlash?: HitFlashConfig;
 };
 
 /**
- * Per-enemy tuning of the hit-flash overlay (the marker `HitFlash` builds from
- * the body). Absent = the shared defaults (a full-body white overlay at the
- * marker's default scale and peak opacity). A level boss (or any spawn
- * override) can carry its own to soften the flash on a large body: the full-body
- * white shell reads as a solid white block on a big dark hull, where a thin
- * rim (a smaller `markerScale`) or a fainter `peakOpacity` reads as a hit
- * highlight instead.
+ * Hit-flash overlay tuning. Absent = shared defaults (full-body white overlay).
+ * A large dark hull reads the full-body shell as a solid white block, so a boss
+ * can carry its own: a thinner rim (`markerScale`) or fainter `peakOpacity`.
  */
 export type HitFlashConfig = {
-  /**
-   * Multiplier on the flash marker's size about the body center (the marker is
-   * a copy of the body's own meshes). `1` = a shell flush with the body surface
-   * (reads as a thin rim); the default is slightly larger than the body so the
-   * shell is visible from every angle.
-   */
+  /** Marker size multiplier about the body center (`1` = flush with the surface); default is slightly larger so the shell is visible from every angle. */
   markerScale?: number;
-  /**
-   * Peak opacity of the flash overlay (the decay curve is unchanged: the flash
-   * ramps to this value on a hit and decays from it). Lower = a fainter flash.
-   */
+  /** Peak opacity (decay curve unchanged); lower = fainter flash. */
   peakOpacity?: number;
 };
 
-// Enemy instance
 export type Enemy = Omit<EnemyConfig, "id"> & {
   id: number;
   type: EnemyType;
@@ -369,21 +247,15 @@ export type Enemy = Omit<EnemyConfig, "id"> & {
   z: number;
   upgrades: EnemyUpgradeId[];
   upgradeStacks?: EnemyUpgradeStack[];
-  /**
-   * Regenerating: the flat HP/s heal rate for this enemy.
-   */
   regenFlat?: number;
   slowResistance?: number;
-  /** Missing-out: chance (0-1) to dodge an incoming tower damage hit. */
+  /** Missing-out: per-hit dodge chance (0-1). */
   dodgeChance?: number;
   nextHealPulseAt?: number;
-  /** Present on the Phantom: solid/phase cycling (periodic invulnerability). */
   phase?: PhaseConfig;
-  /** Present on the Corrupter: disables every tower within the radius. */
   corrupterAura?: CorrupterAuraConfig;
 };
 
-// Projectile instance
 export type Projectile = {
   id: number;
   towerId: number;
@@ -405,69 +277,38 @@ export type Projectile = {
   aoeRadius?: number;
   maxPierce?: number;
   pierceEnemyIds?: number[];
-  /** Chain lightning: ordered extra hops; each hop applies when the bolt reaches that enemy. */
+  /** Chain lightning: ordered extra hops; each applies when the bolt reaches that enemy. */
   chainAdditionalHits?: Array<{ enemyId: number; damage: number }>;
 };
 
-// Wave enemy group
 export type WaveEnemyGroup = {
   type: EnemyType;
   count: number;
   spawnInterval: Seconds;
-  /**
-   * Portal (path index) the enemies of this group emerge from. When omitted,
-   * the group's enemies are distributed evenly across all portals; when set,
-   * every enemy of the group spawns only from that portal.
-   */
+  /** Portal the group spawns from; omitted = distributed evenly across all portals. */
   pathIndex?: number;
 };
 
 /**
- * One path-swap rule for a boss: when the boss's `pathProgress` first crosses
- * `atProgress`, it is re-assigned onto `targetPathIndex` (keeping its
- * progress — on mirror-symmetric approaches that is the mirrored lane).
+ * One boss path-swap rule: when `pathProgress` first crosses `atProgress`, the
+ * boss is re-assigned onto `targetPathIndex`, keeping its progress.
  */
 export type BossPathSwapRule = {
   atProgress: number;
   targetPathIndex: number;
-  /**
-   * 1-based boss appearance (wave number / everyNthWave) from which this rule
-   * is active; earlier appearances skip it. Lets the boss gain extra crosses
-   * as it scales (Sector 2: one cross on appearance 1, two on appearance 2).
-   * Defaults to 1 (active from the first appearance).
-   */
+  /** 1-based appearance (wave / everyNthWave) from which the rule is active; default 1. Lets the boss gain extra crosses as it scales. */
   minAppearance?: number;
 };
 
 /**
- * Per-level boss definition (the level JSON's `boss`). Every `N`-th wave
- * (`everyNthWave`, default 4) spawns the boss alongside the regular wave.
- *
- * `baseStats` are the boss's stats at its first appearance: `health`,
- * `speed`, `size`, `healthLoss`, and `reward` (the base values the upgrade
- * stack then multiplies, exactly like a regular enemy of that wave).
- *
- * `hpGrowthPerAppearance` multiplies the boss's health on each later
- * appearance of the same wave (e.g. 1.5: wave 8's boss has 1.5× wave 4's
- * base HP, wave 12's has 2.25×), so the boss keeps scaling without a new
- * mechanic. Absent or 1 = no growth.
- *
- * `name` is the boss's display name (shown on the boss bar and in the
- * almanac); `model` is the GLB the boss body renders (absent = the tankee
- * model).
- *
- * `pathSwap` optionally grants the boss the generic front-crossing ability
- * (the "Ferryman" mechanic); see `BossPathSwapRule`. Absent = the boss walks
- * one front like a plain boss.
- *
- * `speedRamp` optionally grants the boss the generic speed-ramp ability (the
- * "Coil Runner" mechanic, Sector 3): every `tilesPerStep` path tiles the boss
- * covers permanently raises its speed, with the multiplier compounding per
- * step until `maxMultiplier`. Absent = the boss walks at its base speed.
+ * Per-level boss definition (level JSON `boss`). Spawns on every `everyNthWave`-th
+ * wave (default 4). `baseStats` are first-appearance stats (the upgrade stack
+ * multiplies them like a regular enemy); `hpGrowthPerAppearance` multiplies HP on
+ * each later appearance (absent/1 = no growth). `pathSwap`/`speedRamp` optionally
+ * grant the Ferryman/Coil Runner mechanics; absent `model` = the tankee model.
  */
 export type BossConfig = {
   name: string;
-  /** Every N-th wave spawns the boss (wave 4, 8, 12, ... for N = 4). */
   everyNthWave: number;
   baseStats: {
     health: number;
@@ -481,39 +322,20 @@ export type BossConfig = {
     url: string;
     node: string;
   };
-  /**
-   * Optional path-swap ability for the boss (the "Ferryman" mechanic): a list
-   * of one-shot rules, applied in order as the boss's `pathProgress` crosses
-   * each rule's `atProgress`. Absent or empty = the boss never crosses paths.
-   * The boss always spawns on path 0.
-   */
+  /** One-shot path-swap rules applied in order as `pathProgress` crosses each `atProgress`; empty = never crosses. Boss always spawns on path 0. */
   pathSwap?: BossPathSwapRule[];
-  /**
-   * Optional speed-ramp ability for the boss (the "Coil Runner" mechanic):
-   * the boss permanently speeds up every `tilesPerStep` path tiles it covers (the
-   * multiplier compounds per step up to `maxMultiplier`). Absent = the boss
-   * walks at its base speed.
-   */
   speedRamp?: SpeedRampConfig;
-  /**
-   * Optional hit-flash tuning for the boss: the full-body white overlay reads
-   * as a solid white block on a large dark hull, so a boss can carry its own
-   * (a thinner rim via `markerScale`, a fainter flash via `peakOpacity`).
-   * Absent = the shared defaults.
-   */
   hitFlash?: HitFlashConfig;
 };
 
-// Wave configuration
 export type WaveConfig = {
   totalEnemies: number;
   enemies: WaveEnemyGroup[];
 };
 
 /**
- * The building silhouette shapes. `box` and `cylinder` also describe water
- * bodies (which only ever use these two); buildings additionally support
- * `rubble` (a collapsed ruin kit model).
+ * Building silhouette shapes. `box`/`cylinder` also describe water bodies (the
+ * only shapes water uses); `rubble` is a collapsed ruin kit model.
  */
 export type BuildingShape = "box" | "cylinder" | "rubble";
 
@@ -528,19 +350,9 @@ export type Building = {
   depth: number;
   height: number;
   color: string;
-  /**
-   * Render style: `"kit"` (default) renders the shared game-kit GLB model for
-   * the building's `shape`; `"primitive"` renders the old plain colored
-   * box/cylinder. Absent = `"kit"`. Only the renderer reads it — occupancy,
-   * line of sight and placement are unaffected.
-   */
+  /** `"kit"` (default) = shared kit GLB; `"primitive"` = plain colored box/cylinder. Renderer-only: occupancy/LoS/placement unaffected. */
   style?: "kit" | "primitive";
-  /**
-   * Optional 3D model override (a `{ url, node }` pair, like the tower and
-   * boss models). When present the building renders this GLB instead of the
-   * default kit model for its `shape`; when absent it renders the default
-   * `BUILDING_MODELS[shape]`.
-   */
+  /** Optional GLB override; absent = `BUILDING_MODELS[shape]`. */
   model?: TowerModelSpec;
 };
 
@@ -549,10 +361,10 @@ export const DEFAULT_WATER_BODY_DEPTH = 1;
 export const DEFAULT_WATER_BODY_HEIGHT = 0.03;
 
 /**
- * Footprint of a water pool within its grid tile. `full` (default) covers the
- * whole tile; the other eight are partial footprints — four edge halves and
- * four corners — built from one edge polygon and one corner polygon rotated
- * clockwise, so any partial water still counts the whole tile as water.
+ * Water pool footprint within its grid tile. `full` (default) covers the whole
+ * tile; the eight partials (edge halves + corners) are built from one edge and
+ * one corner polygon rotated clockwise, so any partial water still counts the
+ * whole tile as water.
  */
 export type WaterVariant =
   | "full"
@@ -565,7 +377,6 @@ export type WaterVariant =
   | "corner-se"
   | "corner-sw";
 
-/** Water pool in level JSON (grid layout; optional footprint — defaults applied in-game). */
 export type WaterBodyConfig = {
   id: number;
   gridX: number;
@@ -577,7 +388,6 @@ export type WaterBodyConfig = {
   depth?: number;
 };
 
-/** Runtime water with resolved footprint, height, and world-space center. */
 export type WaterBody = {
   id: number;
   gridX: number;
@@ -593,9 +403,9 @@ export type WaterBody = {
 };
 
 /**
- * A single canyon tile in level JSON (grid layout only). A canyon is a
- * non-buildable rocky basin: no land tile or rubble renders in its cells, and
- * a path crossing it is automatically bridged (see `canyonBridges.ts`).
+ * A canyon tile (level JSON, grid layout): non-buildable rocky basin — no land
+ * tile or rubble renders in its cells, and paths crossing it are auto-bridged
+ * (see `canyonBridges.ts`).
  */
 export type CanyonConfig = {
   id: number;

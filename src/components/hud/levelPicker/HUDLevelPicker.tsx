@@ -24,6 +24,7 @@ import {
   UICardTitle,
 } from "../../ui/UICard";
 import { UITypography } from "../../ui/UITypography";
+import { DifficultySelector } from "./DifficultySelector";
 import { LevelPreviewSvg } from "./LevelPreviewSvg";
 import { cn } from "../../ui/lib/twUtils";
 
@@ -91,6 +92,7 @@ export const HUDLevelPicker: FC<HUDLevelPickerProps> = ({
         <UICardDescription>{t("menu.deployDescription")}</UICardDescription>
       </UICardHeader>
       <UICardContent className="min-h-0 flex-1 flex flex-col gap-4 overflow-y-auto">
+        <DifficultySelector />
         {errorMessage && (
           <UITypography variant="small" className="text-destructive">
             {errorMessage}

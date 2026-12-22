@@ -76,12 +76,7 @@ export const waypointToTile = (
   };
 };
 
-/**
- * The grid cell under a flat-field point: the same rounding as the
- * waypoint↔tile conversion, returning `null` for points outside the board
- * (the board's pick surface uses it to ignore rays that fall past the field
- * edge).
- */
+/** The grid cell under a flat-field point, or `null` outside the board. */
 export const flatFieldToGridCell = (
   flatX: number,
   flatZ: number,
@@ -89,8 +84,7 @@ export const flatFieldToGridCell = (
   tileSize: number
 ): { gridX: number; gridZ: number } | null => {
   const gridOffset = getLevelGridOffset(gridSize, tileSize);
-  // `+ 0` normalizes -0 (rounding can land on -0 for points at -10, the
-  // field's edge) so cell identity is unambiguous for object comparison.
+  // `+ 0` normalizes -0 so cell identity is unambiguous for object comparison.
   const gridX = Math.round((flatX - gridOffset - tileSize / 2) / tileSize) + 0;
   const gridZ = Math.round((flatZ - gridOffset - tileSize / 2) / tileSize) + 0;
   if (gridX < 0 || gridX >= gridSize || gridZ < 0 || gridZ >= gridSize) {
@@ -99,7 +93,7 @@ export const flatFieldToGridCell = (
   return { gridX, gridZ };
 };
 
-// Convert building grid coordinates to world coordinates
+// Convert building grid coordinates to world coordinates.
 export const withRecalculatedBuildingCoordinates = (
   building: Building,
   gridSize: number,

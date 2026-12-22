@@ -15,16 +15,14 @@ type DeadZoneDiscProps = {
   position?: [number, number, number];
   /** Absolute orientation (placement overlay); takes precedence over rotation. */
   quaternion?: Quaternion;
-  /** Local orientation (selected tower, inside an already-oriented group). */
+  /** Local orientation (inside an already-oriented group). */
   rotation?: [number, number, number];
 };
 
 let cachedDeadZoneColor: string | null = null;
 
-// Destructuring defaults widen array literals to `number[]`, which fails to
-// assign to the tuple-typed mesh props, so the defaults live in named tuples.
-// The disc lies flat on the ground plane by default (facing up, rotated -PI/2
-// about X).
+// Defaults live in named tuples: destructuring defaults widen to `number[]`,
+// which fails to assign to tuple-typed mesh props. Default: flat on the ground.
 const DEAD_ZONE_DEFAULT_POSITION: [number, number, number] = [0, 0, 0];
 const DEAD_ZONE_DEFAULT_ROTATION: [number, number, number] = [
   -Math.PI / 2,
@@ -32,12 +30,7 @@ const DEAD_ZONE_DEFAULT_ROTATION: [number, number, number] = [
   0,
 ];
 
-/**
- * The shared "negative" tint for areas a tower can't engage: the destructive
- * red mixed toward scene gray, matching the placement overlay's
- * "can't place here" color, so a no-fire zone reads as off-limits no matter
- * which tower type shows it.
- */
+// Shared "negative" tint for areas a tower can't engage.
 export const getDeadZoneColor = (): string => {
   if (!cachedDeadZoneColor) {
     const c = new Color(getCssColorValue("scene-hp-low"));
@@ -47,9 +40,8 @@ export const getDeadZoneColor = (): string => {
   return cachedDeadZoneColor;
 };
 
-// At most two live instances at a time (the selected tower and the placement
-// preview), so the disc geometry and material are shared per varying-prop set
-// instead of allocated per mount (never disposed — the scene's lifetime).
+// At most two live instances at a time; shared per varying-prop set, never
+// disposed (scene lifetime).
 const deadZoneDiscGeometryCache = new Map<string, CircleGeometry>();
 const getDeadZoneDiscGeometry = (
   radius: number,
@@ -78,12 +70,8 @@ const getDeadZoneDiscMaterial = (opacity: number): MeshBasicMaterial => {
   return material;
 };
 
-/**
- * Filled disc marking a tower's minimum-effective-range dead zone — the area
- * it refuses to shoot at (a BRL rocket needs room to arc). Rendered together
- * with the outer range ring so the playable band (between the two) reads as
- * the tower's real reach and the filled center as off-limits.
- */
+// Filled disc marking the minimum-range dead zone (a rocket needs room to arc);
+// the band to the outer ring is the real reach.
 export const DeadZoneDisc: FC<DeadZoneDiscProps> = memo(
   ({
     radius,

@@ -43,9 +43,7 @@ import { EditorSphereTile, LEVEL_EDITOR_TILE_HEIGHT } from "./EditorSphereTile";
 
 const BUILDING_OUTLINE_SCALE = 1.06;
 
-// One material per waypoint state (4 states) and per building base colour
-// instead of one per marker/instance; both are static for the scene's
-// lifetime.
+// One material per waypoint state / building base colour (static for the scene).
 const waypointMaterialCache = new Map<string, MeshStandardMaterial>();
 const buildingBaseMaterialCache = new Map<string, MeshStandardMaterial>();
 
@@ -64,10 +62,8 @@ export const LevelEditorScene = () => {
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
   const pathYOffset = useGameStore(pathYOffsetSelector);
-  // Atomic selectors (no full-store destructure): `hoveredTile` mutates on
-  // every pointer move, so a whole-store subscription would re-render the
-  // entire scene (every tile) instead of letting the tiles track it
-  // individually.
+  // Atomic selectors: a whole-store subscription would re-render every tile on
+  // every pointer move.
   const draftLevel = useLevelEditorStore((state) => state.draftLevel);
   const activeTool = useLevelEditorStore((state) => state.activeTool);
   const selected = useLevelEditorStore((state) => state.selected);
@@ -84,9 +80,7 @@ export const LevelEditorScene = () => {
     [draftLevel.gridSize, tileSize]
   );
 
-  // Static blockage for the draft (paths, water, canyons, buildings), built
-  // once per draft change instead of re-running the path intersection per
-  // tile per render.
+  // Built once per draft change instead of per tile per render.
   const draftBlockage = useMemo(
     () =>
       createTileBlockage({
@@ -121,9 +115,7 @@ export const LevelEditorScene = () => {
     canyons: draftLevel.canyons,
   });
 
-  // Bridge tiles per path, memoized so the same arrays (and the `Bridge`
-  // memo) are reused when the scene re-renders on draft/selection changes. A
-  // path bridges over canyons (flush) and open water (raised).
+  // Memoized so the `Bridge` memo is reused across re-renders.
   const bridgeTilesByPath = useMemo(
     () =>
       draftLevel.canyons.length === 0 && draftLevel.waters.length === 0
@@ -146,8 +138,7 @@ export const LevelEditorScene = () => {
     ]
   );
 
-  // The canyon's world bbox drives the basin (carved bowl + the cut in the
-  // ground sphere), the canyon tiles' floor position, and the bridge struts.
+  // Drives the basin, the canyon tiles' floor position, and the bridge struts.
   const canyonBBox = useMemo(
     () =>
       draftLevel.canyons.length === 0
@@ -165,8 +156,7 @@ export const LevelEditorScene = () => {
     [draftLevel.gridSize, tileSize]
   );
 
-  // Waypoint markers: one sphere per radius and one material per state
-  // (emissive intensity is the only state-dependent parameter).
+  // One sphere per radius, one material per state.
   const waypointGeometry = useMemo(
     () => ({
       default: new SphereGeometry(0.14, 16, 16),
@@ -194,8 +184,7 @@ export const LevelEditorScene = () => {
     return material;
   };
 
-  // The two building outlines (box and cylinder) draw the same wireframe, so
-  // they share one material instance.
+  // Both building outlines share one wireframe material instance.
   const buildingOutlineMaterial = useMemo(
     () =>
       new MeshStandardMaterial({
@@ -234,10 +223,7 @@ export const LevelEditorScene = () => {
     return tileEntries;
   }, [draftLevel.gridSize]);
 
-  // The pick surface (the board's only raycast target) resolves the hovered /
-  // clicked cell analytically from the hit ray and writes the editor hover
-  // through this callback; it ref-gates writes to actual cell changes, so the
-  // tiles' per-tile hover selectors re-run once per cell crossing.
+  // The pick surface ref-gates writes to actual cell changes.
   const onCellClick = useCallback(
     (cell: { gridX: number; gridZ: number }) => {
       handleTileAction(cell, tileSize, pathWidth);
@@ -251,10 +237,8 @@ export const LevelEditorScene = () => {
       <Light />
       <LevelEditorCamera gridSize={draftLevel.gridSize} tileSize={tileSize} />
 
-      {/* The board sits on the planet sphere, just like the game, so the canyon
-          shows its real depth: the ground sphere is cut at the basin and the
-          carved bowl (walls + floor) fills the hole. The tiles, path, bridge,
-          water and buildings are all placed on the sphere surface. */}
+      {/* The board sits on the planet sphere like the game: the ground sphere
+          is cut at the basin and the carved bowl fills the hole. */}
       <Ground gridSize={draftLevel.gridSize} canyons={draftLevel.canyons} />
       <CanyonBasin canyons={draftLevel.canyons} gridSize={draftLevel.gridSize} />
       <CanyonBoulders
@@ -296,13 +280,8 @@ export const LevelEditorScene = () => {
           const baseTileColor =
             draftLevel.tileColor ?? getCssColorValue("editor-default-tile");
 
-          // Canyon cells use the game's `CanyonTile` (bowl + river), water
-          // cells the game's `WaterSurface` (the same animated surface the
-          // game runs), and the remaining cells the editor's thin flat land
-          // `EditorSphereTile`, so water and canyons render exactly like the
-          // game, not a flat slab. Each tile tracks the editor's `hoveredTile`
-          // itself through a per-tile primitive selector; the scene no longer
-          // re-renders on hover (the board's pick surface writes the flag).
+          // Water and canyons render with the game's own components; each tile
+          // tracks hover itself (the scene doesn't re-render on hover).
           if (placementState.isCanyon) {
             return (
               <CanyonTile
@@ -352,16 +331,12 @@ export const LevelEditorScene = () => {
       <PlanetTileDecorations
         occupancy={occupancy}
         gridSize={draftLevel.gridSize}
-        // The editor's land slabs are raised by the thin editor tile height
-        // (the game's land is flush), so the rubble seats on top of them.
+        // The editor's land slabs are raised, so the rubble seats on top.
         surfaceTopHeight={LEVEL_EDITOR_TILE_HEIGHT}
       />
 
-      {/* The path strip, baked on the sphere exactly as the game renders it
-          (same component), so what the editor draws is what the game runs.
-          The editor draws its own selectable waypoint markers on top; the
-          spawn portal and end building come from the game, so the editor
-          suppresses them here. */}
+      {/* The path strip uses the game's own component; endpoints are suppressed
+          (the editor draws its own waypoint markers). */}
       {draftLevel.pathWaypoints.map((_, pathIndex) => (
         <Path
           key={`editor-path-strip-${pathIndex}`}
@@ -501,8 +476,7 @@ export const LevelEditorScene = () => {
                 </>
               ) : (
                 <>
-                  {/* Box and rubble both preview as a plain box here (the
-                      editor is a layout tool; the kit model renders in-game). */}
+                  {/* Box and rubble both preview as a plain box (layout tool). */}
                   <mesh
                     position={[0, yPosition, 0]}
                     material={buildingBaseMaterial(building.color)}

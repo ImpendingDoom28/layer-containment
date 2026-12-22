@@ -2,16 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   runUpdateCheck,
+  UPDATE_CHECK_STAND_DOWN_FLAG,
   type UpdateCheckEnv,
   type UpdateCheckResult,
 } from "./updateCheck";
 
-// The production env the app runs the check with (vitest's own
-// import.meta.env is a dev env, so it must be passed explicitly).
+// The production env must be passed explicitly (vitest's env is dev).
 const PROD_ENV: UpdateCheckEnv = { DEV: false };
 
-// A minimal event target that only tracks "message" listeners, so the fake
-// ServiceWorkerContainer / window can be fed replies and asserted on.
+// Minimal event target tracking only "message" listeners.
 const createEventTarget = () => {
   const messageListeners = new Set<(e: { data: unknown }) => void>();
   return {
@@ -38,19 +37,17 @@ type WindowTarget = ReturnType<typeof createEventTarget> & {
 type BuildOptions = {
   reply?: UpdateCheckResult | null;
   customPost?: (dispatch: (data: unknown) => void) => void;
-  // Simulates "no registration at all": `ready` never resolves and
-  // `getRegistration` resolves to `undefined` (the worker was never
-  // activated). Absent by default (a fresh registration with the fake worker).
+  // "No registration at all": `ready` never resolves, `getRegistration` → undefined.
   noRegistration?: boolean;
   ready?: Promise<unknown>;
   isSecureContext?: boolean;
   noServiceWorker?: boolean;
+  // The stand-down flag the e2e suite installs on `window`.
+  standDown?: boolean;
 };
 
-// Builds a fake service worker whose postMessage routes the reply to the
-// ServiceWorkerContainer (Chromium delivers Client.postMessage replies on the
-// container, not the ServiceWorker instance or the window), and installs the
-// matching navigator/window globals.
+// The fake worker routes replies to the ServiceWorkerContainer (Chromium's
+// delivery point) and installs the navigator/window globals.
 const build = (options: BuildOptions = {}) => {
   const container = createEventTarget() as Container;
   const windowTarget = createEventTarget() as WindowTarget;
@@ -84,11 +81,19 @@ const build = (options: BuildOptions = {}) => {
   container.getRegistration = vi.fn().mockResolvedValue(registrationValue);
   windowTarget.isSecureContext = options.isSecureContext ?? true;
 
+  const navigatorValue: Record<string, unknown> = options.noServiceWorker
+    ? {}
+    : { serviceWorker: container };
   Object.defineProperty(globalThis, "navigator", {
-    value: options.noServiceWorker ? {} : { serviceWorker: container },
+    value: navigatorValue,
     configurable: true,
     writable: true,
   });
+  if (options.standDown) {
+    (windowTarget as unknown as Record<string, unknown>)[
+      UPDATE_CHECK_STAND_DOWN_FLAG
+    ] = true;
+  }
   Object.defineProperty(globalThis, "window", {
     value: windowTarget,
     configurable: true,
@@ -124,6 +129,26 @@ describe("runUpdateCheck", () => {
     expect(result).toEqual({ status: "up-to-date" });
   });
 
+  it("stands down when the e2e suite set the flag (the precache would starve the render)", async () => {
+    const { postMessage } = build({
+      standDown: true,
+      reply: { status: "update-ready" },
+    });
+
+    const result = await runUpdateCheck(PROD_ENV);
+    expect(result).toEqual({ status: "up-to-date" });
+    // Must not ping the worker when standing down.
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("runs the check when the stand-down flag is absent", async () => {
+    const { postMessage } = build({ reply: { status: "up-to-date" } });
+
+    const result = await runUpdateCheck(PROD_ENV);
+    expect(result).toEqual({ status: "up-to-date" });
+    expect(postMessage).toHaveBeenCalledWith({ type: "check-for-update" });
+  });
+
   it("reports up-to-date when the service worker says so", async () => {
     build({ reply: { status: "up-to-date" } });
 
@@ -136,7 +161,6 @@ describe("runUpdateCheck", () => {
 
     const result = await runUpdateCheck(PROD_ENV);
     expect(result).toEqual({ status: "update-ready" });
-    // The app pings the SW with the agreed message.
     expect(postMessage).toHaveBeenCalledWith({ type: "check-for-update" });
   });
 

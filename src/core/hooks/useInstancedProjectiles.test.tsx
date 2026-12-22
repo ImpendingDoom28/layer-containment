@@ -34,9 +34,7 @@ type TestApi = ReturnType<typeof useInstancedProjectiles>;
 let api: TestApi | null = null;
 
 const TestScene = (): ReactElement => {
-  // The instanced pools initialize in a post-mount effect and surface through
-  // a ref read during render, so the scene must re-render once after mount
-  // (the live app re-renders constantly; RTTR would not on its own).
+  // Pools init in a post-mount effect, so re-render once after mount (RTTR wouldn't on its own).
   const [, setTick] = useState(0);
   useEffect(() => {
     setTick((t) => t + 1);
@@ -48,9 +46,7 @@ const TestScene = (): ReactElement => {
   return <>{api.InstancedProjectiles}</>;
 };
 
-// The enemy sits at flat (0, 0) on the default (zero-sized) level, which maps
-// to world (0, 0.6, 0): pole surface point (0, 0.2, 0) plus the 0.4 size
-// offset along the +Y normal.
+// Flat (0, 0) on the zero-sized level maps to world (0, 0.6, 0): pole surface (0, 0.2, 0) + 0.4 size offset along +Y.
 const baseEnemy = (): Enemy => ({
   id: 1,
   type: "basic",
@@ -93,10 +89,7 @@ const spawnAtEnemy = (
 
 const arcGeometries = () => api!.getArcGeometries();
 
-// The sim steps the projectiles; the view binds/releases its pool slots in
-// its own R3F frame. The test drives both: `runProjectiles` per frame, then
-// one renderer frame (which runs the view's sync) so the pool stats and the
-// bound projectile list reflect the frame just stepped.
+// Drives both the sim (`runProjectiles`) and the view (a renderer frame runs its pool-slot sync).
 const advance = async (
   renderer: { advanceFrames: (frames: number, delta: number) => Promise<void> },
   frames = 1
@@ -110,9 +103,7 @@ const advance = async (
           simulationTimeSeconds: index + 1,
           canResolveGameplay: true,
         },
-        // A wide hit radius so the 1-second test frames land within it — the
-        // sim's hit check compares the projectile to the enemy's world
-        // position.
+        // Wide hit radius: the 1-second test frames must land within it.
         { hitThreshold: 20, beamDuration: 0.15 }
       );
       await renderer.advanceFrames(1, 1);
@@ -125,10 +116,7 @@ beforeEach(() => {
   useGameStore.getState().setGameStatus("playing");
   enemyActions(world).clearAllEnemies();
   projectileActions(world).clearProjectiles();
-  // The projectile system reads the level's static data (the planet radius,
-  // the path waypoints) from the `IsLevel` entity — the same one the level
-  // load spawns. A zero-sized level maps every flat point to the same pole,
-  // which is what the trail/homing tests below expect.
+  // The sim reads statics from the `IsLevel` entity; a zero-sized level maps every flat point to the pole.
   levelActions(world).spawnLevelEntity({
     run: 1,
     gridSize: 0,
@@ -165,8 +153,7 @@ describe("computeTrailPose", () => {
     expect(pose.scale.y).toBeCloseTo(0.8);
     expect(pose.scale.z).toBeCloseTo(0.05);
 
-    // The +Y head sits at the projectile position; the center is half the
-    // streak length back along the travel direction.
+    // The center is half the streak length back along the travel direction.
     expect(pose.position.x).toBeCloseTo(10.4);
     expect(pose.position.y).toBeCloseTo(0.6);
     expect(pose.position.z).toBeCloseTo(0);
@@ -242,13 +229,11 @@ describe("useInstancedProjectiles trails", () => {
       expect(before.maxInstances).toBe(500);
 
       spawnAtEnemy();
-      // The view binds its pool slots in its own R3F frame: the first frame
-      // grabs the trail slot.
+      // The first frame grabs the trail slot in the view's R3F frame.
       await advance(renderer, 1);
       expect(api!.getTrailPoolStats()!.inUse).toBe(1);
 
-      // Six 1-second frames at speed 15 bring the projectile from x=100 to
-      // x=10, within the 20-wide hit radius of the enemy at x=0.
+      // Six 1-second frames at speed 15 reach the 20-wide hit radius.
       await advance(renderer, 6);
       expect(api!.getActiveProjectiles()).toHaveLength(0);
       expect(api!.getTrailPoolStats()!.inUse).toBe(0);
@@ -262,18 +247,13 @@ describe("useInstancedProjectiles trails", () => {
     try {
       enemyActions(world).spawnEnemy(baseEnemy());
 
-      // The view binds a projectile in a renderer frame. Advance one without
-      // stepping the sim (`advance` does both): the beam is removed by the sim
-      // the frame it is fired, so the view must see it in a frame of its own.
+      // Advance a renderer frame without stepping the sim: the beam is removed the frame it's fired.
       spawnAtEnemy({ projectileType: "beam", id: 1 });
       await renderer.advanceFrames(1, 1);
       expect(api!.getActiveProjectiles()).toHaveLength(1);
       expect(api!.getTrailPoolStats()!.inUse).toBe(0);
 
-      // The arc bolt's own flickering lightning channel is its motion visual,
-      // so it carries no separate trail streak (a solid sphere or rocket would).
-      // A distinct id keeps the two projectiles apart — re-using id 1 would
-      // rebind the first projectile's entity.
+      // The chain bolt's lightning channel is its motion visual (no trail). A distinct id avoids rebinding the first projectile's entity.
       spawnAtEnemy({ projectileType: "chain", id: 2 });
       await renderer.advanceFrames(1, 1);
       expect(api!.getActiveProjectiles()).toHaveLength(2);
@@ -286,13 +266,9 @@ describe("useInstancedProjectiles trails", () => {
   it("re-aims a chain bolt at its target as it moves (arc-lightning homing)", async () => {
     const renderer = await createRenderer();
     try {
-      // A real (non-collapsing) field: with a zero-sized level every flat
-      // point maps to the same pole, so the target cannot be anywhere but the
-      // bolt's start.
+      // A real (non-collapsing) field: a zero-sized level would map every flat point to the bolt's start.
       useGameStore.setState({ tileSize: 1 });
-      // The sim reads the level's static data (the planet radius, the path
-      // waypoints) from the `IsLevel` entity, so the field change must land
-      // there too — not just the store.
+      // The sim reads statics from the `IsLevel` entity, so the change must land there too.
       levelActions(world).spawnLevelEntity({
         run: 1,
         gridSize: 10,
@@ -312,8 +288,6 @@ describe("useInstancedProjectiles trails", () => {
         quests: [],
       });
 
-      // The target starts at flat (30, 0) — ~30 world units from the bolt's
-      // launch point.
       enemyActions(world).spawnEnemy({
         ...baseEnemy(),
         x: 30,
@@ -323,17 +297,11 @@ describe("useInstancedProjectiles trails", () => {
 
       spawnAtEnemy({ projectileType: "chain", speed: 7 });
 
-      // The target escapes out of the bolt's straight flight line (z = 40)
-      // on the very first frame: with no target yet the bolt flies its
-      // launch direction, and a bolt that kept that direction would never get
-      // within the hit radius of the moved enemy.
+      // The target escapes the flight line on the first frame: a bolt that kept the launch direction would never reach it.
       enemyActions(world).updateEnemy(1, { z: 40 });
-      // The bolt re-aims at the live position every frame and closes in at
-      // full speed: the ~75-unit separation takes ~11 1-second frames.
+      // The bolt re-aims every frame at full speed: ~75 units takes ~11 frames.
       await advance(renderer, 11);
-      // The head reached the last (only) enemy: the chain is done, so the
-      // bolt holds its end flash — the whole channel brightens — and vanishes
-      // a few frames later instead of being removed on the strike frame.
+      // The end flash holds a few frames before the bolt vanishes (not removed on the strike frame).
       await advance(renderer, 9);
       expect(api!.getActiveProjectiles()).toHaveLength(0);
     } finally {
@@ -364,8 +332,7 @@ describe("useInstancedProjectiles trails", () => {
         quests: [],
       });
 
-      // Three chained enemies ~5 units apart: the first arc grows to 3 legs
-      // (tower → e1 → e2 → e3) before its end flash.
+      // Three chained enemies ~5 units apart: the first arc grows to 3 legs.
       enemyActions(world).spawnEnemy({
         ...baseEnemy(),
         x: 30,
@@ -396,53 +363,40 @@ describe("useInstancedProjectiles trails", () => {
           { enemyId: 3, damage: 5 },
         ],
       });
-      // Propagation + end flash are done: the arc slot is released.
       await advance(renderer, 25);
       expect(api!.getActiveProjectiles()).toHaveLength(0);
       const healthOf = (enemyId: number): number =>
         getEnemySnapshots(world).find((enemy) => enemy.id === enemyId)
           ?.health ?? 100;
-      // The head propagated tower → e1 → e2 → e3: every struck enemy took
-      // its hit (10 for e1, the 7-damage hop for e2, the 5-damage hop for
-      // e3 — none of them died, so none of them was skipped as a dead
-      // chain link).
+      // Every struck enemy took its hit (10 / 7 / 5); none died, so none was skipped.
       expect(healthOf(1)).toBeLessThanOrEqual(90);
       expect(healthOf(2)).toBeLessThanOrEqual(93);
       expect(healthOf(3)).toBeLessThanOrEqual(95);
       expect(api!.getActiveProjectiles()).toHaveLength(0);
       const geometries = arcGeometries();
       expect(geometries).toHaveLength(8);
-      // The last arc's slot is still capped at its 3-leg extent
-      // (3 × (8 main + 3 branch)).
+      // The last arc's slot is still capped at its 3-leg extent.
       const longSlot = geometries.findIndex(
         (g) => g.core.instanceCount === 33
       );
       expect(longSlot).toBeGreaterThanOrEqual(0);
 
-      // A new 1-leg bolt reuses that slot (the free stack is LIFO). Its first
-      // frame must cap the geometry to its own extent and zero every slot
-      // the long arc left behind — otherwise the renderer would draw the old
-      // channel's segments (ghost legs).
+      // A new 1-leg bolt reuses that slot (LIFO); its first frame must zero the leftover slots, else ghost legs render.
       spawnAtEnemy({
         projectileType: "chain",
         speed: 7,
         damage: 10,
       });
-      // The view binds the bolt in the frame after the sim spawns it (the
-      // first frame only runs the sim), and the bind frame itself writes the
-      // new bolt's pose into the reused slot — so the geometry is already
-      // capped to the bolt's own extent after one frame.
+      // The bind frame writes the pose into the reused slot, capping the geometry after one frame.
       await advance(renderer, 1);
       const active = api!.getActiveProjectiles();
       expect(active).toHaveLength(1);
-      // The view bound the bolt to its arc slot in its frame sync; the slot
-      // is the first free one (the free stack is LIFO, so it is the last).
+      // The slot is the first free one (LIFO, so the last).
       const slot = geometries[geometries.length - 1];
       expect(slot.core.instanceCount).toBe(11);
       expect(slot.glow.instanceCount).toBe(11);
       const arr = (slot.core.getAttribute("instanceStart") as THREE.InterleavedBufferAttribute).array as Float32Array;
-      // Sample the long arc's leftover slots (leg 2 and leg 3 ranges):
-      // they must be zero, not the old geometry.
+      // The long arc's leftover slots must be zero, not the old geometry.
       for (const k of [11, 15, 20, 25, 30, 35, 40]) {
         expect(arr[6 * k]).toBe(0);
         expect(arr[6 * k + 5]).toBe(0);
@@ -496,8 +450,7 @@ describe("useInstancedProjectiles trails", () => {
         chainAdditionalHits: [{ enemyId: 2, damage: 7 }],
       });
 
-      // The head propagates tower → first enemy → second enemy: both strikes
-      // land in order (the damage is unchanged: 10, then the hop's 7).
+      // Both strikes land in order (10, then the hop's 7).
       await advance(renderer, 25);
       const healthOf = (enemyId: number): number =>
         getEnemySnapshots(world).find((enemy) => enemy.id === enemyId)
@@ -505,8 +458,7 @@ describe("useInstancedProjectiles trails", () => {
       expect(healthOf(1)).toBeLessThanOrEqual(90);
       expect(healthOf(2)).toBeLessThanOrEqual(93);
 
-      // The head reached the last enemy in the chain: the bolt holds its end
-      // flash a few frames, then vanishes.
+      // The bolt holds its end flash a few frames, then vanishes.
       await advance(renderer, 12);
       expect(api!.getActiveProjectiles()).toHaveLength(0);
     } finally {
@@ -521,8 +473,7 @@ describe("useInstancedProjectiles trails", () => {
 
       spawnAtEnemy();
       spawnAtEnemy({ id: 2, startX: 80, targetX: 20 });
-      // The view binds its pool slots in its own R3F frame: the first frame
-      // grabs the trail slots for both spheres.
+      // The first frame grabs the trail slots for both spheres.
       await advance(renderer, 1);
       expect(api!.getTrailPoolStats()!.inUse).toBe(2);
 

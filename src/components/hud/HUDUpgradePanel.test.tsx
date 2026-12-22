@@ -13,12 +13,8 @@ import { useGameStore } from "../../core/stores/useGameStore";
 import type { EnemyUpgradeConfig, EnemyUpgradeId } from "../../core/types/game";
 import { HUDUpgradePanel } from "./HUDUpgradePanel";
 
-// React's synthetic `onAnimationEnd` does not fire under jsdom (its delegated
-// animationend listener never receives the dispatched event), so the
-// "card's own exit animation ends -> unmount" step is covered by the Playwright
-// e2e in a real browser. Here we verify the rest of the lifecycle: the panel
-// renders on open and, crucially, stays mounted while sliding out after a pick
-// is confirmed (the "it just disappears" regression).
+// React's synthetic `onAnimationEnd` does not fire under jsdom, so the
+// exit-animation step is covered by the Playwright e2e.
 (globalThis as unknown as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] =
   true;
 
@@ -157,8 +153,7 @@ describe("HUDUpgradePanel", () => {
       "animate-in"
     );
 
-    // Confirming the pick closes the gate. The panel must NOT unmount right
-    // away — it has to stay on screen and play its exit (slide-out) animation.
+    // Confirming the pick closes the gate; the panel must stay mounted.
     act(() => {
       upgradeActions(testWorld).pickUpgrade("armored");
     });
@@ -166,11 +161,8 @@ describe("HUDUpgradePanel", () => {
 
     const exiting = container.querySelector("[data-game-camera-block]");
     expect(exiting).not.toBeNull();
-    // Cards remain visible during the exit (frozen choices).
     expect(exiting!.textContent).toContain("Armored");
-    // Interaction is disabled while it slides away.
     expect(exiting!.className).toContain("pointer-events-none");
-    // The card switches to the exit animation.
     expect(container.querySelector('[data-slot="card"]')!.className).toContain(
       "animate-out"
     );

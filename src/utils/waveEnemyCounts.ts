@@ -29,18 +29,7 @@ export const getWaveCountMultiplierForStack = (
   );
 };
 
-/**
- * Scales every group's `count` by the Reinforcements multiplier, rounded up.
- * The multiplier is identical for all groups, so the relative enemy mix is
- * preserved and the spawn cap stays meaningful. Always returns fresh group
- * objects: the caller mutates `count` while draining the queue.
- */
-/**
- * Scales every group's `count` by the Reinforcements multiplier, rounded up.
- * The multiplier is identical for all groups, so the relative enemy mix is
- * preserved. Always returns fresh group objects: the caller mutates `count`
- * while draining the queue.
- */
+/** Scales every group's `count` by the Reinforcements multiplier; always fresh objects. */
 export const applyWaveEnemyCountMultiplier = (
   groups: WaveEnemyGroup[],
   multiplier: number
@@ -51,16 +40,9 @@ export const applyWaveEnemyCountMultiplier = (
   }));
 
 /**
- * Reinforcements scales the per-group counts, but a wave is also bounded by a
- * spawn cap (`WaveConfig.totalEnemies`): the spawn loop only keeps the first
- * `cap` enemies of the queue. Because Reinforcements is a risk/reward upgrade,
- * its cap should scale with the same count multiplier — otherwise a cap-bound
- * wave (group counts already equal to `totalEnemies`) would not grow at all,
- * and the next-wave preview would show more enemies than actually spawn.
- *
- * Returns the (capped) groups and the total enemy count for a wave, given the
- * chosen enemy-upgrade stack. The spawn loop and the next-wave preview both
- * call this, so what the player is shown is what actually spawns.
+ * The (capped) groups and total count for a wave. The cap scales with the same
+ * multiplier — otherwise the preview would over-show. The spawn loop and the
+ * preview both call this.
  */
 export const applyEnemyUpgradeCounts = (
   groups: WaveEnemyGroup[],
@@ -84,11 +66,7 @@ export const applyEnemyUpgradeCounts = (
   return { groups: out, total };
 };
 
-/**
- * Reinforcements also speeds the wave up: each pick shaves seconds off every
- * group's `spawnInterval` (a per-wave reduction, not per-pick stacking — the
- * tier value is absolute). The result never drops below 0.1 s per spawn.
- */
+/** Each pick shaves `spawnInterval` (the tier value is absolute), floored at 0.1 s. */
 export const applyWaveSpawnIntervalReduction = (
   groups: WaveEnemyGroup[],
   stack: readonly EnemyUpgradeId[],
@@ -112,17 +90,11 @@ export const applyWaveSpawnIntervalReduction = (
 export type WaveSpawnQueueItem = {
   type: WaveEnemyGroup["type"];
   delay: number;
-  /** Portal (path index) the enemy emerges from; omitted for levels with a single path. */
+  /** Portal (path index) the enemy emerges from. */
   pathIndex?: number;
 };
 
-/**
- * Base-stat overrides for a level boss spawn: the boss's base stats (already
- * scaled for this appearance) plus the generic `PathSwap` rules granted to it
- * (already filtered for this appearance; absent = none). The boss re-assigns
- * onto each rule's `targetPathIndex` as its `pathProgress` crosses its
- * `atProgress` — the Sector 2 "Ferryman" boss uses this to cross the front.
- */
+/** Base-stat overrides for a level boss spawn. */
 export type BossSpawnStats = {
   name: string;
   health: number;
@@ -132,9 +104,9 @@ export type BossSpawnStats = {
   reward: number;
   pathSwap?: { atProgress: number; targetPathIndex: number }[];
   speedRamp?: SpeedRampConfig;
-  /** The boss's own body GLB (absent = the tank type's tankee model). */
+  /** The boss's own body GLB. */
   model?: { url: string; node: string };
-  /** The boss's hit-flash tuning (absent = the shared defaults). */
+  /** The boss's hit-flash tuning. */
   hitFlash?: HitFlashConfig;
 };
 
@@ -142,28 +114,17 @@ export type WaveQueuePlanItem = {
   type: WaveEnemyGroup["type"];
   /** Delay from the wave's first spawn, in seconds. */
   delaySeconds: number;
-  /** Portal (path index) the enemy emerges from (0 for single-portal levels). */
+  /** Portal (path index) the enemy emerges from. */
   pathIndex: number;
-  /** The wave's enemy-upgrade stack (a copy; the queue items carry it as-is). */
+  /** The wave's enemy-upgrade stack (a copy). */
   upgrades: EnemyUpgradeId[];
   /** Present when this queue item is the level boss. */
   boss?: BossSpawnStats;
 };
 
 /**
- * Expands enemy groups into the full spawn queue: exactly `sum(groups.count)`
- * enemies, each picking its group with weight = remaining count, and each
- * adding the picked group's `spawnInterval` (ms) to the previous enemy's
- * delay. The input groups are not mutated.
- *
- * `pathCount` is the number of portals the level has. A group that names a
- * `pathIndex` spawns its enemies only from that portal; a group without one
- * has its enemies distributed evenly across all portals (the remainder goes
- * to the earlier portals, so every portal still gets its fair share). The
- * returned items carry the resolved `pathIndex`, so the preview and the spawn
- * loop always agree on which portal throws which enemy. With a single portal
- * (the common case) the item carries no `pathIndex`, matching the legacy
- * shape.
+ * Expands enemy groups into the full spawn queue (delays in ms). A group with a
+ * `pathIndex` spawns only from that portal; one without is spread across all.
  */
 export const buildWaveSpawnQueue = (
   groups: WaveEnemyGroup[],
@@ -174,11 +135,7 @@ export const buildWaveSpawnQueue = (
   const totalCount = remaining.reduce((sum, group) => sum + group.count, 0);
   let remainingCount = totalCount;
 
-  // Unassigned groups are split evenly across the portals: the k-th enemy
-  // emitted from a group takes portal `k % pathCount`, so every portal gets
-  // floor/ceil(count / pathCount) of that group no matter when its enemies
-  // are drawn. This matches the next-wave preview, which computes the same
-  // per-portal shares per group.
+  // The k-th enemy takes portal `k % pathCount`; matches the preview.
   const emittedPerGroup = groups.map(() => 0);
 
   const selectWeightedIndex = (): number | null => {
@@ -218,13 +175,8 @@ export const buildWaveSpawnQueue = (
 };
 
 /**
- * Builds the full spawn-queue plan for a wave: the enemy groups scaled by the
- * upgrade stack and spawn cap, expanded into individual items with resolved
- * delays (seconds) and portals, plus the level boss unshifted to the front on
- * boss waves. Returns `null` for an out-of-range wave or a missing wave
- * config. The boss joins the queue at delay 0 (before the regular units) and,
- * like any other enemy, inherits the wave's upgrade stack; each later
- * appearance is stronger (`bossHealthForWave` scales its base HP).
+ * The full spawn-queue plan for a wave (delays in seconds), boss unshifted to the
+ * front. `null` for an out-of-range wave or a missing config.
  */
 export const buildWaveQueue = (
   wave: number,
@@ -240,8 +192,7 @@ export const buildWaveQueue = (
   const waveConfig = waveConfigs[wave - 1];
   if (!waveConfig) return null;
 
-  // A mutable copy (the upgrade store hands out the stack as `readonly` and
-  // the queue items carry it as-is).
+  // A mutable copy: the store hands out the stack as `readonly`.
   const waveUpgrades = [...stack];
   const availableEnemyTypes = applyEnemyUpgradeCounts(
     applyWaveSpawnIntervalReduction(
@@ -267,9 +218,7 @@ export const buildWaveQueue = (
 
   if (boss && isBossWave(boss, wave)) {
     const { baseStats, name, pathSwap, speedRamp, model, hitFlash } = boss;
-    // A rule is active only from its `minAppearance`-th boss appearance
-    // (1-based), so later appearances gain extra crosses without affecting
-    // the earlier, simpler ones.
+    // A rule is active only from its `minAppearance`-th (1-based) appearance.
     const appearance = wave / boss.everyNthWave;
     const activePathSwap = pathSwap
       ? pathSwap
@@ -281,8 +230,7 @@ export const buildWaveQueue = (
       : undefined;
     queue.unshift({
       type: "tank",
-      // The boss always emerges from path 0 (the Ferryman's first cross then
-      // goes 0 → targetPathIndex).
+      // The boss always emerges from path 0.
       delaySeconds: 0,
       pathIndex: 0,
       upgrades: waveUpgrades,

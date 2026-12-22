@@ -1,19 +1,10 @@
 import { useEffect, useState } from "react";
 
-/**
- * Matches the Tailwind `md` breakpoint (768px). The HUD components use it to
- * switch between the desktop and the mobile layout (bottom-sheet tower shop,
- * top-strip stats, full-width menus).
- */
+/** Matches the Tailwind `md` breakpoint (768px). */
 const MOBILE_QUERY = "(max-width: 767px)";
 
-/**
- * A touch phone in landscape reports a wide viewport (812px on a modern
- * iPhone), so the width query alone flips it to the desktop layout — but the
- * short side is still a phone, where the side-panel layout does not fit.
- * A landscape touch device whose short side is below the breakpoint stays
- * mobile.
- */
+// A landscape touch phone reports a wide viewport, so the width query alone
+// would flip it to the desktop layout; the short side stays mobile.
 const LANDSCAPE_TOUCH_QUERY =
   "(orientation: landscape) and (max-height: 479px) and (pointer: coarse)";
 

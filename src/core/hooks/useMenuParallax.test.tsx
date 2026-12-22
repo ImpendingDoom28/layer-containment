@@ -6,13 +6,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useGameStore } from "../stores/useGameStore";
 import { useMenuParallax } from "./useMenuParallax";
 
-// React 19's act needs this flag to avoid a warning.
+// React 19's act needs this flag.
 (globalThis as unknown as Record<string, unknown>)[
   "IS_REACT_ACT_ENVIRONMENT"
 ] = true;
 
-// The hook coalesces pointer moves through requestAnimationFrame; drive the
-// frame queue manually so the tests control when a frame is processed.
+// Drive the frame queue manually.
 const { mediaQuery, requestAnimationFrame, cancelAnimationFrame, runFrames } =
   vi.hoisted(() => {
     const mediaQuery = { matches: false };
@@ -95,8 +94,6 @@ describe("useMenuParallax", () => {
     const height = window.innerHeight;
 
     try {
-      // Three moves within the same frame: only the last position should be
-      // applied, and exactly once per property.
       dispatchPointerMove(10, 10);
       dispatchPointerMove(width * 0.25, height * 0.5);
       dispatchPointerMove(width * 0.9, height * 0.75);
@@ -105,7 +102,6 @@ describe("useMenuParallax", () => {
 
       runFrames();
 
-      // x, y, proximity — one set per property per frame, not per pointermove.
       expect(setPropertySpy).toHaveBeenCalledTimes(3);
       const nx = (width * 0.9) / width;
       const ny = (height * 0.75) / height;
@@ -116,7 +112,6 @@ describe("useMenuParallax", () => {
         `${PARALLAX_MAX_OFFSET_PX * (ny * 2 - 1) * 0.6}`
       );
 
-      // A second frame with a single move applies again.
       setPropertySpy.mockClear();
       dispatchPointerMove(0, 0);
       runFrames();
@@ -127,7 +122,7 @@ describe("useMenuParallax", () => {
   });
 
   it("stays silent with reduced motion", () => {
-    // Must hold before the first mount so the hook's initial sync sees it.
+    // Must hold before the first mount.
     mediaQuery.matches = true;
     const unmountProbe = mount();
 
@@ -150,8 +145,6 @@ describe("useMenuParallax", () => {
 
       unmountProbe();
 
-      // The frame was queued before unmount; cleanup must cancel it so the
-      // callback never touches the root after cleanup.
       runFrames();
       expect(setPropertySpy).not.toHaveBeenCalled();
     } finally {
@@ -163,7 +156,6 @@ describe("useMenuParallax", () => {
     const unmountProbe = mount();
 
     try {
-      // The hook subscribes to the store, so the status change alone disables it.
       useGameStore.setState({ gameStatus: "playing" });
 
       dispatchPointerMove(400, 300);

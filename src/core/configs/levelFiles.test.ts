@@ -51,9 +51,7 @@ describe("playable level files", () => {
       const level = loadLevel(id);
       for (const wave of level.waveConfigs) {
         expect(Number.isInteger(wave.totalEnemies)).toBe(true);
-        // The wave system spawns min(totalEnemies, sum of group counts)
-        // enemies (totalEnemies acts as a cap), so a playable wave needs at
-        // least one defined enemy and a positive cap.
+        // `totalEnemies` acts as a cap over the group counts.
         const spawned = Math.min(
           wave.totalEnemies,
           computeWaveTotalEnemies(wave)
@@ -95,9 +93,7 @@ describe("playable level files", () => {
           `building ${building.id} at ${building.gridX},${building.gridZ} is on the path`
         ).toBe(false);
       }
-      // Water on the path is legal: the crossing is bridged at load (the deck
-      // is flush over the span, like a canyon), so no per-tile prohibition is
-      // needed.
+      // Water on the path is legal: the crossing is bridged flush at load.
     });
 
     it(`${id}: path segments are axis-aligned`, () => {
@@ -106,8 +102,8 @@ describe("playable level files", () => {
         for (let i = 1; i < path.length; i++) {
           const prev = path[i - 1];
           const curr = path[i];
-          // The editor's path tool is orthogonal; a diagonal segment would
-          // render but the level could not be opened or edited.
+          // The editor's path tool is orthogonal; a diagonal segment could not be
+          // opened or edited.
           expect(
             prev.x === curr.x || prev.z === curr.z,
             `path ${pathIndex} segment (${prev.x}, ${prev.z})->(${curr.x}, ${curr.z}) is not axis-aligned`
@@ -210,10 +206,8 @@ describe("playable level files", () => {
   }
 });
 
-// The canyon schema must reject fractional grid coordinates: a non-integer
-// index silently skips the mask cell (buildCanyonMask) while the basin bbox
-// still uses the fractional value, so the level would mis-render and the
-// validation bounds check (0 <= gridX < gridSize) would wrongly pass.
+// The canyon schema must reject fractional grid coordinates: a non-integer index
+// silently skips the mask cell while the basin bbox still uses the fractional value.
 describe("canyon coordinate schema", () => {
   const base = loadLevel("level_4");
 
@@ -238,16 +232,13 @@ describe("canyon coordinate schema", () => {
       ...base,
       canyons: [...(base.canyons ?? []), { id: 999999, gridX: 0, gridZ: 0 }],
     };
-    // (0,0) is not a canyon in level_4, so the no-dup/bounds rules are not
-    // triggered by the added cell — only the integer-ness is under test here.
+    // (0,0) is not a canyon in level_4, so only the integer-ness is under test.
     expect(parseLevelConfigData(mutated).success).toBe(true);
   });
 });
 
-// The 3D asset showcase (`/testing-level`) is not a playable level, so it sits
-// outside `PLAYABLE_LEVEL_IDS` and skips the wave/buildable checks above. It
-// still ships as level JSON, so it must validate against the schema and
-// actually carry the showcase rows (every asset category the page displays).
+// The 3D asset showcase (`/testing-level`) is not playable, so it sits outside
+// `PLAYABLE_LEVEL_IDS` and skips the wave/buildable checks above.
 describe("3D asset showcase level", () => {
   const level = loadLevel("level_testing");
 
@@ -267,11 +258,8 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows every building model (the box, cylinder and rubble kit GLBs)", () => {
-    // The showcase must carry one building of each shape rendered as the kit
-    // model (no `model` override, style not `"primitive"`), so all three
-    // default kit GLBs are actually visible in the same frame — a shape
-    // present only as a primitive or an overridden model would not exercise
-    // the kit asset.
+    // One building of each shape as the kit model, so all three default GLBs are
+    // visible in the same frame.
     for (const shape of ["box", "cylinder", "rubble"] as const) {
       const kitBuilding = level.buildings.find(
         (b) =>
@@ -314,11 +302,8 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows each of the five enemy upgrades at every tier (1-3) on basic enemies", () => {
-    // The upgrades showcase reuses the `basic` enemy so the upgrade glyphs
-    // (armored / swift / slow-resistance / regenerating / missing-out) are
-    // shown against a known body, one column per tier. Reinforcements is a
-    // run/portal upgrade (rendered on the spawn portal, not on an enemy), so
-    // it is not here.
+    // Reuses the `basic` enemy so the glyphs show against a known body, one column
+    // per tier. Reinforcements is a portal upgrade, so it is not here.
     const basicWithUpgrades = level.enemies.filter(
       (e) => e.type === "basic" && e.upgrades.length > 0
     );
@@ -354,9 +339,8 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows the corrupter with its tower-disabling aura next to a tower", () => {
-    // The showcase stands the corrupter one tile right of the chain tower
-    // (grid 9,6 next to 8,6), so the frozen snapshot also shows the disabled
-    // state of a tower inside the field (radius 2.5).
+    // One tile right of the chain tower, so the snapshot shows a disabled tower
+    // inside the field (radius 2.5).
     const corrupter = level.enemies.find((e) => e.type === "corrupter");
     expect(corrupter).toBeTruthy();
     expect(corrupter!.corrupterAura?.radius).toBe(2.5);
@@ -370,9 +354,7 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows the speed-ramp enemy with its acceleration config", () => {
-    // The showcase stands the speed-ramp enemy in the enemy row (grid 10,3),
-    // to the right of the splitter, so the frozen snapshot shows the same
-    // "Sprinter" body the Coil Runner boss uses its ability on.
+    // The "Sprinter" body the Coil Runner boss uses its ability on.
     const sprinter = level.enemies.find((e) => e.speedRamp);
     expect(sprinter).toBeTruthy();
     expect(sprinter!.id).toBe(23);
@@ -386,10 +368,7 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows the Coil Runner boss with its model override and speed ramp", () => {
-    // The showcase stands the level 3 boss ("The Coil Runner") in the enemy
-    // row (grid 12,3, right of the Sprinter) with its own body GLB and the
-    // speed-ramp ability it spawns with, so the frozen snapshot shows the boss
-    // model next to the tankee it overrides.
+    // Shows the boss model next to the tankee it overrides.
     const boss = level.enemies.find((e) => e.name === "Coil Runner");
     expect(boss).toBeTruthy();
     expect(boss!.id).toBe(24);
@@ -407,10 +386,7 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows the Ferryman boss with its model override", () => {
-    // The showcase stands the level 2 boss ("The Ferryman") at the far end of
-    // the enemy row (grid 19,1, clear of the Coil Runner and the Troops) with
-    // its own body GLB, so the frozen snapshot shows the boss model next to
-    // the tankee it overrides without any bodies intersecting.
+    // Clear of the Coil Runner and the Troops, so no bodies intersect.
     const boss = level.enemies.find((e) => e.name === "Ferryman");
     expect(boss).toBeTruthy();
     expect(boss!.id).toBe(25);
@@ -433,8 +409,7 @@ describe("3D asset showcase level", () => {
       expect(inBounds(tower.gridX)).toBe(true);
       expect(inBounds(tower.gridZ)).toBe(true);
     }
-    // Enemy world coords sit one tile inside the board (offset −gridSize/2,
-    // tile size 1): a 20×20 grid spans [−9.5, 10.5) per axis.
+    // A 20×20 grid spans [−9.5, 10.5) per axis.
     const worldInBounds = (v: number) =>
       v >= -level.gridSize / 2 && v <= level.gridSize / 2 + 1;
     for (const enemy of level.enemies) {

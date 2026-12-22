@@ -1,9 +1,5 @@
 // Background update check: asks the service worker whether a newer version
-// of the deployed game exists and, if so, lets it precache the new version in
-// the background (the SW enforces a hard timeout and reports the outcome).
-// The app then either reloads into the new version (once it's safe to do
-// so) or shows a "couldn't update" banner; the retry happens on the next
-// launch.
+// exists and lets it precache in the background.
 
 export type UpdateStatus =
   | "idle"
@@ -17,13 +13,11 @@ export type UpdateCheckResult =
   | { status: "update-ready" }
   | { status: "update-failed"; reason?: string };
 
-// The message the app posts to the service worker; the SW replies with an
-// UpdateCheckResult (see public/sw.js).
+// The message posted to the service worker; the SW replies with an
+// UpdateCheckResult.
 const CHECK_FOR_UPDATE_MESSAGE = { type: "check-for-update" } as const;
 
-// The only env fact the check needs: the background update is
-// production-only (the dev server rewrites on every save), mirroring the SW
-// registration guard.
+// Production-only (the dev server rewrites on every save).
 export type UpdateCheckEnv = { DEV: boolean };
 
 const DEFAULT_TIMEOUT_MS = 60000;
@@ -41,10 +35,8 @@ const getWorker = (
 const waitForWorkerReady = async (): Promise<ServiceWorker | null> => {
   const worker = getWorker(await getRegistration());
   if (worker) return worker;
-  // Registration (and thus activation) happens during page load; give it a
-  // brief moment to land instead of racing it. `race` (not `all`) so a broken
-  // registration that never resolves `ready` can't hang the check — the 500ms
-  // cap always settles first in that case.
+  // `race` (not `all`) so a broken registration can't hang the check — the
+  // 500ms cap always settles first.
   const ready = await Promise.race<ServiceWorkerRegistration | undefined>([
     navigator.serviceWorker.ready.catch(
       (): ServiceWorkerRegistration | undefined => undefined
@@ -57,11 +49,8 @@ const waitForWorkerReady = async (): Promise<ServiceWorker | null> => {
   return getWorker(await getRegistration());
 };
 
-// Replies from the service worker (via `Client.postMessage`) are delivered to
-// the ServiceWorkerContainer in Chromium — not the ServiceWorker instance or
-// the window — so both the container and the window are watched (the latter
-// covers spec-conformant browsers). Only messages carrying one of the update
-// statuses are acted on, so unrelated `postMessage` traffic is ignored.
+// Replies are delivered to the ServiceWorkerContainer in Chromium — not the
+// window — so both are watched.
 const onReply = (settle: (result: UpdateCheckResult) => void) => (
   event: MessageEvent
 ) => {
@@ -91,8 +80,7 @@ const checkForUpdate = async (
     };
     onMessage = onReply(settle);
 
-    // Generous client-side ceiling: the SW enforces its own (hard) timeout
-    // inside its 30s update budget and answers well before this.
+    // Generous client-side ceiling; the SW enforces its own hard timeout.
     const timer = setTimeout(
       () => settle({ status: "update-failed", reason: "update-check-timeout" }),
       timeoutMs
@@ -103,26 +91,34 @@ const checkForUpdate = async (
     worker.postMessage(CHECK_FOR_UPDATE_MESSAGE);
   });
 
-/**
- * Pings the service worker about a newer version and reports the outcome
- * through onResult. Resolves as soon as the check is done (or no update is
- * possible at all — no service worker support, dev build, non-secure origin,
- * or the SW never came up), with the result the UI should act on.
- */
+// The e2e suite sets this flag so the boot update check stands down: without
+// it the SW precache starves the render on GPU-less CI and stalls
+// `page.reload()` for 15-25s (the suite's dominant flake). The PWA suite
+// deliberately does NOT set it (it drives the real update flow).
+export const UPDATE_CHECK_STAND_DOWN_FLAG = "__lcSkipUpdateCheck";
+
+const shouldStandDown = (): boolean =>
+  typeof window !== "undefined" &&
+  (window as unknown as Record<string, unknown>)[
+    UPDATE_CHECK_STAND_DOWN_FLAG
+  ] === true;
+
+/** Pings the service worker about a newer version and reports the outcome.
+ * Resolves with "up-to-date" when no update is possible at all. */
 export const runUpdateCheck = async (
   env: UpdateCheckEnv = import.meta.env,
   onResult?: (result: UpdateCheckResult) => void
 ): Promise<UpdateCheckResult> => {
   const isSupported =
     !env.DEV && typeof window !== "undefined" && window.isSecureContext;
-  if (!isSupported || !("serviceWorker" in navigator)) {
+  if (!isSupported || !("serviceWorker" in navigator) || shouldStandDown()) {
     onResult?.({ status: "up-to-date" });
     return { status: "up-to-date" };
   }
 
   const worker = await waitForWorkerReady();
   if (!worker) {
-    // No service worker (registration failed, or it never activated).
+    // No service worker.
     onResult?.({ status: "up-to-date" });
     return { status: "up-to-date" };
   }

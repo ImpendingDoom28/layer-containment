@@ -5,28 +5,16 @@ import type { WaterVariant } from "../core/types/game";
 type Vec2 = [number, number];
 
 /**
- * Partial-tile water/land slab geometry for the 9-tile water scheme.
+ * Partial-tile water/land slab geometry for the 9-tile water scheme. A
+ * partial water tile is drawn as two slabs partitioning the tile: an animated
+ * water slab over the water footprint and a land slab over the complement.
  *
- * A water tile whose `variant` is not `full` is drawn as two slabs that
- * partition the tile: an animated *water* slab (its top face recessed
- * mid-swell below the flush shore) over the water footprint, and a *land*
- * slab (regolith) over the complement, raised a slab half-height so its top
- * face is flush with the land surface. Both slabs are centered on the tile
- * origin (the same pose as the full-tile box).
- *
- * Footprints are defined in tile-local 2D coordinates `u` (east) and `v`
- * (north), in the range `[-tileSize/2, tileSize/2]`, and mapped to three.js
- * local space by `x = u`, `z = -v` (north = -z), which matches the tile pose
- * (local +x = east, local +z = south). Slabs are extruded along local Y (the
- * tile's radial normal) so they follow the planet surface.
- *
- * The water slab's top face is subdivided on an 8x8 grid (like the full-tile
- * box) so the vertex-displacement swell has vertices to move; the land slab's
- * top face is a flat fan (the regolith material is per-fragment and needs no
- * displacement). The water slab's side walls are split at the same boundary
- * vertices as its top face, so the shader's displaced top edge stays watertight
- * against the walls (a straight chord between only the edge endpoints would
- * leave a gap along the edge). All faces are non-indexed with flat normals.
+ * Footprints are in tile-local `u` (east) / `v` (north), mapped to three.js by
+ * `x = u`, `z = -v`. The water slab's top face is subdivided on an 8x8 grid so
+ * the vertex-displacement swell has vertices to move; the land slab is a flat
+ * fan. The water slab's side walls are split at the same boundary vertices as
+ * its top face, so the displaced top edge stays watertight. All faces are
+ * non-indexed with flat normals.
  */
 
 type PartialVariant = Exclude<WaterVariant, "full">;
@@ -34,13 +22,8 @@ type PartialVariant = Exclude<WaterVariant, "full">;
 // 8x8 subdivision of the water slab's top face (matches the full-tile box).
 const GRID_N = 8;
 
-// Water footprint for each partial variant, CCW in (u, v). The water always
-// sits on the side facing the center of a 3x3 group: edge variants are
-// water on the inner half (cut at the tile midline) and corner variants on
-// the cut-off inner-corner triangle (right angle at the inner corner,
-// hypotenuse through the midpoints of the two inner edges). Laid out as a
-// 3x3 showcase (center = full), the eight water regions join into one
-// connected octagon.
+// Water footprint for each partial variant, CCW in (u, v). Laid out as a 3x3
+// showcase, the eight water regions join into one connected octagon.
 export const waterFootprint = (variant: PartialVariant, a: number): Vec2[] => {
   switch (variant) {
     case "half-n":
@@ -62,9 +45,7 @@ export const waterFootprint = (variant: PartialVariant, a: number): Vec2[] => {
   }
 };
 
-// Land footprint (the dry side, the complement of the water footprint), CCW.
-// The complement of a corner's inner triangle is a pentagon (the outer
-// triangle plus the two half-edge squares), not a triangle.
+// Land footprint (the complement of the water footprint), CCW.
 const landFootprint = (variant: PartialVariant, a: number): Vec2[] => {
   switch (variant) {
     case "half-n":
@@ -96,8 +77,7 @@ const lineIntersect = (p: Vec2, q: Vec2, a: Vec2, b: Vec2): Vec2 => {
   return [p[0] + s * (q[0] - p[0]), p[1] + s * (q[1] - p[1])];
 };
 
-// Sutherland–Hodgman: clip a convex subject polygon against a convex CCW clip
-// polygon, returning their (convex) intersection.
+// Sutherland–Hodgman convex clip.
 const clipConvex = (subject: Vec2[], clip: Vec2[]): Vec2[] => {
   let output = subject;
   for (let i = 0; i < clip.length; i += 1) {
@@ -138,8 +118,7 @@ const pushTri = (
   positions.push(r[0], y, -r[1]);
 };
 
-// The point where the segment p0->p1 crosses the grid line `axis = value`
-// (axis 0 = u, axis 1 = v), or null if the segment never crosses it.
+// The point where segment p0->p1 crosses the grid line `axis = value`, or null.
 const gridLineCrossing = (
   p0: Vec2,
   p1: Vec2,
@@ -155,12 +134,8 @@ const gridLineCrossing = (
   return [p0[0] + tc * (p1[0] - p0[0]), p0[1] + tc * (p1[1] - p0[1])];
 };
 
-/**
- * The points where each footprint edge crosses the 8x8 grid, grouped per edge
- * and sorted along the edge. These are exactly the intermediate boundary
- * vertices of the subdivided top face, so the side walls can be split at them
- * and share the displaced top edge with the face.
- */
+// The points where each footprint edge crosses the 8x8 grid, grouped per edge
+// and sorted along it — the side walls split at them to stay watertight.
 export const topBoundaryVertices = (
   footprint: Vec2[],
   tileSize: number
@@ -193,12 +168,9 @@ export const topBoundaryVertices = (
   return edges;
 };
 
-/**
- * Build a non-indexed slab for a CCW footprint (in tile-local u/v): a
- * grid-clipped top face when `subdivided` (water), a flat fan otherwise
- * (land), a fan bottom, and vertical side walls. Centered on the origin; top
- * at +halfH, bottom at -halfH.
- */
+// Build a non-indexed slab for a CCW footprint: grid-clipped top face when
+// `subdivided` (water), a flat fan otherwise (land), a fan bottom, vertical
+// side walls. Centered on the origin; top at +halfH, bottom at -halfH.
 const buildSlabGeometry = (
   footprint: Vec2[],
   tileSize: number,
@@ -241,10 +213,8 @@ const buildSlabGeometry = (
     pushTri(positions, footprint[0], footprint[k + 1], footprint[k], -halfH);
   }
 
-  // Side walls: one outward quad per footprint edge, split at the top face's
-  // intermediate boundary vertices (the subdivided water slab only) so the
-  // wall's top edge coincides with the displaced top-face boundary. Bottom
-  // vertices stay fixed at -halfH.
+  // Side walls: split at the top face's boundary vertices (subdivided water
+  // slab only) so the wall's top edge coincides with the displaced boundary.
   const wallSplits = subdivided ? topBoundaryVertices(footprint, tileSize) : null;
   for (let i = 0; i < footprint.length; i += 1) {
     const e0 = footprint[i];
@@ -257,9 +227,9 @@ const buildSlabGeometry = (
       const az = -p0[1];
       const bx = p1[0];
       const bz = -p1[1];
-      // Triangle 1: (p0-bottom, p1-bottom, p1-top) — normal outward along the edge.
+      // Triangle 1: normal outward along the edge.
       positions.push(ax, -halfH, az, bx, -halfH, bz, bx, halfH, bz);
-      // Triangle 2: (p0-bottom, p1-top, p0-top).
+      // Triangle 2.
       positions.push(ax, -halfH, az, bx, halfH, bz, ax, halfH, az);
     }
   }
@@ -311,17 +281,13 @@ const getLandVariantSlab = (
 };
 
 export type WaterVariantSlabs = {
-  /** The wet-half slab (subdivided top) for partial variants; null for `full`. */
+  /** The wet-half slab (subdivided top) for partial variants. */
   water: BufferGeometry | null;
-  /** The dry-half slab for partial variants; null for `full`. */
+  /** The dry-half slab for partial variants. */
   land: BufferGeometry | null;
 };
 
-/**
- * Resolve the slabs a water tile needs. `full` keeps the existing full-tile box
- * (handled by the caller) and yields no partial slabs; a partial variant yields
- * a water slab (the wet half) plus a land slab (the dry half).
- */
+// Resolve the slabs a water tile needs; `full` yields no partial slabs.
 export const getWaterVariantSlabs = (
   variant: WaterVariant,
   tileSize: number,

@@ -1,49 +1,29 @@
 import { Color, MeshStandardMaterial } from "three";
 
-/** Shared per-frame time uniform: one `{ value }` object every water material
- *  references, so a single write animates all water bodies in the scene. */
+/** Shared per-frame time uniform: one object referenced by every water
+ * material, so a single write animates all water bodies in the scene. */
 export type WaterTimeUniform = { value: number };
 
 type CreateWaterMaterialParams = {
   color: string;
   time: WaterTimeUniform;
   glow: string;
-  /**
-   * Peak vertex displacement in world units (the wave field is normalized to
-   * roughly -0.5..0.5, so the real swell is a bit smaller). `0` keeps the mesh
-   * geometrically flat (shading only). The tile passes its top-face offset
-   * and the water bodies pass a fraction of their height.
-   */
+  /** Peak vertex displacement in world units; `0` keeps the mesh geometrically
+   * flat (shading only). */
   amplitude: number;
-  /**
-   * Local Y of the mesh's top face (half the box height / cylinder height).
-   * Only vertices at the top face — and the side top ring within 1% of it —
-   * are displaced, so the swelled edge matches the swelled face and the mesh
-   * stays watertight.
-   */
+  /** Local Y of the mesh's top face; only the top face and the side top ring
+   * within 1% of it are displaced, keeping the mesh watertight. */
   topY: number;
 };
 
-/**
- * Peak vertex displacement (world units) of the animated water surface.
- *
- * The water surface is the planet-mapped tile: its top face sits mid-swell
- * at 0.025 below the flush land plane, with the carved basin floor 0.08 below
- * it. The trough must not dig through the basin floor while the crest must
- * not poke through the flush shore, so the swell must stay below the smaller
- * of the two clearances (0.025 to the shore). The wave field's real peak is
- * ~0.78 (not the 0.5 a rough bound assumes), so 0.025 keeps the swell at
- * ±~0.020: crest ~0.005 under the shore, trough ~0.045 (0.035 above the
- * floor). Exported so every water surface shares one value instead of each
- * hard-coding its own.
- */
+/** Peak vertex displacement (world units). Must stay below the 0.025 clearance
+ * to the shore: the wave field's real peak is ~0.78 (not the 0.5 a rough bound
+ * assumes), keeping the swell at ±~0.020. */
 export const WATER_AMPLITUDE = 0.025;
 
-// GLSL for the shared wave field, included verbatim in both the vertex and the
-// fragment shader so the silhouette, the lighting, and the displacement all
-// sample one field. waterRippleGradient is a central difference of waterHeight,
-// so the sines and the drifting FBM noise share one exact derivative. Exported
-// so the shader-compile gate script can balance-check the injected GLSL.
+// Shared wave-field GLSL, included verbatim in both vertex and fragment
+// shaders so silhouette, lighting, and displacement sample one field. Exported
+// for the shader-compile gate script.
 export const WATER_WAVE_GLSL = `
 float waterHash( vec2 p ) {
 	return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453123 );
@@ -75,13 +55,12 @@ float waterWave4( vec2 p ) { return sin( ( p.x * 4.3 + p.y * 2.9 ) * 1.4 + uWate
 float waterHeight( vec2 p ) {
 	float waves = ( waterWave1( p ) * 0.5 + waterWave2( p ) * 0.3
  		+ waterWave3( p ) * 0.2 + waterWave4( p ) * 0.15 ) * 0.5;
-	// Slow-drifting FBM makes the swell organic instead of regular sines;
-	// it stays in world space so adjacent tiles never seam.
+	// Drifting FBM stays in world space so adjacent tiles never seam.
 	float drift = uWaterTime * 0.12;
 	return waves + waterFbm( vec2( p.x + drift, p.y - drift * 0.7 ) ) * 0.55;
 }`;
 
-// Vertex-side uniforms + top-face mask. Exported for the shader gate.
+// Vertex-side GLSL. Exported for the shader gate.
 export const WATER_VERTEX_DISPLACE_GLSL = `
 uniform float uWaterTime;
 uniform float uWaterAmplitude;
@@ -92,21 +71,17 @@ float waterElevated( float y ) {
 	return step( uWaterTopY - 0.01, y );
 }`;
 
-// Fragment-side uniforms, shared wave field, and analytic gradient.
-// Exported for the shader gate.
+// Fragment-side GLSL. Exported for the shader gate.
 export const WATER_FRAGMENT_GLSL = `
 uniform float uWaterTime;
 uniform vec3 uWaterGlow;
 varying vec3 vWaterWorldPos;
 ${WATER_WAVE_GLSL}
-// waterHeight's real peak is ~0.78 (measured, not the 0.5 a naive
-// "+ 0.5" assumes), so fold that into a ~[0, 1] ripple: at troughs the
-// old value went to -0.28 and the emissive/roughness terms below dropped
-// toward zero, painting a big dark patch that drifts with the field.
+// Fold waterHeight's real peak (~0.78) into a ~[0, 1] ripple so troughs don't
+// drive emissive/roughness terms to zero (dark drifting patch).
 float waterRipple( vec2 p ) { return ( waterHeight( p ) * 0.6 + 0.5 ) * 0.9; }
-// Central differences of waterHeight: one exact derivative for the sines AND
-// the FBM noise (which has no closed form). Returns the world-space XZ slope
-// (dH/dx, dH/dz) as a 3-vector, ready for the viewMatrix rotation.
+// Central differences of waterHeight: exact for sines AND FBM. Returns the
+// world-space XZ slope as a 3-vector.
 vec3 waterRippleGradient( vec2 p ) {
 	const float eps = 0.035;
 	float gx = ( waterHeight( p + vec2( eps, 0.0 ) )
@@ -116,30 +91,17 @@ vec3 waterRippleGradient( vec2 p ) {
 	return vec3( gx, 0.0, gz );
 }`;
 
-/**
- * MeshStandardMaterial with a gentle ripple in the emissive, surface tint,
- * roughness, surface normal, and — when `amplitude > 0` — the vertex
- * positions themselves. The pattern is driven by world-space XZ coordinates
- * (not the per-mesh UVs), so adjacent water tiles/bodies share one continuous
- * wave field instead of each pooling its own phase.
- *
- * The ripple reads as motion with depth: the gradient of the wave field
- * (central differences of the height field, exact for sines and FBM alike)
- * perturbs the view-space normal so specular highlights slide across the
- * surface, a roughness modulation makes the highlight shimmer, and the vertex
- * displacement (top surface only, kept watertight) gives the swell real
- * parallax. One GLSL program is shared by every water tile/body
- * (`customProgramCacheKey`); the only per-material state is the standard
- * color/emissive pair plus amplitude/topY, which are uniforms.
- */
+/** MeshStandardMaterial with a ripple in emissive, tint, roughness, normal,
+ * and (when `amplitude > 0`) vertex positions. Driven by world-space XZ, not
+ * per-mesh UVs, so adjacent tiles share one continuous wave field. One GLSL
+ * program is shared by every water material (`customProgramCacheKey`). */
 export const createWaterMaterial = (
   params: CreateWaterMaterialParams
 ): MeshStandardMaterial => {
   const mat = new MeshStandardMaterial({
     color: params.color,
     emissive: new Color(params.glow),
-    // A deep-pool glow, not neon: the emissive is dimmed toward the body color
-    // so the water reads as lit-from-within depth rather than a glowing slab.
+    // Dimmed toward the body color so water reads as depth, not a neon slab.
     emissiveIntensity: 0.07,
     metalness: 0.28,
     roughness: 0.18,
@@ -158,14 +120,10 @@ export const createWaterMaterial = (
 ${WATER_VERTEX_DISPLACE_GLSL}`
     );
 
-    // `transformed` is the local position. The wave field is sampled in
-    // world-space XZ (so adjacent tiles on the sphere share one continuous
-    // swell — their local frames are rotated), and the vertex is pushed along
-    // local Y, i.e. the tile's radial surface normal, so the water rises off
-    // the planet surface. Displacing here (right after begin_vertex) feeds the
-    // projection, the world position, and the shadow position, so the swelled
-    // surface, its silhouette, and its shadows stay in phase. The multiply by
-    // uWaterAmplitude makes the whole term 0 for flat materials.
+    // Displacing right after begin_vertex feeds the projection, world position,
+    // and shadow position, so the swelled surface, silhouette, and shadows stay
+    // in phase. Wave field sampled in world XZ (adjacent tiles share one
+    // continuous swell); push along local Y (radial normal).
     shader.vertexShader = shader.vertexShader.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
@@ -198,19 +156,15 @@ ${WATER_FRAGMENT_GLSL}`
  diffuseColor.rgb *= ( 0.94 + 0.12 * waterR );`
     );
 
-    // Roughness modulation: the highlight tightens/loosens with the wave so
-    // reflections shimmer instead of staying frozen.
+    // Roughness modulation makes reflections shimmer with the wave.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <roughnessmap_fragment>",
       `#include <roughnessmap_fragment>
  roughnessFactor = roughnessFactor * ( 0.7 + 0.6 * waterR );`
     );
 
-    // Normal perturbation: for a height field h(x,z) the surface normal is
-    // proportional to ( -dh/dx, 1, -dh/dz ), so the view-space normal tilts
-    // AGAINST the slope — the minus is what makes the highlight travel up the
-    // wave face. The world-space gradient is rotated into view space so the
-    // tilt is correct for every tile orientation on the planet.
+    // Normal tilts AGAINST the slope (the minus makes the highlight travel up
+    // the wave face); gradient rotated into view space for correct tilt.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
       `#include <normal_fragment_maps>
@@ -220,30 +174,21 @@ ${WATER_FRAGMENT_GLSL}`
     );
   };
 
-  // Time, glow, amplitude, and topY are per-material uniforms, color rides the
-  // standard `diffuse` uniform: no per-body program variants, one compile for
-  // the whole scene.
+  // Per-material uniforms only; one compile for the whole scene.
   mat.customProgramCacheKey = () => "water_ripple";
 
   return mat;
 };
 
-// Keyed by the clock object so each canvas (game / editor / testing level)
-// gets materials bound to its own time uniform instead of reusing another
-// canvas's. A WeakMap so the per-color sub-map is dropped when a canvas's
-// clock is garbage-collected on unmount — no cache to grow or prune by hand.
+// Keyed by the clock object so each canvas gets materials bound to its own
+// time uniform. WeakMap drops the sub-map when a canvas unmounts.
 const waterMaterialCache = new WeakMap<
   WaterTimeUniform,
   Map<string, MeshStandardMaterial>
 >();
 
-/**
- * Returns the cached animated water material for a body color, size, and
- * clock. Materials are shared across every body of the same color *and size*
- * on the *same clock* and live as long as that clock (the scene's provider),
- * so callers must not dispose them. A body of the same color on a different
- * clock, or a different height, gets its own material.
- */
+/** Cached material shared by bodies of the same color+size on the same clock;
+ * lives as long as the clock, so callers must not dispose them. */
 export const getWaterMaterial = (
   color: string,
   time: WaterTimeUniform,

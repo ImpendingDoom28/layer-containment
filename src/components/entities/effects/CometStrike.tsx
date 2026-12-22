@@ -24,51 +24,30 @@ type Strike = {
   id: number;
   position: [number, number, number];
   quaternion: { x: number; y: number; z: number; w: number };
-  // The flat-field position the strike maps to (the camera punch aims at the
-  // first portal's impact when the reveal lands).
+  // The flat-field position the strike maps to (the camera punch aims at it).
   flat: { x: number; z: number };
 };
 
 /**
- * The level-load comet strike: when the level's state is initialized (the
- * `LEVEL_ENTERED` event, which the level store raises exactly once per load),
- * a comet streaks in from the sky and strikes each spawn portal's tile — the
- * portal is hidden while the comet flies and grows out of the scorch the
- * moment it impacts.
- *
- * This component is the single orchestrator for the reveal. On each load it:
- * (1) arms the reveal on the world's `IsLevel` entity (`CometReveal` set to
- * the load's run, phase `armed`), so the scene's `Path` portals hide
- * themselves; and (2) maps the portals' flat-field positions onto the planet
- * surface and mounts one `CometStrikeFX` per portal. When a strike lands, its
- * `onImpact` flips the reveal to `revealed`, so the portals grow out of the
- * rock in lockstep.
- *
- * It is view-side only: the FX animates on the pause-aware simulation clock,
- * and the world trait is what the portals read (they match the reveal's `run`
- * against the level's id, so a stale reveal left by a previous scene is
- * ignored). One strike batch per load; the event never re-fires while a
- * scene is alive, so the orchestrator never re-arms mid-flight.
+ * The level-load comet strike: on `LEVEL_ENTERED` (raised once per load) a comet
+ * strikes each spawn portal's tile. This is the single orchestrator for the reveal:
+ * it arms `CometReveal` on the world's `IsLevel` entity (phase `armed`, so the
+ * `Path` portals hide) and mounts one `CometStrikeFX` per portal; the first impact
+ * flips the reveal to `revealed`. View-side only — the portals read the world trait.
  */
 export const CometStrike: FC = () => {
   const { getNextId } = useNextId();
   const world = useWorld();
   const [strikes, setStrikes] = useState<Strike[]>([]);
-  // Emits the camera punch once per load: the first strike to land flips the
-  // reveal (armed → revealed) and aims the punch at the first portal's impact.
+  // The first strike to land flips the reveal and aims the punch at its impact.
   const punchEmittedRef = useRef(false);
 
   const finishStrike = useCallback((id: number) => {
     setStrikes((prev) => prev.filter((strike) => strike.id !== id));
   }, []);
 
-  // Reveal the active comet when a strike lands: flip the in-flight reveal
-  // (phase `armed`) to `revealed`. There is a single active reveal at a time
-  // (one store field), so every strike of the same load shares this one
-  // stable callback and they all reveal the same run. The armed → revealed
-  // flip is the once-per-load guard: only the first strike to land flips it
-  // (the later strikes of the same load find it already `revealed`), so the
-  // camera punch fires exactly once, aimed at the first portal's impact.
+  // The armed → revealed flip is the once-per-load guard: later strikes find it
+  // already `revealed`, so the camera punch fires exactly once.
   const revealOnImpact = useCallback(
     (impactFlat: { x: number; z: number }, simTime: number) => {
       const levelEntity = world.queryFirst(IsLevel);
@@ -90,22 +69,17 @@ export const CometStrike: FC = () => {
     [world]
   );
 
-  // Arm the reveal and mount a `CometStrikeFX` for each spawn portal of the
-  // given load. `run` is the load's unique id; `flats` are the portals'
-  // flat-field positions (mapped onto the planet surface here).
+  // Arms the reveal and mounts one `CometStrikeFX` per spawn portal.
   const playStrikes = useCallback(
     (run: number, flats: { x: number; z: number }[]) => {
-      // The level's statics live on the world's `IsLevel` entity now (the
-      // simulation and the view read the same source).
+      // The level's statics live on the world's `IsLevel` entity.
       const level = getLevel(world);
       const gridSize = level?.gridSize ?? 0;
       const { tileSize } = useGameStore.getState();
       if (flats.length === 0 || gridSize <= 0 || tileSize <= 0) return;
       const radius = getPlanetRadius(gridSize, tileSize);
 
-      // Arm the reveal first (before the FX mounts) so the portals are
-      // hidden from the very first frame of the comet's flight. A fresh load
-      // also re-arms the camera-punch guard, so the next load punches again.
+      // Arm before the FX mounts so the portals are hidden from the first frame.
       world.queryFirst(IsLevel)?.set(CometReveal, { run, phase: "armed" });
       punchEmittedRef.current = false;
 
@@ -148,30 +122,17 @@ export const CometStrike: FC = () => {
       GameEvent.LEVEL_ENTERED,
       onLevelEntered
     );
-    // Do NOT clear the reveal here. A reveal left by a previous scene is
-    // already harmless: `Path` only applies it when its `run` matches the
-    // level's monotonic id, and every load gets a fresh id, so a stale reveal
-    // can never match the level a new scene displays. Clearing it on unmount
-    // would also break React StrictMode's simulated unmount (it would wipe the
-    // reveal the mount-time catch-up below just armed).
+    // Do NOT clear the reveal here: a stale reveal can never match a new scene's
+    // level id, and clearing on unmount would wipe the reveal the mount-time
+    // catch-up below just armed (React StrictMode's simulated unmount).
     return () => {
       unsubscribe();
     };
   }, [playStrikes]);
 
-  // The game flow can load the level *before* this scene mounts (`startRun`
-  // initializes the level while the store is reset, then the scene mounts on
-  // `gameStatus` "playing"), so the `LEVEL_ENTERED` event can fire before the
-  // subscription above exists and be missed — or be received by the outgoing
-  // scene (the one being replaced), which arms the reveal and then unmounts
-  // with no FX. Either way this scene mounts with the current run's strike not
-  // yet playing. Re-arm it on mount unless it has already completed: a `null`
-  // or `armed` reveal (or one for a different run) means the current run's
-  // strike is not in flight here, so play it; a `revealed` reveal for the
-  // current run means it already landed, so do not replay it. The `gridSize`
-  // guard covers the menu → game transition: `startRun` resets the level
-  // before the scene mounts, so the game scene always mounts with `gridSize`
-  // 0 and never arms a stale (menu) reveal.
+  // `LEVEL_ENTERED` can fire before this scene mounts (or be received by the scene
+  // being replaced), so re-arm on mount unless the current run's strike already
+  // landed. The `gridSize` guard covers the menu → game transition.
   useEffect(() => {
     const level = getLevel(world);
     const gridSize = level?.gridSize ?? 0;

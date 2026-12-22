@@ -8,19 +8,12 @@ import { UICard, UICardContent, UICardHeader, UICardTitle } from "../ui/UICard";
 import { HUDWrapper } from "./HUDWrapper";
 
 type HUDLevelLoadErrorProps = {
-  /**
-   * Human-readable reason for the failed load, or undefined to show the
-   * generic message.
-   */
+  /** Human-readable reason for the failed load. */
   message?: string;
   onRetry: () => void;
 };
 
-/**
- * Full-screen fallback shown when the level config fails to load: the loading
- * screen would otherwise stay up forever, since shader compilation (and the
- * `isGameReady` gate) never starts without a loaded level.
- */
+// Full-screen fallback shown when the level config fails to load.
 export const HUDLevelLoadError: FC<HUDLevelLoadErrorProps> = ({
   message,
   onRetry,

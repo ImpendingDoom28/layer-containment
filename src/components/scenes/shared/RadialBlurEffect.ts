@@ -9,35 +9,22 @@ import {
 } from "../../../constants/radialBlur";
 
 /**
- * A cheap radial blur for the post-process chain: the previous frame's
- * framebuffer is re-sampled along rays from the screen center and averaged,
- * the strength (`uOffset`) scaling the ray length. At `uOffset` 0 every sample
- * collapses onto the center, so the effect is a no-op — which is also how it is
- * gated (see `PostFX`).
- *
- * It is a `postprocessing` `Effect` that reads the `inputBuffer` directly and
- * averages a fixed ring of samples per pixel, so it costs a handful of extra
- * texture fetches only when the camera is actually moving fast, and none at
- * rest. The `CONVOLUTION` attribute tells the composer that the effect samples
- * the input buffer beyond its main pixel: in a shared `EffectPass` (e.g. with
- * Bloom) it is then executed first, so the ring reads the un-blurred scene
- * rather than an already-processed frame.
+ * Cheap radial blur: samples are re-averaged along rays from screen center;
+ * `uOffset` 0 makes it a no-op (how it is gated). The `CONVOLUTION` attribute
+ * makes it run first in a shared `EffectPass` so the ring reads the
+ * un-blurred scene.
  */
 const FRAGMENT_SHADER = /* glsl */ `
 uniform float uOffset;
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  // Idle camera: uOffset is 0, so skip the ring sampling entirely (a uniform
-  // branch is free on all GPUs) and pass the pixel through untouched. The 9-tap
-  // ring only costs anything during an actual yank.
+  // uOffset 0 skips the ring sampling (a uniform branch is free on all GPUs).
   if (uOffset <= 0.0) {
     outputColor = inputColor;
     return;
   }
   vec2 dir = uv - 0.5;
-  // 9 taps total (the center sample plus 8 around the ring), all read from the
-  // input buffer and averaged over 9 so a uniform image keeps its brightness
-  // regardless of whether the smear is active.
+  // 9 taps averaged over 9 so a uniform image keeps its brightness.
   vec4 color = texture2D(inputBuffer, uv).rgba;
   for (int i = 1; i < 9; i++) {
     float t = float(i) * 0.125;
@@ -48,7 +35,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 `;
 
 export type RadialBlurEffectOptions = {
-  /** Peak radial smear in screen-space UV (fraction of the viewport). */
+  /** Peak radial smear in screen-space UV. */
   offset?: number;
 };
 
@@ -65,7 +52,7 @@ export class RadialBlurEffect extends Effect {
     this.offsetUniform = offsetUniform;
   }
 
-  /** Radial smear in screen-space UV (fraction of the viewport). */
+  /** Radial smear in screen-space UV. */
   get offset(): number {
     return this.offsetUniform.value;
   }
@@ -75,11 +62,7 @@ export class RadialBlurEffect extends Effect {
   }
 }
 
-/**
- * Maps a single velocity value to a 0..1 strength with a smoothstep ramp:
- * crisp below `threshold`, fully smeared at `max`. Pure so it can be
- * unit-tested without a scene.
- */
+/** Smoothstep ramp: crisp below `threshold`, fully smeared at `max`. */
 const smoothstepRamp = (
   value: number,
   threshold: number,
@@ -92,12 +75,7 @@ const smoothstepRamp = (
   return MathUtils.smoothstep(x, 0, 1);
 };
 
-/**
- * Maps the camera's per-frame linear speed (world units/s) and angular
- * velocity (radians/s) to a 0..1 radial-blur strength: the larger of the two
- * independent smoothstep ramps, so the smear responds to a pan *or* a turn (or
- * both). Pure so it can be unit-tested without a scene.
- */
+/** The larger of the linear and angular smoothstep ramps (0..1 strength). */
 export const computeRadialBlurStrength = (
   linearUnitsPerSec: number,
   angularRadPerSec: number

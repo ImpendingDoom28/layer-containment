@@ -31,8 +31,7 @@ export type KeyModifiers = Pick<
   "ctrlKey" | "shiftKey" | "altKey" | "metaKey"
 >;
 
-// A key input event as consumed by the matching/normalization helpers: just
-// the physical code plus modifier state, so tests can pass plain objects.
+// A key input event as consumed by the matching/normalization helpers.
 export type KeybindingEvent = Pick<
   KeyboardEvent,
   "code" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey"
@@ -66,8 +65,7 @@ export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] =
     visible,
   }));
 
-// Bindings that can be changed from the Settings panel. The debug toggle is
-// development-only and stays out of the UI.
+// Bindings that can be changed from the Settings panel.
 export const VISIBLE_KEYBINDING_DEFINITIONS = KEYBINDING_DEFINITIONS.filter(
   (definition) => definition.visible !== false
 );
@@ -76,12 +74,8 @@ export const KEYBINDING_BY_KEY = Object.fromEntries(
   KEYBINDING_DEFINITIONS.map((definition) => [definition.key, definition])
 ) as Record<KeybindingKey, KeybindingDefinition>;
 
-/**
- * Binding tokens are physical key codes (`e.code`) so bindings behave
- * identically across keyboard layouts. A bare code is a single key
- * ("KeyW", "Space"); a chord is "Ctrl+Shift+Alt+KeyD"-style with the key
- * code last. Any control may hold either form.
- */
+// Binding tokens are physical key codes (`e.code`) so bindings behave
+// identically across keyboard layouts.
 export const DEFAULT_KEYBINDINGS: KeybindingsConfig = {
   cameraForward: "KeyW",
   cameraBackward: "KeyS",
@@ -98,12 +92,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingsConfig = {
   selectTower6: "Digit6",
 };
 
-/**
- * A named control scheme: a preset of keybindings the player can switch
- * between in Settings. "keyboard" is the classic WASD/Q+E layout; "mobile" is
- * a numpad-style layout (and, on touch devices, drives the on-screen D-pad)
- * for screens without a WASD keyboard.
- */
+// A named control scheme: a preset of keybindings the player can switch between.
 export type ControlSchemeId = "keyboard" | "mobile";
 
 export const CONTROL_SCHEMES: readonly ControlSchemeId[] = [
@@ -113,9 +102,7 @@ export const CONTROL_SCHEMES: readonly ControlSchemeId[] = [
 
 export const DEFAULT_CONTROL_SCHEME: ControlSchemeId = "keyboard";
 
-// The keybindings preset each scheme applies. Switching a scheme in Settings
-// resets the whole binding set to this preset; individual keys can still be
-// rebound afterwards.
+// The keybindings preset each scheme applies.
 export const CONTROL_SCHEME_PRESETS: Record<
   ControlSchemeId,
   KeybindingsConfig
@@ -129,9 +116,7 @@ export const CONTROL_SCHEME_PRESETS: Record<
     pause: "Space",
     menu: "Escape",
     toggleDebug: "Ctrl+Shift+Alt+KeyD",
-    // Deliberately off the number row: Digit2/3/4/6/8/9 already drive the
-    // camera in this preset, and a tower hotkey on the same key would select
-    // (or deny) on the same press that moves the camera.
+    // Deliberately off the number row: Digit2/3/4/6/8/9 already drive the camera.
     selectTower1: "KeyQ",
     selectTower2: "KeyW",
     selectTower3: "KeyE",
@@ -152,8 +137,7 @@ export const MODIFIER_CODES = new Set([
   "MetaRight",
 ]);
 
-// Keys that already carry system/panel semantics; keep them out of chords so
-// a rebind can never swallow Escape (used to cancel rebinds) or the spacebar.
+// Keys that already carry system/panel semantics; keep them out of chords.
 export const CHORD_FORBIDDEN_CODES = new Set([
   "Space",
   "Escape",
@@ -209,8 +193,7 @@ export const CAMERA_MOVE_BINDINGS: Record<CameraMove, KeybindingKey> = {
   right: "cameraRight",
 };
 
-// Arrow keys always steer the camera (as before the bindings were
-// configurable) on top of whatever keys the user has assigned.
+// Arrow keys always steer the camera on top of whatever keys the user has assigned.
 export const ARROW_MOVES: Record<string, CameraMove> = {
   ArrowUp: "forward",
   ArrowDown: "backward",

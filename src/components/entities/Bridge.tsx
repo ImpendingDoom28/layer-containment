@@ -33,29 +33,24 @@ import { getCssColorValue } from "../ui/lib/cssUtils";
 
 type BridgeProps = {
   tiles: BridgeTile[];
-  /** The deck height above the planet surface for the span (the path `yBase`
-      over it; both terrain kinds are flush, see `BRIDGE_ELEVATION`). */
+  /** Deck height above the surface for the span. */
   deckHeight: number;
-  /** Extra clearance from the deck to its top face (the path `pathYOffset`). */
+  /** Extra clearance from the deck to its top face. */
   pathYOffset: number;
   pathWidth: number;
   tileSize: number;
   gridSize: number;
-  /** Draw the decking planks too. The game scene lets the path strip act as
-      the deck, so it omits this; the editor (flat path) draws its own. */
+  /** Draw the decking planks; the game scene omits this (the path strip acts
+   * as the deck), the editor draws its own. */
   renderDeck?: boolean;
-  /** The canyon's world bbox, so the support struts brace the basin walls
-      instead of the surface. Absent (flat terrain, e.g. the editor) struts
-      drop to the surface. */
+  /** The canyon's world bbox; absent (flat terrain) struts drop to the surface. */
   canyonBBox?: CanyonWorldBBox | null;
 };
 
-// The raised walkway the user chose: a timber deck with a top rail on each
-// side (posts connecting rail to deck) and diagonal support struts at the two
-// ends of the span, leaning down toward the canyon's cliff walls.
+// Timber deck with rails and diagonal end struts leaning toward the cliff walls.
 const RAIL_HEIGHT = 0.22;
 const STRUT_SIZE = 0.17;
-// How far past the deck edge each strut's foot reaches toward the wall.
+// How far past the deck edge each strut's foot reaches.
 const STRUT_LEAN = 0.6;
 const UNIT = new Vector3(1, 1, 1);
 const UP = new Vector3(0, 1, 0);
@@ -114,9 +109,8 @@ export const Bridge: FC<BridgeProps> = memo(
       ): BufferGeometry =>
         new BoxGeometry(size[0], size[1], size[2]).applyMatrix4(
           new Matrix4().compose(
-            // Transform the local (surface-aligned) offset into world space,
-            // then add it to the surface point — the surface itself is already
-            // in world coordinates and must not be rotated.
+            // Transform the local offset into world space, then add it to the
+            // surface point (already in world coordinates).
             surface.clone().add(local.applyQuaternion(quaternion)),
             quaternion,
             UNIT
@@ -138,21 +132,20 @@ export const Bridge: FC<BridgeProps> = memo(
           radius
         );
 
-        // The deck is flush with the path for every span (canyon and water
-        // alike), so the framing height is the same for each tile.
+        // Deck is flush with the path.
         const tileDeckTop = deckHeight + pathYOffset;
 
         if (renderDeck) {
           deck.push(bake([tileSize, 0.08, pathWidth + 0.08], new Vector3(0, tileDeckTop - 0.04, 0), quaternion, surface));
         }
 
-        // Top rail on each side.
+        // Top rails.
         rail.push(
           bake([tileSize, 0.05, 0.05], new Vector3(0, tileDeckTop + RAIL_HEIGHT, railOffset), quaternion, surface),
           bake([tileSize, 0.05, 0.05], new Vector3(0, tileDeckTop + RAIL_HEIGHT, -railOffset), quaternion, surface)
         );
 
-        // Support posts connecting the deck to the top rail, on each side.
+        // Posts connecting the deck to the rail.
         for (const px of [-half * 0.5, half * 0.5]) {
           for (const side of [railOffset, -railOffset]) {
             post.push(
@@ -161,10 +154,8 @@ export const Bridge: FC<BridgeProps> = memo(
           }
         }
 
-        // Support struts at the two ends of the span. They brace the deck
-        // with diagonal struts leaning down and outward onto the cliff wall
-        // (like a bridge resting on the rim); where there is no basin (a water
-        // span, or flat terrain) they just drop to the surface.
+        // End struts lean onto the cliff wall; without a basin they drop to
+        // the surface.
         if (tile.isRunStart || tile.isRunEnd) {
           const sign = tile.isRunStart ? -1 : 1; // toward the land/rim side
           for (const side of [1, -1]) {
@@ -188,8 +179,7 @@ export const Bridge: FC<BridgeProps> = memo(
                 ).applyQuaternion(quaternion)
               );
             if (canyonBBox) {
-              // Follow the basin's bowl down: the foot lands on the bank
-              // (it braces the wall, not the floor).
+              // The foot lands on the bank, not the floor.
               footWorld.y = Math.min(
                 footWorld.y,
                 sampleBasinFloorY(footWorld.x, footWorld.z, canyonBBox, radius)
@@ -234,8 +224,7 @@ export const Bridge: FC<BridgeProps> = memo(
       };
     }, [merged]);
 
-    // Stable for the component's lifetime: dispose only on unmount, not when
-    // the geometry is rebuilt.
+    // Dispose only on unmount.
     useEffect(() => {
       return () => {
         Object.values(materials).forEach((m) => m.dispose());

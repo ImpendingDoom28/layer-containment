@@ -15,18 +15,7 @@ import { freezeSubtree } from "../../utils/freezeSubtree";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import type { WaterBodyConfig } from "../../core/types/game";
 
-/**
- * The carved basins the water pools sit in: one shallow bowl per pool (a
- * fine grid over the pool rectangle plus its bank width, every vertex on
- * `sampleWaterFloorY` — the planet surface lowered a small depth inside the
- * pool and eased back to the surface over the bank), filling the hole the
- * ground sphere is cut at (see `Ground`). The water slab's top face rides at
- * the mid-swell level above the floor, so the pool reads as a wet recess the
- * water fills rather than a flat film on the terrain. One pair of meshes per
- * pool: the **bed** (the bowl, a sand-like tone under the water) and the
- * **shore** (the perimeter wall dropping from the floor to the surface, the
- * same dark regolith as the canyon cliff so the banks read as stone).
- */
+/** The carved basins the water pools sit in: one shallow bowl per pool. */
 export type WaterBasinProps = {
   /** The water bodies; defaults to the published level. */
   waters?: WaterBodyConfig[];
@@ -36,9 +25,7 @@ export type WaterBasinProps = {
 
 export const WaterBasin: FC<WaterBasinProps> = memo(
   ({ waters: watersProp, gridSize: gridSizeProp }: WaterBasinProps) => {
-    // The level's statics live on the world's `IsLevel` entity now (the
-    // simulation and the view read the same source); the props still win for
-    // callers that pass their own level data.
+    // The level's statics live on the world's `IsLevel` entity; the props still win.
     const { gridSize: storeGridSize, waters: storeWaters } = useLevelStatics();
     const waters = watersProp ?? storeWaters;
     const gridSize = gridSizeProp ?? storeGridSize;
@@ -62,8 +49,7 @@ export const WaterBasin: FC<WaterBasinProps> = memo(
       });
     }, [waters, gridSize, tileSize, radius]);
 
-  // One material pair for every pool (the tone is the same for all): shared
-  // for the scene's lifetime, disposed on unmount.
+  // One material pair for every pool, shared for the scene's lifetime.
   const bedMaterial = useMemo(
     () =>
       new MeshStandardMaterial({

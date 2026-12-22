@@ -1,27 +1,19 @@
 import { type Locator, type Page } from "@playwright/test";
 
 import { onOpenGame, onOpenMainMenu } from "./fixtures/navigation";
-import { expect, test } from "./test";
+import { expect, standDownUpdateCheck, test } from "./test";
 
-// Mobile layout checks at a typical phone portrait viewport. The HUD is
-// adaptive below the 768px `md` breakpoint, so every assertion here must hold
-// on a narrow screen (wide-screen checks live in the existing desktop specs).
-//
-// The fixture's `waitForTowerShop` option waits for the "Tower Shop" heading,
-// which is desktop-only; the mobile bottom bar has no heading, so these tests
-// wait for the `tower-shop` testid instead.
+// Mobile layout checks at a phone portrait viewport. The fixture's
+// `waitForTowerShop` waits for a desktop-only heading, so these tests wait
+// for the `tower-shop` testid instead.
 const MOBILE_VIEWPORT = { width: 375, height: 667 };
 
 test.use({ viewport: MOBILE_VIEWPORT });
 
 type Box = { x: number; y: number; width: number; height: number };
 
-// The menu panel fades in and slides from -translate-x-16 to 0 over a single
-// 1s `transition-all` when the body is clicked (hasInteracted). A box read
-// right after the click can catch the panel mid-slide (e.g. x = -48). Waiting
-// for the computed opacity to reach 1 guarantees that same transition has
-// finished, since opacity and transform share it. Compositor-driven and
-// immune to the dropped frames a software-GL (SwiftShader) host can cause.
+// Waiting for opacity to reach 1 guarantees the shared 1s transition has
+// finished; compositor-driven and immune to SwiftShader dropped frames.
 const waitForMenuSettled = async (page: Page) => {
   const panel = page.locator("div.transition-all.duration-1000.ease-out");
   await expect
@@ -32,9 +24,7 @@ const waitForMenuSettled = async (page: Page) => {
     .toBe("1");
 };
 
-// The main menu panel animates in over 1s, so a box read right after the
-// element becomes visible can catch it mid-flight; wait for the position to
-// stop moving first.
+// Wait for the position to stop moving (the panel animates in over 1s).
 const expectSettledBox = async (
   page: Page,
   locator: Locator,
@@ -69,7 +59,6 @@ test("main menu fits the mobile viewport", async ({ page }) => {
   expect(playBox.x).toBeGreaterThanOrEqual(0);
   expect(playBox.x + playBox.width).toBeLessThanOrEqual(MOBILE_VIEWPORT.width);
 
-  // The title and the level creator link are inside the viewport as well.
   const title = page.getByRole("heading", { level: 1 }).first();
   await expect(title).toBeVisible();
   const titleBox = await expectSettledBox(page, title, "title");
@@ -90,8 +79,7 @@ test("in-game HUD uses a bottom shop bar and a top stats strip", async ({
 
   const shop = page.getByTestId("tower-shop");
   const shopBox = await expectSettledBox(page, shop, "tower shop bar");
-  // The shop is a wide bar anchored to the bottom edge, not a 320px left
-  // column: it spans nearly the full width and sits in the lower fifth.
+  // The shop is a wide bottom bar, not a 320px left column.
   expect(shopBox.width).toBeGreaterThanOrEqual(320);
   expect(shopBox.y).toBeGreaterThan(MOBILE_VIEWPORT.height * 0.7);
   expect(shopBox.y + shopBox.height).toBeLessThanOrEqual(
@@ -105,12 +93,10 @@ test("in-game HUD uses a bottom shop bar and a top stats strip", async ({
     MOBILE_VIEWPORT.width
   );
 
-  // Money, health, and the wave counter are all readable in the strip.
   await expect(page.getByTestId("wave-count")).toBeVisible();
   await expect(page.getByText("Wave:")).toBeVisible();
 
-  // The mobile menu button replaces the desktop ESC entry point and lives
-  // inside the header strip rather than floating above it.
+  // The mobile menu button lives inside the header strip.
   const menuButton = page.getByTestId("mobile-menu-button");
   await expect(menuButton).toBeVisible();
   const header = page.getByTestId("game-stats-header");
@@ -126,18 +112,14 @@ test("in-game HUD uses a bottom shop bar and a top stats strip", async ({
 test("a tower can be selected and deselected from the bottom shop bar", async ({
   page,
 }) => {
-  // The fixed camera does not frame the game field at a 375px-wide portrait
-  // viewport, so placement itself cannot be exercised here; the selection
-  // flow through the compact bottom bar can.
+  // Placement cannot be exercised here; the selection flow can.
   await openGameOnMobile(page);
 
-  // The shop buttons are now 3D preview boxes: the tower name is an
-  // aria-label on the button (not visible text), so select by testid.
+  // The tower name is an aria-label, so select by testid.
   const basic = page.getByTestId("tower-basic");
   await expect(basic).toBeVisible();
   await basic.click();
 
-  // Selecting shows the compact cancel action in the bottom bar.
   await expect(page.getByTestId("tower-cancel-selection")).toBeVisible();
 
   await page.getByTestId("tower-cancel-selection").click();
@@ -154,25 +136,22 @@ test("game menu opens from the mobile menu button", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Game Menu" })).toBeHidden();
 });
 
-// A landscape phone is wider than the 768px breakpoint (812px on a modern
-// iPhone). The full-bleed PWA viewport (viewport-fit=cover) reports that
-// width in landscape, so without the landscape-touch exception in
-// `useIsMobile` the game would fall back to the desktop side-panel layout.
-// `hasTouch` emulates the coarse pointer of a phone; 812x375 is the short
-// side of an iPhone in landscape.
+// Without the landscape-touch exception in `useIsMobile` the game would fall
+// back to the desktop side-panel layout.
 test("landscape touch phone keeps the mobile HUD layout", async ({
   browser,
+  baseURL,
 }) => {
   const context = await browser.newContext({
     viewport: { width: 812, height: 375 },
     hasTouch: true,
   });
   const page = await context.newPage();
+  // Bypasses the `page` fixture, so stands the update check down explicitly.
+  await standDownUpdateCheck(page, baseURL);
   try {
     await onOpenGame(page);
 
-    // The mobile HUD keeps the wide bottom shop bar and the top stats strip;
-    // the desktop layout renders the 320px left column instead.
     const shop = page.getByTestId("tower-shop");
     const shopBox = await expectSettledBox(page, shop, "tower shop bar");
     expect(shopBox.width).toBeGreaterThanOrEqual(320);
@@ -187,7 +166,6 @@ test("landscape touch phone keeps the mobile HUD layout", async ({
     expect(statsBox.y).toBeLessThanOrEqual(48);
     expect(statsBox.x + statsBox.width).toBeLessThanOrEqual(812);
 
-    // The mobile menu button replaces the desktop ESC entry point.
     await expect(page.getByTestId("mobile-menu-button")).toBeVisible();
   } finally {
     await context.close();

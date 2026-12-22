@@ -16,27 +16,20 @@ import { GameEvent } from "../../../core/types/enums/events";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 
-// The muzzle flash is a sub-0.1 s spike: bright on the shot's frame, gone
-// within a few frames, so a fast-firing tower reads as a machine gun's
-// strobing flash instead of a steady glow.
+// Sub-0.1s flash spike; strobes under fast fire.
 const FLASH_DURATION = 0.07;
 const FLASH_OPACITY = 0.9;
 const FLASH_SIZE = 0.22;
 
-// The recoil punch: only the barrel (the turret's barrel node) kicks back
-// toward its base along the muzzle axis and shrinks on the shot, then springs
-// back over RECOIL_DURATION on an ease-out curve (fast recovery, soft settle,
-// exactly at rest when done). The rest of the turret stays put, so the tower
-// does not lurch as a whole. The pullback is a fraction of the barrel length
-// (the muzzle distance) so short and long barrels both read as the same kick,
-// and the shrink bottoms out at RECOIL_MIN_SCALE × the rest scale.
+// Recoil: the barrel kicks back toward its base along the muzzle axis and
+// shrinks, then springs back on an ease-out curve. Pullback is a fraction of
+// barrel length so short/long barrels read as the same kick.
 const RECOIL_DURATION = 0.18;
 const RECOIL_PULLBACK_FRACTION = 0.15;
 const RECOIL_MIN_SCALE = 0.95;
 
-// One radial-gradient texture shared by every tower's flash sprite (a canvas
-// glow: white core fading to transparent). Lazily created so importing this
-// module in a DOM-less (node) test environment never touches `document`.
+// Shared radial-gradient texture. Lazily created so importing in a DOM-less
+// (node) test environment never touches `document`.
 let flashTexture: CanvasTexture | null = null;
 const getFlashTexture = (): CanvasTexture | null => {
   if (flashTexture) return flashTexture;
@@ -59,28 +52,15 @@ const getFlashTexture = (): CanvasTexture | null => {
 
 type TowerFireFXProps = {
   tower: TowerInstance;
-  /** The tower's accent colour (tints the flash). */
   color: string;
-  /** The model's rotating turret node (registered once the model loads). */
   turretNodeRef: { current: Object3D | null };
-  /** The barrel node inside the turret that the recoil punch animates. */
   barrelNodeRef: { current: Object3D | null };
-  /** Scene tower height (sizes the fallback flash position when no node). */
   towerHeight: number;
 };
 
-/**
- * Per-tower firing feedback, driven by the `TOWER_FIRE` game event: a brief
- * additive muzzle-flash sprite at the barrel tip and a one-shot recoil punch
- * (the barrel kicks back toward its base along the muzzle axis and shrinks,
- * then springs back; the rest of the turret stays put).
- *
- * Everything animates in `useFrame` by mutation (no per-shot React state):
- * the event only flips a flag the frame loop consumes, so a shot costs one
- * flag write and a few property writes per frame while the effects decay.
- * Time is the pause-aware simulation clock, so effects freeze with the world
- * on pause. Both effects are skipped under `prefers-reduced-motion`.
- */
+/** Per-tower firing feedback driven by the `TOWER_FIRE` event. Animates in
+ * `useFrame` by mutation (no per-shot React state); time is the pause-aware
+ * simulation clock. Both effects are skipped under `prefers-reduced-motion`. */
 export const TowerFireFX: FC<TowerFireFXProps> = ({
   tower,
   color,
@@ -91,39 +71,30 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
   const { getSimulationTime } = useSimulationClock();
   const reducedMotion = useReducedMotion();
 
-  // The shot's flag: set by the event listener, consumed on the next frame.
   // A flag (rather than recording the event's time) keeps the effect on the
-  // simulation clock and correct across the frame-callback ordering.
+  // simulation clock.
   const pendingFireRef = useRef(false);
   const lastFireSimTimeRef = useRef(-Infinity);
   // The muzzle point the most recent shot left, in the turret node's local
-  // frame. For multi-tube towers (the BRL) the fire event carries the specific
-  // tube the shot left, so the flash lands on that tube; for single-muzzle
-  // towers it equals the rest muzzle. Null until the first shot (or a shot
-  // that fell back to the centre emitter).
+  // frame. Null until the first shot.
   const lastFiredMuzzleRef = useRef<{
     x: number;
     y: number;
     z: number;
   } | null>(null);
 
-  // This FX's own scene group: the flash sprite's fallback anchor while the
-  // model is still loading (no turret node to parent to yet).
+  // Fallback anchor while the model is still loading.
   const fxGroupRef = useRef<Object3D>(null);
-  // The barrel's rest transform (position + scale), captured the first frame
-  // the barrel exists so the recoil springs back to exactly the model's rest
-  // pose (a fitted model's barrel may carry a non-identity rest transform).
+  // Barrel's rest transform, captured the first frame it exists (a fitted
+  // model's barrel may carry a non-identity rest transform).
   const barrelRestRef = useRef<{
     position: Vector3;
     scale: number;
   } | null>(null);
-  // The per-tower recoil offset (a unit axis from the barrel tip toward its
-  // base plus a length in the barrel's rest scale), derived from the muzzle
-  // point and the barrel's rest position on the first shot.
+  // Recoil offset: axis from barrel tip toward base plus length.
   const recoilVecRef = useRef<{ axis: Vector3; length: number } | null>(null);
 
-  // Per-tower muzzle-flash sprite: the radial texture is shared, the material
-  // is per-tower (each tower's flash decays on its own shot).
+  // Per-tower material: each tower's flash decays on its own shot.
   const spriteMaterial = useMemo(() => {
     const tint = new Color("#ffffff").lerp(new Color(color), 0.3);
     return new SpriteMaterial({
@@ -149,9 +120,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
     [flashSprite, spriteMaterial]
   );
 
-  // Listen for this tower's shots. The listener only flips a flag (the event
-  // fires from the simulation's frame loop; consuming it in the next
-  // `useFrame` keeps the effect on the simulation clock).
+  // The listener only flips a flag.
   useEffect(() => {
     const towerId = tower.id;
     const onFire = (data: {
@@ -181,14 +150,9 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
     const barrel = barrelNodeRef.current;
     const sprite = flashSprite;
 
-    // Keep the flash sprite at the muzzle that fired: parented to the turret
-    // node, which carries the aim rotation (the muzzle point is in the turret
-    // node's local frame — the same source of truth as the projectile spawn,
-    // which transforms it by the turret's live world matrix). For multi-tube
-    // towers the event carries the specific tube the shot left, so the flash
-    // moves with the round-robin tube. While the model is still loading (no
-    // node) or before the first shot (no muzzle yet), it falls back to the
-    // centre emitter (the same height the projectile falls back to).
+    // Keep the flash sprite at the muzzle that fired, parented to the turret
+    // node (which carries the aim rotation). Falls back to the centre emitter
+    // while the model is still loading.
     const firedMuzzle = lastFiredMuzzleRef.current ?? tower.muzzle?.muzzle;
     if (node && firedMuzzle) {
       if (sprite.parent !== node) {
@@ -203,9 +167,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
         sprite.position.set(firedMuzzle.x, firedMuzzle.y, firedMuzzle.z);
       }
     } else if (sprite.parent !== fxGroupRef.current) {
-      // Also runs while the sprite is still unparented (a shot fired before
-      // the model loaded, or after a load failure): it must be attached to
-      // the fallback anchor, not skipped.
+      // Must be attached to the fallback anchor, not skipped.
       if (sprite.parent) sprite.parent.remove(sprite);
       if (fxGroupRef.current) {
         fxGroupRef.current.add(sprite);
@@ -217,10 +179,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       }
     }
 
-    // Recoil punch on the barrel only: it kicks back toward its base along
-    // the muzzle axis and shrinks on the shot, then springs back on an
-    // ease-out cubic (fast recovery, soft settle, exactly at rest when done).
-    // The rest of the turret is untouched.
+    // Recoil punch on the barrel only; the rest of the turret is untouched.
     const recoilActive =
       !reducedMotion && barrel !== null && ft < RECOIL_DURATION;
     if (recoilActive) {
@@ -230,13 +189,11 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
           position: barrel.position.clone(),
           scale: barrel.scale.x,
         };
-        barrelRestRef.current = rest;
-        if (muzzle) {
-          // Recoil pulls the barrel tip back toward its own pivot (base), not
-          // the turret origin: the muzzle point is in the turret node's frame
-          // (same as the barrel's rest position), so the tip → base direction
-          // is `rest.position − muzzle`.
-          const toTip = new Vector3(
+          barrelRestRef.current = rest;
+          if (muzzle) {
+            // Recoil pulls the tip back toward its own pivot (base): the
+            // tip → base direction is `rest.position − muzzle`.
+            const toTip = new Vector3(
             muzzle.x - rest.position.x,
             muzzle.y - rest.position.y,
             muzzle.z - rest.position.z
@@ -254,9 +211,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       const p = ft / RECOIL_DURATION;
       const ease = 1 - (1 - p) ** 3;
       if (recoil) {
-        // axis points from the tip toward the base, so adding the offset
-        // pulls the tip back; (1 − ease) is 1 on the shot and → 0 as it
-        // springs to rest.
+        // axis points from tip toward base; (1 − ease) is 1 on the shot.
         const kick = recoil.length * (1 - ease);
         barrel.position.set(
           rest.position.x + recoil.axis.x * kick,
@@ -281,7 +236,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       }
     }
 
-    // Muzzle flash: bright on the shot's frame, gone within a few frames.
+    // Muzzle flash.
     const flashActive = !reducedMotion && ft < FLASH_DURATION;
     if (flashActive) {
       const p = ft / FLASH_DURATION;

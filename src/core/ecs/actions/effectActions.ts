@@ -3,17 +3,8 @@ import { createActions } from "koota";
 import { Position } from "../traits/position";
 import { Effect, IsEffect, spawnEffectRequest } from "../traits/effect";
 
-/**
- * Raises transient visual effects (spawn / end ring bursts) as ECS entities.
- *
- * `spawnEffect` creates the effect entity directly (used by the apply system
- * after consuming a request). `requestSpawnEffect` raises a request entity
- * that the ApplyEffectSystem turns into an effect entity, so callers (the
- * enemy view and the movement system) are decoupled from the effect system.
- * The view layer (`EffectSystem`) renders the queried effect entities and
- * destroys each one when its animation completes, so the world is the single
- * source of truth for active effects — no parallel store array or id registry.
- */
+/** Raises transient visual effects as ECS entities; the world is the single
+ * source of truth for active effects (no parallel store or id registry). */
 export const effectActions = createActions((world) => ({
   spawnEffect: (
     position: [number, number, number],

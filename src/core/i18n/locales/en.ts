@@ -16,6 +16,9 @@ export const en = {
     motionBlurHint:
       "A light radial smear while you move the camera, so fast moves feel physical instead of teleporting. Automatically off on software (CPU) renderers and under reduced motion.",
     language: "Language",
+    difficulty: "Difficulty",
+    difficultyHint:
+      "Applies to the next level. Changing it mid-run does not affect the current one.",
     audio: "Audio",
     mute: "Mute",
     unmute: "Unmute",
@@ -65,6 +68,13 @@ export const en = {
     levelLocked: "Locked — beat the previous level to unlock",
     waves: "{{count}} wave",
     waves_other: "{{count}} waves",
+    difficulty: "Difficulty",
+    difficultyEasy: "Easy",
+    difficultyNormal: "Normal",
+    difficultyHard: "Hard",
+    difficultyEasyDescription: "Story mode — enjoy the journey, no pressure.",
+    difficultyNormalDescription: "Standard challenge — the intended experience.",
+    difficultyHardDescription: "For veterans — tighter economy, tougher enemies.",
   },
   gameMenu: {
     title: "Game Menu",

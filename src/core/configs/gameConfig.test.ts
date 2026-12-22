@@ -1,16 +1,14 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The module keeps a shared in-flight/cached config promise, so each test
-// gets a fresh module instance (reset the registry, then import again).
+// The module caches a shared in-flight promise, so each test gets a fresh instance.
 const freshLoadGameConfig = async () => {
   vi.resetModules();
   const { loadGameConfig } = await import("./gameConfig");
   return loadGameConfig;
 };
 
-// A fresh instance of the raw schema (the module is reset per test, so the
-// schema identity must be re-imported too).
+// A fresh instance of the raw schema (the module is reset per test).
 const freshGameConfigSchema = async () => {
   vi.resetModules();
   const { gameConfigSchema } = await import("./gameConfig");
@@ -43,8 +41,7 @@ describe("loadGameConfig", () => {
   it("dedupes concurrent calls to a single fetch", async () => {
     const loadGameConfig = await freshLoadGameConfig();
 
-    // The page and the main-menu scene both load the config on the first
-    // frame; the file must be fetched once, not once per caller.
+    // The file must be fetched once, not once per caller.
     const [first, second, third] = await Promise.all([
       loadGameConfig(),
       loadGameConfig(),
@@ -71,8 +68,7 @@ describe("loadGameConfig", () => {
     const loadGameConfig = await freshLoadGameConfig();
     fetchSpy.mockRejectedValueOnce(new Error("network down"));
 
-    // loadFile swallows the fetch error and returns null, so the failure
-    // surfaces as the "failed to load" error.
+    // loadFile swallows the fetch error and returns null.
     await expect(loadGameConfig()).rejects.toThrow(
       "Failed to load game configuration file"
     );
@@ -84,9 +80,7 @@ describe("loadGameConfig", () => {
   });
 
   it("preserves speedRamp on an enemyTypes entry", async () => {
-    // The schema must declare `speedRamp` on `enemyTypes`: Zod's default
-    // object parse strips undeclared keys, so without it a parsed entry would
-    // lose the ability (the spawn reads `enemyConfig.speedRamp`).
+    // Zod strips undeclared keys: `speedRamp` must be declared or it's lost.
     const gameConfigSchema = await freshGameConfigSchema();
     const base = JSON.parse(rawConfig.toString());
     const speedRamp = {
@@ -110,9 +104,7 @@ describe("loadGameConfig", () => {
   });
 
   it("preserves model on an enemyTypes entry", async () => {
-    // The schema must declare `model` on `enemyTypes`: Zod's default object
-    // parse strips undeclared keys, so without it a parsed entry would lose
-    // the body-model override (the spawn reads `enemyConfig.model`).
+    // Zod strips undeclared keys: `model` must be declared or it's lost.
     const gameConfigSchema = await freshGameConfigSchema();
     const base = JSON.parse(rawConfig.toString());
     const model = { url: "assets/models/coil_runner.glb?v=1", node: "Enemy_Coil_Runner_ROOT" };

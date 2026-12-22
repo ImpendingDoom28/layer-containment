@@ -10,17 +10,9 @@ import { useSimTimeRaf } from "../../core/hooks/useSimTimeRaf";
 import { HUDWrapper } from "./HUDWrapper";
 
 /**
- * Big HUD boss bar, shown while a level boss is on the field: the boss's name
- * (from the level's boss config) and a wide health bar that drains as the
- * boss takes damage. Hides itself the moment the boss dies — the `IsBoss`
- * tag goes with it — and does not block camera input (no
- * `data-game-camera-block`).
- *
- * A boss carrying the Phantom phase behavior (an `EnemyPhase` trait) gets a
- * second line under the health bar: the current state (solid = vulnerable /
- * phased = invulnerable) and a countdown to the next flip, driven by the
- * pause-aware simulation time (via the `useSimTimeRaf` bridge, since the HUD
- * lives outside the Canvas). The countdown freezes on pause with the game.
+ * Boss bar shown while a level boss is alive; hides on death and does not block
+ * camera input. A phased boss adds a state/countdown line on the pause-aware
+ * simulation clock (freezes on pause).
  */
 export const HUDBossBar: FC = () => {
   const { t } = useTranslation();
@@ -28,8 +20,7 @@ export const HUDBossBar: FC = () => {
   const boss = useBossInfo();
 
   const hasPhase = !!boss?.phase;
-  // The sim-time poll runs only while a phased boss is on the field; other
-  // bosses render no countdown (and no rAF loop).
+  // The sim-time poll runs only while a phased boss is on the field.
   const simTime = useSimTimeRaf(hasPhase);
 
   if (!boss || boss.maxHealth <= 0) return null;

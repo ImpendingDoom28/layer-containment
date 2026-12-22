@@ -13,8 +13,7 @@ import type { MoneyChangedData } from "../../core/types/game";
 import { gameEvents } from "../../utils/eventEmitter";
 import { HUDMoneyCard } from "./HUDMoneyCard";
 
-// UIMoney renders the icon through `import.meta.glob`; the card test only
-// cares that the (tweened) number lands, so stub it with a plain span.
+// The test only cares that the (tweened) number lands, so stub UIMoney.
 vi.mock("../ui/UIMoney", () => ({
   UIMoney: ({ money }: { money: number }) =>
     createElement("span", { "data-testid": "money-display" }, String(money)),
@@ -26,12 +25,11 @@ vi.mock("../ui/UIMoney", () => ({
 const FLASH_CLASS = "is-flashing";
 const FLASH_DURATION_MS = 600;
 
-// The money tween is rAF-driven; stub rAF to capture callbacks and drive them
-// at explicit timestamps (the flash cleanup uses `setTimeout`, which is faked).
+// The money tween is rAF-driven, so stub rAF to drive callbacks at explicit
+// timestamps.
 class RafDriver {
   callbacks: ((now: number) => void)[] = [];
-  // Align the fake rAF timestamps with the real `performance.now()` the hook
-  // reads as its tween start, so `advance()` yields valid elapsed deltas.
+  // Aligned with the real `performance.now()` the hook reads as its start.
   now = performance.now();
 
   raf = (cb: (now: number) => void): number => {
@@ -93,7 +91,6 @@ describe("HUDMoneyCard", () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    // Reduced motion is off in these tests (the card tweens normally).
     vi.stubGlobal(
       "matchMedia",
       vi.fn(() => ({ matches: false }))
@@ -163,7 +160,6 @@ describe("HUDMoneyCard", () => {
     act(() => {
       vi.advanceTimersByTime(300);
     });
-    // Second change before the first flash cleared: fresh flash.
     emitMoneyChanged("increase");
     expect(flash!.classList.contains(FLASH_CLASS)).toBe(true);
 
@@ -177,7 +173,6 @@ describe("HUDMoneyCard", () => {
     mount();
 
     setBalance(300);
-    // The tween starts from the on-screen value; mid-flight it is partway.
     act(() => {
       raf.advance(125);
     });

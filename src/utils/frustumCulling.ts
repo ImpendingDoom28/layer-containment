@@ -9,47 +9,34 @@ import {
 } from "three";
 
 /**
- * Reusable per-frame frustum culling for a group of objects.
- *
- * three.js already culls each `Mesh` individually, but `projectObject` still
- * walks every object in a `<group>` (layer test + bounding-sphere cull test +
- * render-list bookkeeping) before deciding. Culling the whole group at once
- * replaces that per-object walk with a single O(1) bounding-sphere test: when
- * a group's world-space bounding sphere leaves the frustum we set
- * `group.visible = false` and three.js skips the entire subtree in the render
- * pass. Toggling `visible` does not remount anything (no buffer churn, no
- * material recompile) and does not affect raycasting — three tests `layers`,
- * not `visible`, during intersection, so hover and click keep working.
- *
- * A `margin` (world units) gives hysteresis so fast units do not pop at the
- * view edge: an object shows the instant its sphere enters the frustum, and
- * keeps rendering a short `margin` distance past the edge before hiding.
+ * Reusable per-frame frustum culling for a group of objects. three.js already
+ * culls each Mesh, but `projectObject` still walks every object in a group;
+ * culling the whole group with one O(1) bounding-sphere test (setting
+ * `group.visible = false`) skips the subtree. Toggling `visible` remounts
+ * nothing and doesn't affect raycasting (three tests `layers`, not `visible`).
+ * `margin` (world units) adds hysteresis so fast units don't pop at the edge.
  */
 
 /**
- * Per-object culling state owned by a single `useFrustumCulling` hook.
- * Allocated once per culled object and reused every frame (no per-frame GC).
+ * Per-object culling state for one `useFrustumCulling` hook; reused every frame
+ * (no per-frame GC).
  */
 export type FrustumCullingState = {
-  /** Previous frame's visibility, used for hysteresis. */
+  /** Previous frame's visibility (hysteresis). */
   wasVisible: boolean;
   /** True once the bounding radius has been measured. */
   measured: boolean;
-  /** World-space bounding radius, re-measured whenever a descendant transform
-   * or the child set changes (a ring scaling up, a slow indicator toggling). */
+  /** World-space bounding radius, re-measured when a descendant transform or child set changes. */
   radius: number;
-  /** Flat pre-order capture of every descendant's local transform (10 floats
-   * each: position, quaternion, scale), taken when `radius` was last
-   * measured. Compared cheaply every frame to detect staleness without
-   * re-running the bounding-box walk. */
+  /** Flat pre-order capture of descendants' local transforms (10 floats each), taken when `radius` was last measured; compared cheaply to detect staleness. */
   transformSnapshot: Float64Array;
-  /** Reused world-space center of the object's bounding sphere. */
+  /** Reused bounding-sphere center. */
   center: Vector3;
   /** Reused "hide" frustum (show frustum expanded by the margin). */
   hideFrustum: Frustum;
-  /** Version of the shared frustum this `hideFrustum` was built from. */
+  /** Version of the shared frustum `hideFrustum` was built from. */
   hideVersion: number;
-  /** Margin `hideFrustum` was expanded by (NaN until the first build). */
+  /** Margin `hideFrustum` was expanded by (NaN until first build). */
   hideMargin: number;
 };
 
@@ -66,13 +53,7 @@ export const createFrustumCullingState = (): FrustumCullingState => ({
   hideMargin: Number.NaN,
 });
 
-/**
- * Build the camera's exact view frustum into `out` from its
- * view-projection matrix (projectionMatrix * matrixWorldInverse).
- * Updates the camera's world matrix (and therefore `matrixWorldInverse`)
- * first, so the result is correct even when called before the renderer's own
- * matrix update. Returns `out`.
- */
+/** Builds the camera's exact view frustum into `out`, updating its world matrix first so it's correct even before the renderer's own update. */
 export const buildFrustumFromCamera = (
   camera: Camera,
   viewProjection: Matrix4,
@@ -87,11 +68,7 @@ export const buildFrustumFromCamera = (
   return out;
 };
 
-/**
- * Expand `frustum` in place by `margin` (world units) by pushing each of its
- * six planes outward. Used to build the "hide" threshold for hysteresis.
- * Returns `frustum`.
- */
+/** Expands `frustum` in place by `margin` (world units) — the "hide" threshold for hysteresis. */
 export const expandFrustum = (frustum: Frustum, margin: number): Frustum => {
   if (margin <= 0) return frustum;
   const planes = frustum.planes;
@@ -102,12 +79,8 @@ export const expandFrustum = (frustum: Frustum, margin: number): Frustum => {
 };
 
 /**
- * Hysteresis visibility test for a bounding sphere at `center` with `radius`.
- *  - visible if it intersects `showFrustum` (the exact camera frustum);
- *  - keep the previous state if it is within the `hideFrustum` (the exact
- *    frustum expanded by the margin) — the grace band;
- *  - otherwise hidden.
- * Returns the new visibility (the caller stores it for the next frame).
+ * Hysteresis visibility test: visible if it intersects `showFrustum`; keep the
+ * previous state within the `hideFrustum` (grace band); otherwise hidden.
  */
 export const isSphereVisible = (
   center: Vector3,
@@ -124,21 +97,12 @@ export const isSphereVisible = (
 };
 
 /**
- * World-space bounding radius of `object`'s subtree, measured from `object`'s
- * world origin, taken to the farthest corner of the world-space bounding box.
- * The box encloses the subtree, and the squared distance to the origin is
- * convex, so the maximum over the box is at a vertex — the result is a
- * conservative (never undersized) bound.
- *
- * It is also valid under the root's *own* rotation, which is what lets the
- * hook cache it without tracking the root transform: rotating the subtree
- * spins every descendant point about the root origin, and a rotation about
- * the origin preserves each point's distance to it. So the true max distance
- * to the origin is independent of orientation, and this AABB-corner bound
- * (which is always ≥ the true max) holds at every orientation. Measuring at
- * one orientation therefore bounds all others. (Verified by
- * `frustumCulling.test.ts` across a sweep of root quaternions.) The root
- * scale is assumed to be 1, as in this scene.
+ * Conservative world-space bounding radius of `object`'s subtree, from its world
+ * origin to the farthest bounding-box corner (a convex max at a vertex). Valid
+ * under the root's own rotation — rotating about the origin preserves each
+ * point's distance — so it can be cached without tracking the root transform
+ * (verified across root quaternions in `frustumCulling.test.ts`). Root scale
+ * assumed 1.
  */
 export const computeBoundingRadius = (object: Object3D): number => {
   object.updateWorldMatrix(true, true);
@@ -161,29 +125,17 @@ export const computeBoundingRadius = (object: Object3D): number => {
 const TRANSFORM_FLOATS_PER_NODE = 10;
 
 /**
- * `userData` flag marking a subtree whose local transforms are always in
- * gentle perpetual motion (a tower's idle-animation top node: the scan/bob
- * pivot and everything under it, including the firing recoil's barrel). Its
- * displacement is bounded to a few centimeters — far inside the culling
- * hysteresis margin — so the staleness snapshot excludes it; otherwise the
- * idle motion would re-trigger the bounding-box walk every frame.
- * `captureTransformSnapshot` and `isTransformSnapshotStale` skip flagged
- * subtrees identically, so the flat index sequences stay aligned.
+ * `userData` flag marking a subtree in gentle perpetual motion (a tower's idle
+ * top node). Displacement is bounded far inside the hysteresis margin, so the
+ * staleness snapshot excludes it; capture and staleness check skip flagged
+ * subtrees identically to keep index sequences aligned.
  */
 export const FRUSTUM_CULL_SNAPSHOT_EXCLUDE = "frustumCullSnapshotExclude";
 
 const isSnapshotExcluded = (o: Object3D): boolean =>
   o.userData?.[FRUSTUM_CULL_SNAPSHOT_EXCLUDE] === true;
 
-/**
- * Captures the local transforms of `object`'s *descendants* (never `object`
- * itself — its position moves the whole sphere and is re-read every frame,
- * and its rotation leaves the bounding sphere intact, see
- * `computeBoundingRadius`) as a flat pre-order sequence, 10 floats per node:
- * position, quaternion, scale. Allocated only when a re-measure happens,
- * which is rare. Subtrees flagged `FRUSTUM_CULL_SNAPSHOT_EXCLUDE` are
- * skipped.
- */
+/** Captures descendants' local transforms (never `object` itself) as a flat pre-order sequence of 10 floats per node; skips `FRUSTUM_CULL_SNAPSHOT_EXCLUDE` subtrees. */
 export const captureTransformSnapshot = (object: Object3D): Float64Array => {
   const values: number[] = [];
   const walk = (o: Object3D): void => {
@@ -198,14 +150,7 @@ export const captureTransformSnapshot = (object: Object3D): Float64Array => {
   return new Float64Array(values);
 };
 
-/**
- * True when any descendant of `object` has changed local transform, or the
- * descendant set changed, since `snapshot` was captured. Any of those can
- * grow the bounding sphere (a heal ring scaling up, a health-bar fill
- * shrinking, a slow indicator appearing), so the cached radius must be
- * re-measured. Steady-state enemies (descendants at rest) return false in a
- * cheap value compare — no bounding-box walk.
- */
+/** True when any descendant's transform or the child set changed since `snapshot` (any can grow the bounding sphere). Steady-state enemies return false in a cheap compare. */
 export const isTransformSnapshotStale = (
   object: Object3D,
   snapshot: Float64Array

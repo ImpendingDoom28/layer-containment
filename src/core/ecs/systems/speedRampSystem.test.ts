@@ -14,9 +14,7 @@ import {
 import { testWorld } from "../world";
 import type { Enemy, PathWaypoint } from "../../../core/types/game";
 
-// A single straight path, 100 world units long (one step is 5 units of
-// ground at the level's tileSize of 1, so the enemy crosses 20 ramp steps
-// before reaching the end).
+// A single straight path, 100 world units long (20 ramp steps before the end).
 const path: PathWaypoint[][] = [
   [
     { x: 0, y: 0, z: 0 },
@@ -77,26 +75,17 @@ const spawnLevel = (): void =>
 
 const opts = { onEnemyReachEnd: null, canFinish: true };
 
-/**
- * One pipeline frame: the speed-ramp system advances the tier from last
- * frame's accumulated distance, then movement advances (applying the current
- * tier's multiplier and accumulating the distance it covers). Mirrors
- * `runSimulationPipeline`'s order.
- */
+// One pipeline frame: the speed-ramp system advances the tier, then movement
+// advances. Mirrors `runSimulationPipeline`'s order.
 const tick = (delta: number): void => {
   runSpeedRampSystem(testWorld);
   runEnemyMovementSystem(testWorld, delta, 0, opts);
 };
 
-/**
- * Spawns an enemy with the ability, seeded at a covered distance (the
- * accumulator the movement system maintains — tests that need a specific
- * starting position set it here rather than only `pathProgress`).
- */
+// Spawns an enemy with the ability, seeded at a covered distance.
 const spawnWithRamp = (coveredDistance = 0) => {
   const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
-  // `entity.get` returns a copy, so the seed must go through `set` (a direct
-  // field assignment on the returned record would be silently dropped).
+  // `entity.get` returns a copy, so the seed must go through `set`.
   entity.set(EnemyMotion, { speedRampDistance: coveredDistance });
   entity.add(SpeedRamp({ ...rampData }));
   return entity;
@@ -116,8 +105,7 @@ describe("speedRampSystem", () => {
     tick(0.1);
     expect(entity.get(SpeedRamp)!.steps).toBe(0);
 
-    // The enemy has covered 0.06 * 100 = 6 units (one 5-tile step): the
-    // tier rises to 1 — permanently (no window to expire).
+    // The enemy has covered 6 units (one 5-tile step): the tier rises to 1.
     tick(0.1);
     expect(entity.get(SpeedRamp)!.steps).toBe(1);
 
@@ -128,9 +116,7 @@ describe("speedRampSystem", () => {
   });
 
   it("keeps the speed raised after the step fires (no decay)", () => {
-    // A tier-1 enemy keeps running at the tier multiplier forever (there is
-    // no window): the progress advance per frame is speed * multiplier /
-    // pathLength, on every frame, indefinitely.
+    // A tier-1 enemy keeps running at the tier multiplier forever.
     const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
     entity.add(SpeedRamp({ ...rampData, steps: 1 }));
 
@@ -148,10 +134,8 @@ describe("speedRampSystem", () => {
   });
 
   it("does not advance the tier while the enemy's progress is frozen", () => {
-    // A pending cross (the jump fires at t = 5): the movement pass skips the
-    // frozen enemy, so its distance never grows and no threshold is crossed.
-    // Seeded below the first threshold (0 units), so the ramp system does not
-    // fire a step before the freeze either.
+    // A pending cross: the movement pass skips the frozen enemy, so its
+    // distance never grows and no threshold is crossed.
     const entity = spawnWithRamp(0);
     entity.add(
       PathSwap({
@@ -166,10 +150,8 @@ describe("speedRampSystem", () => {
     runEnemyMovementSystem(testWorld, 0.1, 1, opts);
     expect(entity.get(SpeedRamp)!.steps).toBe(0);
 
-    // The telegraph elapses (t = 6 > 5): the movement pass resumes and the
-    // pending step fires on the next system pass. Resumed movement covers
-    // the distance needed for one step (speed 60 * delta 0.1 = 6 units > the
-    // 5-unit threshold).
+    // The telegraph elapses: the movement pass resumes and the pending step
+    // fires on the next system pass.
     runEnemyMovementSystem(testWorld, 0.1, 6, opts);
     runSpeedRampSystem(testWorld);
     expect(entity.get(SpeedRamp)!.steps).toBe(1);
@@ -202,7 +184,7 @@ describe("getSpeedRampMultiplier", () => {
     expect(getSpeedRampMultiplier(RAMP_CONFIG, 4)).toBeCloseTo(
       1.5 * 1.15 ** 3
     );
-    // Step 5 would exceed the cap (1.5 * 1.15^4 ~ 2.62), so it clamps.
+    // Step 5 would exceed the cap, so it clamps.
     expect(getSpeedRampMultiplier(RAMP_CONFIG, 5)).toBe(2.5);
     expect(getSpeedRampMultiplier(RAMP_CONFIG, 50)).toBe(2.5);
   });

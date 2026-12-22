@@ -10,14 +10,17 @@ import { freezeSubtree } from "../../../utils/freezeSubtree";
 // moves during the intro — the stars and space stay static (see
 // `MainMenuCamera`). The spin eases to a stop the moment the player dismisses
 // the title screen, so the flight descends onto a settled board.
-const PLANET_SPIN_SPEED = 0.12;
+//
+// Deliberately slow: a planet is a vast, heavy body, so a leisurely turn reads
+// as mass and scale. A faster spin would read as a toy.
+const PLANET_SPIN_SPEED = 0.06;
 
-// The spin runs around the world Y axis through the planet's centre. The sphere
-// shells (Ground, PlanetVeins) are centred on the world Y axis, so a Y rotation
-// turns them about their own axis and the sphere's centre stays put (no wobble).
-// The board sits on that same axis, so it rotates about the pole too. A tilted
-// axis would swing the sphere's centre around the fixed look-at target and make
-// the whole planet wobble, so the axis stays upright.
+// The spin must run about the world Y: that is the only axis passing through
+// both the board's pole (the world origin) and the sphere's centre, so it is
+// the only axis that keeps the board fixed and the planet from wobbling around
+// it. The tilted-planet look comes from the title camera instead — see
+// `getMenuTitleCameraPosition`: an off-axis, high camera makes the pole read as
+// a lit hemisphere seen at an angle rather than a flat pole-on disk.
 const SPIN_AXIS = new Vector3(0, 1, 0);
 
 type PlanetSpinProps = PropsWithChildren;

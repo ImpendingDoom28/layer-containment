@@ -87,7 +87,10 @@ const buildRow = (
       size,
       depth: size * EXTRUDE_DEPTH,
       bevelEnabled: false,
-      curveSegments: 6,
+      // Enough curve segments that the round glyphs (C, O, R, S, G …) read as
+      // smooth circles at the title pose's on-screen size; 6 facets showed
+      // visible polygon edges on the arcs.
+      curveSegments: 16,
     });
     // `generateShapes` already places the glyph at the origin; the geometry
     // from `TextGeometry` starts at x=0, so shift it to the running cursor.

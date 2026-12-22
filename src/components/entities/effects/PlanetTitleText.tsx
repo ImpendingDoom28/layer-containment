@@ -1,6 +1,7 @@
 import { FC, memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
+  BufferAttribute,
   Color,
   Group,
   MeshStandardMaterial,
@@ -43,7 +44,12 @@ const PROMPT_TRACKING = 0.34;
 const EXTRUDE_DEPTH = 0.16;
 const BEVEL_THICKNESS = 0.02;
 const BEVEL_SIZE = 0.014;
-const BEVEL_SEGMENTS = 2;
+const BEVEL_SEGMENTS = 3;
+
+// Curve tessellation for the glyph outlines. The round glyphs (C, O, R, S, G …)
+// are quadratic curves; more segments means a finer, smoother arc once the
+// normals are smoothed (see `smoothExtrudedNormals`).
+const CURVE_SEGMENTS = 24;
 
 const LOGO_COLOR = "#f5f5f5";
 const LOGO_ACCENT_COLOR = "#ff7a1a";
@@ -59,6 +65,87 @@ const PASS_THROUGH_FADE_END = 20;
 type TitleRow = {
   geometry: TextGeometry;
   width: number;
+};
+
+// `ExtrudeGeometry` emits non-indexed geometry with flat per-face normals, so
+// the curved side walls and bevel rings of a round glyph (C, O, R …) each get
+// their own flat normal and read as visible facets. Smooth the continuous
+// surfaces by averaging normals across vertices that share a position AND have
+// near-parallel face normals — i.e. points lying on the same smooth surface
+// (a wall or a bevel ring). Vertices across a corner (cap ↔ wall, wall ↔
+// bevel) have differing normals, so the crisp silhouette edges stay sharp.
+const smoothExtrudedNormals = (geometry: TextGeometry): void => {
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  if (!position || !normal) return;
+
+  const weldEpsilon = 1e-4;
+  const dotThreshold = 0.98; // ~11°: near-parallel normals weld together
+  const keyOf = (i: number) =>
+    `${Math.round(position.getX(i) / weldEpsilon)}_${Math.round(
+      position.getY(i) / weldEpsilon
+    )}_${Math.round(position.getZ(i) / weldEpsilon)}`;
+
+  // Group vertices by position, then split each group into clusters of
+  // near-parallel normals (a position can host both a wall and a bevel-ring
+  // vertex; they must not average into each other).
+  const byPosition = new Map<string, number[]>();
+  for (let i = 0; i < position.count; i++) {
+    const key = keyOf(i);
+    const bucket = byPosition.get(key);
+    if (bucket) bucket.push(i);
+    else byPosition.set(key, [i]);
+  }
+
+  const smoothed = new Float32Array(normal.array.length);
+  for (let i = 0; i < position.count; i++) {
+    smoothed[i * 3] = normal.getX(i);
+    smoothed[i * 3 + 1] = normal.getY(i);
+    smoothed[i * 3 + 2] = normal.getZ(i);
+  }
+
+  for (const indices of byPosition.values()) {
+    if (indices.length < 2) continue;
+    const clusters: number[][] = [];
+    for (const i of indices) {
+      const nx = normal.getX(i);
+      const ny = normal.getY(i);
+      const nz = normal.getZ(i);
+      let placed = false;
+      for (const cluster of clusters) {
+        const j = cluster[0];
+        const dot =
+          nx * normal.getX(j) + ny * normal.getY(j) + nz * normal.getZ(j);
+        if (dot > dotThreshold) {
+          cluster.push(i);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) clusters.push([i]);
+    }
+    for (const cluster of clusters) {
+      if (cluster.length < 2) continue;
+      let sumX = 0;
+      let sumY = 0;
+      let sumZ = 0;
+      for (const i of cluster) {
+        sumX += normal.getX(i);
+        sumY += normal.getY(i);
+        sumZ += normal.getZ(i);
+      }
+      const len = Math.hypot(sumX, sumY, sumZ) || 1;
+      sumX /= len;
+      sumY /= len;
+      sumZ /= len;
+      for (const i of cluster) {
+        smoothed[i * 3] = sumX;
+        smoothed[i * 3 + 1] = sumY;
+        smoothed[i * 3 + 2] = sumZ;
+      }
+    }
+  }
+  geometry.setAttribute("normal", new BufferAttribute(smoothed, 3));
 };
 
 // Builds one row of extruded letters from the typeface font, one mesh per
@@ -95,8 +182,11 @@ const buildRow = (
       // Enough curve segments that the round glyphs (C, O, R, S, G …) read as
       // smooth circles at the title pose's on-screen size; 6 facets showed
       // visible polygon edges on the arcs.
-      curveSegments: 16,
+      curveSegments: CURVE_SEGMENTS,
     });
+    // Average the normals across each continuous surface (side walls, bevel
+    // rings) so the curved glyphs shade smoothly; corners stay crisp.
+    smoothExtrudedNormals(geometry);
     // `generateShapes` already places the glyph at the origin; the geometry
     // from `TextGeometry` starts at x=0, so shift it to the running cursor.
     geometry.translate(cursor, 0, 0);

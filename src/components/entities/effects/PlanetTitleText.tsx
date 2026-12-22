@@ -37,12 +37,14 @@ const LOGO_TRACKING = 0.42;
 const PROMPT_SIZE = 0.031;
 const PROMPT_TRACKING = 0.34;
 
-// Extrusion depth, as a fraction of the letter size: enough depth for the
-// letters to read as solid slabs when the camera passes close. No bevel: at
-// the logo's extra-light weight the strokes are thin, and a bevel's outward
-// expansion makes neighbouring strokes within a glyph (the M's middle notch
-// above all) overlap into a doubled-stroke artifact.
+// Extrusion depth and bevel, as fractions of the letter size: enough depth for
+// the letters to read as solid slabs when the camera passes close. The bevel
+// chamfers each edge so the key light catches it, which breaks up the flat
+// facets on the curved side walls (C, O, R …) that a pure extrusion shows.
 const EXTRUDE_DEPTH = 0.16;
+const BEVEL_THICKNESS = 0.02;
+const BEVEL_SIZE = 0.014;
+const BEVEL_SEGMENTS = 2;
 
 const LOGO_COLOR = "#f5f5f5";
 const LOGO_ACCENT_COLOR = "#ff7a1a";
@@ -149,7 +151,10 @@ const buildRow = (
       font,
       size,
       depth: size * EXTRUDE_DEPTH,
-      bevelEnabled: false,
+      bevelEnabled: true,
+      bevelThickness: size * BEVEL_THICKNESS,
+      bevelSize: size * BEVEL_SIZE,
+      bevelSegments: BEVEL_SEGMENTS,
       // Enough curve segments that the round glyphs (C, O, R, S, G …) read as
       // smooth circles at the title pose's on-screen size; 6 facets showed
       // visible polygon edges on the arcs.

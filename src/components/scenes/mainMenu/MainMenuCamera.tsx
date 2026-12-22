@@ -18,10 +18,6 @@ import {
 
 const { durationSeconds } = MAIN_MENU_INTRO_CAMERA_CONFIG;
 
-// Slow drift around the planet's pole while the title screen is up, so the
-// surface turns beneath the logo (the planet reads as rotating).
-const TITLE_ORBIT_SPEED = 0.03;
-
 // The camera's far plane: the title pose floats ~600+ units above the planet
 // (the whole sphere is framed), so the default far plane (1000) would clip the
 // planet's far side. The R3F default camera is built with the fov this menu
@@ -140,16 +136,12 @@ export const MainMenuCamera: FC = () => {
     const titleRadius = getMenuTitleRadius(planetRadius);
     const titleHeight = getMenuTitleHeight(planetRadius);
 
-    // The title screen is still up: the camera holds its high title pose but
-    // drifts around the planet's pole, so the surface turns slowly beneath
-    // the logo (the planet reads as rotating). No flight yet.
+    // The title screen is still up: the camera holds its high title pose,
+    // completely still — the stars and space stay static. The planet itself
+    // turns beneath the logo instead (see `PlanetSpin` in MainMenuScene). No
+    // flight yet.
     if (!introStarted) {
-      if (!reducedMotion) {
-        angleRef.current += delta * TITLE_ORBIT_SPEED;
-      }
-      camera.position.x = Math.cos(angleRef.current) * titleRadius;
-      camera.position.z = Math.sin(angleRef.current) * titleRadius;
-      camera.position.y = titleHeight;
+      camera.position.set(titleRadius, titleHeight, 0);
       camera.lookAt(0, 0, 0);
       return;
     }

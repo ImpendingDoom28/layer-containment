@@ -24,6 +24,7 @@ import { PlanetVeins } from "../../entities/effects/PlanetVeins";
 import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
 import { PlanetTitleText } from "../../entities/effects/PlanetTitleText";
 import { MainMenuCamera } from "./MainMenuCamera";
+import { PlanetSpin } from "./PlanetSpin";
 import { Ground } from "../shared/Ground";
 import { Skybox } from "../shared/Skybox";
 import { Light } from "../shared/Light";
@@ -108,38 +109,45 @@ export const MainMenuScene: FC = () => {
 
       <MainMenuCamera />
 
-      {pathWaypoints.map((_, index) => (
-        <Path key={index} pathIndex={index} />
-      ))}
+      {/* The board content (paths, tiles, props, towers, effects, comet) turns
+          slowly around the pole while the title screen is up, so the surface
+          reads as rotating beneath the stationary camera and logo (the stars
+          and space stay still — see `MainMenuCamera`). The title text and the
+          planet's static spheres are deliberately OUTSIDE this group. */}
+      <PlanetSpin>
+        {pathWaypoints.map((_, index) => (
+          <Path key={index} pathIndex={index} />
+        ))}
 
-      {/* Same planet tiles as the in-game scene: the main menu shows the
-          level board itself (land tiles with the regolith shader and the
-          rock props) behind the ambient enemies. Tower placement is
-          impossible in the menu, so the tiles are purely visual and get
-          no-op interaction wiring. */}
-      <Grid placeTower={noopPlaceTower} occupancy={occupancy}
-        canyonBBox={null}
-      />
+        {/* Same planet tiles as the in-game scene: the main menu shows the
+            level board itself (land tiles with the regolith shader and the
+            rock props) behind the ambient enemies. Tower placement is
+            impossible in the menu, so the tiles are purely visual and get
+            no-op interaction wiring. */}
+        <Grid placeTower={noopPlaceTower} occupancy={occupancy}
+          canyonBBox={null}
+        />
 
-      <PlanetTileDecorations occupancy={occupancy} />
+        <PlanetTileDecorations occupancy={occupancy} />
 
-      {/* The menu's towers are already deployed (ambient), not placed, so they
-          appear at rest — no placement drop. */}
-      <EntitiesSystem
-        onSellTower={null}
-        playPlacementFX={false}
-        towerSelectable={false}
-      />
+        {/* The menu's towers are already deployed (ambient), not placed, so they
+            appear at rest — no placement drop. */}
+        <EntitiesSystem
+          onSellTower={null}
+          playPlacementFX={false}
+          towerSelectable={false}
+        />
 
-      {/* Death burst on `ENEMY_KILLED`; menu kills are settled by the shared
-          EnemyDeathSystem so the event fires here too. No reward float: the
-          menu has no gold display. */}
-      <CombatJuice showRewardText={false} />
+        {/* Death burst on `ENEMY_KILLED`; menu kills are settled by the shared
+            EnemyDeathSystem so the event fires here too. No reward float: the
+            menu has no gold display. */}
+        <CombatJuice showRewardText={false} />
 
-      {/* The menu loads its ambient level through the same `LevelSystem`, so
-          its spawn portals get the same level-load comet (strike, then the
-          portal grows out of the scorch). */}
-      <CometStrike />
+        {/* The menu loads its ambient level through the same `LevelSystem`, so
+            its spawn portals get the same level-load comet (strike, then the
+            portal grows out of the scorch). */}
+        <CometStrike />
+      </PlanetSpin>
     </>
   );
 };

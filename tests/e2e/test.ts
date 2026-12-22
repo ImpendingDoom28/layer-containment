@@ -1,4 +1,5 @@
 import { expect, test as base } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { UPDATE_CHECK_STAND_DOWN_FLAG } from "../../src/core/pwa/updateCheck";
 
@@ -31,16 +32,25 @@ const PWA_BASE_PORT = "5198";
 // canvas, and on a GPU-less CI runner that precache starves the render and
 // stalls the test's own `page.reload()` for 15-25s (the e2e suite's dominant
 // flake — see `src/core/pwa/updateCheck.ts`).
+//
+// Tests that build their own context/page (which bypass the `page` fixture)
+// call `standDownUpdateCheck` directly so they don't miss the flag.
+export const standDownUpdateCheck = async (
+  page: Page,
+  baseURL: string | undefined,
+): Promise<void> => {
+  if (baseURL && new URL(baseURL).port === PWA_BASE_PORT) return;
+  await page.addInitScript((flag) => {
+    (window as unknown as Record<string, unknown>)[flag] = true;
+  }, UPDATE_CHECK_STAND_DOWN_FLAG);
+};
+
 export const test = base.extend({
   page: async ({ page, baseURL }, use) => {
     await page.addInitScript((speed) => {
       (window as { __SIM_SPEED__?: number }).__SIM_SPEED__ = speed;
     }, 20);
-    if (baseURL && new URL(baseURL).port !== PWA_BASE_PORT) {
-      await page.addInitScript((flag) => {
-        (window as unknown as Record<string, unknown>)[flag] = true;
-      }, UPDATE_CHECK_STAND_DOWN_FLAG);
-    }
+    await standDownUpdateCheck(page, baseURL);
     await use(page);
   },
 });

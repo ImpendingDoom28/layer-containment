@@ -1,7 +1,6 @@
 import { FC, memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
-  BufferAttribute,
   Color,
   Group,
   MeshStandardMaterial,
@@ -62,68 +61,6 @@ type TitleRow = {
   width: number;
 };
 
-// `ExtrudeGeometry` emits non-indexed geometry with flat per-face normals, so
-// the curved side walls of a round glyph (C, O, R …) each get their own flat
-// normal and read as visible facets. Smooth them by welding the side-wall
-// vertices that share a position and averaging their normals — but only across
-// vertices whose normal is perpendicular to the extrusion's Z axis (the side
-// walls), so the flat front/back caps and the crisp silhouette edge between a
-// cap and a wall stay sharp.
-const smoothExtrudedSideWalls = (geometry: TextGeometry): void => {
-  const position = geometry.getAttribute("position");
-  const normal = geometry.getAttribute("normal");
-  if (!position || !normal) return;
-
-  // A side-wall normal is perpendicular to the extrusion (Z) axis; a cap
-  // normal is parallel to it. Weld only side-wall vertices that share a
-  // position, so the curve's facets merge but the cap/wall edge does not.
-  const weldEpsilon = 1e-4;
-  const isSideWall = (i: number) => Math.abs(normal.getZ(i)) < 0.5;
-  const keyOf = (x: number, y: number, z: number) =>
-    `${Math.round(x / weldEpsilon)}_${Math.round(y / weldEpsilon)}_${Math.round(z / weldEpsilon)}`;
-
-  // First pass: group side-wall vertices by position.
-  const sideGroups = new Map<string, number[]>();
-  for (let i = 0; i < position.count; i++) {
-    if (!isSideWall(i)) continue;
-    const key = keyOf(position.getX(i), position.getY(i), position.getZ(i));
-    const bucket = sideGroups.get(key);
-    if (bucket) bucket.push(i);
-    else sideGroups.set(key, [i]);
-  }
-
-  // Second pass: for each group of >1 coincident side-wall vertices, average
-  // their normals and write the smoothed normal back to every member. Groups
-  // of one (the silhouette edge, cap boundaries) keep their original normal.
-  const smoothed = new Float32Array(normal.array.length);
-  for (let i = 0; i < position.count; i++) {
-    smoothed[i * 3] = normal.getX(i);
-    smoothed[i * 3 + 1] = normal.getY(i);
-    smoothed[i * 3 + 2] = normal.getZ(i);
-  }
-  for (const indices of sideGroups.values()) {
-    if (indices.length < 2) continue;
-    let sumX = 0;
-    let sumY = 0;
-    let sumZ = 0;
-    for (const i of indices) {
-      sumX += normal.getX(i);
-      sumY += normal.getY(i);
-      sumZ += normal.getZ(i);
-    }
-    const len = Math.hypot(sumX, sumY, sumZ) || 1;
-    sumX /= len;
-    sumY /= len;
-    sumZ /= len;
-    for (const i of indices) {
-      smoothed[i * 3] = sumX;
-      smoothed[i * 3 + 1] = sumY;
-      smoothed[i * 3 + 2] = sumZ;
-    }
-  }
-  geometry.setAttribute("normal", new BufferAttribute(smoothed, 3));
-};
-
 // Builds one row of extruded letters from the typeface font, one mesh per
 // character so the row can be merged into a single draw-friendly geometry.
 // The tracking matches the DOM logo's `tracking-[0.35em]` (0.35em of extra
@@ -160,13 +97,6 @@ const buildRow = (
       // visible polygon edges on the arcs.
       curveSegments: 16,
     });
-    // `ExtrudeGeometry` emits non-indexed geometry with flat per-face normals,
-    // so the curved side walls of a round glyph (C, O, R …) each get their own
-    // flat normal and read as visible facets. Smooth the side walls by welding
-    // vertices that share a position and averaging their normals — but only
-    // across the side walls (normals perpendicular to the extrusion axis), so
-    // the flat front/back caps stay crisp instead of blending into the walls.
-    smoothExtrudedSideWalls(geometry);
     // `generateShapes` already places the glyph at the origin; the geometry
     // from `TextGeometry` starts at x=0, so shift it to the running cursor.
     geometry.translate(cursor, 0, 0);

@@ -39,8 +39,13 @@ const addGlyph = (char, glyph) => {
   for (const cmd of glyph.path.commands) {
     if (cmd.type === "M") o.push("m", round(cmd.x), round(cmd.y));
     else if (cmd.type === "L") o.push("l", round(cmd.x), round(cmd.y));
-    else if (cmd.type === "Q") o.push("q", round(cmd.x), round(cmd.y), round(cmd.x1), round(cmd.y1));
-    else if (cmd.type === "C") o.push("b", round(cmd.x), round(cmd.y), round(cmd.x1), round(cmd.y1), round(cmd.x2), round(cmd.y2));
+    // three.js reads `q cx cy ex ey` (control point first, endpoint last) and
+    // calls `quadraticCurveTo(cx, cy, ex, ey)`; opentype's Q command is the
+    // opposite order (`x1 y1` control, `x y` endpoint), so swap them here.
+    else if (cmd.type === "Q") o.push("q", round(cmd.x1), round(cmd.y1), round(cmd.x), round(cmd.y));
+    // Same for `b`: three.js reads `b c1x c1y c2x c2y ex ey`; opentype gives
+    // `x1 y1` (c1), `x2 y2` (c2), `x y` (endpoint), so the endpoint goes last.
+    else if (cmd.type === "C") o.push("b", round(cmd.x1), round(cmd.y1), round(cmd.x2), round(cmd.y2), round(cmd.x), round(cmd.y));
     else if (cmd.type === "Z") o.push("");
   }
   glyphs[char] = {

@@ -103,11 +103,30 @@ const checkForUpdate = async (
     worker.postMessage(CHECK_FOR_UPDATE_MESSAGE);
   });
 
+// The e2e suite marks its pages with this flag (see tests/e2e/test.ts) so the
+// boot update check stands down. Without it the SW re-fetches the whole app
+// shell (~50 `?src=fresh` requests) while the page is still rendering its
+// first WebGL canvas, and on a GPU-less CI runner that precache starves the
+// render and stalls the test's own `page.reload()` for 15-25s — the e2e
+// suite's dominant flake. The PWA suite deliberately does NOT set the flag:
+// it drives the real update flow on purpose. Real players and the packaged
+// desktop app never set it either, so they keep the normal update flow. The
+// SW still registers and serves the offline shell; only the boot-time update
+// check is skipped.
+export const UPDATE_CHECK_STAND_DOWN_FLAG = "__lcSkipUpdateCheck";
+
+const shouldStandDown = (): boolean =>
+  typeof window !== "undefined" &&
+  (window as unknown as Record<string, unknown>)[
+    UPDATE_CHECK_STAND_DOWN_FLAG
+  ] === true;
+
 /**
  * Pings the service worker about a newer version and reports the outcome
  * through onResult. Resolves as soon as the check is done (or no update is
  * possible at all — no service worker support, dev build, non-secure origin,
- * or the SW never came up), with the result the UI should act on.
+ * an e2e page that asked it to stand down, or the SW never came up), with the
+ * result the UI should act on.
  */
 export const runUpdateCheck = async (
   env: UpdateCheckEnv = import.meta.env,
@@ -115,7 +134,7 @@ export const runUpdateCheck = async (
 ): Promise<UpdateCheckResult> => {
   const isSupported =
     !env.DEV && typeof window !== "undefined" && window.isSecureContext;
-  if (!isSupported || !("serviceWorker" in navigator)) {
+  if (!isSupported || !("serviceWorker" in navigator) || shouldStandDown()) {
     onResult?.({ status: "up-to-date" });
     return { status: "up-to-date" };
   }

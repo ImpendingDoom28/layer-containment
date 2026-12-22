@@ -2,7 +2,6 @@ import { FC, memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
   Color,
-  DoubleSide,
   Group,
   MeshStandardMaterial,
 } from "three";
@@ -49,15 +48,9 @@ const LOGO_ACCENT_COLOR = "#ff7a1a";
 const PROMPT_COLOR = "#9ca3af";
 
 // Smoothstep: 0 below `edge0`, 1 above `edge1`, smooth in between.
-const smoothstep = (edge0: number, edge1: number, x: number): number => {
-  const t = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1);
-  return t * t * (3 - 2 * t);
-};
-
-// The band (in world units) over which the text fades out as the camera
-// descends through it: fully visible while the camera is farther than
-// `PASS_THROUGH_FADE_START`, gone once it is within `PASS_THROUGH_FADE_END`.
-const PASS_THROUGH_FADE_START = 110;
+// The distance (in world units) at which the text vanishes as the camera
+// descends through it: the letters render as opaque solids, so the fade is a
+// group hide/show rather than an opacity ramp, and this is the cutoff.
 const PASS_THROUGH_FADE_END = 20;
 
 // One row of extruded letters, pre-centred on x=0 with its baseline at y=0.
@@ -176,25 +169,16 @@ export const PlanetTitleText: FC = memo(() => {
     return {
       logo: new MeshStandardMaterial({
         color: new Color(LOGO_COLOR),
-        transparent: true,
-        depthWrite: false,
-        side: DoubleSide,
         metalness: 0.1,
         roughness: 0.55,
       }),
       accent: new MeshStandardMaterial({
         color: new Color(LOGO_ACCENT_COLOR),
-        transparent: true,
-        depthWrite: false,
-        side: DoubleSide,
         metalness: 0.1,
         roughness: 0.55,
       }),
       prompt: new MeshStandardMaterial({
         color: new Color(PROMPT_COLOR),
-        transparent: true,
-        depthWrite: false,
-        side: DoubleSide,
         metalness: 0.05,
         roughness: 0.7,
       }),
@@ -219,7 +203,7 @@ export const PlanetTitleText: FC = memo(() => {
 
   useFrame(() => {
     const group = groupRef.current;
-    if (!group || !materials) return;
+    if (!group) return;
 
     // Billboard: face the camera so the text reads correctly at any descent
     // angle. (The camera looks at the planet's centre throughout the flight,
@@ -228,26 +212,19 @@ export const PlanetTitleText: FC = memo(() => {
 
     if (!introStarted) {
       // The title screen: the text is fully visible from the first frame.
-      Object.values(materials).forEach((material) => {
-        material.opacity = 1;
-      });
+      group.visible = true;
       return;
     }
 
     // Distance-based fade: the text is fully visible while the camera is far
-    // from it, then fades out as the camera descends through it, so the
+    // from it, then vanishes as the camera descends through it, so the
     // pass-through reads as flying through the logo rather than clipping
-    // through solid letters. Keyed off the camera's distance (not wall-clock
-    // time), so it tracks the actual geometry at any frame rate.
+    // through solid letters. The letters render as opaque solids (no
+    // transparency — see the material note above), so the fade is a group
+    // hide/show keyed off the camera's distance rather than a per-material
+    // opacity ramp; the band is wide enough that the pop is not noticeable.
     const distance = camera.position.distanceTo(group.position);
-    const opacity = smoothstep(
-      PASS_THROUGH_FADE_END,
-      PASS_THROUGH_FADE_START,
-      distance
-    );
-    Object.values(materials).forEach((material) => {
-      material.opacity = opacity;
-    });
+    group.visible = distance > PASS_THROUGH_FADE_END;
   });
 
   if (introFinished || !rows || !materials) return null;

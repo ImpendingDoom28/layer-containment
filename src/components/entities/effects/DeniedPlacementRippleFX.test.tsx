@@ -20,16 +20,13 @@ vi.mock("../../../core/hooks/useReducedMotion", () => ({
   useReducedMotion: () => reducedMotion,
 }));
 
-// The scene's red is a CSS custom property; the tests run without a styled
-// document, so the FX falls back to a hard-coded red.
+// No styled document, so the FX falls back to a hard-coded red.
 vi.mock("../../ui/lib/cssUtils", () => ({
   getCssColorValue: vi.fn(() => ""),
 }));
 
-// The test renderer runs in frameloop "never" mode and never advances the
-// THREE clock, so the test drives raw elapsed time by writing to the scene
-// clock directly before each frame (with the clock unpaused, the simulation
-// time equals the raw time and the time scale is 1).
+// The renderer runs in frameloop "never" mode, so the test drives raw elapsed time
+// by writing to the scene clock directly.
 let sceneClock: { elapsedTime: number };
 
 const ClockCapture = () => {
@@ -43,8 +40,7 @@ type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 const TILE_SIZE = 1;
 const GRID_SIZE = 8;
 const PLANET_RADIUS = getPlanetRadius(GRID_SIZE, TILE_SIZE);
-// The tile (3, 3)'s real surface pose, so the placement assertions are
-// meaningful (an identity pose would pass trivially).
+// The tile (3, 3)'s real surface pose, so the assertions are meaningful.
 const POSE = flatFieldToSphereOverlayPlanePose(
   -(GRID_SIZE * TILE_SIZE) / 2 + 3 + TILE_SIZE / 2,
   -(GRID_SIZE * TILE_SIZE) / 2 + 3 + TILE_SIZE / 2,
@@ -80,9 +76,8 @@ const advanceFrame = async (renderer: Renderer, rawTime: number) => {
   });
 };
 
-// The scene graph objects come from RTTR's own three instance (a different
-// module copy than this file's), so `instanceof` against this file's `three`
-// never matches — match by the `.type` string and plain properties instead.
+// RTTR's scene objects come from a different `three` copy, so `instanceof` never
+// matches — match by the `.type` string instead.
 type SceneObject = {
   type: string;
   position: { x: number; y: number; z: number };
@@ -142,7 +137,6 @@ describe("DeniedPlacementRippleFX", () => {
       expect(group.quaternion.z).toBeCloseTo(POSE.quaternion.z, 5);
       expect(group.quaternion.w).toBeCloseTo(POSE.quaternion.w, 5);
 
-      // The plane spans the ripple radius (1.3 × tile) on each axis.
       const plane = findPlane(renderer);
       expect(plane.geometry.parameters?.width).toBeCloseTo(2 * 1.3 * TILE_SIZE, 5);
       expect(plane.geometry.parameters?.height).toBeCloseTo(2 * 1.3 * TILE_SIZE, 5);
@@ -155,11 +149,8 @@ describe("DeniedPlacementRippleFX", () => {
     const { renderer } = await createHarness();
     try {
       const plane = findPlane(renderer);
-      // Idle before the first frame: nothing is drawn (no full-size flash).
       expect(plane.material.uniforms["uOpacity"].value).toBe(0);
 
-      // Establish the effect's start time, then partway through the ripple
-      // the progress has advanced and the plane is live.
       await advanceFrame(renderer, 0.01);
       expect(plane.material.uniforms["uProgress"].value).toBeGreaterThanOrEqual(0);
       expect(plane.material.uniforms["uOpacity"].value).toBe(1);
@@ -168,7 +159,6 @@ describe("DeniedPlacementRippleFX", () => {
       expect(plane.material.uniforms["uProgress"].value).toBeGreaterThan(0.3);
       expect(plane.material.uniforms["uProgress"].value).toBeLessThan(1);
 
-      // Past the 0.5 s duration it is fully done and hidden again.
       await advanceFrame(renderer, 1.0);
       expect(plane.material.uniforms["uProgress"].value).toBe(1);
       expect(plane.material.uniforms["uOpacity"].value).toBe(0);
@@ -204,7 +194,6 @@ describe("DeniedPlacementRippleFX", () => {
       await advanceFrame(renderer, 0.6);
       expect(completed).toBe(1);
 
-      // No further completions after it has already fired.
       await advanceFrame(renderer, 1.2);
       expect(completed).toBe(1);
     } finally {
@@ -221,9 +210,6 @@ describe("DeniedPlacementRippleFX", () => {
     });
     try {
       const plane = findPlane(renderer);
-      // Pause the world: the simulation clock freezes here, so a sim-time
-      // driven effect would stall at progress 0 (invisible). The X runs on
-      // wall time instead and must keep advancing.
       useGameStore.setState({ gameStatus: "paused" });
 
       await advanceFrame(renderer, 0.01);
@@ -231,8 +217,6 @@ describe("DeniedPlacementRippleFX", () => {
       expect(plane.material.uniforms["uProgress"].value).toBeGreaterThan(0);
       expect(completed).toBe(0);
 
-      // Wall time keeps moving past the 0.5 s duration even though the world
-      // is stopped, so the effect completes on its own.
       await advanceFrame(renderer, 1.0);
       expect(completed).toBe(1);
     } finally {
@@ -250,13 +234,10 @@ describe("DeniedPlacementRippleFX", () => {
     });
     try {
       const plane = findPlane(renderer);
-      // Nothing animates: the X shows at a mid-dissolve progress.
       await advanceFrame(renderer, 0.01);
       expect(plane.material.uniforms["uProgress"].value).toBeCloseTo(0.45, 5);
       expect(plane.material.uniforms["uOpacity"].value).toBe(1);
 
-      // After the hold (0.8 s) the static pose fades out and the effect
-      // finishes, so the plane unmounts like the animated one.
       await advanceFrame(renderer, 0.9);
       expect(plane.material.uniforms["uProgress"].value).toBeCloseTo(0.45, 5);
       expect(plane.material.uniforms["uOpacity"].value).toBe(0);

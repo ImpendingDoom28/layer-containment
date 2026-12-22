@@ -3,9 +3,7 @@ import { MeshBasicMaterial, Quaternion, RingGeometry } from "three";
 
 const DEFAULT_POSITION: [number, number, number] = [0, 0, 0];
 
-// At most two live instances at a time (the selected tower and the placement
-// preview), so the ring geometry and material are shared per varying-prop set
-// instead of allocated per mount (never disposed — the scene's lifetime).
+// Shared geometry/material per varying-prop set; never disposed.
 const rangeRingGeometryCache = new Map<string, RingGeometry>();
 const getRangeRingGeometry = (
   range: number,
@@ -50,25 +48,19 @@ type RangeRingProps = {
   radialSegments?: number;
   opacity?: number;
   position?: [number, number, number];
-  /** Absolute orientation (placement overlay); takes precedence over rotation. */
+  /** Absolute orientation; takes precedence over rotation. */
   quaternion?: Quaternion;
-  /** Local orientation (selected tower, inside an already-oriented group). */
+  /** Local orientation. */
   rotation?: [number, number, number];
 };
 
-/**
- * Circular ring marker shared by the selected tower's range indicator and the
- * hovered-tile range preview while placing. The default is the thin white
- * max-radius stripe (paired with `RangeFadeWall`'s rising light wall); the
- * `color` / `opacity` props still let callers override it.
- */
+/** Circular ring marker; default is the thin white max-radius stripe paired
+ * with `RangeFadeWall`'s rising light wall. */
 export const RangeRing: FC<RangeRingProps> = memo(
   ({
     range,
     color = "#ffffff",
-    // Crisp stripe: only 0.5% of the range wide — the same width as the
-    // `RangeFadeWall` spikes (range * 0.005) — so the ring reads as the
-    // base line the wave rises out of, not a filled band.
+    // Crisp stripe, same width as the `RangeFadeWall` spikes.
     innerRadiusFraction = 0.995,
     radialSegments = 128,
     opacity = 0.9,

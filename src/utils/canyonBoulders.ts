@@ -13,10 +13,8 @@ export type BoulderSpec = {
   radius: number;
 };
 
-// A handful of boulders on the floor for a rugged, eroded bed. The layout is
-// deterministic from the tile's grid hash, so the scene-level bake
-// (`CanyonBoulders`) and the per-tile fallback (`CanyonTile`) place identical
-// boulders.
+// The layout is deterministic from the tile's grid hash, so the scene-level
+// bake and the per-tile fallback place identical boulders.
 export const buildBoulderLayout = (
   seed: number
 ): BoulderSpec[] => {
@@ -45,11 +43,7 @@ export type CanyonBoulderTilePose = {
   quaternion: Quaternion;
 };
 
-/**
- * The basin-floor pose of every canyon tile: the planet surface at the tile's
- * center lowered to the basin floor, with local +Y along the surface normal —
- * the same pose `CanyonTile` bakes its features against.
- */
+// The basin-floor pose of every canyon tile.
 export const getCanyonBoulderTilePoses = (
   canyons: Array<{ gridX: number; gridZ: number }>,
   gridSize: number,

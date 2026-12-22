@@ -6,47 +6,30 @@ export type TowerTypeTotals = Partial<Record<TowerType, number>>;
 export type EnemyKillsByType = Partial<Record<EnemyType, number>>;
 export type KillsByTowerType = Partial<Record<TowerType, EnemyKillsByType>>;
 
-/** Tags the per-run stats entity (spawned on run start, destroyed on end). */
+/** Tags the per-run stats entity. */
 export const IsStats = trait();
 
-/**
- * Tagged onto the stats entity the moment a run ends. The game-session
- * pipeline folds receipts raised on the same frame and then removes the tag,
- * so the result screen freezes a complete snapshot.
- */
+// Tagged onto the stats entity the moment a run ends.
 export const RunEnded = trait();
 
 const createTowerTypeTotals = (): TowerTypeTotals => ({});
 const createKillsByTowerType = (): KillsByTowerType => ({});
 
-/**
- * Per-tower-type damage dealt during the run. AoS so the stats system can
- * fold receipts in by mutating the record and signalling `changed()`.
- */
+// Per-tower-type damage dealt during the run.
 export const DamageByTowerType = trait(createTowerTypeTotals);
 
-/**
- * Per-tower-type money spent (purchases only — sells don't subtract, and
- * pre-placed config towers cost the player nothing).
- */
+// Per-tower-type money spent (purchases only).
 export const SpendByTowerType = trait(createTowerTypeTotals);
 
-/**
- * Total money earned during the run (kill rewards only; starting money and
- * tower sells are excluded).
- */
+// Total money earned during the run (kill rewards only).
 export const MoneyEarned = trait({ total: 0 });
 export type MoneyEarnedData = TraitRecord<typeof MoneyEarned>;
 
-/** Kills by tower type, broken down by enemy type (last hit credits the kill). */
+// Kills by tower type, broken down by enemy type.
 export const KillsByTowerType = trait(createKillsByTowerType);
 
-/**
- * Receipt for a settled damage hit. One entity per hit (never merged), so
- * per-source attribution survives multiple towers striking the same enemy on
- * the same frame. `amount` is the effective damage (clamped at 0); `killed`
- * marks the final hit.
- */
+// One entity per hit (never merged), so per-source attribution survives multiple
+// towers striking the same enemy on the same frame.
 export type DamageDealtRequestData = {
   towerType: TowerType;
   enemyType: EnemyType;
@@ -61,7 +44,7 @@ export const damageDealtRequest = trait<DamageDealtRequestData>({
   killed: false,
 });
 
-/** Receipt for kill rewards collected this run. */
+// Receipt for kill rewards collected this run.
 export type MoneyEarnedRequestData = {
   amount: number;
 };
@@ -70,7 +53,7 @@ export const moneyEarnedRequest = trait<MoneyEarnedRequestData>({
   amount: 0,
 });
 
-/** Receipt for a tower purchase. */
+// Receipt for a tower purchase.
 export type MoneySpentRequestData = {
   towerType: TowerType;
   amount: number;

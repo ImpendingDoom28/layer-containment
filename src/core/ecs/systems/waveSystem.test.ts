@@ -155,9 +155,7 @@ const pathWaypoints: PathWaypoint[][] = [
   ],
 ];
 
-// The wave plan (configs, count, boss) and the paths are the level's static
-// data: the sim reads them from the `IsLevel` entity, so a test with a
-// different plan re-spawns the entity instead of writing the store.
+// The sim reads the wave plan and paths from the `IsLevel` entity.
 const spawnLevelPlan = (
   waveConfigs: WaveConfig[],
   boss: BossConfig | null = null
@@ -199,11 +197,11 @@ const startWave = () => waveActions(testWorld).startWave();
 const getRemainingEnemiesInWave = () =>
   waveActions(testWorld).getRemainingEnemiesInWave();
 
-/** The run's current wave (the `IsRun` entity's wave counter). */
+/** The run's current wave. */
 const getCurrentWave = (): number =>
   testWorld.queryFirst(IsRun)?.get(WaveCounter)?.currentWave ?? 0;
 
-/** The wave system's published readiness flags (the wave-state entity). */
+/** The wave system's published readiness flags. */
 const getWaveReadiness = (): {
   nextWaveReady: boolean;
   revealSettled: boolean;
@@ -217,11 +215,11 @@ const getWaveReadiness = (): {
   };
 };
 
-/** The pending wave-cleared pulse receipts (drained by the event sink). */
+/** The pending wave-cleared pulse receipts. */
 const countPulseReceipts = (): number =>
   testWorld.query(waveClearedPulseReceipt).length;
 
-/** Writes the level entity's comet reveal (the `CometReveal` trait). */
+/** Writes the level entity's comet reveal. */
 const setCometReveal = (
   reveal: {
     run: number;
@@ -234,28 +232,21 @@ const setCometReveal = (
   level.set(CometReveal, reveal);
 };
 
-/** The level entity's run id (the `LevelRun` trait). */
+/** The level entity's run id. */
 const getLevelRun = (): number =>
   testWorld.queryFirst(IsLevel)?.get(LevelRun)?.run ?? 0;
 
 describe("runWaveSystem", () => {
   beforeEach(() => {
-    // `testWorld` is a module singleton: entities spawned by earlier tests
-    // (or by the combat test file's shared world) leak across tests, so
-    // clear them every time — the world, not just the store, is the source
-    // of truth for the slow-tower upgrade gate and the wave/run/portal state.
+    // `testWorld` is a module singleton: entities leak across tests.
     towerActions(testWorld).clearAllTowers();
     runActions(testWorld).endRun();
     portalActions(testWorld).clearPortals();
     for (const entity of testWorld.query(IsWave)) entity.destroy();
     for (const entity of testWorld.query(IsPendingSpawn)) entity.destroy();
-    // The wave-state entity (readiness, portal previews) is world state now:
-    // sweep it like the level store's reset does, so every test starts without
-    // one (the wave system spawns it on its first tick).
+    // The wave system spawns the wave-state entity on its first tick.
     for (const entity of testWorld.query(IsWaveState)) entity.destroy();
-    // The upgrade-gate receipt is drained by the event sink system, which does
-    // not run in these tests: sweep it so a stale gate from an earlier test
-    // never leaks into the next one's assertions.
+    // The upgrade-gate receipt is drained by an event sink these tests don't run.
     for (const entity of testWorld.query(upgradeGateRequest)) entity.destroy();
     useLevelStore.getState().resetLevelState(testWorld);
     useGameStore.setState({
@@ -268,10 +259,7 @@ describe("runWaveSystem", () => {
       } as Record<TowerType, TowerConfig>,
       enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
     });
-    // The simulation reads the game config from the world (the store stays
-    // the view layer's copy), so the fixture publishes it like the level
-    // store's `initializeLevelState` does (the config is a parameter now —
-    // the ECS core reads no store).
+    // The simulation reads the game config from the world, not the store.
     publishGameConfigToWorld(testWorld, {
       towerTypes: { slow: slowConfig } as Record<TowerType, TowerConfig>,
       enemyTypes: {
@@ -284,15 +272,12 @@ describe("runWaveSystem", () => {
       towerHeight: 1,
       fullRefund: true,
     });
-    // `currentWave` is the run's progress (the `IsRun` entity's wave
-    // counter); the wave plan lives on the level entity.
+    // The wave plan lives on the level entity.
     spawnLevelPlan(defaultWaveConfigs);
-    // The per-run entities the win path needs (the session spawns them in
-    // production; the tests drive the world directly).
+    // The per-run entities the win path needs.
     runActions(testWorld).startRun();
     portalActions(testWorld).spawnPortal(0);
-    // The run's upgrade pick stack rides the run entity now (the world is the
-    // source of truth): clear any leftover picks from earlier tests.
+    // Clear any leftover upgrade picks from earlier tests.
     const runEntity = testWorld.queryFirst(IsRun);
     if (runEntity) runEntity.set(UpgradeStack, []);
     nextId = 0;
@@ -335,17 +320,14 @@ describe("runWaveSystem", () => {
   });
 
   it("ends the build-phase full refund for towers placed before the wave starts", () => {
-    // A tower placed during the build phase (before wave 1): it refunds its
-    // full cost while the build phase is live. The snapshots are re-read from
-    // the world (the source of truth) for the sell-price assertions.
+    // A tower placed before wave 1 refunds its full cost while the phase is live.
     towerActions(testWorld).spawnTower(1, "slow", 0, 0, 0, 0, true);
     const towers = getTowersFromWorld(testWorld);
     expect(getTowerSellPrice(towers[0], 0.75)).toBe(75);
 
     startWave();
 
-    // The moment the wave starts, the build phase is over: the tower now
-    // sells for the standard fraction (floor(75 * 0.75) = 56).
+    // Once the wave starts the tower sells for the standard fraction (floor(75 * 0.75) = 56).
     const towerAfterWaveStart = getTowersFromWorld(testWorld)[0];
     expect(towerAfterWaveStart?.placedBetweenWaves).toBe(false);
     expect(getTowerSellPrice(towerAfterWaveStart, 0.75)).toBe(56);
@@ -362,14 +344,11 @@ describe("runWaveSystem", () => {
     startWave();
     tick(1);
     enemyActions(testWorld).removeEnemy(1, false);
-    // The clear is first observed at 1.4; the 0.45s completion budget keeps
-    // the win pending until 1.85.
+    // The clear is observed at 1.4; the 0.45s completion budget defers the win.
     tick(1.4);
     expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(false);
     tick(2);
-    // The win is an ECS request raised on the run entity; `runWinSystem`
-    // (the pipeline, same pass) resolves it. The IsWave entity is gone once
-    // the request is raised, so the win can never fire twice.
+    // The IsWave entity is gone once the request is raised, so the win can't fire twice.
     expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(true);
     expect(testWorld.queryFirst(IsWave)).toBeUndefined();
   });
@@ -385,8 +364,7 @@ describe("runWaveSystem", () => {
     startWave();
     tick(1);
     enemyActions(testWorld).removeEnemy(1, false);
-    // Cleared only 0.2s after the first spawn: the completion budget is
-    // measured from the clear, so the win is deferred until 0.45s past it.
+    // The completion budget is measured from the clear, not the first spawn.
     tick(1.2);
     expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(false);
     tick(1.4);
@@ -396,7 +374,7 @@ describe("runWaveSystem", () => {
   });
 
   it("does not offer or start the next wave during the completion delay", () => {
-    // A single-enemy first wave so it can fully spawn and clear quickly.
+    // A single-enemy first wave so it spawns and clears quickly.
     spawnLevelPlan([
       {
         totalEnemies: 1,
@@ -408,13 +386,12 @@ describe("runWaveSystem", () => {
       },
     ]);
 
-    startWave(); // wave 1
-    tick(1); // the single enemy spawns
+    startWave();
+    tick(1);
     enemyActions(testWorld).removeEnemy(1, false); // wave 1 clears at t=1
 
-    // 0.2s after the clear, the 0.45s completion budget is still pending.
-    // The next wave must not be offered, and starting it must be a no-op —
-    // doing so would reset the wave and skip the completion step.
+    // Starting during the budget must be a no-op — otherwise the wave resets and
+    // the completion step is skipped.
     tick(1.2);
     expect(getWaveReadiness().nextWaveReady).toBe(false);
     tick(1.4);
@@ -422,8 +399,7 @@ describe("runWaveSystem", () => {
     startWave();
     expect(getCurrentWave()).toBe(1);
 
-    // Once the budget elapses (0.45s past the clear) the wave is finished;
-    // readiness updates on the following frame and the next wave can start.
+    // Once the budget elapses the wave is finished.
     tick(1.7);
     tick(1.75);
     expect(getWaveReadiness().nextWaveReady).toBe(true);
@@ -432,11 +408,9 @@ describe("runWaveSystem", () => {
   });
 
   it("does not prebuild the next wave's queue while an empty wave is in flight", () => {
-    // An empty wave 1: no spawns ever drain, so its `startedAt` is never
-    // set and the wave reads as "cleared" from its first tick. The build
-    // phase must not turn on (and prebuild wave 2's queue under the active
-    // `IsWave`) in that case — the queue would be drained early, consumed,
-    // and rebuilt by `startWave`, spawning wave 2's enemies twice.
+    // An empty wave 1 never sets `startedAt`, so it reads as cleared immediately.
+    // Prebuilding under the active `IsWave` would drain, consume, and rebuild the
+    // queue — spawning wave 2's enemies twice.
     spawnLevelPlan([
       {
         totalEnemies: 0,
@@ -448,15 +422,11 @@ describe("runWaveSystem", () => {
       },
     ]);
 
-    startWave(); // wave 1 (empty)
+    startWave(); // empty
     tick(1);
-    expect(testWorld.query(IsPendingSpawn)).toHaveLength(0); // no prebuild
-    tick(1.4); // the clear is observed (clearedAt = 1.4)
-    expect(testWorld.query(IsPendingSpawn)).toHaveLength(0); // still none
-
-    // Once the 0.45s completion budget elapses the empty wave is done: the
-    // build phase prebuilds wave 2 exactly once, and starting wave 2
-    // reuses that queue — one enemy, not two.
+    expect(testWorld.query(IsPendingSpawn)).toHaveLength(0);
+    tick(1.4);
+    expect(testWorld.query(IsPendingSpawn)).toHaveLength(0);
     tick(2);
     tick(2.05);
     expect(testWorld.query(IsPendingSpawn)).toHaveLength(1);
@@ -467,15 +437,10 @@ describe("runWaveSystem", () => {
   });
 
   it("drains the queue in order even when delays are non-monotonic", () => {
-    // A negative `spawnInterval` passes the level schema and yields a
-    // non-monotonic delay sequence: the later order's delay is due before
-    // the earlier one's. The drain must still take the lower order first —
-    // letting the earlier-due order drain first would push the cursor past
-    // the not-yet-due one, which could then never drain and the wave could
-    // not clear. The queue's delays are seeded directly (the wave queue
-    // builder randomizes the group order, so a config cannot reproduce this
-    // sequence deterministically).
-    startWave(); // wave 1: three pending spawns, orders 0..2
+    // The drain must take the lower order first: letting the earlier-due order go
+    // first pushes the cursor past the not-yet-due one, which could then never
+    // drain. The delays are seeded directly — a config can't reproduce this.
+    startWave();
     const spawnAtOrder = (order: number) => {
       for (const entity of testWorld.query(IsPendingSpawn, SpawnQueue)) {
         if (entity.get(SpawnQueue)!.order === order) return entity;
@@ -487,19 +452,18 @@ describe("runWaveSystem", () => {
     // Non-monotonic: due half a second *before* order 1.
     spawnAtOrder(2)!.set(SpawnQueue, { order: 2, delaySeconds: -0.5 });
 
-    tick(1); // order 0 (delay 0) drains
+    tick(1);
     expect(getEnemySnapshots(testWorld)).toHaveLength(1);
-    tick(1.1); // order 1 (delay 0.5) is not due yet; order 2 (delay -0.5)
-    // is due but must not drain ahead of it
+    tick(1.1); // order 2 is due but must not drain ahead of order 1
     expect(getEnemySnapshots(testWorld)).toHaveLength(1);
-    tick(1.6); // order 1's delay is due — the lower order drains first
+    tick(1.6);
     expect(getEnemySnapshots(testWorld)).toHaveLength(2);
-    tick(1.7); // order 2 drains next — the cursor never skipped it
+    tick(1.7);
     expect(getEnemySnapshots(testWorld)).toHaveLength(3);
   });
 
   it("keeps the next wave ready after the build phase prebuilds its queue", () => {
-    // A single-enemy first wave so it can fully spawn and clear quickly.
+    // A single-enemy first wave so it spawns and clears quickly.
     spawnLevelPlan([
       {
         totalEnemies: 1,
@@ -511,17 +475,16 @@ describe("runWaveSystem", () => {
       },
     ]);
 
-    startWave(); // wave 1
-    tick(1); // the single enemy spawns
-    enemyActions(testWorld).removeEnemy(1, false); // wave 1 clears at t=1
-    tick(1.5); // the clear is observed (clearedAt = 1.5)
-    tick(2); // the 0.45s completion budget elapses; the wave entity is gone
+    startWave();
+    tick(1);
+    enemyActions(testWorld).removeEnemy(1, false); // clears at t=1
+    tick(1.5);
+    tick(2);
     tick(2.05); // the build phase prebuilds wave 2's queue
     expect(getWaveReadiness().nextWaveReady).toBe(true);
 
-    // The frame after the prebuild exists: it must not hold the clear —
-    // counting it kept `nextWaveReady` false and hid the "start next wave"
-    // button forever (the prebuild is the *next* wave's, not the field's).
+    // The frame after the prebuild exists must not hold the clear — counting it
+    // hid the "start next wave" button forever.
     tick(2.1);
     expect(getWaveReadiness().nextWaveReady).toBe(true);
     expect(getRemainingEnemiesInWave()).toBe(0);
@@ -531,14 +494,12 @@ describe("runWaveSystem", () => {
 
   it("does not offer or start wave 1 while the comet is still in flight", () => {
     const run = getLevelRun();
-    // The comet is in flight (the reveal is `armed`): the portals have not
-    // been struck yet, so wave 1 must not be offered or started.
+    // The portals have not been struck yet, so wave 1 must not start.
     setCometReveal({ run, phase: "armed" });
 
     tick(1);
     expect(getWaveReadiness().revealSettled).toBe(false);
-    // `nextWaveReady` is independent of the reveal: it stays true so the
-    // "waiting for the next wave" pause-blocking is unaffected.
+    // `nextWaveReady` is independent of the reveal.
     expect(getWaveReadiness().nextWaveReady).toBe(true);
     startWave();
     expect(getCurrentWave()).toBe(0);
@@ -546,16 +507,14 @@ describe("runWaveSystem", () => {
 
   it("holds wave 1 until the comet reveal has settled on the ground", () => {
     const run = getLevelRun();
-    // The comet struck at sim time 1.0. The reveal settles 1.3s after the
-    // impact (the portal's 1.0s rise + a 0.3s buffer), i.e. at sim time 2.3.
+    // Struck at sim time 1.0; settles 1.3s later (1.0s rise + 0.3s buffer).
     setCometReveal({
       run,
       phase: "revealed",
       revealedAt: 1.0,
     });
 
-    // Before the settle time elapses, wave 1 cannot start, though
-    // `nextWaveReady` stays true (pause-blocking is independent of the reveal).
+    // Before the settle time elapses, wave 1 cannot start.
     tick(2.2);
     expect(getWaveReadiness().revealSettled).toBe(false);
     expect(getWaveReadiness().nextWaveReady).toBe(true);
@@ -570,9 +529,7 @@ describe("runWaveSystem", () => {
   });
 
   it("treats a stale reveal from a previous level as settled", () => {
-    // A reveal left over from an earlier level (a different run id) must not
-    // hold the current level's wave 1: it belongs to a level that is no
-    // longer loaded.
+    // A reveal with a different run id must not hold the current level's wave 1.
     const run = getLevelRun();
     setCometReveal({
       run: run + 1000,
@@ -587,15 +544,13 @@ describe("runWaveSystem", () => {
   });
 
   describe("upgrade gate", () => {
-    // Clears the first (single-enemy) wave and lets the 0.45s completion
-    // budget (0.3s delay + the last-enemy slow-mo beat) run, which opens the
-    // upgrade gate.
+    // Clears wave 1 and lets the 0.45s completion budget run, opening the gate.
     const clearWave1AndOpenGate = () => {
       startWave();
-      tick(1); // the single enemy spawns
+      tick(1);
       enemyActions(testWorld).removeEnemy(1, false);
-      tick(1.5); // the clear is observed here (clearedAt = 1.5)
-      tick(2); // 0.45s completion budget elapses → gate opens
+      tick(1.5);
+      tick(2);
     };
 
     it("offers the Unstoppable upgrade only when a slow tower is placed", () => {
@@ -605,8 +560,7 @@ describe("runWaveSystem", () => {
           slowResistance: slowResistanceUpgrade,
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
-      // The simulation reads the catalog from the world, so the fixture
-      // republishes it after the store change (the config is a parameter now).
+      // The simulation reads the catalog from the world, so republish after the change.
       publishGameConfigToWorld(testWorld, {
         towerTypes: { slow: slowConfig } as Record<TowerType, TowerConfig>,
         enemyTypes: {
@@ -622,8 +576,7 @@ describe("runWaveSystem", () => {
         towerHeight: 1,
         fullRefund: true,
       });
-      // A slow tower as an ECS entity: the wave system's gate reads the
-      // world, not the store mirror.
+      // The gate reads the world, not the store mirror.
       towerActions(testWorld).spawnTower(100, "slow", 0, 0, 0, 0);
 
       spawnLevelPlan([
@@ -639,9 +592,7 @@ describe("runWaveSystem", () => {
 
       clearWave1AndOpenGate();
 
-      // The gate is a view concern now: the system raises an
-      // `upgradeGateRequest` receipt carrying the catalog (the Unstoppable
-      // option pre-filtered — it only counters a placed slow tower).
+      // The system raises an `upgradeGateRequest` receipt (Unstoppable pre-filtered).
       const receipt = testWorld.queryFirst(upgradeGateRequest);
       expect(receipt).toBeDefined();
       expect(receipt?.get(upgradeGateRequest)?.upgradeIds).toContain(
@@ -657,8 +608,7 @@ describe("runWaveSystem", () => {
           slowResistance: slowResistanceUpgrade,
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
-      // The simulation reads the catalog from the world, so the fixture
-      // republishes it after the store change (the config is a parameter now).
+      // Republish after the store change: the sim reads the world's catalog.
       publishGameConfigToWorld(testWorld, {
         towerTypes: { slow: slowConfig } as Record<TowerType, TowerConfig>,
         enemyTypes: {
@@ -674,8 +624,6 @@ describe("runWaveSystem", () => {
         towerHeight: 1,
         fullRefund: true,
       });
-      // No tower entity in the world (the `beforeEach` cleared them).
-
       spawnLevelPlan([
         {
           totalEnemies: 1,
@@ -703,8 +651,7 @@ describe("runWaveSystem", () => {
           swift: swiftUpgrade,
         } as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
       });
-      // The simulation reads the catalog from the world, so the fixture
-      // republishes it after the store change (the config is a parameter now).
+      // Republish after the store change: the sim reads the world's catalog.
       publishGameConfigToWorld(testWorld, {
         towerTypes: { slow: slowConfig } as Record<TowerType, TowerConfig>,
         enemyTypes: {
@@ -719,8 +666,7 @@ describe("runWaveSystem", () => {
         towerHeight: 1,
         fullRefund: true,
       });
-      // The receipts are drained by the event sink (which the tests do not
-      // run): clear any earlier test's leftovers first.
+      // The event sink doesn't run here, so clear earlier leftovers first.
       for (const entity of testWorld.query(waveClearedPulseReceipt)) {
         entity.destroy();
       }
@@ -738,11 +684,9 @@ describe("runWaveSystem", () => {
 
       expect(countPulseReceipts()).toBe(0);
       clearWave1AndOpenGate();
-      // The completion branch re-runs every frame until the budget elapses,
-      // so the pulse must fire once per clear, not per frame.
+      // The completion branch re-runs every frame until the budget elapses.
       expect(countPulseReceipts()).toBe(1);
-      // The receipt carries the clear's simulation time (the event payload's
-      // documented contract).
+      // The receipt carries the clear's simulation time.
       const receipt = testWorld.queryFirst(waveClearedPulseReceipt)!;
       expect(receipt.get(waveClearedPulseReceipt)!.clearedAt).toBeGreaterThan(
         0
@@ -750,9 +694,9 @@ describe("runWaveSystem", () => {
 
       // The second wave gets its own beat when it clears.
       startWave();
-      tick(2); // enemy 2 spawns
+      tick(2);
       enemyActions(testWorld).removeEnemy(2, false);
-      tick(2.5); // the clear is observed → pulse 2
+      tick(2.5);
       expect(countPulseReceipts()).toBe(2);
     });
   });
@@ -774,7 +718,7 @@ describe("runWaveSystem", () => {
     });
 
     it("prebuilds the next wave during the build phase and reuses it on start", () => {
-      tick(0); // the initial build phase prebuilds wave 1's queue
+      tick(0);
       expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
       const prebuilt = testWorld
         .query(IsPendingSpawn)
@@ -786,7 +730,7 @@ describe("runWaveSystem", () => {
         .map(Number)
         .sort((a, b) => a - b);
       expect(after).toHaveLength(3);
-      // The same three entities survive (reused, not rebuilt).
+      // The same three entities survive.
       expect(after).toEqual(prebuilt);
     });
 
@@ -794,14 +738,13 @@ describe("runWaveSystem", () => {
       useGameStore.setState({
         enemyUpgrades: { armored: armoredUpgrade } as never,
       });
-      tick(0); // prebuild wave 1 with the empty stack
+      tick(0);
       expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
-      // The player picks an upgrade in a reopened gate: the stack key
-      // changes, so the queue is rebuilt with the final stack.
+      // The stack key changes, so the queue is rebuilt.
       upgradeActions(testWorld).pickUpgrade("armored");
-      tick(0.1); // build phase re-runs the (re)build
+      tick(0.1);
       expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
-      // The rebuilt queue carries the new stack key on every spawn.
+      // The rebuilt queue carries the new stack key.
       let key = "";
       testWorld.query(IsPendingSpawn, PendingSpawn).readEach(([data]) => {
         key = data.stackKey;
@@ -812,31 +755,26 @@ describe("runWaveSystem", () => {
     it("cascades pending-spawn teardown to the portals (autoDestroy)", () => {
       startWave();
       expect(testWorld.query(IsPendingSpawn)).toHaveLength(3);
-      // Run teardown destroys the portals; their queued spawns follow
-      // (`SpawnsFrom` autoDestroy: "orphan").
+      // Queued spawns follow the portals (`SpawnsFrom` autoDestroy: "orphan").
       portalActions(testWorld).clearPortals();
       expect(testWorld.query(IsPendingSpawn)).toHaveLength(0);
     });
   });
 
   describe("boss waves", () => {
-    // Advances the wave counter up to `targetWave` (1-based): repeatedly
-    // clears the field, lets the completion delay (0.3s from wave start) run,
-    // and starts the next wave. Each call ends with the target wave's first
-    // spawn done (the boss, at t=0).
+    // Advances to `targetWave` (1-based), ending with its first spawn done.
     const reachWave = (targetWave: number, baseTime: number) => {
       let time = baseTime;
       while (getCurrentWave() < targetWave) {
         for (const e of getEnemySnapshots(testWorld)) {
           enemyActions(testWorld).removeEnemy(e.id, false);
         }
-        time += 1; // > 0.3s past the current wave's start, so it completes
+        time += 1;
         tick(time);
         startWave();
         time += 0.05;
       }
-      // Two ticks spawn the boss (order 0, delay 0) and the regular enemy
-      // (order 1, delay 0.5) — the spawn loop emits one enemy per tick.
+      // Two ticks: the spawn loop emits one enemy per tick.
       tick(time);
       tick(time + 0.55);
       expect(getCurrentWave()).toBe(targetWave);
@@ -898,12 +836,11 @@ describe("runWaveSystem", () => {
         })),
         colossusBoss
       );
-      // Armored I: +50% HP. The boss's 1000 base HP becomes 1500.
+      // Armored I: +50% HP → the boss's 1000 base becomes 1500.
       useGameStore.setState({
         enemyUpgrades: { armored: armoredUpgrade } as never,
       });
-      // The simulation reads the catalog from the world, so the fixture
-      // republishes it after the store change (the config is a parameter now).
+      // Republish after the store change: the sim reads the world's catalog.
       publishGameConfigToWorld(testWorld, {
         towerTypes: { slow: slowConfig } as Record<TowerType, TowerConfig>,
         enemyTypes: {

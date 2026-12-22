@@ -11,8 +11,6 @@ import {
 
 import { bakeStaticModel } from "./bakeStaticModel";
 
-// The leg-prefix exclusion the walk rig relies on: a mesh is skipped when it or
-// any ancestor is a leg pivot (Leg_L / Leg_R / Leg_L001 / ...).
 const isUnderLeg = (object: Object3D): boolean => {
   let node: Object3D | null = object;
   while (node !== null) {
@@ -30,8 +28,6 @@ const meshCount = (root: Object3D): number => {
   return count;
 };
 
-// Adds the subtree to a throwaway scene and returns the world-space bbox of the
-// given object, mirroring how the renderer measures it.
 const worldBox = (subtree: Object3D, object: Object3D): Box3 => {
   const scene = new Scene();
   scene.add(subtree);
@@ -39,10 +35,6 @@ const worldBox = (subtree: Object3D, object: Object3D): Box3 => {
   return new Box3().setFromObject(object);
 };
 
-// A stand-in for an enemy ROOT: a root Group at its baked collection offset
-// (x = 2, z = 3, like the real GLBs) holding a chassis with two same-material
-// parts, a unique single-material part, and a leg pivot with two same-material
-// meshes that the exclusion must protect.
 const buildSource = () => {
   const root = new Group();
   root.name = "Enemy_ROOT";
@@ -86,8 +78,6 @@ describe("bakeStaticModel", () => {
     const { root, a, b } = buildSource();
     const result = bakeStaticModel(root, isUnderLeg);
 
-    // The two armor meshes collapse into one; the leg (excluded) keeps both, and
-    // the solo mesh stays. 6 -> 4 meshes.
     expect(meshCount(result)).toBe(4);
 
     const merged = result.children.find((child) => child.name === "Baked_armor") as Mesh;
@@ -96,9 +86,6 @@ describe("bakeStaticModel", () => {
       a.geometry.attributes["position"].count + b.geometry.attributes["position"].count
     );
 
-    // The merged mesh (a root child with identity transform) must span exactly
-    // the union of the two original armor meshes' world positions — this proves
-    // the per-mesh transform was baked in, not dropped.
     const mergedBox = worldBox(result, merged);
     const boxA = worldBox(root, a);
     const boxB = worldBox(root, b);
@@ -122,10 +109,8 @@ describe("bakeStaticModel", () => {
 
     const leg = result.getObjectByName("Leg_L");
     expect(leg).toBeDefined();
-    // Both leg meshes survive, unmerged and unrenamed.
     expect(result.getObjectByName("Leg_L_Geometry")).toBeDefined();
     expect(result.getObjectByName("Leg_L_Geometry_1")).toBeDefined();
-    // No Baked_ mesh was created for the leg material.
     expect(result.children.find((child) => child.name === "Baked_leg")).toBeUndefined();
   });
 
@@ -135,7 +120,6 @@ describe("bakeStaticModel", () => {
     expect(result.name).toBe("Enemy_ROOT");
     expect(result.getObjectByName("Chassis_Geometry")).toBeDefined();
     expect(result.getObjectByName("Leg_L")).toBeDefined();
-    // The solo (single-material) mesh is left in place, unrenamed.
     expect(result.getObjectByName("solo_part")).toBeDefined();
   });
 
@@ -167,7 +151,6 @@ describe("bakeStaticModel", () => {
     expect(root.position.equals(before)).toBe(true);
     expect(root.children.length).toBe(childCount);
     expect(meshCount(root)).toBe(meshCountBefore);
-    // The original mesh is still parented exactly where it was.
     expect(a.parent?.name).toBe("Chassis_Geometry");
   });
 
@@ -175,9 +158,7 @@ describe("bakeStaticModel", () => {
     const { root } = buildSource();
     const first = bakeStaticModel(root, isUnderLeg);
     const second = bakeStaticModel(root, isUnderLeg);
-    // Two distinct instance trees (each a fresh clone)...
     expect(first).not.toBe(second);
-    // ...but the baked armor geometry is shared (no re-merge).
     const firstMerged = first.children.find((child) => child.name === "Baked_armor") as Mesh;
     const secondMerged = second.children.find((child) => child.name === "Baked_armor") as Mesh;
     expect(firstMerged.geometry).toBe(secondMerged.geometry);
@@ -186,8 +167,6 @@ describe("bakeStaticModel", () => {
   it("leaves single-material groups untouched (no forced merge)", () => {
     const { root, unique } = buildSource();
     const result = bakeStaticModel(root, isUnderLeg);
-    // The solo mesh is not merged, renamed, or reparented: it keeps its name,
-    // its (shared, unmerged) original geometry, and its parent.
     const solo = result.getObjectByName("solo_part");
     expect(solo).toBeDefined();
     expect((solo as Mesh).geometry).toBe(unique.geometry);
@@ -207,8 +186,6 @@ describe("bakeStaticModel", () => {
     root.name = "Root";
     const mat = new MeshStandardMaterial();
     mat.name = "armor";
-    // Two boxes with uv, one box without uv (the player_base "black armor" case):
-    // a raw merge would bail, but zero-filling the uv keeps them mergeable.
     const withUv1 = new BoxGeometry(1, 1, 1);
     const withUv2 = new BoxGeometry(1, 1, 1);
     const noUv = new BoxGeometry(1, 1, 1);
@@ -248,8 +225,6 @@ describe("bakeStaticModel", () => {
     const result = bakeStaticModel(root, () => false);
     expect(meshCount(result)).toBe(1);
     const merged = result.children.find((child) => child.name === "Baked_armor") as Mesh;
-    // Merged geometry is non-indexed: the indexed member is expanded
-    // (24 -> 36 verts) so both members end up non-indexed and merge.
     expect(merged.geometry.index).toBeNull();
     expect(merged.geometry.attributes["position"].count).toBe(
       indexed.toNonIndexed().attributes["position"].count +

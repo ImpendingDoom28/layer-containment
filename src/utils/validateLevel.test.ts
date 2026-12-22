@@ -84,9 +84,7 @@ describe("validateLevel", () => {
       }),
       TILE_SIZE
     );
-    // A waypoint on a water tile is legal: the crossing is bridged at load
-    // (the deck is flush over the span, like a canyon), so the path is no
-    // longer prohibited from crossing water.
+    // A waypoint on water is legal: bridged at load.
     expect(
       issues.some((issue) => issue.message.includes("water"))
     ).toBe(false);
@@ -119,9 +117,7 @@ describe("validateLevel", () => {
   });
 
   it("reports two paths crossing the same canyon tile (two bridges)", () => {
-    // Grid 10, tileSize 1: world (x,z) maps to grid (x+5, z+5).
-    // Path 0 runs down column 5, path 1 runs across row 5, crossing at
-    // grid (5,5) over a canyon tile there.
+    // The paths cross at grid (5,5) over a canyon tile.
     const crossing = makeLevel({
       pathWaypoints: [
         [
@@ -144,9 +140,7 @@ describe("validateLevel", () => {
   });
 
   it("reports two paths crossing the same water tile (two bridges)", () => {
-    // Grid 10, tileSize 1: world (x,z) maps to grid (x+5, z+5).
-    // Path 0 runs down column 5, path 1 runs across row 5, crossing at
-    // grid (5,5) over a water tile there.
+    // The paths cross at grid (5,5) over a water tile.
     const crossing = makeLevel({
       pathWaypoints: [
         [
@@ -177,8 +171,7 @@ describe("validateLevel", () => {
   });
 
   it("allows two paths merging over the same canyon tiles (collinear)", () => {
-    // Both paths run down column 5 and share canyon tiles (5,5) and (5,6)
-    // in the same direction — one shared deck, not a crossing.
+    // Both paths share canyon tiles in the same direction — one shared deck.
     const merging = makeLevel({
       pathWaypoints: [
         [

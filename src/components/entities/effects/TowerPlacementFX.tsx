@@ -10,26 +10,17 @@ import {
 } from "./towerPlacementRig";
 
 type TowerPlacementFXProps = {
-  /**
-   * The drop group (the tower's inner model group, whose local +Y is the tile
-   * surface normal). The component applies the drop to this object and owns it
-   * until the drop settles.
-   */
+  /** The drop group; the component owns it until the drop settles. */
   dropGroup: Group;
-  /** The drop height in local units (the tower base radius, so a wide tower drops from proportionally higher). */
+  /** The drop height in local units (the tower base radius). */
   dropHeight: number;
-  /** Called once the drop has fully settled (the tower is at rest). */
+  /** Called once the drop has fully settled. */
   onDone: () => void;
 };
 
 /**
- * Runs one tower's placement drop: the model falls from above (ease-in start,
- * accelerating into the ground) and lands with a hard push — a squash-and-
- * rebound settle on impact. It is a per-tower component mounted only for
- * freshly placed towers: the drop runs on the pause-aware simulation clock in
- * `useFrame` by mutation, and once it settles the component unmounts itself
- * (via `onDone`), returning the drop group to its rest pose so the idle
- * animation and frustum culling see a clean baseline.
+ * One tower's placement drop (ease-in fall, squash-and-rebound settle), run on
+ * the pause-aware simulation clock by mutation; unmounts itself via `onDone`.
  */
 export const TowerPlacementFX: FC<TowerPlacementFXProps> = ({
   dropGroup,

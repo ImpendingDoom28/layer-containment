@@ -8,13 +8,7 @@ import {
   type ProjectileStateData,
 } from "../traits/projectile";
 
-/**
- * Everything the tower combat system knows at the moment of firing. The
- * projectile system derives the flight state (velocity, arc parameters) from
- * it on spawn; the view layer's pool slots are view-side and never passed in.
- * The `id` comes from the session's projectile id counter (the same one the
- * level load's `ensureProjectileIdAtLeast` guards).
- */
+/** Everything the tower combat system knows at the moment of firing. */
 export type ProjectileSpawnParams = {
   id: number;
   towerId: number;
@@ -36,17 +30,13 @@ export type ProjectileSpawnParams = {
   aoeRadius?: number;
   maxPierce?: number;
   pierceEnemyIds?: number[];
-  /** Chain lightning: ordered extra hops; each hop applies when the bolt reaches that enemy. */
+  /** Chain lightning: ordered extra hops. */
   chainAdditionalHits?: ChainAdditionalHit[];
 };
 
 /**
- * Rocket arc tuning (the ballistic lobe): the lobe's peak height above the
- * launch→target line and the flight time are derived here — the same formulas
- * the old view-side fire path used, so the arc reads identically. The flight
- * time was tuned for a nominal rocket speed of 10 and is scaled by
- * `REFERENCE_SPEED / speed` so the configured projectileSpeed controls how
- * long the arc takes (lower speed = slower artillery).
+ * Rocket arc tuning. Flight time is scaled by `REFERENCE_SPEED / speed` so
+ * the configured projectileSpeed controls how long the arc takes.
  */
 const ROCKET_REFERENCE_SPEED = 10;
 const ROCKET_MIN_ARC_HEIGHT = 0.9;
@@ -68,9 +58,8 @@ const paramsToState = (params: ProjectileSpawnParams): ProjectileStateData => {
   const dz = params.targetZ - params.startZ;
   const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-  // Straight-line flight for every projectile kind; the rocket's launch
-  // velocity (the lobe's slope at u = 0) replaces it below so the nose points
-  // along the arc from the very first frame.
+  // The rocket's launch velocity replaces this so the nose points along the
+  // arc from the first frame.
   let velocityX = length > 0 ? (dx / length) * params.speed : 0;
   let velocityY = length > 0 ? (dy / length) * params.speed : 0;
   let velocityZ = length > 0 ? (dz / length) * params.speed : 0;
@@ -127,20 +116,14 @@ const paramsToState = (params: ProjectileSpawnParams): ProjectileStateData => {
   };
 };
 
-/**
- * Projectile domain actions. The projectile entities are keyed by their
- * domain id (the session's projectile id counter) in a per-module registry —
- * the same pattern as the enemy domain — so the combat system, the sim
- * system, and the view layer all resolve a projectile by id.
- */
+/** Projectile domain actions; entities are keyed by domain id in a registry. */
 export const projectileActions = createActions((world) => {
-  /** Projectile id → entity registry; internal to the projectile domain. */
+  /** Projectile id → entity registry. */
   const projectileEntitiesById = new Map<number, Entity>();
 
   return {
     spawnProjectile: (params: ProjectileSpawnParams): number => {
-      // A re-used id (a run restart) replaces the old entity, like the enemy
-      // domain's re-spawn.
+      // A re-used id replaces the old entity.
       const existing = projectileEntitiesById.get(params.id);
       if (existing) existing.destroy();
 

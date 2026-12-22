@@ -8,18 +8,11 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// Merging is the expensive part, so the result is cached per source node.
-// useGLTF hands the same cached node to every instance of a model, so each
-// instance receives a cheap clone that shares the merged geometry instead of
-// re-merging. Keyed by the source node (WeakMap) so the entry is released
-// automatically when the parsed GLTF is collected.
+// The result is cached per source node (a WeakMap, released when the GLTF is collected).
 const bakedCache = new WeakMap<Object3D, Object3D>();
 
-// Merges a group of same-material geometries into one. All members must
-// otherwise share an attribute set: if any is non-indexed, convert them all,
-// and zero-fill any attribute a member lacks (a missing attribute samples as
-// (0, 0) in the shader anyway, so this is visually inert and only needed so
-// mergeGeometries does not bail out).
+// Zero-filling a missing attribute is visually inert and only needed so
+// mergeGeometries does not bail out.
 const mergeGroup = (geometries: BufferGeometry[]): BufferGeometry | null => {
   if (geometries.some((geometry) => geometry.index === null)) {
     for (let i = 0; i < geometries.length; i++) {
@@ -55,16 +48,9 @@ const mergeGroup = (geometries: BufferGeometry[]): BufferGeometry | null => {
 };
 
 /**
- * Bakes a model's static meshes so that every mesh sharing a material collapses
- * into a single merged mesh, cutting the per-instance draw calls. The original
- * named nodes are kept (the walk rig and other lookups still resolve by name);
- * only the leaf meshes within a same-material group are replaced. A merged mesh
- * is a direct child of the root with an identity transform, its vertices baked
- * into the root's local space. Original geometries and materials are shared and
- * never disposed — only the throwaway per-member clones used to build the merge
- * are. Repeated calls for the same source node are a cheap clone of the cached
- * result. `exclude` reports a mesh to leave entirely untouched (e.g. the leg
- * pivots the walk rig animates).
+ * Named nodes are kept; only leaf meshes within a group are replaced. Original
+ * geometries/materials are shared and never disposed. `exclude` leaves a mesh
+ * untouched (e.g. the animated leg pivots).
  */
 export const bakeStaticModel = (
   source: Object3D,
@@ -77,9 +63,7 @@ export const bakeStaticModel = (
   baked.updateWorldMatrix(true, true);
   const rootInv = new Matrix4().copy(baked.matrixWorld).invert();
 
-  // Group mergeable meshes by material identity and record, for each, the
-  // transform that bakes it into the root's local space. All world matrices are
-  // read before any mutation, so removing/reparenting meshes later is safe.
+  // All world matrices are read before any mutation.
   const groups = new Map<Material, Mesh[]>();
   const rootSpace = new Map<Mesh, Matrix4>();
   baked.traverse((object) => {

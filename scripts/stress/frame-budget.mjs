@@ -1,13 +1,6 @@
-/**
- * Frame-budget probe: splits frame time into main-thread JS work (longtasks),
- * GL render API time, and the unattributed residual (non-longtask JS plus
- * GPU/present time, which this probe does not measure directly), comparing the
- * running vs paused simulation. The paused number is an upper bound on pure
- * GPU cost — if it's near 60 FPS, the GPU has headroom and the rest is
- * CPU/JS.
- *
- * Usage: node stress/scripts/frame-budget.mjs [--metal]
- */
+/** Frame-budget probe: splits frame time into JS work (longtasks), GL render
+ * time, and the unattributed residual. The paused number is an upper bound on
+ * pure GPU cost. Usage: node stress/scripts/frame-budget.mjs [--metal] */
 import { chromium } from "@playwright/test";
 
 import { ensureStressServer, safeClose, STRESS_URL } from "../stress-server.mjs";
@@ -51,14 +44,8 @@ const probe = async (seconds) =>
       renderCount += 1;
     };
 
-    // Measure rAF callback duration: instrument a probe that runs in the SAME
-    // frame as R3F. We cannot wrap R3F's loop directly, so we measure the gap
-    // between (a) the time the browser hands us the frame and (b) the next
-    // frame, which includes everything. Separately, we count how long the
-    // main thread stays busy by sampling a busy-loop-free marker: the
-    // performance.now() delta across a zero-work rAF tells us only the
-    // browser's own time; so instead we rely on: frame interval - (measured
-    // JS via long tasks is inaccurate) -> use the longtask observer.
+    // R3F's loop can't be wrapped directly, so the probe measures frame
+    // intervals and relies on the longtask observer for main-thread JS.
     const longtasks = [];
     const po = new PerformanceObserver((list) => {
       for (const e of list.getEntries()) longtasks.push(e.duration);
@@ -101,11 +88,7 @@ console.log("\n===== RUNNING SIMULATION =====");
 const running = await probe(8);
 console.log(JSON.stringify(running, null, 2));
 
-// Pause the simulation: the run's live status -> "paused" makes every system
-// early-return, but the renderer keeps drawing the (frozen) scene. The
-// simulation's gates read the world's `RunStatus`, so the pause goes through
-// the debug bridge (which writes the world status and the store mirror); a
-// store-only write would never reach the sim.
+// Pause via the debug bridge: a store-only write would never reach the sim.
 console.log("\n[budget] pausing simulation via the stress debug bridge...");
 const pausedOk = await page.evaluate(() => {
   const gs = window.__stressGameStore?.getState();
@@ -125,9 +108,7 @@ const summary = (r) => ({
   intervalMs: r.intervalMs.toFixed(0),
   jsLongtaskMsPerFrame: (r.longtaskTotalMs / r.frames).toFixed(1),
   glRenderMsPerFrame: r.renderAvgMs.toFixed(1),
-  // Unattributed residual: the longtask counter misses JS that does not
-  // qualify as a long task, so this remainder is a mix of non-longtask main
-  // thread work and GPU/present time — not a GPU measurement by itself.
+  // Residual: a mix of non-longtask main-thread work and GPU/present time.
   unattributedMsPerFrame: (
     r.intervalMs - r.longtaskTotalMs / r.frames - r.renderAvgMs
   ).toFixed(1),

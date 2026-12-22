@@ -8,9 +8,7 @@ import { useGameStore } from "../../../core/stores/useGameStore";
 import { useSettingsStore } from "../../../core/stores/useSettingsStore";
 import { CometStrikeFX, sampleCometIncoming } from "./CometStrikeFX";
 
-// The node test environment has no `window`, so the real `useReducedMotion`
-// (guarded by `typeof window`) would always report false. Mock it with a
-// mutable flag so a test can opt into reduced motion.
+// Mocked with a mutable flag so a test can opt into reduced motion.
 const { reduced } = vi.hoisted(() => ({ reduced: { value: false } }));
 vi.mock("../../../core/hooks/useReducedMotion", () => ({
   useReducedMotion: () => reduced.value,
@@ -19,10 +17,8 @@ vi.mock("../../../core/hooks/useReducedMotion", () => ({
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The test renderer runs in frameloop "never" mode and never advances the
-// THREE clock, so the test drives raw elapsed time by writing to the scene
-// clock directly before each frame (unpaused, so simulation time = raw time
-// and the time scale is 1).
+// The test renderer never advances the THREE clock, so the test writes raw
+// elapsed time directly before each frame.
 let sceneClock: { elapsedTime: number };
 
 const ClockCapture = () => {
@@ -34,8 +30,7 @@ const ClockCapture = () => {
 type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
 const POSITION: [number, number, number] = [4, 6, -2];
-// A non-identity surface-normal orientation (tilted ~30° around X) so the
-// orientation test is meaningful (an identity quaternion would pass trivially).
+// A non-identity orientation so the orientation test is meaningful.
 const QUAT = new Quaternion().setFromUnitVectors(
   new Vector3(0, 1, 0),
   new Vector3(0.5, 0.866, 0).normalize()
@@ -67,9 +62,7 @@ const advanceTo = async (renderer: Renderer, rawTime: number) => {
   });
 };
 
-// The scene graph objects come from RTTR's own three instance (a different
-// module copy than this file's), so `instanceof` against this file's `three`
-// never matches — match by the `.type` string instead.
+// RTTR's three instance differs from this file's, so match by `.type` string.
 type SceneObject = {
   type: string;
   position: { x: number; y: number; z: number };
@@ -98,7 +91,6 @@ const findGroup = (renderer: Renderer): SceneObject => {
   return group!;
 };
 
-// The impact ripple is the only ring mesh (the debris shards are icosahedra).
 const findRipple = (renderer: Renderer): SceneObject => {
   const ring = collect(renderer, "Mesh").find(
     (o) => o.geometry?.type === "RingGeometry"
@@ -136,8 +128,6 @@ describe("CometStrikeFX", () => {
   it("keeps the comet hidden before the first frame (the strike has not started)", async () => {
     const { renderer } = await createHarness();
     try {
-      // The JSX starts the comet's sprites (tail + flame) hidden; no frame
-      // has run yet, so the comet is not on screen.
       expect(collect(renderer, "Sprite").every((s) => !s.visible)).toBe(true);
     } finally {
       renderer.unmount();
@@ -147,33 +137,25 @@ describe("CometStrikeFX", () => {
   it("shows the comet in flight, off the surface, before the impact", async () => {
     const { renderer } = await createHarness();
     try {
-      await advanceTo(renderer, 0); // establish the strike's start time
-      await advanceTo(renderer, 0.6); // ~halfway down the 1.2 s flight
-
-      // The comet head (and tail) are visible and positioned away from the
-      // impact point (in flight, not yet struck): at least one visible sprite
-      // sits off the surface.
+      await advanceTo(renderer, 0);
+      await advanceTo(renderer, 0.6);
       const sprites = collect(renderer, "Sprite");
       expect(
         sprites.some((s) => s.visible && positionMagnitude(s) > 5)
       ).toBe(true);
 
-      // The comet always descends from the sky: mid-flight its head sits
-      // above the impact's local +Y (the surface normal).
+      // Mid-flight the head sits above the impact's local +Y.
       expect(
         sprites.some((s) => s.visible && s.position.y > 1)
       ).toBe(true);
 
-      // The comet's rocky body (a mesh, not a sprite) is also in the sky
-      // mid-flight, off the surface and above the impact's local +Y.
       const meshes = collect(renderer, "Mesh");
       expect(
         meshes.some((m) => m.visible && positionMagnitude(m) > 5)
       ).toBe(true);
       expect(meshes.some((m) => m.visible && m.position.y > 1)).toBe(true);
 
-      // No impact yet: the ripple is still collapsed (its scale, since the
-      // ripple sits at the group's local origin).
+      // No impact yet: the ripple is still collapsed.
       expect(findRipple(renderer).scale.x).toBeLessThanOrEqual(1e-3);
     } finally {
       renderer.unmount();
@@ -192,15 +174,10 @@ describe("CometStrikeFX", () => {
       await advanceTo(renderer, 1.0); // still in flight
       expect(impacts).toBe(0);
 
-      // Just past the 1.2 s flight: the comet reaches the surface.
       await advanceTo(renderer, 1.21);
       expect(impacts).toBe(1);
-      // The ripple is no longer collapsed (it grows via scale from the
-      // group's local origin).
       expect(findRipple(renderer).scale.x).toBeGreaterThan(0);
 
-      // A bit later the scorch has opened up and a sprite sits at the impact
-      // point (the fireball / the striking head).
       await advanceTo(renderer, 1.35);
       expect(findRipple(renderer).scale.x).toBeGreaterThan(0.1);
       const atImpact = collect(renderer, "Sprite").some(
@@ -208,7 +185,6 @@ describe("CometStrikeFX", () => {
       );
       expect(atImpact).toBe(true);
 
-      // A later frame does not fire the impact again.
       await advanceTo(renderer, 1.6);
       expect(impacts).toBe(1);
     } finally {
@@ -228,11 +204,9 @@ describe("CometStrikeFX", () => {
       await advanceTo(renderer, 1.6); // flight + most of the impact
       expect(completed).toBe(0);
 
-      // Past the 1.7 s total (1.2 flight + 0.5 impact) the effect is done.
       await advanceTo(renderer, 1.75);
       expect(completed).toBe(1);
 
-      // No further completions after it has already fired.
       await advanceTo(renderer, 2.5);
       expect(completed).toBe(1);
     } finally {
@@ -241,10 +215,7 @@ describe("CometStrikeFX", () => {
   });
 
   it("still reveals (onImpact) when a single frame jumps straight past the impact window", async () => {
-    // A large delta (e.g. the tab was throttled, then resumed) can advance the
-    // strike straight to completion in one frame, skipping the 1.2–1.7 s impact
-    // window. onImpact must still fire exactly once (or the portal stays hidden
-    // for the whole run) before the strike completes.
+    // A large delta can skip the impact window; onImpact must still fire once.
     let impacts = 0;
     let completed = 0;
     const { renderer } = await createHarness({
@@ -284,12 +255,9 @@ describe("CometStrikeFX", () => {
       await advanceTo(renderer, 0);
       await advanceTo(renderer, 0.6); // where the comet would be in flight
 
-      // No comet (no visible sprite) — the descent is skipped.
       expect(collect(renderer, "Sprite").every((s) => !s.visible)).toBe(true);
       expect(impacts).toBe(0);
 
-      // The impact still happens (a brief flash marks where the portal opens),
-      // firing onImpact and then completing.
       await advanceTo(renderer, 1.21);
       expect(impacts).toBe(1);
       await advanceTo(renderer, 1.75);
@@ -300,9 +268,7 @@ describe("CometStrikeFX", () => {
   });
 
   it("samples a skyward incoming direction per strike", () => {
-    // Every strike's comet comes in from the sky: unit length, with a
-    // healthy upward (surface-normal) component, so the comets of a level
-    // read as falling from different places rather than one fixed corner.
+    // Every strike's comet comes in from the sky with a healthy upward component.
     let maxY = 0;
     for (let i = 0; i < 50; i += 1) {
       const dir = sampleCometIncoming();
@@ -310,7 +276,6 @@ describe("CometStrikeFX", () => {
       expect(dir.y).toBeGreaterThan(0.3);
       maxY = Math.max(maxY, dir.y);
     }
-    // The dive angle is sampled within the window (not pinned to one value).
     expect(maxY).toBeLessThan(0.61);
   });
 });

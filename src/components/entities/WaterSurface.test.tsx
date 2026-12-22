@@ -12,8 +12,7 @@ import { tileToWorldCoordinate } from "../../utils/levelEditor";
 import { WATER_VARIANTS } from "../../utils/tileOccupancy";
 import { WaterSurface } from "./WaterSurface";
 
-// The tile reads its palette from CSS custom properties, which require a DOM;
-// the node test environment has none, so stub a constant colour.
+// CSS custom properties need a DOM; the node test environment has none.
 vi.mock("../ui/lib/cssUtils", () => ({
   getCssColorValue: () => "#00ff00",
 }));
@@ -26,21 +25,17 @@ type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 const gridSize = 20;
 const tileSize = 1;
 const pathYOffset = 0.05;
-// The water top recess below the flush shore: the top face sits at the
-// middle of the swell, 0.025 below the land surface.
+// Water top recess below the flush shore (mid-swell).
 const waterTopDepth = 0.025;
 const gridX = 10;
 const gridZ = 9;
-// A partial variant (corner-nw): the water is the quarter at the inner corner,
-// the land the remaining pentagon.
+// Partial variant: water is the inner corner quarter, land the rest.
 const partialVariantCode = WATER_VARIANTS.indexOf("corner-nw");
 
 const setupStores = () => {
   useGameStore.setState({ tileSize, pathYOffset });
   useLevelEditorStore.setState({ hoveredTile: null });
-  // The tile reads the level's statics from the world's `IsLevel` entity now
-  // (the simulation and the view read the same source), so the test spawns
-  // the level entity with the grid size it needs.
+  // The tile reads statics from the world's `IsLevel` entity.
   levelActions(testWorld).spawnLevelEntity({
     run: 1,
     gridSize,
@@ -72,10 +67,8 @@ const findGroup = (renderer: Renderer): Group | null =>
     .map((node) => node.instance as Group)
     .find((g) => g.children.length === 2) ?? null;
 
-// The mesh centre of the full-tile slab: the sphere surface point at the tile
-// cell, recessed by the full path height (the top face is at the mid-swell
-// level, pathYOffset/2 below the surface, and the slab is a full pathYOffset
-// tall, so its centre is pathYOffset/2 further below that).
+// Mesh centre of the full-tile slab: the surface point recessed by
+// waterTopDepth + pathYOffset / 2.
 const expectedSlabCenter = () => {
   const worldX = tileToWorldCoordinate(gridX, gridSize, tileSize);
   const worldZ = tileToWorldCoordinate(gridZ, gridSize, tileSize);
@@ -104,14 +97,12 @@ describe("WaterSurface", () => {
       expect(meshes).toHaveLength(1);
 
       const mesh = meshes[0];
-      // The full-tile slab is a box at tile size and the full path height,
-      // subdivided on the top face so the idle ripple has vertices to swell.
+      // The top face is subdivided so the idle ripple has vertices to swell.
       expect(mesh.geometry.type).toBe("BoxGeometry");
       expect((mesh.geometry as BoxGeometry).parameters.width).toBe(tileSize);
       expect((mesh.geometry as BoxGeometry).parameters.height).toBe(pathYOffset);
 
-      // The slab sits on the sphere at the tile's cell, recessed so the top
-      // face (the water surface) is mid-swell below the flush shore.
+      // The slab sits recessed so the top face is mid-swell below the shore.
       expect(mesh.position.distanceTo(expectedSlabCenter())).toBeLessThan(1e-6);
     } finally {
       await renderer.unmount();
@@ -139,16 +130,13 @@ describe("WaterSurface", () => {
       const meshes = getMeshes(renderer);
       expect(meshes).toHaveLength(2);
 
-      // In the group's local frame the water slab sits at the group origin
-      // (the mid-swell level); the dry land slab rides up by WATER_TOP_DEPTH
-      // (the water's recess below the flush shore) so its top face — a slab
-      // half-height above its own origin — lands exactly on the land surface.
+      // The water slab sits at the group origin; the dry land slab rides up by
+      // waterTopDepth so its top face lands on the land surface.
       const positions = meshes.map((m) => m.position.y).sort((a, b) => a - b);
       expect(positions[0]).toBeCloseTo(0, 10);
       expect(positions[1]).toBeCloseTo(waterTopDepth, 10);
 
-      // The wet slab carries the per-tile animated water material (not a
-      // shared standard material); the dry slab the seeded regolith.
+      // The wet slab carries the per-tile animated water material.
       const water = meshes.find((m) => m.position.y <= 0)!;
       expect((water.material as MeshStandardMaterial).type).toBe("MeshStandardMaterial");
     } finally {
@@ -170,8 +158,7 @@ describe("WaterSurface", () => {
     );
 
     try {
-      // Hovered + placeable: a single full-tile slab carrying the shared
-      // can-place tint (no per-tile animated water while highlighted).
+      // Hovered + placeable: a single slab carrying the shared can-place tint.
       const meshes = getMeshes(renderer);
       expect(meshes).toHaveLength(1);
       const tint = meshes[0].material as MeshStandardMaterial;
@@ -215,8 +202,7 @@ describe("WaterSurface", () => {
     try {
       const meshes = getMeshes(renderer);
       expect(meshes).toHaveLength(2);
-      // Both halves carry a highlight tint (no animated water while the
-      // whole tile is highlighted), so the tile reads as one unit.
+      // Both halves carry a highlight tint so the tile reads as one unit.
       for (const m of meshes) {
         expect((m.material as MeshStandardMaterial).emissiveIntensity).toBeGreaterThan(0);
       }
@@ -252,8 +238,6 @@ describe("WaterSurface", () => {
     );
 
     try {
-      // The hovered tile shows the tint; the neighbouring (unhovered) tile
-      // keeps its per-tile animated water surface.
       const hovered = getMeshes(renderer)[0].material;
       const other = getMeshes(rendererOther)[0].material;
       expect(
@@ -286,8 +270,7 @@ describe("WaterSurface", () => {
     try {
       const a = getMeshes(renderer)[0].material;
       const b = getMeshes(renderer2)[0].material;
-      // Two idle water tiles: each owns its animated material instance (the
-      // per-tile rippling surface is not shared).
+      // Each idle water tile owns its animated material instance.
       expect(a).not.toBe(b);
     } finally {
       await renderer.unmount();

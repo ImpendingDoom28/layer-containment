@@ -1,12 +1,7 @@
 import type { PathWaypoint, WaterVariant } from "../core/types/game";
 import { isGridTileOnPath } from "./pathUtils";
 
-/**
- * Fixed order of water footprints; the array index is the `waterVariant` mask
- * code (0 = `full`, the plain full-tile water). Keeping one order here and in
- * `getWaterVariantSlabs`'s footprints means a mask code maps straight to the
- * matching geometry.
- */
+/** Fixed order of water footprints; the index is the `waterVariant` mask code. */
 export const WATER_VARIANTS: WaterVariant[] = [
   "full",
   "half-n",
@@ -22,18 +17,7 @@ export const WATER_VARIANTS: WaterVariant[] = [
 export const waterVariantCode = (variant: WaterVariant): number =>
   WATER_VARIANTS.indexOf(variant);
 
-/**
- * Per-tile path/water/canyon occupancy for a level, as flat bitmask arrays.
- *
- * `water`, `canyon`, and `onPath` are indexed by `gridZ * gridSize + gridX`
- * (1 = occupied, 0 = free). `waterVariant` stores each water tile's footprint
- * code (`WATER_VARIANTS` index; 0 = full), so `Tile` can draw partial
- * water/land slabs for the 9-tile scheme. Both `Grid` and
- * `PlanetTileDecorations` need exactly this information for every tile;
- * hoisting the computation to a single memo (see `useTileOccupancyMasks`)
- * lets them share one pass over the level data instead of each running their
- * own grid loop.
- */
+/** Per-tile occupancy bitmask arrays; `waterVariant` stores each tile's footprint code. */
 export type TileOccupancyMasks = {
   gridSize: number;
   water: Uint8Array;
@@ -52,15 +36,7 @@ export type TileOccupancyParams = {
   canyons: { gridX: number; gridZ: number }[];
 };
 
-/**
- * Build the occupancy masks once for a level.
- *
- * The path test is expensive per tile on first touch (O(waypoints * segments))
- * but is WeakMap-cached by `isGridTileOnPath` on the `pathWaypoints` array
- * identity, so a level reload (new array) rebuilds the cache and the masks
- * are computed once per level load, never per frame. Water uses a direct
- * index write (O(1) per body) instead of an O(waters) `Array.some` per tile.
- */
+/** The path test is WeakMap-cached, so the masks are computed once per level load. */
 export const computeTileOccupancyMasks = (
   params: TileOccupancyParams
 ): TileOccupancyMasks => {

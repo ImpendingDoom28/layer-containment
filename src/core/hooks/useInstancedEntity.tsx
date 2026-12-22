@@ -17,13 +17,9 @@ import {
   InstanceSlot,
 } from "../../utils/InstancedPool";
 
-// Idle slots must be hidden from their very first frame. The pool's
-// hide-on-acquire/release only governs slots once the per-frame sync sees
-// them, but the <Instances> element can mount long after the hook's
-// one-shot init effect ran (the pools are created in GameSessionSystem,
-// the slots in the scene), so a slot left at the default origin/scale-1
-// renders as a visible white instance. The same transform the pool's
-// `release` applies keeps every idle slot degenerate until acquired.
+// Idle slots must be hidden from their first frame: the <Instances> element
+// can mount long after the hook's init effect ran, so a slot left at the
+// default origin/scale-1 would render as a visible white instance.
 const HIDDEN_SLOT_POSITION: [number, number, number] = [0, -10000, 0];
 
 type InstanceSlotsProps = {
@@ -53,11 +49,7 @@ export type UseInstancedEntityConfig = {
   defaultColor: string;
   instancesContent: ReactNode;
   frustumCulled?: boolean;
-  /**
-   * Whether the pooled `InstancedMesh` writes to the shadow map. drei
-   * spreads this onto the underlying `<instancedMesh>`, so the whole pool
-   * casts (or does not) in the shadow pass with a single draw call.
-   */
+  /** Whether the pooled `InstancedMesh` writes to the shadow map. */
   castShadow?: boolean;
 };
 

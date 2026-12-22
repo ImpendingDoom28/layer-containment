@@ -17,21 +17,11 @@ const EMPTY_COUNTERS = createEmptyQuestCounters();
 export type QuestsSnapshot = {
   /** The level's declarative quest definitions (static level data). */
   quests: QuestConfig[];
-  /**
-   * The run's live counters, folded each frame by the quest system. Empty
-   * (not `null`) when no run is active, so the view treats the menu and a
-   * live run uniformly — the per-run `IsQuests` entity is gone, but the
-   * level's configs (and its quests) may still be on the `IsLevel` entity.
-   */
+  /** The run's live counters. Empty (not `null`) when no run is active. */
   counters: QuestCountersData;
 };
 
-/**
- * Reads the level's quest configs (on the `IsLevel` entity) and the run's
- * live counters (on the per-run `IsQuests` entity) for the HUD. Re-renders
- * when the quest system folds a new counters value (`useTrait` tracks the
- * koota change signal).
- */
+// Reads the level's quest configs and the run's live counters for the HUD.
 export const useQuests = (): QuestsSnapshot => {
   const level = useQueryFirst(IsLevel);
   const quests = useTrait(level, LevelQuests) ?? [];

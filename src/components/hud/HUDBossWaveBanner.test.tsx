@@ -37,16 +37,14 @@ const BOSS: BossConfig = {
 const setBoss = (boss: BossConfig | null): void => {
   const level = testWorld.queryFirst(IsLevel);
   if (!level) {
-    // Spawn with the trait inline (the level entity always carries it); a
-    // tag-only spawn leaves the AoS store unallocated, so it cannot be set.
+    // A tag-only spawn leaves the AoS store unallocated, so it cannot be set.
     testWorld.spawn(IsLevel, LevelBoss(boss));
   } else {
     level.set(LevelBoss, boss);
   }
 };
 
-// Starts a new wave: a fresh `IsWave` entity per wave (the previous one is
-// destroyed at the wave's end), mirroring `startWave` in production.
+// Mirrors `startWave` in production: a fresh `IsWave` entity per wave.
 const startWave = (waveNumber: number): void => {
   for (const entity of testWorld.query(IsWave)) entity.destroy();
   testWorld.spawn(IsWave, WaveProgress({ waveNumber }));
@@ -101,10 +99,8 @@ describe("HUDBossWaveBanner", () => {
 
     act(() => startWave(4));
     expect(banner()).not.toBeNull();
-    // The banner records the announcement on the wave entity.
     expect(testWorld.queryFirst(IsWave)?.has(BossWaveAnnounced)).toBe(true);
 
-    // The banner hides itself after the animation duration.
     act(() => {
       vi.advanceTimersByTime(2600);
     });
@@ -117,9 +113,8 @@ describe("HUDBossWaveBanner", () => {
     mount();
     expect(banner()).not.toBeNull();
 
-    // The game menu unmounts and remounts this component while the wave is
-    // still active: the "already announced" memory is on the wave entity, so
-    // the banner must not flash again for the same wave.
+    // The "already announced" memory is on the wave entity, so the banner
+    // must not flash again for the same wave.
     act(() => {
       root.unmount();
     });
@@ -137,8 +132,7 @@ describe("HUDBossWaveBanner", () => {
     });
     expect(banner()).toBeNull();
 
-    // Wave 4 ends (its entity is destroyed) and wave 8 starts: a new `IsWave`
-    // entity without the flag, so the banner announces again.
+    // A fresh `IsWave` entity without the flag, so the banner announces again.
     act(() => startWave(8));
     expect(banner()).not.toBeNull();
   });

@@ -22,17 +22,8 @@ export type FrameStats = {
   windowProgSum: number;
   /** True once the 30s window has elapsed; freezes the averages until restart. */
   windowDone: boolean;
-  /**
-   * True once every required 3D model has *settled* (loaded or failed) after
-   * the shared load promise resolved. Until then the run is still "loading"
-   * and must not be reported as valid or measured.
-   */
+  /** True once every required 3D model has settled (loaded or failed). */
   modelsSettled: boolean;
-  /**
-   * True only when every model settled to a loaded parse (the 15s cap on the
-   * shared promise absorbs failures, so it is checked separately). A run that
-   * settles on primitive fallbacks is not a valid baseline and its average
-   * window is skipped. Both are exposed on the overlay for the tests.
-   */
+  /** True only when every model settled to a loaded parse. */
   runValid: boolean;
 };

@@ -39,7 +39,7 @@ import { HUDGameOver } from "./HUDGameOver";
 (globalThis as unknown as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] =
   true;
 
-// Load the locale so `t()` resolves real strings instead of raw keys.
+// Load the locale so `t()` resolves real strings.
 void i18n;
 
 const makeTowerConfig = (id: TowerType, name: string): TowerConfig =>
@@ -127,14 +127,9 @@ const terminalCounters = (
   ...overrides,
 });
 
-// The quest config (level data) and the live counters (per-run data) live on
-// the world now, so the test seeds the `testWorld` and reads the component off
-// it (mirrors `HUDQuests.test.tsx`).
 const setQuestConfig = (quests: QuestConfig[]): void => {
   const level = testWorld.queryFirst(IsLevel);
   if (!level) {
-    // Spawn with the trait inline (the level entity always carries it); a
-    // tag-only spawn leaves the AoS store unallocated, so it cannot be set.
     testWorld.spawn(IsLevel, LevelQuests(quests));
   } else {
     level.set(LevelQuests, quests);
@@ -153,13 +148,8 @@ const clearWorld = (): void => {
   for (const entity of testWorld.query(IsRun)) entity.destroy();
 };
 
-// The run's wave counter lives on the `IsRun` entity now (the wave system
-// and the wave actions read/write it from the world), so the test seeds it
-// the way `runActions.startRun` does.
 const setRunWave = (wave: number): void => {
   let run = testWorld.queryFirst(IsRun);
-  // The wave counter is an AoS trait: spawn it with the entity (a tag-only
-  // spawn leaves the store unallocated, so it cannot be set afterwards).
   if (!run) run = testWorld.spawn(IsRun, WaveCounter());
   run.set(WaveCounter, { currentWave: wave });
 };
@@ -255,17 +245,13 @@ describe("HUDGameOver", () => {
     const overlay = container.querySelector("[data-game-camera-block]");
     expect(overlay).not.toBeNull();
 
-    // Total Earned value is present (i18n resolves the real label).
     expect(overlay!.textContent).toContain("Total Earned");
     expect(overlay!.textContent).toContain("123");
 
-    // Only the tower types that did something appear.
     expect(overlay!.textContent).toContain("Basic Tower");
     expect(overlay!.textContent).toContain("Laser Tower");
-    // Relay was never used, so it is excluded.
     expect(overlay!.textContent).not.toContain("Relay Tower");
 
-    // Table shows damage / spent / kills for the active types.
     expect(overlay!.textContent).toContain("50");
     expect(overlay!.textContent).toContain("100");
   });
@@ -276,7 +262,6 @@ describe("HUDGameOver", () => {
 
     const overlay = container.querySelector("[data-game-camera-block]");
     expect(overlay).not.toBeNull();
-    // The header + final money still render, but there is no table.
     expect(overlay!.querySelector("table")).toBeNull();
   });
 
@@ -289,7 +274,6 @@ describe("HUDGameOver", () => {
       button.textContent?.includes("Next Level")
     );
     expect(nextButton).not.toBeUndefined();
-    // "Play Again" is still present alongside it.
     const playAgain = [...overlay.querySelectorAll("button")].find((button) =>
       button.textContent?.includes("Play Again")
     );
@@ -397,11 +381,9 @@ describe("HUDGameOver", () => {
     });
     mountOverlay(statsWithUsage(), "gameOver");
     const overlay = container.querySelector("[data-game-camera-block]")!;
-    // The content box carries the enlarged width classes.
     const content = overlay.firstElementChild as HTMLElement;
     expect(content.className).toContain("max-w-xl");
     expect(content.className).toContain("md:max-w-2xl");
-    // ...and the quest summary still renders inside it.
     expect(overlay.querySelector('[data-testid="quests-list"]')).not.toBeNull();
   });
 });

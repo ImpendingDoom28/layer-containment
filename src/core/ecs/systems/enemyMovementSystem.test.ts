@@ -23,12 +23,7 @@ const path: PathWaypoint[][] = [
   ],
 ];
 
-/**
- * Publishes a level entity on `testWorld` (replacing any previous one): the
- * movement system reads its paths and the planet radius from the entity, so a
- * test with a custom path re-spawns the level rather than passing the path
- * in as an option.
- */
+// Publishes a level entity on `testWorld`.
 const spawnLevel = (pathWaypoints: PathWaypoint[][], radius = 50): void =>
   levelActions(testWorld).spawnLevelEntity({
     run: 1,
@@ -76,7 +71,7 @@ const defaultOptions = (): TestOptions => ({
   onEnemyReachEnd: vi.fn(),
 });
 
-/** Entity helpers: all traits are always present on spawned enemies. */
+/** Entity helpers. */
 const stateOf = (entity: Entity) => entity.get(EnemyState)!;
 const motionOf = (entity: Entity) => entity.get(EnemyMotion)!;
 const positionOf = (entity: Entity) => entity.get(Position)!;
@@ -105,8 +100,6 @@ describe("enemyMovementSystem", () => {
   it("advances an enemy along the path and writes hot motion", () => {
     const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
-    // speed 10 on the 10-unit path, delta 0.2 -> 2 world units of travel,
-    // which is 0.2 of the path's fraction
     run(0.2, 0);
 
     const motion = motionOf(entity);
@@ -125,7 +118,6 @@ describe("enemyMovementSystem", () => {
     const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
     entity.add(EnemySlow({ multiplier: 0.5, until: 100 }));
 
-    // effective speed = 10 * 0.5 = 5 -> 1 world unit of travel -> progress 0.1
     run(0.2, 0);
 
     expect(motionOf(entity).pathProgress).toBeCloseTo(0.1);
@@ -141,7 +133,6 @@ describe("enemyMovementSystem", () => {
     const entity = enemyActions(testWorld).spawnEnemy(phantom(1));
     entity.set(EnemyPhase, { isPhased: true, nextTransitionAt: 100 });
 
-    // effective speed = 1.6 * 1.5 = 2.4 -> 0.48 world units of travel.
     run(0.2, 4);
 
     expect(positionOf(entity).x).toBeCloseTo(0.48, 5);
@@ -152,7 +143,6 @@ describe("enemyMovementSystem", () => {
     entity.add(EnemySlow({ multiplier: 0.5, until: 100 }));
     entity.set(EnemyPhase, { isPhased: true, nextTransitionAt: 100 });
 
-    // effective speed = 1.6 * 0.5 * 1.5 = 1.2 -> 0.24 world units.
     run(0.2, 4);
 
     expect(positionOf(entity).x).toBeCloseTo(0.24, 5);
@@ -162,16 +152,12 @@ describe("enemyMovementSystem", () => {
     const entity = enemyActions(testWorld).spawnEnemy(phantom(1));
     entity.set(EnemyPhase, { isPhased: false, nextTransitionAt: 100 });
 
-    // effective speed = 1.6 -> 0.32 world units of travel.
     run(0.2, 1);
 
     expect(positionOf(entity).x).toBeCloseTo(0.32, 5);
   });
 
   it("moves at the same world-space speed on a longer path", () => {
-    // 40-unit path: speed 10, delta 0.2 -> still 2 world units of travel,
-    // but only 0.05 of the path's fraction (the old divisor-based math
-    // moved 2x as far in world space on this path).
     const longPath: PathWaypoint[][] = [
       [
         { x: 0, y: 0, z: 0 },
@@ -193,10 +179,8 @@ describe("enemyMovementSystem", () => {
     // effectiveTime 0.2 > until 0.1 -> the slow no longer applies.
     run(0.2, 0.2);
 
-    // The movement system only reads the slow state; removing expired slows
-    // is the ApplySlowSystem's job. It moves at full speed this frame.
+    // The movement system only reads the slow state.
     expect(entity.get(EnemySlow)).toEqual({ multiplier: 0.5, until: 0.1 });
-    // The enemy still moved this frame, at full speed.
     expect(motionOf(entity).pathProgress).toBeCloseTo(0.2);
   });
 
@@ -211,7 +195,6 @@ describe("enemyMovementSystem", () => {
 
     unsubscribe();
     expect(coldEvents).toBe(0);
-    // Motion was still advanced.
     expect(motionOf(entity).pathProgress).toBeCloseTo(0.2);
   });
 
@@ -221,7 +204,7 @@ describe("enemyMovementSystem", () => {
       makeEnemy(1, { pathProgress: 0.98, x: 9.8 })
     );
 
-    // Frame 1: 0.98 + 0.1 = 1.08 >= 0.99 -> reached end.
+    // Frame 1: 0.98 + 0.1 >= 0.99 -> reached end.
     run(0.2, 0, options);
 
     const motion = motionOf(entity);
@@ -233,8 +216,7 @@ describe("enemyMovementSystem", () => {
     expect(options.onEnemyReachEnd).toHaveBeenCalledWith(1);
     expect(countEndRequests()).toBe(1);
 
-    // Frame 2 (entity still alive, no removal in this test):
-    // the one-shot guard prevents re-firing.
+    // Frame 2: the one-shot guard prevents re-firing.
     run(0.2, 0.2, options);
     expect(options.onEnemyReachEnd).toHaveBeenCalledTimes(1);
     expect(countEndRequests()).toBe(1);
@@ -257,7 +239,7 @@ describe("enemyMovementSystem", () => {
     expect(getEnemySnapshots(testWorld)).toHaveLength(0);
     expect(removalSpy).toHaveBeenCalledTimes(1);
 
-    // Subsequent frames are no-ops (no enemies left).
+    // Subsequent frames are no-ops.
     expect(() => run(0.2, 0.2, options)).not.toThrow();
   });
 
@@ -275,14 +257,13 @@ describe("enemyMovementSystem", () => {
   it("keeps the facing aligned to the direction of travel", () => {
     const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
-    // The straight +X path: the facing follows the segment direction.
     run(0.2, 0);
     expect(facingOf(entity).x).toBeCloseTo(1);
     expect(facingOf(entity).z).toBeCloseTo(0);
   });
 
   it("turns the facing when an enemy rounds a corner", () => {
-    const L = Math.hypot(4, 4); // each leg is a unit vector (4/√32 ≈ 0.707)
+    const L = Math.hypot(4, 4);
     const corneredPath: PathWaypoint[][] = [
       [
         { x: 0, y: 0, z: 0 },
@@ -293,16 +274,14 @@ describe("enemyMovementSystem", () => {
     spawnLevel(corneredPath);
     const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
-    // First segment direction is (+4, +4)/√32.
     run(0.02, 0);
     expect(facingOf(entity).x).toBeCloseTo(4 / L);
     expect(facingOf(entity).z).toBeCloseTo(4 / L);
 
-    // Force the enemy just past the corner (the corner sits at progress 0.5).
+    // Force the enemy just past the corner.
     entity.set(EnemyMotion, { ...motionOf(entity), pathProgress: 0.55 });
     run(0.02, 0.02);
 
-    // Second segment direction is (-4, +4)/√32.
     expect(facingOf(entity).x).toBeCloseTo(-4 / L);
     expect(facingOf(entity).z).toBeCloseTo(4 / L);
   });
@@ -326,8 +305,7 @@ describe("enemyMovementSystem", () => {
 
   it("holds an enemy in place while a path-swap telegraph is in flight", () => {
     const entity = enemyActions(testWorld).spawnEnemy(makeEnemy(1));
-    // A pending cross: the jump fires at t = 1, so the enemy stands still until
-    // then (and would otherwise keep walking).
+    // A pending cross: the jump fires at t = 1, so the enemy stands still.
     entity.add(
       PathSwap({ swaps: [], nextSwap: 0, telegraphReadyAt: 1, lastCrossAt: 0 })
     );

@@ -29,16 +29,13 @@ import { useGameStore } from "./useGameStore";
 
 type LevelStoreState = {
   isLevelConfigLoaded: boolean;
-  /** Set when loading the level config failed; the UI shows an error with a retry. */
+  /** Set when the level config load failed; the UI shows an error with a retry. */
   levelLoadError: string | null;
   /** Bumped on retry to restart a failed level load. */
   levelLoadRetryToken: number;
   /**
-   * The id of the level load currently in progress (a new run, a restart, or
-   * the main menu loading its ambient level). Monotonic — it is never reset
-   * by `resetLevelState` — so the scene's `CometStrike` orchestrator can tell
-   * a fresh load from a stale one and every load gets a unique id (a restart
-   * replays the comet reveal even on the same level).
+   * Id of the in-progress load. Monotonic — never reset by `resetLevelState` — so
+   * `CometStrike` can tell a fresh load from a stale one.
    */
   levelEnterRun: number;
 };
@@ -56,9 +53,8 @@ type LevelStoreActions = {
 };
 
 /**
- * The difficulty-transformed runtime slice the game session publishes alongside
- * the level config: the scaled enemy/upgrade catalogs and the full-refund
- * flag. Absent = the raw game config (the ambient/testing/stress load paths).
+ * Difficulty-transformed runtime slice published alongside the level config.
+ * Absent = the raw game config (ambient/testing/stress load paths).
  */
 export type LevelRuntimeConfig = {
   enemyTypes: Record<EnemyType, EnemyConfig>;
@@ -114,22 +110,15 @@ export const useLevelStore = create<LevelStore>((set) => ({
       enemyWeights,
     } = levelData;
 
-    // The difficulty transform (the game session's `startRun` passes the
-    // scaled catalogs as `runtime`) replaces the raw game config for this run;
-    // the ambient/testing/stress load paths leave `runtime` undefined and
-    // publish the raw config.
+    // The difficulty transform replaces the raw game config for this run.
     const enemyTypes = runtime?.enemyTypes ?? baseEnemyTypes;
     const enemyUpgrades = runtime?.enemyUpgrades ?? baseEnemyUpgrades;
-    // Hard disables the build-phase full refund: the full-refund tag is gated
-    // on this flag (the sell action reads it from the world).
+    // The full-refund tag is gated on this flag (the sell action reads it from the world).
     const fullRefund = runtime?.fullRefund ?? true;
 
     const gridOffset = getLevelGridOffset(gridSize, tileSize);
-    // Bake a bridge elevation into any path that crosses a canyon (flush) or
-    // open water (raised). This is the single point of change: enemies
-    // (position.y = waypoint.y), tower aiming (targetPathPos.y), and the path
-    // strip render (yBase + pathYOffset) all read these waypoints, so they all
-    // follow the bridge height automatically.
+    // Single point of change for bridge elevation: enemies, tower aiming, and the
+    // path strip all read these waypoints, so they follow automatically.
     const pathWaypoints = buildCanyonBridgePaths(
       rawPathWaypoints,
       levelData.canyons ?? [],
@@ -141,10 +130,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
     const tower = towerActions(world);
 
     actions.clearAllEnemies();
-    // A fresh level load replaces the run's towers: the previous run's
-    // entities are destroyed (koota sweeps the Targeting relation pairs in
-    // both directions), then the level's pre-placed towers are spawned as
-    // `IsTower` entities.
     tower.clearAllTowers();
 
     const levelBuildings = buildings.map((building) =>
@@ -155,9 +140,8 @@ export const useLevelStore = create<LevelStore>((set) => ({
       withRecalculatedWaterCoordinates(water, levelData.gridSize, tileSize)
     );
 
-    // Static blockage is baked here, once per load: paths, water, canyons and
-    // buildings never change during play, so the per-tile placement checks
-    // (tower placement, the placement overlay) read precomputed masks.
+    // Static blockage baked once per load: paths, water, canyons and buildings never
+    // change during play, so placement checks read precomputed masks.
     const tileBlockage = createTileBlockage({
       gridSize,
       gridOffset,
@@ -169,15 +153,9 @@ export const useLevelStore = create<LevelStore>((set) => ({
       canyons: levelData.canyons ?? [],
     });
 
-    // The level's static data is published as a single world entity so the
-    // simulation AND the view read it from the world (paths, grid radius, wave
-    // plan, boss, LOS buildings, waters, canyons, blockage) — the pipeline
-    // becomes portable to a plain `testWorld`, and the store keeps no mirror of
-    // any of it. The load's `run` id (the monotonic counter the store bumps
-    // below) is stamped here too, so the world-side comet-reveal gate can match
-    // a reveal's `run` against the current load. It must exist before any
-    // enemy spawns: `spawnEnemy` derives each enemy's initial facing (the
-    // direction along the path) from the level entity's waypoints.
+    // Published as a single world entity so the simulation AND the view read it from
+    // the world (the pipeline stays portable to a plain `testWorld`). Must exist
+    // before any enemy spawns: `spawnEnemy` derives the initial facing from its waypoints.
     const levelRun = useLevelStore.getState().levelEnterRun + 1;
     levelActions(world).spawnLevelEntity({
       run: levelRun,
@@ -197,12 +175,8 @@ export const useLevelStore = create<LevelStore>((set) => ({
       projectiles,
       quests: quests ?? [],
     });
-    // The game config's runtime-facing data (tower/enemy catalogs, tile size,
-    // sell multiplier) is published onto the world here too, so the sim reads
-    // it from there (the wave system's catalog gate, the portal-preview sizes,
-    // the enemy spawner, the combat system). Must run before anything reads
-    // the config traits. The store owns the projection (the ECS core takes the
-    // config as a parameter instead of reading the store itself).
+    // Must run before anything reads the config traits. The store owns the projection
+    // (the ECS core takes the config as a parameter instead of reading the store).
     publishGameConfigToWorld(world, {
       towerTypes,
       enemyTypes,
@@ -224,14 +198,9 @@ export const useLevelStore = create<LevelStore>((set) => ({
       actions.spawnEnemy(enemy);
     }
 
-    // The level's pre-placed towers are spawned as `IsTower` entities: the
-    // world x/z come from the level config, the grid cell is the placement
-    // occupancy. Pre-placed towers were not placed in the current build
-    // phase, so they sell at the standard fraction (no `PlacedBetweenWaves`).
+    // Pre-placed towers sell at the standard fraction (no `PlacedBetweenWaves`).
     for (const cfgTower of towers) {
       if (!towerTypes[cfgTower.type]) continue;
-      // The level config carries the tower's world coordinates (baked at
-      // authoring time); the grid cell is the placement-occupancy key.
       tower.spawnTower(
         cfgTower.id,
         cfgTower.type,
@@ -243,27 +212,12 @@ export const useLevelStore = create<LevelStore>((set) => ({
       );
     }
 
-    // Each spawn portal is a path's first waypoint; a path with no waypoints
-    // (the schema allows an empty inner array) has no portal, so skip it rather
-    // than index at `[0]`.
+    // A path with no waypoints (the schema allows an empty inner array) has no portal.
     const portalPositions = pathWaypoints
       .filter((path) => path.length > 0)
       .map((path) => ({ x: path[0].x, z: path[0].z }));
 
-    // A fresh level load gets a unique id (the monotonic counter) and raises
-    // the `LEVEL_ENTERED` event so the scene's `CometStrike` orchestrator —
-    // which is subscribed for the whole time the scene is mounted — plays its
-    // one-shot load comet. The event carries the portals' flat-field
-    // positions; the scene maps them onto the planet surface itself. A scene
-    // that mounts *after* this load (the game flow) re-arms the strike on
-    // mount from the world's `CometReveal` (a `null` or other-run armed reveal) and skips
-    // one that has already completed. The level's declarative quests were
-    // stamped onto the `IsLevel` entity with the rest of the static level
-    // data; the run's live counters live on the per-run `IsQuests` entity.
-
-    // The store keeps only the load's lifecycle flags (the view's loading gate
-    // and the retry/error UI); every piece of level data now lives on the
-    // `IsLevel` entity above, so nothing else is mirrored here.
+    // The store keeps only the load's lifecycle flags; all level data lives on `IsLevel`.
     set((state) => ({
       isLevelConfigLoaded: true,
       levelEnterRun: state.levelEnterRun + 1,
@@ -280,9 +234,8 @@ export const useLevelStore = create<LevelStore>((set) => ({
   },
 
   retryLevelLoad: () => {
-    // Clearing the error re-arms the level system's load effect (it skips
-    // when `levelLoadError` is set); the token bump covers the edge case of
-    // retrying while the previous attempt is still in flight.
+    // Clearing the error re-arms the load effect; the token bump covers retrying while
+    // the previous attempt is still in flight.
     set((state) => ({
       levelLoadError: null,
       levelLoadRetryToken: state.levelLoadRetryToken + 1,
@@ -291,31 +244,21 @@ export const useLevelStore = create<LevelStore>((set) => ({
 
   resetLevelState: (world) => {
     enemyActions(world).clearAllEnemies();
-    // A splitter killed moments before the reset leaves a pending splitRequest
-    // behind; clear it so the new level does not spawn its children.
+    // A splitter killed moments before the reset leaves a pending splitRequest behind.
     for (const entity of world.query(splitRequest)) {
       if (entity.isAlive()) entity.destroy();
     }
-    // The reset also clears the run's towers: the view reads the world, so
-    // leaving the entities behind would show the previous run's towers until
-    // the next load replaces them.
+    // Leaving towers behind would show the previous run's until the next load.
     towerActions(world).clearAllTowers();
-    // The level entity is torn down with the level (the next load spawns a
-    // fresh one): leaving it would let the pipeline read stale paths / waves
-    // for a level that is no longer loaded.
+    // Leaving it would let the pipeline read stale paths/waves for a level no longer loaded.
     levelActions(world).removeLevelEntity();
-    // The wave system's derived view state (the readiness flags, the portal
-    // previews) is world state now: the wave-state entity is destroyed with
-    // the level, and the next run's first wave-system tick reseeds it.
+    // The next run's first wave-system tick reseeds the wave-state entity.
     for (const entity of world.query(IsWaveState)) {
       entity.destroy();
     }
     set((state) => ({
       ...DEFAULT_STATE,
-      // Keep the load id monotonic across resets so every (re)load gets a
-      // unique id and a restart replays the comet reveal even on the same
-      // level. The level entity (with its comet reveal) is torn down above, so
-      // a stale armed reveal can never leak into the next load.
+      // Monotonic across resets so a restart replays the comet reveal on the same level.
       levelEnterRun: state.levelEnterRun,
     }));
   },

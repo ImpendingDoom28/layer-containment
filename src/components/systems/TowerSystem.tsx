@@ -25,16 +25,12 @@ type TowerSystemProps = {
   hoveredTile: TileData | null;
   hoveredTilePlacementState: TilePlacementState | null;
   selectedTowerType: TowerType | null;
-  /** Whether placed towers play the placement drop on mount (default: yes). */
+  /** Whether placed towers play the placement drop on mount. */
   playPlacementFX?: boolean;
 };
 
-// Pure render layer for the towers. Turret aiming and firing live in the game
-// session's combat system (`src/core/session/towerCombatSystem.ts`), which owns
-// the logical per-turret yaw, the aim fire-gate, and the muzzle origin; the sim
-// mirrors the yaw onto each registered turret node and reads the shot origin
-// from the node's world matrix. The only render→sim bridge here is registering
-// the live turret nodes (done by `Tower` through `onTurretNode`).
+// Pure render layer; aiming/firing live in the session's combat system. The
+// only render→sim bridge is registering the live turret nodes.
 export const TowerSystem: FC<TowerSystemProps> = memo(
   ({
     onTowerClick,
@@ -48,15 +44,13 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
 
     const towerTypes = useGameStore(towerTypesSelector);
     const tileSize = useGameStore(tileSizeSelector);
-    // The level's statics live on the world's `IsLevel` entity now (the
-    // simulation and the view read the same source).
+    // Level statics come from the world's `IsLevel` entity.
     const { gridSize } = useLevelStatics();
     const towers = useTowerSnapshots();
     const selectedTower = useSelectedTower();
     const disabledTowerIds = useDisabledTowerIds();
 
-    // Stable so `Tower`'s `onModelReady` callback identity does not churn on
-    // every re-render (it is a dependency of that callback).
+    // Stable so `Tower`'s `onModelReady` callback identity does not churn.
     const onTurretNode = useCallback(
       (towerId: number, node: Parameters<typeof registerTurretNode>[1]) =>
         registerTurretNode(towerId, node),
@@ -105,9 +99,7 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
 
     return (
       <>
-        {/* One shared frame loop for every placed tower's idle motion
-            (scan / bob / emissive breathing); each Tower registers its rig
-            with the driver on model load. */}
+        {/* One shared frame loop for every tower's idle motion. */}
         <TowerIdleAnimation hasTowerTarget={hasTowerTarget} />
         <group name="towers">
           {towers.map((tower) => {

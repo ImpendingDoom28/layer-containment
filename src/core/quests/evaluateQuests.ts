@@ -5,11 +5,8 @@ import type {
   QuestProgress,
 } from "../types/quests";
 
-/**
- * The counters a quest accumulates toward a target (as opposed to `leaks`, a
- * cap, and `victory`, a flag). `killsByType` is a single type's count; the
- * spec carries at most one counter per quest.
- */
+/** Counters a quest accumulates toward a target (vs `leaks`, a cap, and
+ * `victory`, a flag). */
 type QuestAccumulatorKey =
   | "wavesStarted"
   | "towersPlaced"
@@ -32,12 +29,8 @@ const fail = (progress: Omit<QuestProgress, "failed">): QuestProgress => ({
   failed: true,
 });
 
-/**
- * A quest that holds a condition instead of reaching one (a leak cap today).
- * `held` is true while the condition holds; `broken` is true once it
- * definitively does not hold — that is terminal, the condition can never be
- * re-met, so the quest fails immediately regardless of `deferred`.
- */
+/** A quest that holds a condition instead of reaching one. `broken` is
+ * terminal — the quest fails immediately regardless of `deferred`. */
 const holdQuest = (
   quest: QuestConfig,
   counters: QuestCounters
@@ -62,8 +55,7 @@ export const getQuestProgress = (
   const spec = quest.counters;
 
   if (spec.victory === true) {
-    // The victory quest's objective *is* the win, so it is never deferred:
-    // it completes as soon as the run is won, not only at the end.
+    // The victory quest is never deferred: it completes on the win.
     if (counters.victory) {
       return { current: 1, target: 1, complete: true, failed: false };
     }
@@ -74,14 +66,11 @@ export const getQuestProgress = (
 
   if (spec.leaks !== undefined) {
     const { held, broken, progress } = holdQuest(quest, counters);
-    // A broken cap is terminal: the quest fails the moment it is exceeded,
-    // whether or not it is deferred.
+    // A broken cap is terminal.
     if (broken) {
       return fail(progress);
     }
-    // A deferred cap ("hold the line") is settled only at the end of the run:
-    // it stays open while the run goes on and completes only if the run is
-    // won with the cap holding.
+    // A deferred cap is settled only at the end of the run.
     if (quest.deferred) {
       if (counters.victory) return { ...progress, complete: held, failed: false };
       return counters.runOver
@@ -116,10 +105,7 @@ export const getQuestProgress = (
   const complete = current >= target;
   const progress = { current, target, complete };
 
-  // A deferred accumulator is achieved only at the end of the run: it
-  // completes only if the run is won with the target reached, fails on a
-  // loss, and stays open while the run goes on — even when already achieved
-  // mid-run (so `complete` is never true before the settlement).
+  // A deferred accumulator is achieved only at the end of the run.
   if (quest.deferred) {
     if (counters.victory) return { ...progress, failed: false };
     const open: Omit<QuestProgress, "failed"> = { current, target, complete: false };

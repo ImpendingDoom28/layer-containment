@@ -50,11 +50,7 @@ export const getPickTierForUpgrade = (
   return Math.min(n + 1, 3) as EnemyUpgradeStackTier;
 };
 
-/**
- * Reads the absolute effect of one tier straight from the config. Each tier
- * in `public/configs/game.json` is a complete value (tier II fully replaces
- * tier I, it never stacks on top of it), so there is no scaling to do here.
- */
+/** Reads the absolute effect of one tier straight from the config; each tier is a complete value (tier II fully replaces tier I), so no scaling happens here. */
 export const getTieredUpgradeEffect = (
   config: EnemyUpgradeConfig,
   tier: EnemyUpgradeStackTier
@@ -117,8 +113,7 @@ export const formatTieredUpgradeSummary = (
   if (e.spawnIntervalReduction !== undefined && e.spawnIntervalReduction > 0) {
     parts.push(
       i18n.t("upgrade.spawnInterval", {
-        // Trim trailing zeros so a 0.15 reduction does not read as 0.1 (the
-        // same as tier I) in the picker summary.
+        // Trim trailing zeros so a 0.15 reduction doesn't read as 0.1.
         seconds: String(
           Math.round(e.spawnIntervalReduction * 100) / 100
         ),
@@ -162,8 +157,7 @@ export const getTotalUpgradeEffectForStack = (
   config: EnemyUpgradeConfig,
   tier: EnemyUpgradeStackTier
 ): UpgradeTotalEffect => {
-  // Mirrors how spawns apply the upgrade: HP/speed/regen/slow use the
-  // top-tier effect value, while gold stacks multiplicatively per pick.
+  // HP/speed/regen/slow use the top-tier effect value; gold stacks multiplicatively.
   const top = getTieredUpgradeEffect(config, tier);
   let reward = 1;
   for (let t = 1 as EnemyUpgradeStackTier; t <= tier; t++) {

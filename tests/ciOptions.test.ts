@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-// Both Playwright configs run the WebGL app on GitHub's GPU-less runners, so
-// both must enable SwiftShader and use the same raised time budgets. They
-// diverged before (the PWA config had neither, which stalled the PWA suite at
-// "Preparing graphics…" on every CI run); this asserts they can't drift again.
-//
-// The configs read `process.env.CI` at module load (to pick the CI branch),
-// so force CI and load them with a dynamic import after the env is set — a
-// static import would evaluate the modules before the override takes effect.
+// The configs read `process.env.CI` at module load, so force CI and load them
+// with a dynamic import after the env is set.
 process.env.CI = "1";
 process.env.PLAYWRIGHT_SWIFTSHADER = "";
 

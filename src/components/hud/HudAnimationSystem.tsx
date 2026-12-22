@@ -8,14 +8,9 @@ import { gameEvents } from "../../utils/eventEmitter";
 const DENIED_SHAKE_CLASS = "animate-hud-denied-shake";
 
 /**
- * Plays short, named CSS animations on HUD elements. HUD rows declare a
- * `data-hud-animation-id` and request an animation by that id: a
- * `UI_ACTION_DENIED` event with a matching `elementId` shakes the element.
- *
- * The effect is fire-and-forget and is deliberately kept out of the game
- * store: no per-row counters, no remounts, nothing to reset between runs. The
- * animation class is removed once the animation completes, and re-triggering
- * (remove class, force reflow, re-add) restarts it on rapid re-denials.
+ * Plays short, named CSS animations on HUD elements: a row declares a
+ * `data-hud-animation-id` and a matching `UI_ACTION_DENIED` event shakes it.
+ * Deliberately kept out of the game store (no counters, no remounts).
  */
 export const HudAnimationSystem: FC = () => {
   useEffect(() => {
@@ -30,8 +25,7 @@ export const HudAnimationSystem: FC = () => {
       const pending = clearTimers.get(elementId);
       if (pending) clearTimeout(pending);
       element.classList.remove(DENIED_SHAKE_CLASS);
-      // Force a reflow so re-adding the class restarts the animation even when
-      // the element was still shaking.
+      // Force a reflow so re-adding the class restarts the animation.
       void element.offsetWidth;
       element.classList.add(DENIED_SHAKE_CLASS);
 

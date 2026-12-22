@@ -8,8 +8,7 @@ import {
   updateTowerPlacementRig,
 } from "./towerPlacementRig";
 
-// The impact tuning is mirrored here so the assertions stay exact (the same
-// pattern the TowerIdleAnimation test uses for its rig constants).
+// The impact tuning is mirrored here so the assertions stay exact.
 const IMPACT_DURATION = 0.3;
 const IMPACT_SQUASH_DEPTH = 0.2;
 const TOTAL_DURATION = DROP_DURATION + IMPACT_DURATION;
@@ -18,8 +17,7 @@ const smoothstep = (t: number): number => t * t * (3 - 2 * t);
 const impactScaleY = (p: number): number =>
   1 - IMPACT_SQUASH_DEPTH * smoothstep(Math.sin(Math.PI * p));
 
-// Stamps the rig's start time at t = 0 (so elapsed = simTime), leaving the
-// tower at the top of the drop.
+// Stamps the rig's start time at t = 0, leaving the tower at the top of the drop.
 const makeRig = (dropHeight = 1.0) => {
   const group = new Group();
   const rig = createTowerPlacementRig(group, dropHeight);
@@ -44,13 +42,10 @@ describe("updateTowerPlacementRig", () => {
     // At the start the tower is at the top of the drop.
     expect(group.position.y).toBeCloseTo(1, 6);
 
-    // Ease-in: it covers less ground early than late — at p = 0.5 the drop
-    // has covered only a quarter of the height.
+    // Ease-in: at p = 0.5 the drop has covered only a quarter of the height.
     updateTowerPlacementRig(rig, DROP_DURATION / 2, false);
     expect(group.position.y).toBeCloseTo(1 - 0.25, 6);
 
-    // It accelerates into the ground: deep into the drop it is close to the
-    // ground.
     updateTowerPlacementRig(rig, DROP_DURATION * 0.9, false);
     expect(group.position.y).toBeLessThan(0.3);
   });
@@ -64,24 +59,21 @@ describe("updateTowerPlacementRig", () => {
   it("squashes once on impact (the hard push) without rebounding (heavy machinery)", () => {
     const { group, rig } = makeRig(1);
 
-    // Right at the impact frame the body is at rest height (a smooth landing,
-    // no pop).
+    // Right at the impact frame the body is at rest height (no pop).
     updateTowerPlacementRig(rig, DROP_DURATION, false);
     expect(group.position.y).toBeCloseTo(0, 6);
     expect(group.scale.y).toBeCloseTo(1, 6);
 
-    // Mid-settle the body is compressed (the hard push)...
+    // Mid-settle the body is compressed...
     const midSettle = DROP_DURATION + IMPACT_DURATION / 2;
     updateTowerPlacementRig(rig, midSettle, false);
     expect(group.position.y).toBeCloseTo(0, 6);
     expect(group.scale.y).toBeCloseTo(1 - IMPACT_SQUASH_DEPTH, 6);
 
-    // ...and the dip matches the settle curve.
     const p = (midSettle - DROP_DURATION) / IMPACT_DURATION;
     expect(group.scale.y).toBeCloseTo(impactScaleY(p), 6);
 
-    // Nowhere in the settle does the body rebound past rest height (no
-    // springy stretch) or squash deeper than the tuned depth.
+    // Nowhere in the settle does the body rebound past rest or squash deeper.
     for (let i = 0; i <= 28; i++) {
       const t = (i / 28) * IMPACT_DURATION;
       const scale = impactScaleY(t / IMPACT_DURATION);
@@ -89,7 +81,6 @@ describe("updateTowerPlacementRig", () => {
       expect(scale).toBeGreaterThanOrEqual(1 - IMPACT_SQUASH_DEPTH - 1e-9);
     }
 
-    // By the end of the impact the body is back at rest height.
     updateTowerPlacementRig(rig, TOTAL_DURATION, false);
     expect(group.scale.y).toBeCloseTo(1, 6);
     expect(group.position.y).toBeCloseTo(0, 6);
@@ -100,9 +91,8 @@ describe("updateTowerPlacementRig", () => {
     expect(updateTowerPlacementRig(rig, DROP_DURATION - 0.1, false)).toBe(false);
     // The settle frame reports the completion...
     expect(updateTowerPlacementRig(rig, TOTAL_DURATION, false)).toBe(true);
-    // ...and later frames do not (no re-fires).
+    // ...and later frames do not.
     expect(updateTowerPlacementRig(rig, TOTAL_DURATION + 1, false)).toBe(false);
-    // A settled tower stays at rest (no further motion).
     const y = group.position.y;
     const s = group.scale.y;
     updateTowerPlacementRig(rig, TOTAL_DURATION + 2, false);

@@ -2,11 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
-// JS port of the GLSL field (same constants as TERRAIN_NOISE_GLSL) so the
-// tests can check its numerical behavior: the FBM must stay bounded for the
-// color/roughness mixes, and its analytic gradient must match finite
-// differences (a wrong derivative would tilt the bump shading against the
-// actual grain).
+// JS port of the GLSL field so the tests can check its numerical behavior.
 const terrainHash = (x: number, y: number) => {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
   return s - Math.floor(s);
@@ -40,8 +36,7 @@ const terrainFbm = (x: number, y: number) => {
   }
   return v;
 };
-// Analytic gradient, ported from terrainFbmGradient (octave i has amplitude
-// a_i and frequency 2.13^i).
+// Analytic gradient, ported from terrainFbmGradient.
 const terrainFbmGradient = (x: number, y: number) => {
   let gx = 0;
   let gy = 0;
@@ -71,10 +66,8 @@ const terrainFbmGradient = (x: number, y: number) => {
   }
   return { x: gx, y: gy };
 };
-// The crack field, ported from `planetCrackField` (in `TERRAIN_NOISE_GLSL`):
-// a thresholded FBM whose zero-crossings are thin branching lines — the line
-// mask (1 on a line, 0 away). Kept to a single FBM octave stack (no domain
-// warp) so the fragment shader stays cheap under software GL.
+// The crack field, ported from `planetCrackField`: a thresholded FBM whose
+// zero-crossings are thin branching lines.
 const planetCrackField = (x: number, y: number) => {
   const f = terrainFbm(x, y);
   const line = Math.min(1, Math.max(0, 1 - Math.abs(f) * 64));
@@ -95,9 +88,7 @@ describe("terrain noise field", () => {
   it("matches the analytic FBM gradient against finite differences", () => {
     const eps = 1e-3;
     let maxErr = 0;
-    // Sample away from the value-noise cell boundaries: there the field is
-    // C0 (its derivative jumps), so no finite difference can agree with the
-    // analytic one.
+    // Sample away from value-noise cell boundaries (derivative jumps there).
     for (const [x, y] of [
       [0.31, 0.47],
       [1.72, 0.83],
@@ -139,15 +130,13 @@ describe("terrain noise field", () => {
       }
     }
     expect(maxVal).toBeLessThanOrEqual(1);
-    // A fraction of the surface carries a visible speck — present but not the
-    // whole field (a thresholded raw hash would cover a far larger share).
+    // A fraction of the surface carries a visible speck, not the whole field.
     expect(sum / count).toBeGreaterThan(0.02);
     expect(sum / count).toBeLessThan(0.25);
   });
 
   it("is the exact string the materials inline (hash, value noise, FBM, gradient)", () => {
-    // The tile, ground, and path materials all splice this one constant into
-    // their shaders; the port above must stay in sync with it.
+    // The materials splice this constant into their shaders.
     expect(TERRAIN_NOISE_GLSL).toContain("float terrainHash( vec2 p )");
     expect(TERRAIN_NOISE_GLSL).toContain("float terrainValueNoise( vec2 p )");
     expect(TERRAIN_NOISE_GLSL).toContain("float terrainFbm( vec2 p )");
@@ -158,10 +147,7 @@ describe("terrain noise field", () => {
   });
 
   it("keeps the crack lines thin and sparse (branching cuts, not a wash)", () => {
-    // The crack field must read as thin recessed LINES, not a broad dark wash:
-    // only a small fraction of the surface may carry a visible crack, and the
-    // field must reach full strength on a line (so the recesses and the vein
-    // glow have something to ride).
+    // The crack field must read as thin lines, not a broad dark wash.
     let count = 0;
     let lit = 0;
     let maxVal = 0;
@@ -174,8 +160,7 @@ describe("terrain noise field", () => {
       }
     }
     expect(maxVal).toBeGreaterThan(0.9);
-    // A thin minority of the surface carries a crack — present, but sparse
-    // enough to read as cuts in the rock rather than a mottled stain.
+    // A thin minority of the surface carries a crack.
     expect(lit / count).toBeGreaterThan(0.02);
     expect(lit / count).toBeLessThan(0.2);
   });

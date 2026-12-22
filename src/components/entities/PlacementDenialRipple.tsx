@@ -22,21 +22,13 @@ import { useTowerSnapshots } from "../../core/hooks/useTowerSnapshots";
 import { useNextId } from "../../core/hooks/utils/useNextId";
 import { DeniedPlacementRippleFX } from "./effects/DeniedPlacementRippleFX";
 
-// A handful of overlapping denials is the real-world ceiling (a player
-// clicking blocked tiles); cap the live list just in case.
+// A handful of overlapping denials is the real-world ceiling.
 const MAX_ACTIVE_RIPPLES = 4;
-// The X floats this far above the top of whatever occupies the tile, so it
-// clears towers, buildings, portals, and the base (each rises `height` above
-// the ground, which is the land's flush top surface) and never z-fights the
-// tile.
+// The X floats this far above the top of whatever occupies the tile.
 const X_CLEARANCE_ABOVE_TOP = 0.3;
-// The portal is a vertical ring structure at the first waypoint: its outer
-// ring (radius 0.4 + tube 0.04) reaches ~0.86 above the ground, and the
-// Reinforcements tier indicators (radius 0.52) push it to ~1.08 at tier 3.
-// Use the tier-3 height so the X clears the portal in every state.
+// The portal's tier-3 height so the X clears the portal in every state.
 const PORTAL_TOP_HEIGHT = 1.08;
-// The base (EndBuilding) is the `Player_Base` GLB (1.8 × 1.6 × 1.75 at rest)
-// scaled to 0.75, so ~1.2 above the ground at the last waypoint.
+// The base's height above the ground at the last waypoint.
 const BASE_TOP_HEIGHT = 1.2;
 
 type GridAndSize = { gridSize: number; tileSize: number };
@@ -47,8 +39,7 @@ type BlockedOccupants = {
   pathWaypoints: PathWaypoint[][];
 };
 
-// The event carries the tile's flat-field position, not its grid cell, so
-// recover the cell (the inverse of `tileToWorldCoordinate`).
+// Recover the grid cell from the tile's flat-field position.
 const gridFromWorld = (
   worldX: number,
   worldZ: number,
@@ -61,8 +52,7 @@ const gridFromWorld = (
   };
 };
 
-// A waypoint's grid cell (path waypoints are authored on the grid, so the
-// rounding recovers the tile the portal / base actually sits on).
+// A waypoint's grid cell (waypoints are authored on the grid).
 const gridFromWaypoint = (
   waypoint: PathWaypoint,
   { gridSize, tileSize }: GridAndSize
@@ -74,11 +64,8 @@ const gridFromWaypoint = (
   };
 };
 
-// Height (along the surface normal) of the tallest thing on the tile,
-// measured from the land's top surface (flush with the sphere): 0 for a bare
-// blocked tile (path, water), `towerHeight` for a tower, the building's height
-// for a building, the portal's height for a spawn portal, and the base's
-// height for the path end. The X floats `X_CLEARANCE_ABOVE_TOP` above it.
+// Height of the tallest thing on the tile, measured from the land's top
+// surface. The X floats `X_CLEARANCE_ABOVE_TOP` above it.
 const blockedTileTopHeight = (
   gridX: number,
   gridZ: number,
@@ -121,16 +108,12 @@ type DeniedPlacementRipple = {
 
 /**
  * Plays the blocked-tile denial "X" in the scene: when a tower placement is
- * denied with `blocked_tile` (the event carries the tile's flat-field
- * position), a bright red "X" is stamped above the tile — lifted to clear
- * whatever occupies it (a tower, a building, a spawn portal, the base, the
- * path, or water) so the player always sees it. Purely view-side (subscribes
- * to the `UI_ACTION_DENIED` event the HUD shake and camera shake already
- * listen to), one-shot, and capped by `MAX_ACTIVE_RIPPLES`.
+ * denied with `blocked_tile`, a bright red "X" is stamped above the tile —
+ * lifted to clear whatever occupies it. Purely view-side, one-shot, and
+ * capped by `MAX_ACTIVE_RIPPLES`.
  */
 export const PlacementDenialRipple = memo(() => {
-  // The level's statics live on the world's `IsLevel` entity now (the
-  // simulation and the view read the same source).
+  // The level's statics live on the world's `IsLevel` entity.
   const { gridSize, buildings, pathWaypoints } = useLevelStatics();
   const towers = useTowerSnapshots();
   const tileSize = useGameStore(tileSizeSelector);

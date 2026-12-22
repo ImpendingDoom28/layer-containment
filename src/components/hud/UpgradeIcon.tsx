@@ -19,13 +19,7 @@ type UpgradeIconProps = {
 };
 
 /**
- * Maps an enemy upgrade to its glyph. Shared by the upgrade choice panel,
- * the picked-upgrades strip, and the game stats modal so every surface shows
- * the same icon for the same upgrade.
- *
- * Renders the muted (gray) variant — the color used by the upgrade rows and
- * the watermark. Callers that need another color (e.g. the white badge in the
- * almanac) use <Icon /> directly.
+ * Renders the muted variant. Callers needing another color use <Icon /> directly.
  */
 export const UpgradeIcon: FC<UpgradeIconProps> = ({
   upgradeId,

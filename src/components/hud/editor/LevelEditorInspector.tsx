@@ -38,22 +38,16 @@ export const LevelEditorInspector = () => {
   const showBuilding = selected?.type === "building";
   const showWater = activeMode === "water";
 
-  // Accordion open state. defaultValue is read only on mount, and the
-  // inspector stays mounted across tool changes, so the state is controlled:
-  // a section opens the first time its visibility flag turns on (the water
-  // tool, a path/waypoint, or a building is selected) and a manual close is
-  // preserved while the flag stays on.
+  // Controlled state: `defaultValue` is read only on mount, so a section opens
+  // on its first visibility flag turn-on and a manual close is preserved.
   const defaultOpen = ["level", "waves", "publish"];
   if (showPath) defaultOpen.push("path");
   if (showBuilding) defaultOpen.push("building");
   if (showWater) defaultOpen.push("water");
 
   const [open, setOpen] = useState<string[]>(defaultOpen);
-  // Each section opens when its visibility flag goes false -> true (a path is
-  // selected, a building is selected, or the water tool is activated) — tracked
-  // per section, so activating water still opens it even while a path or
-  // waypoint stays selected. A section the user closed while its flag stays
-  // true is not reopened; it reopens on the next false -> true transition.
+  // Per-section false→true tracking: a closed section reopens only on the next
+  // transition.
   const prevShow = useRef({ path: showPath, building: showBuilding, water: showWater });
   useEffect(() => {
     const flags = { path: showPath, building: showBuilding, water: showWater };
@@ -68,11 +62,8 @@ export const LevelEditorInspector = () => {
   return (
     <HUDWrapper className="pointer-events-none">
       <div className="flex h-full w-full justify-end">
-        {/* A fixed, full-height side panel: no menu tilt/slide machinery, so
-            the card genuinely fills the viewport height and its content
-            scrolls instead of overflowing. The left padding keeps the panel
-            clear of the mode rail at narrow widths, where max-w-xl does not
-            constrain it to a width narrow enough to avoid the rail. */}
+        {/* Fixed full-height panel: content scrolls instead of overflowing; the
+            left padding keeps it clear of the mode rail at narrow widths. */}
         <div className="h-full w-full max-w-xl pointer-events-auto pl-[72px] md:pl-[76px]">
           <UICard className="h-full w-full py-0">
             <LevelEditorSelectionHeader />

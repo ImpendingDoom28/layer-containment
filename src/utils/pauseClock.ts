@@ -1,7 +1,7 @@
 export type PauseClock = {
   pauseDurationTotal: number;
   pauseSegmentStart: number | null;
-  /** Accumulated "(1 - rate) x wall duration" over finished slow-mo segments. */
+  /** "(1 - rate) x wall duration" over finished slow-mo segments. */
   slowMoDurationTotal: number;
   slowMoSegmentStart: number | null;
   /** World rate (0 < rate <= 1) while a slow-mo segment is open. */
@@ -27,12 +27,7 @@ export const endPauseSegment = (clock: PauseClock, now: number): void => {
   clock.pauseSegmentStart = null;
 };
 
-/**
- * Open a time-dilation segment: from `now` on, effective game time advances
- * at `rate` (a pause is this with rate 0). The world's visible motion eases
- * toward the rate on its own; the effective-time jump is a hard step, exactly
- * like a pause segment.
- */
+// Open a time-dilation segment: effective time advances at `rate` (pause = 0).
 export const beginSlowMoSegment = (
   clock: PauseClock,
   now: number,
@@ -53,20 +48,13 @@ export const endSlowMoSegment = (
   clock.slowMoSegmentStart = null;
 };
 
-/**
- * Effective game time: wall time minus everything that did not advance the
- * game — completed pauses and slow-mo (the "lost time" of a slow-mo segment
- * is `(1 - rate) x its wall duration`), plus the part of any in-flight
- * segment. A slow-mo segment advances at `rate` of wall time (a pause is the
- * same math at rate 0).
- */
+// Effective game time: wall time minus completed pauses and slow-mo, plus the
+// in-flight segment's part.
 export const getEffectiveGameTime = (
   now: number,
   clock: PauseClock
 ): number => {
   if (clock.pauseSegmentStart !== null) {
-    // Frozen at the pause's start. If a slow-mo segment was still open when
-    // the pause began, fold in the beat progress up to that instant.
     const atPause =
       clock.slowMoSegmentStart !== null
         ? clock.slowMoSegmentStart +

@@ -22,11 +22,8 @@ import {
 import { IsQuests, QuestCounters, QuestSaleGold } from "../traits/quest";
 import { testWorld } from "../world";
 
-// The discrete event receipts are destroyed by the event sink at the end of
-// every pipeline frame, so each frame's fold only sees the receipts raised
-// *that* frame (one-shot per frame). These isolated tests never run the sink,
-// so drain them manually to model that lifetime (and to keep the world clean
-// between tests).
+// The event sink destroys receipts each frame; these tests never run it, so
+// drain manually to model that lifetime.
 const drainReceipts = (): void => {
   for (const receipt of [
     enemyReachedEndReceipt,
@@ -96,7 +93,6 @@ describe("questSystem", () => {
       })
     );
 
-    // The stats system runs first in the pipeline: fold it, then the quests.
     runStatsSystem(testWorld);
     runQuestSystem(testWorld);
 
@@ -114,8 +110,7 @@ describe("questSystem", () => {
     startRun();
     testWorld.spawn(moneyEarnedRequest({ amount: 10 }));
     testWorld.spawn(moneyEarnedRequest({ amount: 5 }));
-    // The old quest store summed `MONEY_EARNED`, which covered both kills and
-    // sales: the sale refunds are added on top of the stats' kill-only total.
+    // Sale refunds are added on top of the stats' kill-only total.
     testWorld.spawn(soldReceipt(12));
     testWorld.spawn(soldReceipt(8));
 
@@ -129,8 +124,7 @@ describe("questSystem", () => {
   });
 
   it("accumulates the run's sale refunds across frames", () => {
-    // The sale receipts are one-shot (the sink destroys them each frame), so
-    // the refund total must outlive them on the quest entity.
+    // Sale receipts are one-shot, so the refund total outlives them on the quest entity.
     startRun();
     testWorld.spawn(soldReceipt(12));
     runQuestSystem(testWorld);
@@ -174,12 +168,10 @@ describe("questSystem", () => {
     testWorld.spawn(waveStartedReceipt());
     runQuestSystem(testWorld);
     expect(counters()?.wavesStarted).toBe(1);
-    // The sink destroys the receipts at the end of the frame, so the next
-    // frame's fold only sees the new ones.
+    // The next frame's fold only sees the new receipts.
     drainReceipts();
 
-    // A second wave on a later frame: the receipt is one-shot per frame, so
-    // it is added on top of the previous total, not reset.
+    // A second wave adds on top of the previous total, not reset.
     testWorld.spawn(waveStartedReceipt());
     testWorld.spawn(enemyReachedEndReceipt());
     runQuestSystem(testWorld);
@@ -229,9 +221,8 @@ describe("questSystem", () => {
   });
 
   it("keeps the counters object identity on an unchanged frame", () => {
-    // Koota notifies `useTrait` subscribers on every store write, so the fold
-    // must not republish the counters (and re-render the HUD consumers) when
-    // nothing changed.
+    // Koota notifies subscribers on every store write, so the fold must not
+    // republish the counters when nothing changed.
     startRun();
     runQuestSystem(testWorld);
     const first = testWorld.queryFirst(IsQuests)?.get(QuestCounters);
@@ -239,7 +230,6 @@ describe("questSystem", () => {
     runQuestSystem(testWorld);
     expect(testWorld.queryFirst(IsQuests)?.get(QuestCounters)).toBe(first);
 
-    // A changed counter publishes a new object.
     testWorld.spawn(waveStartedReceipt());
     runQuestSystem(testWorld);
     expect(testWorld.queryFirst(IsQuests)?.get(QuestCounters)).not.toBe(first);

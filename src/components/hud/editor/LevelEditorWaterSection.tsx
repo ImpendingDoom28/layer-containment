@@ -36,12 +36,10 @@ const WATER_VARIANT_LABEL_KEYS: Record<WaterVariant, WaterVariantLabelKey> = {
 };
 
 /**
- * The 3x3 compass palette for the water tool, mirroring the board: the nine
- * footprints (four corners, four edge halves, the full tile) as clickable
- * cells. Each cell previews its footprint with a small SVG (water over land);
- * clicking a cell selects that footprint, and R rotates it clockwise.
+ * The 3x3 compass palette for the water tool: nine clickable footprint cells
+ * (four corners, four edge halves, the full tile); R rotates clockwise.
  */
-// Footprint (water) as an SVG path in a 20x20 viewBox, water at the wet half.
+// Footprint as an SVG path in a 20x20 viewBox, water at the wet half.
 const WATER_SHAPES: Record<WaterVariant, string> = {
   full: "M0 0 L20 0 L20 20 L0 20 Z",
   "half-n": "M0 0 L20 0 L20 10 L0 10 Z",
@@ -98,11 +96,7 @@ export const LevelEditorWaterSection = () => {
     (state) => state.rotateWaterVariant
   );
 
-  // R rotates the selected footprint clockwise. The section only mounts in
-  // water mode, so no further mode guard is needed; ignore repeats, other
-  // keys, events from editable targets (typing "r" must not rotate), and
-  // modifier combinations (Ctrl/Cmd+R reloads, Shift+R etc. are other
-  // shortcuts).
+  // Ignore repeats, editable targets, and modifier combinations.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.code !== "KeyR" || event.repeat) return;

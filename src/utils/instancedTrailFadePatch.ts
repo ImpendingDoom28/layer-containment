@@ -1,18 +1,10 @@
 import type { WebGLProgramParametersWithUniforms } from "three";
 
 /**
- * Per-instance trail fade for instanced spheres.
- *
- * The trail is a single stretched, motion-oriented instance per projectile
- * (one slot in the shared pool). This patch fades the instance from full
- * brightness at the local +Y tip (the head) to transparent at the -Y tip
- * (the tail), so the projectile reads as a fading streak. The head stays at
- * the exact projectile position (the instance is centered at head -
- * dir * length / 2), and the per-instance color (vColor) tints the whole
- * streak, so each projectile keeps its tower color.
- *
- * The trail geometry is a radius-0.5 sphere, so its vertex `position.y` is
- * in [-0.5, 0.5]: fade = 0.5 + y is 0 at the tail and 1 at the head.
+ * Per-instance trail fade for instanced spheres: fades from full brightness at
+ * the local +Y tip (head) to transparent at the -Y tip (tail). The trail
+ * geometry is a radius-0.5 sphere, so `position.y` is in [-0.5, 0.5]:
+ * fade = 0.5 + y is 0 at the tail and 1 at the head.
  */
 
 const TRAIL_FADE_VARYING = "vTrailFade";

@@ -1,20 +1,7 @@
 /**
- * Direct microbenchmark of the per-frame scene-graph matrix walk.
- *
- * The renderer calls `scene.updateMatrixWorld()` once per frame. With
- * `matrixAutoUpdate = true`, every node re-composes its local 4x4 matrix from
- * position/quaternion/scale each frame even when the transform never changes.
- * The frozen-subtree optimization sets `matrixAutoUpdate =
- * matrixWorldAutoUpdate = false` on static subtrees so those composes are
- * skipped.
- *
- * This script loads the stress scene, then measures the average cost of
- * `scene.updateMatrixWorld()` in two states:
- *   ON  — the real app state (static subtrees frozen, dynamic nodes live)
- *   OFF — the static subtrees unfrozen (the pre-optimization behavior)
- * The difference is the per-frame CPU saving of the freeze, measured
- * directly (no display-cap quantization). Dynamic nodes (enemies/towers) stay
- * live in both phases, so only the frozen static subtrees are toggled.
+ * Microbenchmark of the per-frame `scene.updateMatrixWorld()` cost, ON
+ * (frozen static subtrees) vs OFF (unfrozen). Dynamic nodes stay live in
+ * both phases.
  */
 import { chromium } from "@playwright/test";
 
@@ -64,7 +51,6 @@ const result = await page.evaluate(({ ITER, WARM }) => {
       o.matrixWorldAutoUpdate = false;
     }
   };
-  // Full recompute (all nodes live) then re-freeze only the original set.
   const recomputeAndRefreeze = () => {
     scene.traverse((o) => {
       o.matrixAutoUpdate = true;
@@ -81,16 +67,13 @@ const result = await page.evaluate(({ ITER, WARM }) => {
     return (performance.now() - t0) / ITER;
   };
 
-  // Phase ON: the real app state — static subtrees frozen, dynamic nodes live.
   const onMs = bench();
 
-  // Phase OFF: unfreeze the static subtrees (pre-optimization behavior),
-  // re-bake so the matrices are valid, then measure.
+  // Phase OFF: unfreeze and re-bake so the matrices are valid.
   setLive();
   scene.updateMatrixWorld(true);
   const offMs = bench();
 
-  // Restore the app state: recompute everything, then re-freeze the original set.
   recomputeAndRefreeze();
 
   return { total, frozen: frozenNodes.length, onMs, offMs };

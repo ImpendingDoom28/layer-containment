@@ -6,11 +6,7 @@ import type { LevelEditorValidationIssue } from "../core/types/editor";
 import { MAX_GRID_SIZE, MIN_GRID_SIZE } from "./gridSizeLimits";
 import { findBridgeCrossings } from "./canyonBridges";
 
-/**
- * Validate a level with the exact rules the level editor runs
- * (`validateDraftLevel` delegates to this). Returns the list of issues
- * (empty when the level is valid).
- */
+/** Validates a level; returns the list of issues (empty when valid). */
 export const validateLevel = (
   level: LevelConfigData,
   tileSize: number
@@ -81,14 +77,8 @@ export const validateLevel = (
   const waters = level.waters ?? [];
   const canyons = level.canyons ?? [];
 
-  // A path may run over water or a canyon: the crossing is bridged at load
-  // (the path is elevated over the span), so a waypoint sitting on a water or
-  // canyon tile is valid — the bridge deck carries it.
-
-  // Two paths crossing the same bridgeable tile (canyon or water) at a right
-  // angle each draw a bridge deck with rails over that tile, so the decks and
-  // fences would overlap. (A collinear merge over the tile shares one deck and
-  // is fine.)
+  // Two paths crossing the same bridgeable tile at a right angle would draw
+  // overlapping decks (a collinear merge shares one deck and is fine).
   findBridgeCrossings(
     level.pathWaypoints,
     canyons,

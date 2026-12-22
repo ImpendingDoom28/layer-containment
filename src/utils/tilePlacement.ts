@@ -18,18 +18,7 @@ export type TilePlacementState = {
   isBlocked: boolean;
 };
 
-/**
- * Precomputed static blockage for one level: the tiles permanently taken by
- * paths, water, canyons and buildings (none of which mutate during play).
- *
- * Each mask is a flat `Uint8Array` indexed by `gridZ * gridSize + gridX`, so a
- * per-tile placement check is an O(1) lookup instead of re-running the
- * expensive path intersection (and the `Array.some` scans) for every tile —
- * which is what `PlacementHighlightOverlay` used to do for the whole grid on
- * every render. The masks themselves are built once per level load
- * (`initializeLevelState`), sharing the `isGridTileOnPath` WeakMap cache the
- * scene's occupancy masks already rely on.
- */
+/** Precomputed static blockage: flat `Uint8Array` masks for O(1) lookups. */
 export type TileBlockage = TileOccupancyMasks & {
   building: Uint8Array;
 };
@@ -70,11 +59,7 @@ type GetTilePlacementStateParams = {
   towers: Tower[];
 };
 
-/**
- * Placement state for a tile: the precomputed static blockage (paths, water,
- * canyons, buildings) plus the dynamic tower occupancy. Pure — the caller
- * supplies both, which keeps it trivially testable without a live store.
- */
+/** Placement state: static blockage plus dynamic tower occupancy. Pure. */
 export const getTilePlacementState = ({
   gridX,
   gridZ,

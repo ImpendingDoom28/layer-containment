@@ -11,13 +11,8 @@ import { CanvasTexture, Sprite, SpriteMaterial, Texture } from "three";
 
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 
-/**
- * Camera-facing text sprites that rise and fade in world space (gold rewards).
- * Managed imperatively via a fixed pool so high-frequency combat events never
- * events never trigger React re-renders; `useFrame` advances and recycles slots.
- * The pool is built in an effect and a ready flag forces one re-render so the
- * sprite nodes commit into the scene graph.
- */
+/** Camera-facing text sprites (gold rewards) managed imperatively via a fixed
+ * pool so combat events never trigger React re-renders. */
 
 const POOL_SIZE = 40;
 const CANVAS_WIDTH = 256;
@@ -60,8 +55,7 @@ const drawText = (
 };
 
 const createSlot = (): Slot => {
-  // DOM is not guaranteed (test renderers, SSR): fall back to an empty
-  // texture so the slot still animates, just without a drawn label.
+  // DOM is not guaranteed (test renderers, SSR): fall back to an empty texture.
   let canvas: HTMLCanvasElement | null = null;
   let ctx: CanvasRenderingContext2D | null = null;
   if (typeof document !== "undefined") {

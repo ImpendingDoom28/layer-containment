@@ -97,17 +97,11 @@ export const flatCombatPointToWorldPosition = (
   return result.copy(surfacePoint).addScaledVector(normal, offsetAlongNormal);
 };
 
-// The board's tiles sit tangent to the analytic (true) sphere, but the ground
-// is a faceted SphereGeometry whose chord surface sags *below* the true
-// sphere. Right at the board's rim that sag reads as a raised-plate step and
-// the dark rim line (the tiles "floating" above the planet). The sag at the
-// board's farthest point (its corner) scales as ~radius / segments^2, so the
-// segment count scales with sqrt(radius) to keep the rim gap sub-pixel
-// (~4mm) for every board size — 100 segments (the old fixed value) leaves a
-// ~32mm gap on the 20x20 board and a ~100mm gap on the 64x64 stress board.
-// Shared by the ground and the vein carrier: a carrier built on the same grid
-// stays a constant lift above Ground on every facet instead of dipping below
-// it between the ground's denser facets.
+// The faceted ground sphere sags below the true sphere the tiles are tangent
+// to; at the board rim that reads as a step. Segment count scales with
+// sqrt(radius) to keep the rim gap sub-pixel (~4mm) for every board size —
+// 100 segments left a ~32mm gap on 20x20 and ~100mm on the 64x64 stress board.
+// Shared with the vein carrier so it stays a constant lift above Ground.
 const MIN_GROUND_SEGMENTS = 100;
 const MAX_GROUND_SEGMENTS = 1024;
 const GROUND_RIM_TARGET_GAP = 0.004; // world units to keep at the board rim
@@ -181,14 +175,8 @@ export const getQuaternionForPathStrip = (
   return (out ?? new Quaternion()).setFromRotationMatrix(m);
 };
 
-/**
- * Orientation for a group whose local +x axis should point along the flat
- * direction `flatDirX`/`flatDirZ` tangent to the planet surface at `normal`,
- * with the local +y axis as that normal. Same basis convention as
- * `getQuaternionForPathStrip`, but built from a precomputed normal and
- * reusing a caller-provided matrix, so it is allocation-free for per-frame
- * use (the Enemy render component orients each enemy this way).
- */
+// Same basis convention as `getQuaternionForPathStrip`, but allocation-free
+// for per-frame use (the Enemy render component orients each enemy this way).
 export const getFacingQuaternionOnSphere = (
   flatDirX: number,
   flatDirZ: number,
@@ -213,12 +201,8 @@ export const getFacingQuaternionOnSphere = (
   return out.setFromRotationMatrix(matrix);
 };
 
-/**
- * Local quaternion for a child (e.g. the enemy health bar) that should face
- * the camera: childWorldQ must equal cameraWorldQ, and childWorldQ =
- * parentWorldQ * localQ, so localQ = parentWorldQ^-1 * cameraWorldQ.
- * Allocation-free per-frame use via caller-provided `out`.
- */
+// localQ = parentWorldQ^-1 * cameraWorldQ — allocation-free via caller-provided
+// `out` for per-frame use.
 export const getBillboardLocalQuaternion = (
   parentWorldQuat: Quaternion,
   cameraWorldQuat: Quaternion,

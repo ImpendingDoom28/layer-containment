@@ -1,20 +1,4 @@
-/**
- * Moving-camera performance A/B harness.
- *
- * The static stress benchmarks (profile-stress / culling-probe) never move the
- * camera, so they are blind to the per-frame culling work that only runs while
- * the camera changes (a mouse drag changes it every frame). This harness
- * measures FPS / frame / draw calls / triangles in two phases:
- *
- *   1. IDLE  — camera static (baseline per-frame cost)
- *   2. MOVE  — continuous mouse drag (rotation) + WASD (translation), i.e.
- *              the "moving the camera with the mouse" case
- *
- * It also samples the live culled-group fraction so the A/B shows whether
- * culling is actually engaged during motion.
- *
- * Usage: node stress/scripts/moving-camera.mjs [--metal]
- */
+/** Moving-camera A/B harness: IDLE vs MOVE (mouse drag + WASD), sampling the culled-group fraction. Usage: node stress/scripts/moving-camera.mjs [--metal] */
 import { chromium } from "@playwright/test";
 
 import { ensureStressServer, safeClose, STRESS_URL } from "../stress-server.mjs";
@@ -32,11 +16,8 @@ const countGroups = (page) =>
     const scene = window.__stressScene;
     let total = 0;
     let visible = 0;
-    // In the culling build, count exactly the culled entity roots (marked
-    // `userData.culledEntity` by Enemy/Tower), not static groups (path,
-    // corners) or nested groups (health bars), which would bias the culled
-    // fraction. A control build has nothing hidden, so fall back to counting
-    // groups that directly own a mesh — consistent with culling-probe.mjs.
+    // Count the culled entity roots (`userData.culledEntity`); control builds
+    // fall back to groups that directly own a mesh.
     const marked = [];
     const findMarked = (o) => {
       if (o.isGroup && o.userData?.culledEntity) marked.push(o);
@@ -125,8 +106,7 @@ console.log("[move] phase 1: IDLE (static camera) 15s...");
 const idle = await samplePhase("IDLE", 15_000);
 
 console.log("[move] phase 2: MOVE (mouse drag + WASD) 25s...");
-// Start dragging: hold button and stream mouse moves (rotation) while moving
-// with WASD (translation), mirroring real camera control.
+// Hold the button and stream mouse moves while moving with WASD.
 await page.mouse.move(640, 360);
 await page.mouse.down();
 await page.keyboard.down("w");
@@ -161,9 +141,7 @@ const samplePromise = (async () => {
   return { label: "MOVE", avgFps: avg(fps), minFps: Math.min(...fps), avgFrame: avg(frame) };
 })();
 
-// Stream camera input until the sampling window closes. The cursor sweeps
-// back and forth within the viewport, so every iteration produces real
-// displacement and the MOVE phase measures sustained drag rotation.
+// The cursor sweeps within the viewport so every iteration is real displacement.
 const SWEEP_MIN_X = 100;
 const SWEEP_MAX_X = 1180;
 let x = 640;

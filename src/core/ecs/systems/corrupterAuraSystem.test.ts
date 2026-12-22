@@ -88,16 +88,12 @@ beforeEach(() => {
 describe("runCorrupterAuraSystem", () => {
   it("disables a tower inside the field and re-enables it when the corrupter leaves", () => {
     const tower = towerActions(testWorld);
-    // The tower sits at (1, 0), 1 unit from the corrupter's start — inside
-    // the radius-2 field.
     tower.spawnTower(1, "basic", 1, 0, 1, 0);
 
     enemyActions(testWorld).spawnEnemy(makeCorrupter(1, 0, 0));
     runCorrupterAuraSystem(testWorld);
     expect(isDisabled(1)).toBe(true);
 
-    // The corrupter advances to (4, 0): 3 units away, outside the field. The
-    // system runs again and removes the tag.
     enemyActions(testWorld).updateEnemy(1, { x: 4, z: 0 });
     runCorrupterAuraSystem(testWorld);
     expect(isDisabled(1)).toBe(false);
@@ -105,7 +101,6 @@ describe("runCorrupterAuraSystem", () => {
 
   it("leaves a tower outside the field untouched", () => {
     const tower = towerActions(testWorld);
-    // The tower at (3, 0) is 3 units from the corrupter at (0, 0).
     tower.spawnTower(1, "basic", 3, 0, 3, 0);
 
     enemyActions(testWorld).spawnEnemy(makeCorrupter(1, 0, 0));
@@ -115,8 +110,8 @@ describe("runCorrupterAuraSystem", () => {
 
   it("disables only the towers actually inside the field", () => {
     const tower = towerActions(testWorld);
-    tower.spawnTower(1, "basic", 0, 0, 0, 0); // at the corrupter
-    tower.spawnTower(2, "basic", 10, 10, 10, 10); // far away
+    tower.spawnTower(1, "basic", 0, 0, 0, 0);
+    tower.spawnTower(2, "basic", 10, 10, 10, 10);
 
     enemyActions(testWorld).spawnEnemy(makeCorrupter(1, 0, 0));
     runCorrupterAuraSystem(testWorld);
@@ -148,12 +143,10 @@ describe("runCorrupterAuraSystem", () => {
 
   it("is config-driven: any enemy with a corrupterAura field disables towers (not just type 'corrupter')", () => {
     const tower = towerActions(testWorld);
-    // The tower sits at (1, 0), 1 unit from the emitter's start.
     tower.spawnTower(1, "basic", 1, 0, 1, 0);
 
     // A `basic` enemy that carries the same `corrupterAura` field: the system
-    // keys off the field's data, not the enemy's type, so this also disables
-    // the tower (the schema allows the field on any enemy type).
+    // keys off the field's data, not the enemy's type.
     const basicWithField: Enemy = {
       ...makeCorrupter(2, 0, 0),
       id: 2,

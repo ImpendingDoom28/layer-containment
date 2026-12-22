@@ -19,34 +19,14 @@ import {
   type ProjectileStateData,
 } from "../traits/projectile";
 
-// The projectile query, cached at module scope (the README's `cacheQuery`
-// pattern): it runs every frame over every in-flight projectile (the sim
-// steps them, the view's instanced pool reads them), and the cached ref skips
-// the per-call query hashing. Exported so the view layer reuses the same ref.
+// Cached at module scope to skip the per-call query hashing; exported so the view layer reuses the same ref.
 export const projectileQuery = cacheQuery(IsProjectile, ProjectileState);
 
-/**
- * The projectile simulation: steps every in-flight projectile (straight
- * flight, the rocket's ballistic arc, the chain bolt's homing chase),
- * settles its hit (damage, slow, area damage), and removes it on impact or
- * range expiry. The visual side (instanced meshes, trails, the chain arc
- * channel and its carried light) is the view layer's job — it reads the
- * projectile entities' state each frame and drives its pools.
- *
- * The hit settlement is the old `useProjectileSystem.onProjectileHit`:
- * beam/chain damage the target directly, AoE/rocket damage every enemy in
- * the blast, single damage plus the slow tower's slow. Each hit raises the
- * `projectileHitReceipt` (and, for the blast kinds, the
- * `projectileExplosionReceipt`) the event sink drains onto the bus.
- *
- * `beamDuration` is the lifetime of the instant beam line (the view's beam
- * mesh holds it for that long); the chain bolt's end flash is a fixed number
- * of frames (the view's arc channel brightens for it).
- */
+/** Steps every in-flight projectile and settles its hit; the visual side (pools, trails, chain arc) is the view layer's job. */
 export type ProjectileSystemConfig = {
-  /** World distance at which a projectile counts as having reached its target. */
+  /** World distance at which a projectile counts as reaching its target. */
   hitThreshold: number;
-  /** Seconds the instant beam line is displayed before it vanishes. */
+  /** Seconds the instant beam line is displayed before vanishing. */
   beamDuration: number;
 };
 
@@ -91,11 +71,7 @@ const setBoltVelocityTowards = (
   }
 };
 
-/**
- * The world position of an enemy's strike point: its flat position lifted
- * along the planet normal by the path's height plus its size (the old
- * view-side combat point mapping).
- */
+/** Enemy strike point: flat position lifted along the planet normal by path height + size. */
 const enemyStrikeWorld = (
   enemy: Enemy,
   ctx: ProjectileSystemContext,
@@ -129,9 +105,7 @@ const applyHit = (
       projectile.projectileType === "rocket") &&
     projectile.aoeRadius
   ) {
-    // Only AoE / the BRL rocket need the full snapshot array; allocate it
-    // lazily so the far more common single/beam/chain hits don't allocate
-    // per hit.
+    // Allocated lazily: only AoE/rocket need the full snapshot array.
     const enemies = ctx.enemiesById.size
       ? Array.from(ctx.enemiesById.values())
       : [];
@@ -162,9 +136,8 @@ const applyHit = (
     }
   }
 
-  // The blast radius and tower color: the rocket's impact FX (the
-  // ground-blast ring) reads both off the hit receipt to size and tint the
-  // area of effect. The sink emits `PROJECTILE_HIT` from it.
+  // The sink emits `PROJECTILE_HIT` from this; the rocket impact FX sizes/tints
+  // the blast ring from `aoeRadius` and `color`.
   world.spawn(
     projectileHitReceipt({
       projectileId: projectile.id,
@@ -185,8 +158,7 @@ const applyHit = (
       projectile.projectileType === "rocket") &&
     projectile.aoeRadius
   ) {
-    // The detonation itself (not the single-target hit that triggers it):
-    // the micro camera punch listens to this and kicks toward the blast.
+    // The detonation itself (not the triggering hit); the micro camera punch kicks toward the blast.
     world.spawn(
       projectileExplosionReceipt({
         projectileId: projectile.id,
@@ -201,12 +173,7 @@ const applyHit = (
   }
 };
 
-/**
- * Chain bolt hop: the bolt reaches the next enemy in its queue — re-aim at
- * it, carry the hop's damage, and re-anchor the bolt on the enemy just
- * struck. Returns false when the queue is empty or the next enemy is gone
- * (the bolt then holds its end flash instead).
- */
+/** Chain bolt hop: re-aim at the next queued enemy, re-anchor on the struck one. False when the queue is empty or the next enemy is gone. */
 const tryContinueChainBoltAfterHit = (
   projectile: ProjectileStateData,
   struckEnemy: Enemy,
@@ -240,22 +207,14 @@ const tryContinueChainBoltAfterHit = (
   return true;
 };
 
-/**
- * Arc-lightning chase for chain bolts: the bolt re-aims every frame at the
- * *current* target world position and closes in at its full (slow)
- * projectile speed, clamped to land exactly on the enemy — so it creeps
- * after a moving enemy instead of zipping to where the enemy was when it
- * fired, at a constant speed from the tower all the way through the chain
- * (no keep-a-gap stop that would make the bolt pulse between hops).
- */
+/** Chain bolt homing: re-aims at the target's current position at full speed, clamped to land exactly on it (no keep-a-gap stop, which would make the bolt pulse). */
 const stepChainBoltHoming = (
   projectile: ProjectileStateData,
   ctx: ProjectileSystemContext
 ): void => {
   const { delta, enemiesById } = ctx;
 
-  // The head reached the last enemy in the chain: no more travel — the bolt
-  // holds its end flash (handled by the caller) until it is removed.
+  // Head reached the last enemy: hold the end flash until removal.
   if (projectile.finalFlash) return;
 
   const targetEnemy = enemiesById.get(projectile.targetId);
@@ -271,19 +230,15 @@ const stepChainBoltHoming = (
   const dz = scratchTargetWorld.z - projectile.currentZ;
   const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (distance > 1e-6) {
-    // The bolt keeps its full speed the whole way (the slow `projectileSpeed`
-    // from the tower config) and the step is clamped to the target, so the
-    // head lands exactly on the enemy: the hit settles on that same frame
-    // (see the step below) and the chain continues from there. No
-    // keep-a-gap stop between enemies — that pause plus the follow-up jump
-    // onto the struck enemy read as the bolt pulsing speed with every hop.
+    // Full speed, clamped to the target so the head lands exactly on it and the
+    // hit settles that frame. No keep-a-gap stop — that plus the re-anchor jump
+    // read as the bolt pulsing speed with every hop.
     const closeBy = projectile.speed * delta;
     const s = Math.min(1, closeBy / distance);
     projectile.currentX += dx * s;
     projectile.currentY += dy * s;
     projectile.currentZ += dz * s;
-    // Store the real velocity (speed along the aim), not the frame
-    // displacement.
+    // Real velocity (speed along the aim), not the frame displacement.
     projectile.velocityX = (dx / distance) * projectile.speed;
     projectile.velocityY = (dy / distance) * projectile.speed;
     projectile.velocityZ = (dz / distance) * projectile.speed;
@@ -296,9 +251,8 @@ const stepProjectile = (
 ): void => {
   const { delta, enemiesById, hitThreshold, canHit } = ctx;
 
-  // A projectile that crossed the hit threshold while paused is held at its
-  // strike point: no movement, no range expiry — only settlement once hits
-  // are live again (or cleanup if its target died in the meantime).
+  // Pending hit (crossed the threshold while paused): held at its strike point —
+  // no movement or range expiry — until hits are live again.
   if (projectile.pendingHit) {
     const pendingTarget = enemiesById.get(projectile.targetId);
     if (!pendingTarget || pendingTarget.health <= 0) {
@@ -318,8 +272,7 @@ const stepProjectile = (
     }
 
     if (projectile.projectileType === "chain") {
-      // Final strike settled while paused: hold the end flash (same as the
-      // live path) before the bolt vanishes.
+      // Final strike settled while paused: hold the end flash before vanishing.
       projectile.pendingHit = false;
       projectile.finalFlash = true;
       return;
@@ -329,10 +282,8 @@ const stepProjectile = (
     return;
   }
 
-  // Chain bolts whose head reached the last enemy in the chain: held at the
-  // final strike — no movement, no range expiry — the whole channel holds its
-  // end flash and the bolt vanishes when the flash plays out (damage is
-  // already settled, so the flash is pure visual).
+  // Chain bolts at the final strike: no movement or range expiry; the end flash
+  // is pure visual (damage already settled) and the bolt vanishes when it plays out.
   if (projectile.projectileType === "chain" && projectile.finalFlash) {
     projectile.finalFlashAge += 1;
     const finalTarget = enemiesById.get(projectile.targetId);
@@ -349,10 +300,7 @@ const stepProjectile = (
   }
 
   if (projectile.projectileType === "chain") {
-    // Arc lightning: the bolt chases its target instead of flying the
-    // launch-time vector, so a moving enemy is actually hit (the old
-    // straight-line flight would pass it by). The chase re-aims at the
-    // target's live world position every frame and closes in at full speed.
+    // Chase the target instead of flying the launch-time vector, so moving enemies are actually hit.
     stepChainBoltHoming(projectile, ctx);
 
     const targetEnemy = enemiesById.get(projectile.targetId);
@@ -380,9 +328,7 @@ const stepProjectile = (
         return;
       }
 
-      // The head reached the last enemy in the chain: settle the end flash —
-      // the whole channel brightens, and the bolt vanishes when the flash
-      // plays out.
+      // Head reached the last enemy: settle the end flash; bolt vanishes when it plays out.
       projectile.finalFlash = true;
       return;
     }
@@ -399,13 +345,9 @@ const stepProjectile = (
   }
 
   if (projectile.projectileType === "rocket") {
-    // BRL rocket: a ballistic arc. The horizontal position eases from the
-    // launch tube toward the target's *current* position (the rocket homes,
-    // so it lands on a moving enemy), and the height rides a parabolic lobe —
-    // rising to `arcHeight` at the midpoint and falling back to the target's
-    // height at the end. Sampling by normalized flight time makes the arc
-    // deterministic (no integration drift) and it always ends at the target,
-    // where the hit threshold settles the impact.
+    // Ballistic arc: horizontal position eases toward the target's current position
+    // (homing); height rides a parabolic lobe peaking at `arcHeight` mid-flight.
+    // Sampling by normalized flight time keeps the arc deterministic (no drift).
     const targetEnemy = enemiesById.get(projectile.targetId);
     if (!targetEnemy || targetEnemy.health <= 0) {
       ctx.toRemove.push(projectile.id);
@@ -431,27 +373,22 @@ const stepProjectile = (
       projectile.startX + (scratchTargetWorld.x - projectile.startX) * u;
     projectile.currentZ =
       projectile.startZ + (scratchTargetWorld.z - projectile.startZ) * u;
-    // …with the vertical offset on a parabolic lobe (0 at launch, peak at
-    // u = 0.5, back to 0 at impact) so the rocket climbs and then drops in on
-    // the target.
+    // …with the vertical offset on a parabolic lobe (0 at launch, peak at u = 0.5, 0 at impact).
     const lobe = 4 * u * (1 - u);
     projectile.currentY =
       projectile.startY +
       (scratchTargetWorld.y - projectile.startY) * u +
       projectile.arcHeight * lobe;
 
-    // Velocity for orientation and the trail (finite difference; the nose
-    // points along the travel, so the rocket tilts over its apex and
-    // nose-dives into the impact).
+    // Finite-difference velocity for orientation and the trail.
     if (delta > 1e-6) {
       projectile.velocityX = (projectile.currentX - prevX) / delta;
       projectile.velocityY = (projectile.currentY - prevY) / delta;
       projectile.velocityZ = (projectile.currentZ - prevZ) / delta;
     }
 
-    // The arc is homing, so when the flight time is up the rocket sits
-    // exactly on the target: settle the hit here (the horizontal homing
-    // replaces the distance-threshold check straight projectiles use).
+    // Homing arc: when flight time is up the rocket sits exactly on the target,
+    // so the hit settles here instead of via the distance-threshold check.
     if (u >= 1) {
       if (!canHit) {
         projectile.pendingHit = true;
@@ -482,10 +419,8 @@ const stepProjectile = (
   );
 
   if (distToTarget < hitThreshold) {
-    // Deferred hit while paused: the projectile has arrived but deals no
-    // damage until movement resumes, mirroring the enemy end-of-path gate.
-    // The flag holds it at this strike point (no further movement or range
-    // expiry), so the settlement is guaranteed on the first resumable frame.
+    // Deferred hit while paused: held at the strike point until movement resumes
+    // (mirrors the enemy end-of-path gate).
     if (!canHit) {
       projectile.pendingHit = true;
       return;
@@ -507,12 +442,7 @@ const stepProjectile = (
   }
 };
 
-/**
- * The instant beam: its damage is settled the frame it is fired (every enemy
- * the piercing ray passes through, exactly once), and the beam line is held
- * for `beamDuration` before it vanishes. Beams hard-freeze with the pause
- * clock rather than dilating.
- */
+/** Instant beam: damage settles the frame it's fired (each pierced enemy once); the line is held for `beamDuration`. Hard-freezes with the pause clock. */
 const stepBeam = (
   projectile: ProjectileStateData,
   ctx: ProjectileSystemContext
@@ -538,13 +468,7 @@ const stepBeam = (
   }
 };
 
-/**
- * Steps every projectile in the world. Pure system: reads the level's static
- * data (the planet radius, the path waypoints) from the `IsLevel` entity and
- * the enemies from the registry, writes the projectile entities' state, and
- * raises the hit / explosion receipts. The view layer reads the projectile
- * entities to drive its instanced pools (it never steps them).
- */
+/** Steps every projectile: reads level statics and the enemy registry, writes projectile state, raises hit/explosion receipts. The view layer never steps them. */
 export const runProjectiles = (
   world: World,
   frame: {
@@ -580,7 +504,7 @@ export const runProjectiles = (
     }
   });
 
-  // The removals are drained in one sweep per frame (not one per projectile).
+  // Removals drained in one sweep per frame.
   for (const id of toRemove) {
     actions.removeProjectile(id);
   }

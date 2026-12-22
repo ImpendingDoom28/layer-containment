@@ -26,36 +26,37 @@ import { freezeSubtree } from "../../../utils/freezeSubtree";
 const SHELL_RADIUS_FACTOR = 1.2;
 const SHELL_SEGMENTS = 96;
 
-// The haze's color: the scene's horizon-haze teal, the same tint the fog
-// carried, so the atmosphere reads as the same green aura — just attached to
-// the planet instead of to the camera's distance.
-const HAZE_COLOR = "#1d4e5c";
+// The haze's color: a desaturated, fog-like teal — close to the sky's own
+// tint so the atmosphere reads as soft haze hugging the planet rather than a
+// drawn aura. Attached to the planet instead of the camera's distance.
+const HAZE_COLOR = "#2a4a52";
 
-// The brighter teal the frontal veil uses while the camera is high above the
-// board (the title pose, the early dive). The base haze color is dark enough
-// that a veil over the dark planet reads as almost nothing; the brighter
-// tint makes the layer clearly visible wrapping the planet's front.
-const VEIL_COLOR = "#4fbfd0";
+// The frontal veil's tint while the camera is high above the board (the title
+// pose, the early dive): a soft, low-contrast teal that stays close to the
+// haze color so the veil reads as fog wrapping the planet's front, not a
+// bright ring.
+const VEIL_COLOR = "#3d6b74";
 
 // Upper bound on the haze alpha: the grazing chords around the limb are long
 // and would saturate into a solid opaque band that read as a drawn circle
 // around the planet; capping them keeps the limb a glow band instead of a
 // ring, and the silhouette fade below keeps the band's outer boundary soft.
-const HAZE_MAX_ALPHA = 0.45;
+// Lowered so the veil stays a faint fog rather than a noticeable tint.
+const HAZE_MAX_ALPHA = 0.22;
 
 // Optical density in world units per unit of chord: the thick shell gives the
-// frontal chords real length, so this single density carries the whole read —
-// ~38% veil over the title disc, a ~20% horizon band from the board, and a
-// dive that starts heavily hazed and clears near the surface. Softer than the
-// original 0.0055 so nothing washes out.
-const HAZE_DENSITY = 0.003;
+// frontal chords real length, so this single density carries the whole read.
+// Lowered well below the previous 0.003 so the veil reads as thin fog over the
+// title disc and a faint horizon band from the board, never a wash.
+const HAZE_DENSITY = 0.0016;
 
 // Density multiplier applied while the camera is high above the board (the
 // title pose, the early dive). The thick shell already gives the frontal
 // chords real length; this boost thickens the layer further up high so the
-// atmosphere reads unmistakably as a wrapping veil, and ramps out low over
-// the board so the descent breaks through into clear air.
-const HIGH_AIR_DENSITY_BOOST = 1.6;
+// atmosphere still reads as a wrapping veil, and ramps out low over the board
+// so the descent breaks through into clear air. Kept modest so the high-air
+// veil stays a soft fog, not a bright band.
+const HIGH_AIR_DENSITY_BOOST = 1.35;
 
 // Altitude band (above the surface, in world units) over which the high-air
 // boost ramps: zero at the low end (the board's camera stays crisp), full

@@ -246,6 +246,7 @@ export const PlanetTitleText: FC = memo(() => {
           geometry={first.geometry}
           material={materials.logo}
           position={[0, logoTop, 0]}
+          renderOrder={10}
           raycast={() => null}
         />
       )}
@@ -254,6 +255,7 @@ export const PlanetTitleText: FC = memo(() => {
           geometry={second.geometry}
           material={materials.accent}
           position={[0, 0, 0]}
+          renderOrder={10}
           raycast={() => null}
         />
       )}
@@ -262,6 +264,7 @@ export const PlanetTitleText: FC = memo(() => {
           geometry={prompt.geometry}
           material={materials.prompt}
           position={[0, promptY, 0]}
+          renderOrder={10}
           raycast={() => null}
         />
       )}

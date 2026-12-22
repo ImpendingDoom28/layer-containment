@@ -42,14 +42,17 @@ const PROMPT_TRACKING = 0.34;
 // chamfers each edge so the key light catches it, which breaks up the flat
 // facets on the curved side walls (C, O, R …) that a pure extrusion shows.
 const EXTRUDE_DEPTH = 0.16;
-const BEVEL_THICKNESS = 0.02;
-const BEVEL_SIZE = 0.014;
-const BEVEL_SEGMENTS = 3;
+const BEVEL_THICKNESS = 0.022;
+const BEVEL_SIZE = 0.016;
+// More bevel segments = a rounder chamfer profile. The rings are smoothed by
+// `smoothExtrudedNormals`, so a finer profile reads as a continuous rounded
+// edge instead of a faceted band.
+const BEVEL_SEGMENTS = 4;
 
 // Curve tessellation for the glyph outlines. The round glyphs (C, O, R, S, G …)
 // are quadratic curves; more segments means a finer, smoother arc once the
 // normals are smoothed (see `smoothExtrudedNormals`).
-const CURVE_SEGMENTS = 24;
+const CURVE_SEGMENTS = 32;
 
 const LOGO_COLOR = "#f5f5f5";
 const LOGO_ACCENT_COLOR = "#ff7a1a";
@@ -80,7 +83,11 @@ const smoothExtrudedNormals = (geometry: TextGeometry): void => {
   if (!position || !normal) return;
 
   const weldEpsilon = 1e-4;
-  const dotThreshold = 0.98; // ~11°: near-parallel normals weld together
+  // Loose threshold (~26°): bevel rings are coarsely tessellated, so their
+  // adjacent normals differ by more than a tight threshold would allow. A
+  // loose cutoff lets a whole ring average into one smooth gradient; corners
+  // (cap ↔ wall, wall ↔ bevel) still differ by ~90° and stay crisp.
+  const dotThreshold = 0.9;
   const keyOf = (i: number) =>
     `${Math.round(position.getX(i) / weldEpsilon)}_${Math.round(
       position.getY(i) / weldEpsilon

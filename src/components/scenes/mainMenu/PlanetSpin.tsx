@@ -18,9 +18,8 @@ const PLANET_SPIN_SPEED = 0.06;
 // The spin must run about the world Y: that is the only axis passing through
 // both the board's pole (the world origin) and the sphere's centre, so it is
 // the only axis that keeps the board fixed and the planet from wobbling around
-// it. The tilted-planet look comes from the title camera instead — see
-// `getMenuTitleCameraPosition`: an off-axis, high camera makes the pole read as
-// a lit hemisphere seen at an angle rather than a flat pole-on disk.
+// it. A tilted axis would swing the sphere's centre around the fixed look-at
+// target and make the whole planet limps around the board.
 const SPIN_AXIS = new Vector3(0, 1, 0);
 
 type PlanetSpinProps = PropsWithChildren;

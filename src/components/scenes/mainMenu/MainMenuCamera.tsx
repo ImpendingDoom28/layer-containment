@@ -12,8 +12,8 @@ import {
 import {
   MAIN_MENU_CAMERA_CONFIG,
   MAIN_MENU_INTRO_CAMERA_CONFIG,
-  getMenuTitleCameraPosition,
-  MENU_TITLE_ROLL,
+  getMenuTitleHeight,
+  getMenuTitleRadius,
 } from "./constants";
 
 const { durationSeconds } = MAIN_MENU_INTRO_CAMERA_CONFIG;
@@ -52,7 +52,6 @@ export const MainMenuCamera: FC = () => {
     angle: number;
     radius: number;
     height: number;
-    roll: number;
   } | null>(null);
   // The orbit phase continues from wherever the flight left the camera, so
   // the hand-off to the orbit is seamless.
@@ -72,14 +71,13 @@ export const MainMenuCamera: FC = () => {
     }
   }, [camera]);
 
-  // The title-screen pose: high above and off to the side of the planet's north
-  // pole, looking at it at an angle with a roll that leans the spin axis
-  // diagonally, with the whole sphere framed. Also the reduced-motion landing.
+  // The title-screen pose: high above the planet's north pole, looking
+  // straight down at it, with the whole sphere framed. Also the reduced-motion
+  // landing.
   useEffect(() => {
-    const { x, y, z } = getMenuTitleCameraPosition(planetRadius);
-    camera.position.set(x, y, z);
+    const startRadius = getMenuTitleRadius(planetRadius);
+    camera.position.set(startRadius, getMenuTitleHeight(planetRadius), 0);
     camera.lookAt(0, 0, 0);
-    camera.rotateZ(MENU_TITLE_ROLL);
   }, [camera, planetRadius]);
 
   // Reduced motion skips the whole title sequence: no drift, no flight. As
@@ -135,16 +133,16 @@ export const MainMenuCamera: FC = () => {
       return;
     }
 
+    const titleRadius = getMenuTitleRadius(planetRadius);
+    const titleHeight = getMenuTitleHeight(planetRadius);
+
     // The title screen is still up: the camera holds its high title pose,
     // completely still — the stars and space stay static. The planet itself
     // turns beneath the logo instead (see `PlanetSpin` in MainMenuScene). No
-    // flight yet. The roll leans the spin axis diagonally on screen; without
-    // it the pole-on framing reads as an in-place twirl.
+    // flight yet.
     if (!introStarted) {
-      const { x, y, z } = getMenuTitleCameraPosition(planetRadius);
-      camera.position.set(x, y, z);
+      camera.position.set(titleRadius, titleHeight, 0);
       camera.lookAt(0, 0, 0);
-      camera.rotateZ(MENU_TITLE_ROLL);
       return;
     }
 
@@ -155,7 +153,6 @@ export const MainMenuCamera: FC = () => {
         angle: Math.atan2(camera.position.z, camera.position.x),
         radius: Math.hypot(camera.position.x, camera.position.z),
         height: camera.position.y,
-        roll: MENU_TITLE_ROLL,
       };
     }
     const elapsedSeconds =
@@ -175,11 +172,11 @@ export const MainMenuCamera: FC = () => {
       camera.position.x = Math.cos(angle) * flightRadius;
       camera.position.z = Math.sin(angle) * flightRadius;
       camera.position.y = flightHeight;
-      camera.lookAt(0, 0, 0);
-      // Ease the title roll back to level as the camera descends, so the logo
-      // stays upright through the pass-through and the orbit lands square.
-      camera.rotateZ(startPose.roll * (1 - progress));
     }
+
+    // The view target stays on the planet's centre (the board's centre) —
+    // only the camera's own height and radius ease into the orbit pose.
+    camera.lookAt(0, 0, 0);
 
     // Park the orbit phase exactly where the flight ends, so the hand-off
     // does not snap the camera around.

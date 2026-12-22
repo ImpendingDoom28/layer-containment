@@ -24,7 +24,14 @@ import {
 } from "../types/game";
 import { useEntityIds } from "../contexts/EntityIdContext";
 import { towerActions } from "../ecs/actions/towerActions";
+import { getEffectiveBalance } from "../ecs/actions/moneyActions";
 import { spawnLevelEnemy } from "../ecs/spawnLevelEnemy";
+import {
+  selectedTowerTypeToPlaceSelector,
+  setSelectedTowerTypeToPlaceSelector,
+  towerTypesSelector,
+  useGameStore,
+} from "../stores/useGameStore";
 
 export const useLevelSystem = () => {
   // The wave system's derived view state lives on the world now (the wave
@@ -43,6 +50,14 @@ export const useLevelSystem = () => {
   const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
   const levelLoadError = useLevelStore(levelLoadErrorSelector);
   const retryLevelLoad = useLevelStore(retryLevelLoadSelector);
+
+  const setSelectedTowerTypeToPlace = useGameStore(
+    setSelectedTowerTypeToPlaceSelector
+  );
+  const selectedTowerTypeToPlace = useGameStore(
+    selectedTowerTypeToPlaceSelector
+  );
+  const towerTypes = useGameStore(towerTypesSelector);
 
   const {
     placeTower: placeTowerAction,
@@ -79,10 +94,28 @@ export const useLevelSystem = () => {
       if (!entity) return false;
 
       // The pending shop selection is intentionally kept after a successful
-      // placement so several towers of the same type can be placed in a row.
+      // placement so several towers of the same type can be placed in a row —
+      // unless the purchase left the player unable to afford another one:
+      // the selection is dropped right away instead of dangling until the
+      // player clicks the tile and eats a denial (the effective balance
+      // already includes this placement's spend receipt).
+      if (
+        selectedTowerTypeToPlace === towerType &&
+        getEffectiveBalance(world) < (towerTypes?.[towerType]?.cost ?? 0)
+      ) {
+        setSelectedTowerTypeToPlace(null);
+      }
       return true;
     },
-    [placeTowerAction, getNextTowerId, nextWaveReady]
+    [
+      placeTowerAction,
+      getNextTowerId,
+      nextWaveReady,
+      world,
+      selectedTowerTypeToPlace,
+      setSelectedTowerTypeToPlace,
+      towerTypes,
+    ]
   );
 
   const removeTower = useCallback(

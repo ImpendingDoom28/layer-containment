@@ -43,14 +43,12 @@ const PLACEMENT_OVERLAY_Y_EPSILON = 0.016;
 const PLANE_INSET = 0.98;
 const OVERLAY_OPACITY = 0.27;
 
-// The cell tints are one merged plane each (the whole grid draws as two
-// meshes); the unit plane scales to the cell size inside the merge.
+// The cell tints are one merged plane each (the whole grid draws as two meshes).
 const unitPlane = new PlaneGeometry(1, 1);
 const scratchMatrix = new Matrix4();
 const scratchScale = new Vector3(1, 1, 1);
 
-// The cursor cell's own highlight: one shared plane moved per hover move
-// (never re-created), so the tiles stay unmarked while placing.
+// The cursor cell's highlight: one shared plane moved per hover move.
 const hoverPlane = new PlaneGeometry(1, 1);
 
 type OverlayCell = {
@@ -66,12 +64,10 @@ export const PlacementHighlightOverlay: FC = memo(() => {
   const tileSize = useGameStore(tileSizeSelector);
   const pathYOffset = useGameStore(pathYOffsetSelector);
 
-  // The level's statics live on the world's `IsLevel` entity now (the
-  // simulation and the view read the same source).
+  // Level statics live on the world's `IsLevel` entity.
   const { gridSize, blockage: tileBlockage } = useLevelStatics();
   const towers = useTowerSnapshots();
-  // Hover is world state now: the pick surface writes the `HoveredTile`
-  // trait on the world; this reads it back (no store mirror).
+  // Hover is world state: the pick surface writes the `HoveredTile` trait.
   const hoveredTile = useHoveredTile();
 
   const validColor = useMemo(() => {
@@ -105,9 +101,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     [validColor, invalidColor]
   );
 
-  // The cursor cell's highlight keeps the tile's original orange/red hover
-  // colour (brighter than the buildability tints). One material per state,
-  // shared for the component's lifetime; the mesh only moves per hover.
+  // Cursor-cell highlight materials, shared for the component's lifetime.
   const hoverMaterials = useMemo(
     () => ({
       canPlace: new MeshStandardMaterial({
@@ -137,21 +131,13 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     [gridSize, tileSize]
   );
 
-  // The land's visible top is flush with the sphere surface, so the tints
-  // hover a hair above it (no slab height to clear).
+  // Tints hover a hair above the flush sphere surface.
   const heightAlongNormal = PLACEMENT_OVERLAY_Y_EPSILON;
-  // The path deck is a 0.02-thick strip on top of the `pathYOffset`-raised
-  // tile, so its walkable top sits `pathYOffset + 0.02` above the flush land.
-  // Path-cell feedback (tint, hover plane, range ring) must clear that top,
-  // otherwise the opaque deck hides it — the pre-flush baseline measured from
-  // the flush surface (a hair above the deck top) and is reused here as the
-  // offset above the deck top.
+  // Path-cell feedback must clear the deck top (`pathYOffset + 0.02`).
   const pathDeckTopAlongNormal = pathYOffset + 0.02;
   const planeSize = tileSize * PLANE_INSET;
 
-  // The hovered cell's plane pose, computed only while a cell is actually
-  // under the cursor (null otherwise). The shared `hoverPlane` mesh is moved
-  // here per hover — no per-tile work, no re-merge.
+  // Hovered cell's plane pose; null when no cell is under the cursor.
   const hoverPose = useMemo(() => {
     if (!hoveredTile) return null;
     const placementState = getTilePlacementState({
@@ -171,10 +157,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
       gridSize,
       tileSize
     );
-    // A hair above the cell tints (same offset the range ring uses) so the
-    // two coplanar transparent planes can't fight at the shared cell face. The
-    // hovered cell lifts over a raised path deck the same way the tints do, so
-    // the "cannot place" tint and the ring both stay visible on path cells.
+    // A hair above the cell tints so the two coplanar planes can't z-fight.
     const height =
       heightAlongNormal +
       0.004 +
@@ -219,11 +202,8 @@ export const PlacementHighlightOverlay: FC = memo(() => {
 
     for (let gridX = 0; gridX < gridSize; gridX++) {
       for (let gridZ = 0; gridZ < gridSize; gridZ++) {
-        // The hovered cell is included: the merged geometry then never
-        // depends on the cursor, so it bakes once per level instead of
-        // re-merging and re-disposing the whole grid on every pointer move.
-        // Static blockage is precomputed per level load, so this whole grid
-        // pass is O(1) mask lookups plus one tower scan per tile.
+        // The hovered cell is included so the merged geometry never depends on
+        // the cursor (bakes once per level, not per pointer move).
         const placementState = getTilePlacementState({
           gridX,
           gridZ,
@@ -233,9 +213,8 @@ export const PlacementHighlightOverlay: FC = memo(() => {
         const canPlace = !placementState.isBlocked;
         const wx = tileToWorldCoordinate(gridX, gridSize, tileSize);
         const wz = tileToWorldCoordinate(gridZ, gridSize, tileSize);
-        // Path cells keep the pre-flush baseline measured from the deck top
-        // (the deck is `pathYOffset + 0.02` above the flush land); land cells
-        // sit a hair above the flush surface.
+        // Path cells lift over the deck top; land cells sit a hair above the
+        // flush surface.
         const height =
           heightAlongNormal +
           (placementState.isOnPath ? pathDeckTopAlongNormal : 0);
@@ -268,10 +247,8 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     pathDeckTopAlongNormal,
   ]);
 
-  // The per-tile planes are static for the level, so they bake into one
-  // geometry per tint: the whole board is two draw calls instead of one mesh
-  // per cell, and the bake runs once per level (the cells no longer depend on
-  // the cursor, so no per-hover re-merge or geometry disposal).
+  // The per-tile planes bake into one geometry per tint (two draw calls for
+  // the whole board).
   const merged = useMemo(() => {
     const validParts: BufferGeometry[] = [];
     const invalidParts: BufferGeometry[] = [];
@@ -293,8 +270,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     return { valid: merge(validParts), invalid: merge(invalidParts) };
   }, [cells, planeSize]);
 
-  // Stable for the component's lifetime: dispose only on unmount, not when
-  // the geometry is rebuilt.
+  // Dispose only on unmount.
   useEffect(
     () => () => {
       Object.values(materials).forEach((m) => m.dispose());
@@ -311,18 +287,15 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     [merged]
   );
 
-  // Freeze only the merged cells: `freezeSubtree` also disables world-matrix
-  // updates of every descendant, and the range preview (the animated light
-  // wall in particular) must keep updating its matrix on every hover move.
+  // Freeze only the merged cells; the range preview must keep updating its
+  // matrix on every hover move.
   const cellsRef = useRef<Group>(null);
   useLayoutEffect(() => {
     if (cellsRef.current) freezeSubtree(cellsRef.current);
   }, [merged]);
 
-  // Range disc for the tile under the cursor while placing a tower, so the
-  // player sees the combat reach before committing. Reuses the selected
-  // tower's range ring component and the same effective-range calculation
-  // (so an adjacent relay's range buff is reflected in the preview).
+  // Range disc for the hovered tile; reuses the effective-range calculation so
+  // relay buffs are reflected.
   const rangeRing = useMemo(() => {
     if (!selectedTowerType || !hoveredTile || !towerTypes) return null;
 
@@ -346,9 +319,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
     ).range;
     if (!range || range <= 0.01) return null;
 
-    // A hair above the cell tints (same offset the hover plane uses) so the
-    // ring and the tinted cell face don't z-fight. The ring sits over the
-    // hovered cell, so it lifts over a raised path deck like the tints do.
+    // A hair above the cell tints so the ring and the tint don't z-fight.
     const rangePlacementState = getTilePlacementState({
       gridX: hoveredTile.gridX,
       gridZ: hoveredTile.gridZ,
@@ -364,16 +335,12 @@ export const PlacementHighlightOverlay: FC = memo(() => {
         (rangePlacementState.isOnPath ? pathDeckTopAlongNormal : 0)
     );
 
-    // The ring lies in the plane's local XY (its geometry's face normal is
-    // local +Z), so it keeps the plane quaternion. The light wall builds its
-    // base circle in the local XZ plane and extends the strips along local
-    // +Y, so it needs the surface quaternion (local +Y = surface normal)
-    // instead — passing the plane quaternion would tilt the wall's base
-    // circle perpendicular to the ring and make the strips extend sideways.
+    // The ring keeps the plane quaternion (face normal is local +Z); the light
+    // wall needs the surface quaternion (local +Y = surface normal) — passing
+    // the plane quaternion would tilt its base circle perpendicular.
     const { normal } = flatFieldToSphereSurface(wx, wz, planetRadius);
     const wallQuaternion = getSurfaceQuaternion(normal);
-    // Sit the wall's base a hair below the ring along the surface normal so
-    // the two don't z-fight at the shared ring line (flat world: -0.08 in Y).
+    // Sit the wall's base a hair below the ring so they don't z-fight.
     const wallPosition: [number, number, number] = [
       position.x - normal.x * 0.08,
       position.y - normal.y * 0.08,
@@ -411,8 +378,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
 
   return (
     <group>
-      {/* The per-tile tints: the only static subtree, so it is what gets
-          frozen (the range preview below must keep updating per hover move). */}
+      {/* The per-tile tints: the only static subtree, so it is what gets frozen. */}
       <group ref={cellsRef}>
         {merged.valid && (
           <mesh
@@ -429,10 +395,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
           />
         )}
       </group>
-      {/* The reach preview is the same thin white max-radius stripe as the
-          selected tower (plus the light wall rising off it): the tile's
-          buildability is already carried by the per-tile overlay tints and
-          the ghost model, so the ring itself stays colour-neutral. */}
+      {/* Reach preview: same thin white max-radius stripe as the selected tower. */}
       {rangeRing && (
         <>
           <RangeRing
@@ -455,9 +418,7 @@ export const PlacementHighlightOverlay: FC = memo(() => {
           radialSegments={48}
         />
       )}
-      {/* The single cursor-cell highlight: one shared plane moved per hover
-          move (the tiles themselves stay unmarked), drawn over the cell
-          tints and not raycast so tiles keep the pointer events. */}
+      {/* Single cursor-cell highlight; not raycast so tiles keep pointer events. */}
       {hoverPose && (
         <mesh
           geometry={hoverPlane}

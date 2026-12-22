@@ -10,10 +10,8 @@ import {
 } from "three";
 import type { BufferGeometry, Material } from "three";
 
-// Fixed-argument geometries for the short-lived effect primitives (burst
-// rings, orbiting particles). They never change size at runtime, so one
-// module-level instance each is shared across every effect instance instead
-// of allocating a buffer per enemy or per burst.
+// Fixed-argument geometries for the short-lived effect primitives: they never
+// change size at runtime, so one instance each is shared across every effect.
 
 export const PARTICLE_SPHERE_05_GEOMETRY: BufferGeometry = new SphereGeometry(0.05, 8, 8);
 export const PARTICLE_SPHERE_04_GEOMETRY: BufferGeometry = new SphereGeometry(0.04, 8, 8);
@@ -25,13 +23,9 @@ export const MEDIC_BURST_RING1_GEOMETRY: BufferGeometry = new TorusGeometry(1, 0
 export const MEDIC_BURST_RING2_GEOMETRY: BufferGeometry = new TorusGeometry(0.88, 0.04, 8, 32);
 export const STRAP_PLANE_GEOMETRY: BufferGeometry = new PlaneGeometry(1, 1);
 
-// Soft-edged white band, faded on *both* axes: transparent -> opaque ->
-// transparent along the strap's length (u=0 is the far tail, u=1 the head) and
-// a soft falloff across the width (v), so a speed ribbon never ends on a hard
-// cut in either direction. A length-only fade left the long side edges as hard
-// cuts that additive blending rendered as bright slabs wherever a ribbon sat
-// beside the enemy's body. Built once in the browser; in node (RTTR) `document`
-// is absent and the map is simply omitted (the straps render solid there).
+// Faded on *both* axes. A length-only fade left the side edges as hard cuts that
+// additive blending rendered as bright slabs. In node (RTTR) `document` is absent
+// and the map is omitted — the straps render solid there.
 let strapFadeTexture: CanvasTexture | null = null;
 let strapFadeTextureChecked = false;
 const getStrapFadeTexture = (): CanvasTexture | null => {
@@ -69,11 +63,8 @@ const getStrapFadeTexture = (): CanvasTexture | null => {
   return strapFadeTexture;
 };
 
-// One shared additive white material for every speed strap in the game (the
-// Swift upgrade straps and the speed-ramp streaks are the same look), so all
-// of them share one compiled program. `opacity` is driven per mesh through
-// cloned materials only where a per-mesh value is needed; the shared instance
-// itself stays at its base opacity.
+// One shared additive white material for every speed strap, so they share one
+// compiled program. `opacity` is driven through clones only where needed.
 let strapMaterial: MeshBasicMaterial | null = null;
 export const getStrapMaterial = (): MeshBasicMaterial => {
   if (!strapMaterial) {
@@ -91,10 +82,8 @@ export const getStrapMaterial = (): MeshBasicMaterial => {
   return strapMaterial;
 };
 
-// Shared (color, emissiveIntensity, base opacity) materials for the short-lived
-// effect particles, keyed per color (the effect's colour is its only axis of
-// variation). `transparent` starts true so the shared material's state is
-// constant; `opacity` is driven per frame and must never be read back.
+// Keyed per (color, emissiveIntensity, opacity). `opacity` is driven per frame and
+// must never be read back.
 const particleMaterialCache = new Map<string, MeshStandardMaterial>();
 export const getParticleMaterial = (
   color: string,
@@ -117,8 +106,7 @@ export const getParticleMaterial = (
   return material;
 };
 
-// Medic burst ring 1: identical colour/emissive for every medic, so one
-// shared instance. Ring 2 is the medic's own colour, so it stays per instance.
+// Ring 1 is identical for every medic, so one shared instance; ring 2 stays per instance.
 let medicRing1Material: Material | null = null;
 export const getMedicRing1Material = (color: string): Material => {
   if (!medicRing1Material) {

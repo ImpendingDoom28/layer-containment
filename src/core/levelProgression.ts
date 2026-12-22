@@ -6,12 +6,7 @@ import { GAME_NAME_ID } from "../constants/game";
 
 const LEVELS_UNLOCKED_KEY = `${GAME_NAME_ID}-levels-unlocked`;
 
-/**
- * The index of the latest level the player has beaten (0-based), or `-1` when
- * no level has been beaten yet. The `-1` sentinel keeps "nothing beaten"
- * distinct from "level_1 beaten" (index 0), so beating the first level actually
- * advances the record and unlocks the second one.
- */
+/** Latest beaten level index; `-1` (nothing beaten) keeps it distinct from level_1 beaten (index 0). */
 export type BeatenLevelIndex = number;
 
 const NO_LEVELS_BEATEN = -1;
@@ -22,13 +17,7 @@ const clampIndex = (index: number): BeatenLevelIndex =>
     Math.min(index, PLAYABLE_LEVEL_IDS.length - 1)
   );
 
-/**
- * The latest level the player has beaten (a registry index), or `-1` when none
- * has. The first level is the entry point and is always unlocked (see
- * `isLevelUnlocked`), so it never needs to be recorded to be playable. Missing
- * or throwing storage counts as "no levels beaten": the flag cannot be
- * persisted anyway, so only the entry point stays available.
- */
+/** Latest beaten level index, or `-1` when none. Missing/throwing storage counts as "no levels beaten" (only the entry point stays available). */
 export const getBeatenLevelIndex = (): BeatenLevelIndex => {
   try {
     const storage = globalThis.localStorage;
@@ -45,10 +34,7 @@ export const getBeatenLevelIndex = (): BeatenLevelIndex => {
   }
 };
 
-/**
- * Remembers that a level was beaten. Only advances the record — a win on an
- * earlier level never regresses it.
- */
+/** Remembers a beaten level; only advances the record (never regresses). */
 export const markLevelBeaten = (index: BeatenLevelIndex): void => {
   try {
     const storage = globalThis.localStorage;
@@ -57,15 +43,11 @@ export const markLevelBeaten = (index: BeatenLevelIndex): void => {
     if (next <= getBeatenLevelIndex()) return;
     storage.setItem(LEVELS_UNLOCKED_KEY, String(next));
   } catch {
-    // Blocked storage (e.g. private browsing): the unlock just won't persist.
+    // Blocked storage (e.g. private browsing): the unlock won't persist.
   }
 };
 
-/**
- * Whether a level at `index` is unlocked. The first level (index 0) is the
- * entry point and always unlocked; a later level unlocks once the previous one
- * is beaten, i.e. when `index <= beaten + 1`.
- */
+/** Whether a level at `index` is unlocked: index 0 always, later ones once the previous is beaten (`index <= beaten + 1`). */
 export const isLevelUnlocked = (index: number): boolean =>
   index <= 0 || index <= getBeatenLevelIndex() + 1;
 

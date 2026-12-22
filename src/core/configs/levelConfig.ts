@@ -56,10 +56,7 @@ const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
 const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> = z.object({
   radius: z.number().positive(),
 });
-// Per-enemy hit-flash tuning (the marker `HitFlash` builds from the body).
-// Both fields are optional: absent = the shared defaults (a full-body white
-// overlay at the marker's default scale and peak opacity). A level boss (or
-// any spawn override) can carry its own to soften the flash on a large body.
+// Both fields are optional: absent = the shared defaults.
 export const hitFlashConfigSchema: z.ZodType<HitFlashConfig> = z.object({
   markerScale: z.number().positive().optional(),
   peakOpacity: z.number().min(0).max(1).optional(),
@@ -77,25 +74,20 @@ const projectileTypeSchema = z.enum([
   "chain",
   "rocket",
 ]);
-// Water bodies only ever use the two simple shapes; buildings additionally
-// support `"rubble"` (a collapsed ruin kit model), so they get their own enum.
+// Buildings additionally support `"rubble"`.
 const waterShapeSchema = z.enum(["box", "cylinder"]);
 const buildingShapeSchema = z.enum(["box", "cylinder", "rubble"]);
 
-// An optional `{ url, node }` GLB override shared by the building, boss and
-// enemy configs (the level boss and the showcase enemies carry their own body
-// model; absent = the type/shape's default model).
+// Shared `{ url, node }` GLB override.
 export const modelSchema = z.object({
   url: z.string(),
   node: z.string(),
 });
 
-// A building's optional 3D model override (`{ url, node }`, like the tower and
-// boss models); absent = the default kit model for the building's shape.
+// Absent = the default kit model.
 const buildingModelSchema = modelSchema;
 
-// The building's render style: the shared game-kit GLB model ("kit", default)
-// or the old plain colored primitive ("primitive"). Render-only.
+// Render-only: the game-kit GLB ("kit", default) or the plain primitive.
 const buildingStyleSchema = z.enum(["kit", "primitive"]);
 
 const pathWaypointSchema: z.ZodType<PathWaypoint> = z.object({
@@ -104,7 +96,7 @@ const pathWaypointSchema: z.ZodType<PathWaypoint> = z.object({
   z: z.number(),
 });
 
-/** Footprint of a water pool within its tile (see `WaterVariant`). */
+/** Footprint of a water pool within its tile. */
 export const waterVariantSchema = z.enum([
   "full",
   "half-n",
@@ -131,20 +123,14 @@ const waterBodyConfigFields = z.object({
 export const waterBodyConfigSchema: z.ZodType<WaterBodyConfig> =
   waterBodyConfigFields;
 
-/**
- * A canyon tile: a non-buildable rocky basin. Rendering (the basin, its
- * walls, and the bridge that spans it) is derived from the tile set, so the
- * JSON only needs the grid cells. Coordinates are integer grid indices — a
- * fractional one would silently skip the mask cell while still shaping the
- * basin bbox — so the schema rejects them at load.
- */
+/** A non-buildable rocky basin. Coordinates must be integer grid indices. */
 export const canyonConfigSchema: z.ZodType<CanyonConfig> = z.object({
   id: z.number(),
   gridX: z.number().int(),
   gridZ: z.number().int(),
 });
 
-/** Resolved water instance (e.g. after {@link withRecalculatedWaterCoordinates}). */
+/** Resolved water instance. */
 export const waterBodySchema: z.ZodType<WaterBody> = z.object({
   id: z.number(),
   gridX: z.number(),
@@ -163,16 +149,13 @@ const waveEnemyGroupSchema = z.object({
   type: enemyTypeSchema,
   count: z.number(),
   spawnInterval: z.number(),
-  /** Portal (path index) the group emerges from; omitted = distributed evenly. */
+  /** Portal (path index) the group emerges from. */
   pathIndex: z.number().int().min(0).optional(),
 });
 
 const bossModelSchema = modelSchema;
 
-// `everyNthWave` has `.default(4)`, so it is optional on the schema's input
-// side but required on its output side — the input type must reflect that,
-// otherwise the `z.ZodType<BossConfig>` annotation (Input = BossConfig,
-// required) rejects the defaulted field.
+// `everyNthWave` has `.default(4)`: optional on the input side, required on the output.
 const bossConfigSchema: z.ZodType<
   BossConfig,
   z.ZodTypeDef,
@@ -192,9 +175,7 @@ const bossConfigSchema: z.ZodType<
   pathSwap: z
     .array(
       z.object({
-        // Strictly below the movement system's path-end threshold (0.99):
-        // at/above it the enemy is removed at the path end before the swap
-        // can ever observe the threshold, so the rule could never fire.
+        // Strictly below the movement system's path-end threshold (0.99).
         atProgress: z.number().min(0).lt(0.99),
         targetPathIndex: z.number().int().min(0),
         minAppearance: z.number().int().min(1).optional(),
@@ -210,13 +191,10 @@ const waveConfigSchema: z.ZodType<WaveConfig> = z.object({
   enemies: z.array(waveEnemyGroupSchema),
 });
 
-// A quest is built from exactly one live counter (the evaluator reads the
-// first one it finds), so the schema rejects a spec with zero or several
-// counters rather than silently ignoring the extras. `killsByType` counts as
-// a single counter but must itself name exactly one enemy type.
+// A quest is built from exactly one live counter; the schema rejects zero or several.
 const questCountersSchema = z
   .object({
-    /** Cap on enemies allowed to reach the base (a quest on a *cap* counter). */
+    /** Cap on enemies allowed to reach the base. */
     leaks: z.number().int().min(0).optional(),
     /** Completes when the run is won. */
     victory: z.literal(true).optional(),
@@ -253,11 +231,7 @@ export const questConfigSchema: z.ZodType<QuestConfig> = z.object({
   labelKey: z.string().min(1),
   labelParams: z.record(z.union([z.string(), z.number()])).optional(),
   counters: questCountersSchema,
-  /**
-   * Settled only at the end of the run (e.g. a leak cap): the quest stays
-   * open while the run goes on and completes only on a win with the
-   * condition holding.
-   */
+  /** Stays open until a win with the condition. */
   deferred: z.boolean().optional(),
 });
 
@@ -351,38 +325,29 @@ const projectileSchema: z.ZodType<Projectile> = z.object({
   pierceEnemyIds: z.array(z.number()).optional(),
 });
 
-/**
- * Every level config file the game ships (id without the `.json` suffix).
- * Derived from the level registry in `src/constants/playableLevels.ts` —
- * the single place a new level id is added (the SW precache list is
- * generated from it at build time).
- */
+/** Every level config file the game ships, derived from the level registry. */
 export type LevelConfigFiles = (typeof LEVEL_CONFIG_FILE_IDS)[number];
 
 export const DEFAULT_STARTING_HEALTH = 20;
 
 export const levelConfigSchema = z.object({
   name: z.string().min(1),
-  /** Human-facing name shown in the level picker (falls back to `name`, then the id). */
+  /** Human-facing name shown in the level picker. */
   label: z.string().default(""),
   /** One-line blurb shown under the label in the level picker. */
   description: z.string().default(""),
   startingMoney: z.number(),
-  /** Base (player HQ) max health for this level; each level can set its own. */
+  /** Base (player HQ) max health for this level. */
   startingHealth: z.number().finite().min(1).default(DEFAULT_STARTING_HEALTH),
   gridSize: z.number().finite().int().min(MIN_GRID_SIZE).max(MAX_GRID_SIZE),
   tileColor: z.string().optional(),
   groundColor: z.string().optional(),
   waters: z.array(waterBodyConfigSchema).default([]),
-  /** Non-buildable canyon tiles (rocky basins); a path crossing them is bridged. */
+  /** Non-buildable canyon tiles; a path crossing them is bridged. */
   canyons: z.array(canyonConfigSchema).default([]),
   pathWaypoints: z.array(z.array(pathWaypointSchema)),
   waveConfigs: z.array(waveConfigSchema),
-  /**
-   * Declarative quest definitions (main objectives + side quests). Absent =
-   * a level with no quest card. The quest system resolves the counters from
-   * live gameplay events, so levels stay pure data.
-   */
+  /** Declarative quest definitions. */
   quests: z
     .array(questConfigSchema)
     .default([])
@@ -391,7 +356,7 @@ export const levelConfigSchema = z.object({
         new Set(quests.map((quest) => quest.id)).size === quests.length,
       { message: "quest ids must be unique within a level" }
     ),
-  /** Per-level boss definition; absent = no boss waves for this level. */
+  /** Per-level boss definition. */
   boss: bossConfigSchema.optional(),
   buildings: z.array(buildingSchema),
   towers: z.array(towerSchema),

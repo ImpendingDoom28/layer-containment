@@ -1,24 +1,11 @@
 /**
- * Pointer-sweep performance harness for the single-plane-raycast change.
- *
- * R3F raycasts the entire handler-bearing scene on every pointermove event
- * (not every frame). The stress level has 4096 tile slabs that each carry
- * onPointerOver/Out/onClick, so a continuous pointer sweep forces R3F to
- * raycast all of them on every move — the cost this change removes. The
- *
- *   1. STATIC — no pointer movement (no raycasts; a per-frame control)
- *   2. SWEEP  — continuous no-button pointer sweep across the board (a real
- *               pointermove every ~8ms, so the locked stress camera never
- *               rotates), exercising the per-move scene raycast
- *
- * Both phases record rAF frame intervals (ground truth, like fps-trend.mjs)
- * and report steady-state percentiles, so a pre- vs post-change run is
- * apples-to-apples (same 64x64 stress level, same pinned camera, same sweep
- * rate). Ready-gates on the stats overlay (playing + AVG FPS) rather than the
- * `game-canvas` testid, mirroring moving-camera.mjs.
+ * Pointer-sweep harness: STATIC (no raycasts, per-frame control) vs SWEEP (a
+ * real pointermove every ~8ms, exercising the per-move full-scene raycast).
+ * Both phases record rAF frame intervals and report steady-state percentiles.
+ * Ready-gates on the stats overlay (playing + AVG FPS), not the `game-canvas`
+ * testid.
  *
  * Usage: node stress/scripts/pointer-sweep.mjs [--metal] [--seconds 40]
- *        (--seconds applies to each phase)
  */
 import { chromium } from "@playwright/test";
 
@@ -57,19 +44,16 @@ while (Date.now() - t0 < 120_000) {
 }
 if (!ready) {
   console.error("[sweep] stress run never reached 'playing'; run invalid");
-  // Set before safeClose: it ends the process with process.exitCode ?? 0, so
-  // a failure set afterwards would be lost (and the line after never runs).
+  // Set before safeClose — it ends the process, so a later failure would be lost.
   process.exitCode = 1;
   await safeClose(browser);
   process.exit(1);
 }
 console.log(`[sweep] playing after ${((Date.now() - t0) / 1000 | 0)}s`);
 
-// rAF instrument, resettable per phase. Exactly one sampler runs at a time:
-// arming a new phase cancels the previous phase's pending frame first —
-// otherwise the old loop keeps sampling (its `tick` closes over the
-// replaced `window.__frames` binding, so it appends into the new phase's
-// array too) and the phase is measured with two samplers.
+// Exactly one sampler runs at a time: arming a new phase cancels the previous
+// one first, or its `tick` closes over the replaced `window.__frames` and keeps
+// appending into the new phase's array.
 const armRAF = () =>
   page.evaluate(() => {
     if (window.__rafId) cancelAnimationFrame(window.__rafId);
@@ -108,10 +92,8 @@ const runPhase = async (label, durationMs, sweep) => {
   await armRAF();
   const start = Date.now();
   if (sweep) {
-    // Continuous no-button pointer sweep across the board: same rate as
-    // moving-camera.mjs (3px per 8ms, 100..1180) but without the button held,
-    // so the locked stress camera never rotates. Each step is a real
-    // pointermove and forces a full scene raycast.
+    // Same rate as moving-camera.mjs but without the button held, so the
+    // locked stress camera never rotates.
     const SWEEP_MIN_X = 100;
     const SWEEP_MAX_X = 1180;
     const SWEEP_Y = 360;

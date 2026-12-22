@@ -1,10 +1,4 @@
-/**
- * Dip finder: correlates JS longtasks / frame hitches with game context
- * (wave, enemies, projectiles, active effects, upgrade gate) so the cause of
- * periodic frame drops can be identified.
- *
- * Usage: node stress/scripts/dip-find.mjs [--metal] [--seconds 90]
- */
+/** Dip finder: correlates JS longtasks / frame hitches with game context so the cause of periodic frame drops can be identified. Usage: node stress/scripts/dip-find.mjs [--metal] [--seconds 90] */
 import { chromium } from "@playwright/test";
 
 import { ensureStressServer, readDurationArg, safeClose, STRESS_URL } from "../stress-server.mjs";

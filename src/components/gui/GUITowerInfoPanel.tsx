@@ -64,13 +64,8 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({ onSell }) => {
   const towerHeight = useGameStore(towerHeightSelector);
   const towerBaseRadius = useGameStore(towerBaseRadiusSelector);
   const tileSize = useGameStore(tileSizeSelector);
-  // The level's statics live on the world's `IsLevel` entity now (the
-  // simulation and the view read the same source).
   const { gridSize } = useLevelStatics();
 
-  // The selection is the `IsSelectedTower` tag in the world; the snapshot
-  // re-derives when the tag or the `TowerTargeting` trait changes, so the
-  // panel is always live (no stored `Tower` copy to keep in sync).
   const selectedTower = useSelectedTower();
   const tower = selectedTower;
 
@@ -78,8 +73,6 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({ onSell }) => {
     ? getTowerSellPrice(tower, towerSellPriceMultiplier)
     : 0;
 
-  // Non-attacking towers (the relay) never pick a target, so the selector is
-  // omitted to match the almanac.
   const showTargeting = (tower?.damage ?? 0) > 0;
 
   const stats = useMemo<TowerInfoRow[]>(() => {
@@ -123,9 +116,6 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({ onSell }) => {
                     label: t(`almanac.tower.targeting.${strategy}`),
                   }))}
                   value={tower.targeting}
-                  // The `TowerTargeting` trait is the only write target for
-                  // the combat system; `useSelectedTower` re-derives the
-                  // snapshot on the trait change, so the panel updates itself.
                   onSelect={(targeting) => updateTowerTargeting(tower.id, targeting)}
                   label={t("almanac.tower.targeting.label")}
                   className="w-full"
@@ -163,9 +153,7 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({ onSell }) => {
     };
   }, [tower, gridSize, tileSize]);
 
-  // Mirrors the Tower entity's geometry: base (0.3H) + body (0.7H) + top.
-  // The body is a fixed towerHeight; topScale only scales the top, so keep
-  // the body contribution unscaled to match Tower.tsx.
+  // `topScale` only scales the top, so the body stays unscaled to match Tower.tsx.
   const towerTopY = useMemo(() => {
     if (!tower) return 0;
     const topScale = tower.topScale ?? 1;
@@ -183,7 +171,7 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({ onSell }) => {
     }
   }, [tower, towerHeight, towerBaseRadius]);
 
-  // After all hooks: with no selected tower there is nothing to show.
+  // After all hooks.
   if (!tower) return null;
 
   const onStopPropagation = (
@@ -203,9 +191,8 @@ export const GUITowerInfoPanel: FC<GUITowerInfoPanelProps> = ({ onSell }) => {
       onPointerDown={onStopPropagation}
     >
       <GUIWrapper position={[0, towerTopY + 0.15, 0]} distanceFactor={11}>
-        {/* drei centers this element on the anchor point; shifting it up by
-            half its height puts its bottom edge there, so the panel floats
-            above the tower instead of covering it. */}
+        {/* drei centers this on the anchor; the shift puts the bottom edge there so
+            the panel floats above the tower. */}
         <div
           className="pointer-events-auto w-64"
           style={{ transform: "translateY(-50%)" }}

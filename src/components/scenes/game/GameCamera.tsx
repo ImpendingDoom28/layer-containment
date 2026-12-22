@@ -79,20 +79,16 @@ import {
 // Reusable vectors to avoid GC pressure in useFrame
 const moveVector = new Vector3();
 const edgePanVector = new Vector3();
-// The camera's on-screen pan axes in world space, rotated by the fixed yaw:
-// `panRight` is world "screen right", `panUp` is world "screen up" (the
-// direction the camera looks, projected onto the ground). Panning adds these
-// so a held key / edge hover moves along the board's on-screen axes instead of
-// drifting sideways once the rig is yawed.
+// Screen-space pan axes in world space: `panRight` = screen right, `panUp` =
+// look direction projected onto the ground (screen up).
 const panRight = new Vector3();
 const panUp = new Vector3();
 
-/** The pending micro punch: amplitude, remaining time, and kick direction. */
 type PunchState = {
   amplitude: number;
   durationMs: number;
   remainingMs: number;
-  /** Unit vector toward the event (the kick pulls the camera at it). */
+  /** Unit vector toward the event; the kick pulls the camera along it. */
   direction: Vector3;
 };
 
@@ -106,7 +102,6 @@ const createIdlePunch = (): PunchState => ({
 type GameCameraProps = {
   movementSpeed?: number;
   shouldStopCamera: boolean;
-  /** Eases the field of view into a tighter frame while paused. */
   paused: boolean;
 };
 
@@ -115,8 +110,6 @@ export const GameCamera = ({
   shouldStopCamera,
   paused,
 }: GameCameraProps) => {
-  // The level's statics live on the world's `IsLevel` entity now (the
-  // simulation and the view read the same source).
   const { gridSize, gridOffset } = useLevelStatics();
   const tileSize = useGameStore(tileSizeSelector);
 
@@ -130,51 +123,37 @@ export const GameCamera = ({
   const initialized = useRef(false);
   const shakeOffsetRef = useRef(new Vector3());
   const shakeRemainingMsRef = useRef(0);
-  // The micro punch (explosion / base damage) is one pending kick at a time:
-  // a new event replaces whatever is still decaying, like the denied shake.
+  // One pending punch at a time: a new event replaces the decaying one.
   const punchRef = useRef<PunchState>(createIdlePunch());
   const punchOffsetRef = useRef(new Vector3());
-  // The resting fov is the camera's base fov; the pause effect tightens it by
-  // `PAUSE_FOV_TIGHTEN` (see the fov frame below).
   const fovRef = useRef(CAMERA_FOV);
   const keybindings = useSettingsStore(keybindingsSelector);
   const reducedMotion = useReducedMotion();
 
-  // The fixed top-down rig: the camera looks at a pan target on the board and
-  // only ever pans that target (world XZ) and zooms its height, so its
-  // orientation is set once and never touched again. The camera sits above and
-  // behind the target along the fixed look direction (pitch + the fixed yaw),
-  // with its horizontal offset split across X and Z by the yaw and scaled by the
-  // height (`CAMERA_ZOOM_Z_RATIO`), so the board stays centered in frame at any
-  // zoom. The zoom target is the single source of truth the frame eases toward;
-  // both the wheel path and the touch-pinch path write it.
+  // Fixed top-down rig: pans the target (world XZ) and zooms height only, so
+  // orientation is set once. The zoom target is the single source of truth the
+  // frame eases toward; both wheel and pinch paths write it.
   const panTargetRef = useRef(new Vector3(0, 0, 0));
   const zoomTargetRef = useRef(CAMERA_START_HEIGHT);
   const zoomHeightRef = useRef(CAMERA_START_HEIGHT);
 
-  // Edge pan: the pointer position (client px) the pan direction is derived
-  // from. The frame reads it every tick, so the DOM handlers only track it.
+  // Pointer position (client px) the edge-pan direction derives from.
   const pointerRef = useRef({ x: 0, y: 0 });
-  // Whether the pointer currently rides the game field: false while it sits
-  // over a camera-block HUD area or left the window, so neither an open menu
-  // nor a cursor parked outside the viewport keeps panning the camera.
+  // False while the pointer sits over a camera-block area or left the window.
   const pointerActiveRef = useRef(false);
 
-  // Touch pinch state: the two active pointers and the camera height at
-  // pinch start, so the height can follow the finger-distance ratio.
+  // Two active pointers and the camera height at pinch start.
   const pinchPointersRef = useRef<Map<number, { x: number; y: number }>>(
     new Map()
   );
   const pinchStartDistanceRef = useRef(0);
   const pinchStartHeightRef = useRef(CAMERA_START_HEIGHT);
   const isPinchingRef = useRef(false);
-  // Whether the in-flight pinch last had a finger over a camera-block area.
-  // When it returns to the board the pinch reference is rebased to the current
-  // distance/height, so movement made while blocked is not applied on resume.
+  // When a blocked pinch resumes, the reference is rebased so movement made
+  // while blocked is not applied.
   const pinchWasBlockedRef = useRef(false);
 
-  // The HUD denial shake is driven by `HudAnimationSystem` (DOM side); the
-  // camera only adds its own shake.
+  // HUD denial shake is DOM-side (`HudAnimationSystem`); camera adds its own.
   useEffect(() => {
     const unsubscribe = gameEvents.on<UiActionDeniedData>(
       GameEvent.UI_ACTION_DENIED,
@@ -191,23 +170,18 @@ export const GameCamera = ({
     return unsubscribe;
   }, []);
 
-  // Micro punches for big events: a tiny kick when an AoE / rocket
-  // explosion lands, a slightly stronger one when the base takes damage.
-  // Both reuse the denied-shake decay in useFrame (a linear fade of a single
-  // directional kick) at a much smaller amplitude. Skipped under
-  // `prefers-reduced-motion`, like the denial shake.
+  // Micro punches reuse the denied-shake decay at smaller amplitude; skipped
+  // under `prefers-reduced-motion`.
   const baseHealth = useBaseHealth();
   const base = useQueryFirst(isBase);
-  // The base-damage baseline is tracked per base *entity*, not per health
-  // value: a restart removes the old base (health reads 0) before the new one
-  // spawns, and the drop from the old base's health to 0 is not a hit.
+  // Baseline tracked per base entity: a restart removes the old base before the
+  // new one spawns, and that drop to 0 is not a hit.
   const lastBaseIdRef = useRef<number | undefined>(undefined);
   const lastBaseHealthRef = useRef(0);
   const baseId = base?.id();
 
-  // Flat-field (x, z) mapped onto the planet surface: the kick aims at where
-  // the blast actually is. No position (base damage) falls back to the field
-  // center, which on a spherical field is straight up.
+  // Maps a flat-field (x, z) onto the planet surface; no position falls back to
+  // the field center (straight up on a spherical field).
   const flatToWorld = (
     data: { worldPosition?: { x: number; z: number } } | undefined
   ): Vector3 => {
@@ -244,11 +218,8 @@ export const GameCamera = ({
     }
   };
 
-  // The explosion and comet-impact punches are view-driven signals (the
-  // detonation FX and the comet reveal), not world state, so they stay on the
-  // event bus. The base-damage punch is world state (the base's health
-  // drops), so it is driven from the world below instead of
-  // `BASE_DAMAGE_TAKEN`.
+  // Explosion/comet punches are view-driven, so they stay on the event bus;
+  // the base-damage punch is world state and is driven from the world below.
   useEffect(() => {
     const onExplosion = (data: {
       worldPosition?: { x: number; z: number };
@@ -285,20 +256,12 @@ export const GameCamera = ({
       camera.position.sub(punchOffsetRef.current);
       punchOffsetRef.current.set(0, 0, 0);
     };
-    // `startPunch` / `flatToWorld` close over exactly `camera`, `gridSize` and
-    // `tileSize`, so they are stable across those deps; re-subscribing on them
-    // keeps the listeners fresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera, gridSize, tileSize]);
 
-  // The base-damage punch: the base's health is world state (the `isBase`
-  // entity's `HealthInfo`), so it is detected from the world the same way
-  // `HUDBaseDamageFlash` detects it — a drop in the reactive `baseHealth`
-  // read — instead of the `BASE_DAMAGE_TAKEN` event. The baseline is tracked
-  // per base entity (its id): re-baseline without a punch when the base
-  // disappears (a restart removes the old base before the new one spawns, and
-  // that drop to 0 is not a hit) or changes, and punch only when the same
-  // base's health decreases.
+  // Base-damage punch: health is world state, detected as a drop in the
+  // reactive `baseHealth` (like `HUDBaseDamageFlash`). Re-baseline without a
+  // punch when the base entity changes/disappears; punch only on a decrease.
   useEffect(() => {
     if (
       !base ||
@@ -318,10 +281,8 @@ export const GameCamera = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, baseHealth, camera, gridSize, tileSize]);
 
-  // On-screen D-pad (mobile control scheme): the pad holds/releases camera
-  // moves through the event emitter, the same source of truth as physical
-  // keys. Only wired while the mobile scheme is active so keyboard players
-  // don't pay for a dead listener.
+  // Mobile D-pad holds/releases camera moves through the event emitter; only
+  // wired while the mobile scheme is active.
   useEffect(() => {
     const handleTouchMove = (data: { move: CameraMove; down: boolean }) => {
       if (!data || shouldStopCamera) {
@@ -336,9 +297,7 @@ export const GameCamera = ({
     );
     return () => {
       unsubscribe();
-      // The pad (or the scheme) can hide while a D-pad button is still held,
-      // so clear the flags it set instead of letting a stale move drive the
-      // camera.
+      // Clear flags in case the pad hides while a button is still held.
       moveState.current = {
         forward: false,
         backward: false,
@@ -380,12 +339,9 @@ export const GameCamera = ({
     };
   }, [shouldStopCamera, keybindings]);
 
-  // Zoom: every wheel event zooms — a plain mouse wheel, a trackpad's
-  // two-finger scroll, and (on macOS) a trackpad pinch, which arrives as a
-  // wheel event with `ctrlKey` set. The deltas land on the zoom target and
-  // the frame eases the height toward it. Wheeling over a camera-block area
-  // (an open menu, the settings panel) leaves the page scroll untouched, and
-  // the camera keeps its zoom while a modal is up only while it is unlocked.
+  // All wheel events zoom, including the macOS trackpad pinch (arrives as a
+  // wheel event with `ctrlKey` set). Deltas land on the zoom target; the frame
+  // eases the height toward it.
   useEffect(() => {
     const handleWheel = (e: WheelEvent) => {
       if (shouldStopCamera || isPointerOverGameCameraBlock(e.clientX, e.clientY)) {
@@ -404,11 +360,8 @@ export const GameCamera = ({
         ? CAMERA_ZOOM_PINCH_PAGE_UNITS
         : CAMERA_ZOOM_WHEEL_PAGE_UNITS;
 
-      // The zoom axis is the camera's height above the board, so a lower height
-      // is closer in (zoomed in). Scrolling up (negative deltaY) zooms in, so
-      // the raw delta (negative up) lowers the target — no negation. The macOS
-      // trackpad pinch arrives here as a ctrlKey wheel event and shares this
-      // expression, so it zooms the same way.
+      // Lower height = zoomed in; scrolling up (negative deltaY) lowers the
+      // target, so no negation.
       let units = 0;
       if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) {
         units = e.deltaY * lineUnits;
@@ -431,11 +384,9 @@ export const GameCamera = ({
     return () => window.removeEventListener("wheel", handleWheel);
   }, [shouldStopCamera]);
 
-  // Touch pinch zoom: two pointers on the canvas drive the camera height by
-  // their distance ratio. Single pointers stay free for tower placement, and
-  // the pinch only engages once a second finger lands, so a placement tap is
-  // never swallowed. Pointer capture keeps the track alive when a finger
-  // slips off the canvas.
+  // Two pointers drive the camera height by their distance ratio; the pinch
+  // engages only on the second finger so placement taps are never swallowed.
+  // Pointer capture keeps the track alive when a finger slips off the canvas.
   useEffect(() => {
     const canvas = gl.domElement;
 
@@ -445,9 +396,8 @@ export const GameCamera = ({
       if (e.pointerType !== "touch" || shouldStopCamera) {
         return;
       }
-      // A fresh touch gesture begins here; clear any pinch-release suppression
-      // left over from a pinch whose release click never reached the board, so
-      // the next deliberate tap places instead of being swallowed.
+      // Clear stale pinch-release suppression so the next deliberate tap
+      // places instead of being swallowed.
       if (!isPinchingRef.current) {
         resetBoardClickSuppression();
       }
@@ -471,11 +421,8 @@ export const GameCamera = ({
         return;
       }
       e.preventDefault();
-      // A captured pinch keeps tracking even when a finger slips onto a HUD
-      // camera-block area (an open menu, the tower shop). Skip the zoom write
-      // while either tracked touch rides such an area, but keep the pointers
-      // tracked and the release suppression armed so an unblocked pinch still
-      // works and its release cannot place a tower.
+      // Skip the zoom write while either finger rides a camera-block area, but
+      // keep tracking and the release suppression armed.
       const [a, b] = [...pointers.values()];
       if (
         isPointerOverGameCameraBlock(a.x, a.y) ||
@@ -488,9 +435,7 @@ export const GameCamera = ({
       if (pinchStartDistanceRef.current < 1e-6) {
         return;
       }
-      // Resume after a blocked period: rebase the pinch reference to the current
-      // distance and height so the movement made while a finger rode a
-      // camera-block area is not applied when the pinch becomes unblocked.
+      // Rebase the reference so movement made while blocked is not applied.
       if (pinchWasBlockedRef.current) {
         pinchStartDistanceRef.current = distance;
         pinchStartHeightRef.current = zoomTargetRef.current;
@@ -498,9 +443,7 @@ export const GameCamera = ({
         return;
       }
       const ratio = distance / pinchStartDistanceRef.current;
-      // The zoom axis is the camera's height above the board, so a lower height
-      // is closer in (zoomed in). Pinching out (fingers apart, ratio > 1) zooms
-      // in, so the height divides by the scale.
+      // Pinching out (ratio > 1) zooms in, so the height divides by the scale.
       const scale = Math.pow(ratio, CAMERA_ZOOM_TOUCH_STRENGTH);
       zoomTargetRef.current = Math.max(
         CAMERA_ZOOM_MIN_HEIGHT,
@@ -516,14 +459,11 @@ export const GameCamera = ({
       if (pointers.size < 2) {
         if (isPinchingRef.current) {
           if (e.type === "pointercancel") {
-            // A cancelled gesture is interrupted by the browser (a swipe, a
-            // system gesture): no release click will reach the board, so there
-            // is nothing to suppress. Clear any pending suppression instead of
-            // arming it, so a later click is never swallowed.
+            // Cancelled gesture: no release click reaches the board, so clear
+            // pending suppression instead of arming it.
             resetBoardClickSuppression();
           } else {
-            // A pinch that just ended must not let its pointerup land as a
-            // placement click on the board below.
+            // The pinch's pointerup must not land as a placement click.
             suppressNextBoardClick();
           }
         }
@@ -548,11 +488,8 @@ export const GameCamera = ({
     };
   }, [gl, shouldStopCamera]);
 
-  // Edge pan: track the pointer so the frame can derive the pan direction
-  // from where the cursor rides the screen borders (including the corners).
-  // Touch pointers are ignored — the D-pad covers panning on mobile. A
-  // pointer over a camera-block area (an open menu) or one that left the
-  // window deactivates the pan instead of leaving a stale edge position.
+  // Edge pan tracks the pointer; touch is ignored (the D-pad covers mobile).
+  // A pointer over a camera-block area or that left the window deactivates pan.
   useEffect(() => {
     const handlePointerMove = (e: PointerEvent) => {
       if (e.pointerType === "touch") {
@@ -582,12 +519,8 @@ export const GameCamera = ({
   useEffect(() => {
     camera.rotation.order = "YXZ";
     camera.rotation.set(CAMERA_FIXED_PITCH_RAD, CAMERA_FIXED_YAW_RAD, 0);
-    // Seat the camera above and behind the board center along the fixed look
-    // direction (pitch + yaw), so the board is centered in frame on level load.
-    // The camera looks along `(-sinYaw·cosPitch, sinPitch, -cosYaw·cosPitch)`,
-    // so it sits along the reverse: the horizontal offset is
-    // `height * CAMERA_ZOOM_Z_RATIO`, split across X (`+sinYaw`) and Z
-    // (`+cosYaw`) by the yaw.
+    // Seat the camera above/behind the board center along the fixed look
+    // direction, offset = height * CAMERA_ZOOM_Z_RATIO, split by the yaw.
     panTargetRef.current.set(0, 0, 0);
     const horizontalOffset = CAMERA_START_HEIGHT * CAMERA_ZOOM_Z_RATIO;
     camera.position.set(
@@ -599,9 +532,8 @@ export const GameCamera = ({
     initialized.current = true;
   }, [camera]);
 
-  // Dev-only seam: exposes the live camera (and the zoom target) on window so
-  // the rig's behavior can be asserted numerically from a Playwright script or
-  // the browser console. Stripped from production builds (`import.meta.env.DEV`).
+  // Dev-only seam: exposes the camera on window for Playwright/console
+  // assertions; stripped from production builds.
   useEffect(() => {
     if (!import.meta.env.DEV) {
       return;
@@ -619,12 +551,8 @@ export const GameCamera = ({
     };
   }, [camera]);
 
-  // Ease the field of view into a tighter frame while paused (and back on
-  // resume). The pause target is the camera's base fov tightened by
-  // `PAUSE_FOV_TIGHTEN`, so it stays consistent with whatever the base fov is.
-  // Kept separate from the movement frame below so the zoom works even when the
-  // camera is locked. Under reduced motion the fov snaps to its target instead
-  // of animating.
+  // Pause tightens the fov; separate from the movement frame so it runs even
+  // when the camera is locked. Reduced motion snaps instead of animating.
   useFrame((_, delta) => {
     const target = paused
       ? CAMERA_FOV - PAUSE_FOV_TIGHTEN
@@ -650,27 +578,17 @@ export const GameCamera = ({
     camera.position.sub(shakeOffsetRef.current);
     camera.position.sub(punchOffsetRef.current);
 
-    // Pan: WASD / arrow keys / the touch D-pad move along the board's on-screen
-    // axes. The rig is yawed, so "screen right/up" are not world +X/-Z — the
-    // input is expressed in screen space and rotated into world XZ by the fixed
-    // yaw (`panRight` / `panUp`), so a held key moves along the board instead of
-    // drifting sideways. Edge panning adds a second contribution while the
-    // pointer rides a screen border, ramping from 0 at the zone's inner edge to
-    // full speed at the border itself; the horizontal component is scaled up so
-    // a left/right (or corner) sweep is faster.
+    // Pan input is screen-space, rotated into world XZ by the fixed yaw. Edge
+    // panning ramps 0→full speed toward the screen border.
     const { forward, backward, left, right } = moveState.current;
 
-    // The camera's on-screen axes in world space, from the fixed yaw.
     const yawRad = CAMERA_FIXED_YAW_RAD;
     const sinYaw = Math.sin(yawRad);
     const cosYaw = Math.cos(yawRad);
-    // The rig's orientation is fixed: re-apply the (YXZ) rotation every frame so
-    // any external nudge (shake/punch offsets move the position only) cannot
-    // drift the locked pitch / yaw.
+    // Re-apply the fixed rotation each frame so external nudges can't drift it.
     camera.rotation.set(CAMERA_FIXED_PITCH_RAD, yawRad, 0);
-    // With the YXZ rig (yaw about Y, then pitch about X), the ground-projected
-    // screen axes are: right = (cosYaw, 0, -sinYaw); up = the look direction
-    // projected onto the ground = (-sinYaw, 0, -cosYaw).
+    // YXZ rig ground-projected screen axes: right = (cosYaw, 0, -sinYaw);
+    // up = look direction projected onto the ground = (-sinYaw, 0, -cosYaw).
     panRight.set(cosYaw, 0, -sinYaw);
     panUp.set(-sinYaw, 0, -cosYaw);
 
@@ -698,12 +616,9 @@ export const GameCamera = ({
     const viewportHeight = state.size.height;
     const { x: pointerX, y: pointerY } = pointerRef.current;
 
-    // A full-screen camera block (an open upgrade panel, a menu) can mount while
-    // the pointer sits still, so the cached `pointerActiveRef` can be stale. When
-    // the pointer rides a border — the only place edge panning engages — recheck
-    // the live block state so panning stops behind the overlay instead of waiting
-    // for the next pointermove. The recheck is skipped outside the border zones,
-    // so the per-frame `elementFromPoint` is only paid while panning could occur.
+    // The cached `pointerActiveRef` can be stale when an overlay mounts under a
+    // still pointer; recheck the live block state only inside the border zones
+    // so the per-frame `elementFromPoint` cost is paid only while panning.
     const inEdgeZone =
       pointerX < CAMERA_EDGE_PAN_ZONE_PX ||
       pointerX > viewportWidth - CAMERA_EDGE_PAN_ZONE_PX ||
@@ -730,11 +645,8 @@ export const GameCamera = ({
             CAMERA_EDGE_PAN_ZONE_PX
           : 0;
 
-    // The edge ramp is in screen space (x = right, z = down, so a pointer at the
-    // top border has z < 0). Scale the horizontal component up so a left/right
-    // (or corner) sweep is faster, then rotate into world XZ by the fixed yaw —
-    // the same basis the keyboard input uses. The diagonal cap below still
-    // applies, so a boosted corner keeps its direction but moves faster across.
+    // Edge ramp is screen space (z = down); boost the horizontal component,
+    // then rotate into world XZ. The diagonal cap below still applies.
     const boostedEdgeRampX = edgeRampX * CAMERA_EDGE_PAN_HORIZONTAL_SPEED;
     edgePanVector.set(0, 0, 0);
     edgePanVector.addScaledVector(panRight, boostedEdgeRampX);
@@ -744,10 +656,8 @@ export const GameCamera = ({
     }
     moveVector.add(edgePanVector);
 
-    // Clamp (not normalize) so the edge ramp's sub-unit magnitude survives: a
-    // pointer 10px into the 40px border zone pans at a quarter speed, while a
-    // keyboard diagonal or a held key plus an edge hover still caps at full
-    // speed. Normalizing here would flatten every partial edge input to full.
+    // Clamp (not normalize) so the edge ramp's partial magnitude survives —
+    // normalizing would flatten partial edge inputs to full speed.
     if (moveVector.lengthSq() > 1) {
       moveVector.normalize();
     }
@@ -756,9 +666,7 @@ export const GameCamera = ({
       panTargetRef.current.add(moveVector);
     }
 
-    // Zoom: the height eases toward the wheel/pinch target (an exponential
-    // damp — fast at first, settling as it approaches). Under reduced motion
-    // it snaps, like the pause fov.
+    // Zoom height eases toward the target; snaps under reduced motion.
     const zoomTarget = zoomTargetRef.current;
     const nextHeight = reducedMotion
       ? zoomTarget
@@ -770,9 +678,7 @@ export const GameCamera = ({
         );
     zoomHeightRef.current = nextHeight;
 
-    // Clamp the pan target to the field bounds (a little past the board edge so
-    // the player can peek at the rim), then seat the camera above and behind it
-    // along the fixed look direction.
+    // Clamp the pan target a little past the board edge so the rim is visible.
     const fieldSize = gridSize * tileSize;
     const fieldMinX = gridOffset - 10;
     const fieldMaxX = gridOffset + fieldSize + 10;
@@ -788,11 +694,7 @@ export const GameCamera = ({
       Math.min(fieldMaxZ, panTargetRef.current.z)
     );
 
-    // Seat the camera above and behind the pan target along the fixed look
-    // direction (pitch + yaw): the camera looks along
-    // `(-sinYaw·cosPitch, sinPitch, -cosYaw·cosPitch)`, so it sits along the
-    // reverse — the horizontal offset is `height * CAMERA_ZOOM_Z_RATIO`, split
-    // across X (`+sinYaw`) and Z (`+cosYaw`) by the yaw.
+    // Seat the camera above/behind the target along the look direction.
     const horizontalOffset = nextHeight * CAMERA_ZOOM_Z_RATIO;
     camera.position.set(
       panTargetRef.current.x +
@@ -825,11 +727,8 @@ export const GameCamera = ({
       shakeOffsetRef.current.set(0, 0, 0);
     }
 
-    // The micro punch (explosion / base damage): the same decaying offset as
-    // the denied shake, but a single directional kick toward the event
-    // instead of a jitter. The camera is pulled toward the blast on the way
-    // in and springs back over the remaining window, so the punch reads as a
-    // hit, not a drift.
+    // Micro punch: a directional kick toward the event that fades out, so it
+    // reads as a hit rather than a drift.
     const punch = punchRef.current;
     if (punch.remainingMs > 0) {
       punch.remainingMs = Math.max(0, punch.remainingMs - decMs);

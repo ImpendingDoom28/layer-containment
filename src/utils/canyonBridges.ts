@@ -2,22 +2,12 @@ import type { CanyonConfig, PathWaypoint } from "../core/types/game";
 import { tileToWorldCoordinate, waypointToTile } from "./levelEditor";
 import { flatFieldToSphereSurface } from "./planetSurfaceMapping";
 
-/**
- * How high (above the ground surface) a bridge deck sits over a canyon or
- * open water. Kept at 0 for both: the walkway is flush with the path on
- * either side of the span (it lines up with the path entering and leaving
- * it), and whatever is below — the basin floor or the pool — stays under the
- * deck. The visible deck top is `BRIDGE_ELEVATION + pathYOffset` (see
- * `Path.tsx`).
- */
+/** Bridge deck height above ground; 0 keeps the walkway flush with the path.
+ * Visible deck top is `BRIDGE_ELEVATION + pathYOffset` (see `Path.tsx`). */
 export const BRIDGE_ELEVATION = 0;
 
-/**
- * Per-tile canyon occupancy as a flat bitmask (1 = canyon, 0 = free), indexed
- * by `gridZ * gridSize + gridX`. Built once per level load and shared by the
- * renderer (the basin, walls, and bridge span) and the bridge-elevation
- * computation.
- */
+/** Per-tile canyon occupancy bitmask (1 = canyon), indexed
+ * `gridZ * gridSize + gridX`; shared by renderer and bridge elevation. */
 export type CanyonMask = Uint8Array;
 
 export const buildCanyonMask = (
@@ -38,15 +28,10 @@ export const buildCanyonMask = (
   return mask;
 };
 
-/** A water tile (grid coordinates only — enough to build the water mask). */
 export type WaterBridgeTile = { gridX: number; gridZ: number };
 
-/**
- * The per-tile occupancy of the two terrain kinds a path can bridge over:
- * carved canyons (flush deck) and open water (elevated deck). A path tile is
- * a bridge span when it is a canyon *or* a water body — both are non-solid
- * ground the walkway must cross.
- */
+/** Per-tile occupancy of the two terrain kinds a path can bridge over:
+ * canyons and water. */
 export const buildBridgeMasks = (
   canyons: CanyonConfig[],
   waters: WaterBridgeTile[],
@@ -81,13 +66,9 @@ type SampledTilePoint = {
   z: number;
 };
 
-/**
- * Resample a path into one point per grid tile it crosses (tile centers), in
- * order. Orthogonal paths (the editor's path tool is axis-aligned, and the
- * level test enforces it) re-sample to the exact tiles of the row/column, so
- * the path shape and total length are preserved — only the point count grows.
- * A diagonal segment falls back to its endpoint (never happens in practice).
- */
+/** Resample a path into one point per grid tile it crosses (tile centers).
+ * Orthogonal paths preserve shape/length; a diagonal segment falls back to its
+ * endpoint (never happens in practice). */
 const samplePathToTilePoints = (
   path: PathWaypoint[],
   gridSize: number,
@@ -115,7 +96,6 @@ const samplePathToTilePoints = (
     const stepX = Math.sign(tile.gridX - prev.gridX);
     const stepZ = Math.sign(tile.gridZ - prev.gridZ);
     if (stepX !== 0 && stepZ !== 0) {
-      // Non-orthogonal segment: keep only the endpoint (no per-tile ramp).
       addPoint(tile.gridX, tile.gridZ);
       continue;
     }
@@ -133,25 +113,10 @@ const samplePathToTilePoints = (
   return points;
 };
 
-/**
- * Bake the bridge deck height into every path that crosses a canyon or open
- * water.
- *
- * The level store's `pathWaypoints` is the single source of truth for the
- * enemy movement system (`position.y = waypoint.y`), tower aiming
- * (`targetPathPos.y`), and the path strip render (`yBase + pathYOffset`), so
- * keeping the waypoints at the bridge level here makes enemies, towers, and
- * the deck render stay consistent with no per-entity changes.
- *
- * The deck is flush with the ground for both terrain kinds (`BRIDGE_ELEVATION`
- * is 0): over a canyon the basin floor is far below, and over open water the
- * pool sits in the ground, so the walkway simply crosses at ground level with
- * no ramp. Each path is re-sampled per tile (orthogonal paths, so shape/length
- * are preserved) to match the bridge span's per-tile footprint. Paths that
- * never cross a bridgeable tile are returned unchanged, so their authored
- * (possibly off-center or elevated) waypoints are preserved whether or not the
- * level has any canyon or water.
- */
+/** Bakes the bridge deck height into every path that crosses a canyon or
+ * water. `pathWaypoints` is the single source of truth for enemy movement,
+ * tower aiming, and path rendering, so setting waypoint y here keeps them
+ * consistent. Paths never crossing a bridgeable tile are returned unchanged. */
 export const buildCanyonBridgePaths = (
   pathWaypoints: PathWaypoint[][],
   canyons: CanyonConfig[],
@@ -178,11 +143,8 @@ export const buildCanyonBridgePaths = (
   });
 };
 
-/**
- * A bridgeable tile (canyon or water) a path's bridge span runs over, with the
- * direction of the path segment crossing it (axis-aligned: (±1, 0) or
- * (0, ±1)).
- */
+/** A bridgeable tile a path crosses, with the axis-aligned direction of the
+ * crossing segment. */
 export type BridgeTileSpan = {
   gridX: number;
   gridZ: number;
@@ -190,15 +152,9 @@ export type BridgeTileSpan = {
   dirZ: number;
 };
 
-/**
- * The bridgeable tiles (canyon or water) a path crosses, in path order — the
- * tiles the path's bridge span runs over, each tagged with the direction the
- * path crosses it (the direction of the segment entering the tile; the first
- * tile of the path uses its outgoing segment). Used by the renderer
- * (`getBridgeTiles`) and by validation (two paths crossing the same bridgeable
- * tile at different angles would draw two overlapping bridge decks, so that is
- * rejected).
- */
+/** Bridgeable tiles a path crosses in path order, tagged with the direction of
+ * the entering segment (first tile uses its outgoing segment). Used for
+ * rendering and crossing validation. */
 export const pathCanyonTiles = (
   path: PathWaypoint[],
   canyons: CanyonConfig[],
@@ -226,13 +182,8 @@ export const pathCanyonTiles = (
   return out;
 };
 
-/**
- * Two bridge spans crossing the same canyon tile at different angles: one
- * horizontal and one vertical. Collinear spans (same or opposite direction,
- * i.e. paths merging over the canyon) share the same deck and are fine.
- * Segment directions are axis-aligned (the editor and the level tests
- * enforce orthogonal paths).
- */
+/** True when spans at the same tile run along different axes. Collinear spans
+ * share a deck and are fine; directions are axis-aligned by editor/tests. */
 export const isBridgeCrossing = (
   a: { dirX: number; dirZ: number },
   b: { dirX: number; dirZ: number }
@@ -240,18 +191,12 @@ export const isBridgeCrossing = (
   return (a.dirX !== 0) !== (b.dirX !== 0);
 };
 
-// Signed leg encoding for the half-axis a bridge connects at a canyon tile:
-// 1 = toward -x, 2 = toward +x, 3 = toward -z, 4 = toward +z. `axisOfLeg` maps
-// a leg to its axis (0 = x, 1 = z).
+// Leg encoding: 1 = -x, 2 = +x, 3 = -z, 4 = +z.
 const axisOfLeg = (leg: number): number => (leg <= 2 ? 0 : 1);
 
-// The signed legs a path's bridge connects at canyon tile `i`: the half-axis
-// from the tile toward the previous sampled point and toward the next. A
-// straight path yields two opposite legs on one axis (its full deck); a turn
-// yields two legs on different axes (the L the deck actually draws, see
-// `Bridge`); an endpoint yields a single leg. Using the same per-tile
-// footprint the bridge renders is what lets the check catch a perpendicular
-// path through a corner tile.
+// Signed legs at tile `i`: the half-axes toward prev and next points. Using the
+// same per-tile footprint the bridge renders catches perpendicular paths
+// through corner tiles.
 const bridgeLegsAtTile = (points: SampledTilePoint[], i: number): number[] => {
   const legs: number[] = [];
   const addLeg = (other: SampledTilePoint) => {
@@ -267,9 +212,8 @@ const bridgeLegsAtTile = (points: SampledTilePoint[], i: number): number[] => {
   return legs;
 };
 
-// Two bridges cross at the same canyon tile when, after setting aside the
-// legs they share (a merge — those overlap rather than cross), one still runs
-// along an axis the other does not (a perpendicular pair of decks).
+// Legs set aside (shared legs are merges, not crossings); crossing = a leg on
+// an axis the other doesn't use.
 const crossesAt = (a: number[], b: number[]): boolean => {
   const remainA = a.filter((leg) => !b.includes(leg));
   const remainB = b.filter((leg) => !a.includes(leg));
@@ -278,14 +222,8 @@ const crossesAt = (a: number[], b: number[]): boolean => {
   );
 };
 
-/**
- * Pairs of distinct paths whose bridges cross the same bridgeable tile (canyon
- * or water) at different angles (each path renders a bridge deck with rails
- * over its span, so two crossing decks would overlap). The footprint at each
- * tile is the full set of directions the rendered deck spans there — at a
- * corner that is both the incoming and the outgoing segment. A pair is
- * reported at most once, in path-index order, listing the shared tiles.
- */
+/** Pairs of paths whose decks would overlap at the same bridgeable tile. A
+ * pair is reported at most once, in path-index order. */
 export type BridgeCrossing = {
   pathIndexA: number;
   pathIndexB: number;
@@ -302,7 +240,7 @@ export const findBridgeCrossings = (
   const { canyon, water } = buildBridgeMasks(canyons, waters, gridSize);
   const isBridgeable = (key: number) =>
     canyon[key] === 1 || water[key] === 1;
-  // Per path: the bridge legs at each bridgeable tile, keyed by tile index.
+  // Per path: legs at each bridgeable tile, keyed by tile index.
   const footprints = pathWaypoints.map((path) => {
     const points = samplePathToTilePoints(path, gridSize, tileSize);
     const map = new Map<number, number[]>();
@@ -336,14 +274,8 @@ export const findBridgeCrossings = (
   return crossings;
 };
 
-/**
- * A single bridge tile: a canyon or water cell the path crosses, with the
- * direction the path travels through it. The renderer uses the world center +
- * direction to place the deck (the path strip), the side rails, and — on a
- * run's first and last tile — the support pillars that anchor the span
- * (leaning onto the gorge wall when the basin is present, dropping to the
- * surface otherwise).
- */
+/** A bridgeable tile with travel direction; `isRunStart`/`isRunEnd` mark where
+ * the renderer anchors the support pillars. */
 export type BridgeTile = {
   gridX: number;
   gridZ: number;
@@ -351,18 +283,12 @@ export type BridgeTile = {
   worldZ: number;
   dirX: number;
   dirZ: number;
-  /** True on the first tile of a bridge run (the path leaves the ground). */
   isRunStart: boolean;
-  /** True on the last tile of a bridge run (the path returns to the ground). */
   isRunEnd: boolean;
 };
 
-/**
- * The bridge tiles a path crosses (the canyon/water cells under its span), in
- * path order, each tagged with the direction through the cell and whether it is
- * at the start or end of a run (so the renderer can anchor the support pillars
- * at the run's edges instead of every tile).
- */
+/** Bridge tiles a path crosses, in path order, tagged with direction and run
+ * start/end. */
 export const getBridgeTiles = (
   path: PathWaypoint[],
   canyons: CanyonConfig[],
@@ -382,8 +308,7 @@ export const getBridgeTiles = (
   for (let i = 0; i < points.length; i++) {
     if (!isBridge[i]) continue;
     const p = points[i];
-    // Direction through the cell: toward the next point, or back toward the
-    // previous one at the path's end. Falls back to +x when degenerate.
+    // Direction falls back to +x when degenerate.
     let dirX = 1;
     let dirZ = 0;
     const next = points[i + 1] ?? points[i - 1];
@@ -411,30 +336,15 @@ export const getBridgeTiles = (
   return out;
 };
 
-/**
- * The depth of a canyon basin: how far below the surrounding land (the planet
- * surface) its flat floor sits. The carved bowl in the ground sphere, the rim
- * wall, and the floor-level features (boulders, the river slab, bridge anchor
- * piers) all derive from this one value.
- */
+/** How far below the planet surface the canyon floor sits; everything in the
+ * basin derives from this value. */
 export const CANON_BASIN_DEPTH = 3.5;
 
-/**
- * The width of the basin's bank: the S-curve rise from the flat floor to the
- * surface, measured outward from the canyon's edge. The bank sits under the
- * neighboring land tiles (sealing the cut in the ground sphere); the visible
- * rim is the tiles' own front faces.
- */
+/** Bank width: the S-curve rise from floor to surface. The bank sits under the
+ * neighboring land tiles, sealing the cut in the ground sphere. */
 export const CANON_BASIN_RIM_FADE = 1.0;
 
-/**
- * The world-space XZ bounding box of every canyon tile, exactly (no margin):
- * the minimum and maximum world edges of the canyon cells. The basin floor is
- * flat inside this rectangle and eases to the surface over
- * `CANON_BASIN_RIM_FADE` outside it (`sampleBasinFloorY`); the ground sphere
- * is cut by the rectangle grown by that width (`getBasinCapBBox`), so the
- * cap's rim and the hole's rim share one edge.
- */
+/** Exact XZ bounding box of the canyon cells (no margin). */
 export type CanyonWorldBBox = {
   minX: number;
   maxX: number;
@@ -476,15 +386,9 @@ const smoothstep = (edge0: number, edge1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/**
- * The world Y of the basin floor at a world XZ point (the cap's height
- * there). Inside the canyon rectangle the floor is flat at the full depth
- * below the planet surface; outward from the rectangle's edge it rises back
- * to the surface over `CANON_BASIN_RIM_FADE` with an S-curve (tangent to the
- * land at the edge, tangent to the floor at the bottom) — a flat-bottomed
- * basin with sloped banks, sealed under the neighboring land tiles. Outside
- * the rectangle plus the bank it equals the surface exactly (depth 0).
- */
+/** Basin floor Y at a world XZ: flat at full depth inside the rectangle,
+ * S-curve rising to the surface over `CANON_BASIN_RIM_FADE` outside it,
+ * exactly the surface beyond the bank. */
 export const sampleBasinFloorY = (
   x: number,
   z: number,
@@ -506,11 +410,8 @@ export const sampleBasinFloorY = (
   return surfacePoint.y - depth;
 };
 
-/**
- * The world XZ rectangle (expanded by the bank width) over which the basin
- * cap is built, so the cap's rim lands exactly where the S-curve has eased
- * to the surface — the hole cut in the ground sphere has to match it.
- */
+/** Rectangle expanded by the bank width, so the cap's rim matches where the
+ * S-curve has eased to the surface. */
 export const getBasinCapBBox = (bbox: CanyonWorldBBox): CanyonWorldBBox => ({
   minX: bbox.minX - CANON_BASIN_RIM_FADE,
   maxX: bbox.maxX + CANON_BASIN_RIM_FADE,

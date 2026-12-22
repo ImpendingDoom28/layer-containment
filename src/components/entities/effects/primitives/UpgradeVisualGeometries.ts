@@ -8,16 +8,8 @@ import {
 } from "three";
 
 /**
- * Shared unit-size geometries for the physical enemy upgrade effects. All are
- * centered on the origin and scaled per enemy at the mesh level:
- *
- * - shield plate: the classic shield silhouette, extruded to a thin 3D plate —
- *   "Armored"
- * - glow shell: a unit sphere slightly larger than the body — "Unstoppable"
- * - regen ring: a flat ring on the ground, wider than the body, the emitter
- *   for the rising green energy — "Regenerating"
- * - strap plane: a 1x1 plane whose UVs fade toward the tail, re-oriented per
- *   frame so it trails behind the enemy along its travel direction — "Swift"
+ * Shared unit-size geometries for the physical enemy upgrade effects, all centered
+ * on the origin and scaled per enemy at the mesh level.
  */
 
 const buildShieldShape = (): Shape => {
@@ -41,11 +33,8 @@ extrudedShield.translate(0, 0, -0.07);
 export const SHIELD_PLATE_GEOMETRY: BufferGeometry = extrudedShield;
 export const GLOW_SHELL_GEOMETRY: BufferGeometry = new SphereGeometry(1, 10, 8);
 
-// A thin, flat-on-the-ground ring that hugs the body's base — the same flat
-// disc-strip style as the selected tower's range circle, only scaled down to
-// sit just inside/outside the body radius (1). The outer radius is the unit
-// radius the mesh is scaled by, so the band stays a crisp stripe at every
-// tier; particles rise from its circumference.
+// The outer radius is the unit radius the mesh is scaled by, so the band stays a
+// crisp stripe at every tier; particles rise from its circumference.
 export const REGEN_RING_GEOMETRY: BufferGeometry = new RingGeometry(
   0.92,
   1.0,

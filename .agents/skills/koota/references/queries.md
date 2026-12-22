@@ -58,6 +58,8 @@ world.query(Or(IsPlayer, IsEnemy))
 world.query(Position, Not(Velocity), Or(IsPlayer, IsEnemy))
 ```
 
+Prefer `Not(Trait)` in the query over in-loop `entity.has(...)` skips: it excludes entities at the archetype level (no per-entity check) and declares the filter where the query is written.
+
 ## Tracking modifiers
 
 Track structural and data changes. Each tracking modifier must be created as a unique instance.
@@ -138,7 +140,7 @@ const eitherChanged = world.query(Or(Changed(Position), Changed(Velocity)))
 
 ## Caching queries
 
-Inline queries hash parameters each call. For hot paths, cache with `createQuery`.
+Inline queries hash parameters each call. For hot paths, cache with `createQuery` (exported as `cacheQuery` too — same function).
 
 ```typescript
 import { createQuery } from 'koota'

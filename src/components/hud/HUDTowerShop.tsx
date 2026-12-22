@@ -48,8 +48,7 @@ type HUDTowerShopProps = {
   money: number;
 };
 
-// The 3D preview box: a small rounded square the model is fitted into, shared
-// by the desktop grid and the mobile bottom bar (smaller there).
+// The 3D preview box, shared by the desktop grid and the mobile bottom bar.
 const PREVIEW_BOX_CLASSES =
   "relative shrink-0 overflow-hidden rounded-lg bg-black/40";
 
@@ -66,9 +65,8 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
     return Object.values(towerTypes ?? {}).sort((a, b) => a.cost - b.cost);
   }, [towerTypes]);
 
-  // The hotkey badge for each shop row: the binding of the slot the row maps
-  // to (shop order, ascending cost), resolved through the same helper the
-  // keyboard system uses so badge and hotkey never disagree.
+  // Resolved through the same helper the keyboard system uses so badge and
+  // hotkey never disagree.
   const hotkeySlotByTowerId = useMemo(() => {
     const slots = getTowerShopSlots(towerTypes);
     return new Map(
@@ -80,9 +78,7 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
     setSelectedTowerType(null);
   };
 
-  // The tower's 3D model in a small rounded box, with a bottom-to-top
-  // black→transparent gradient over it so the price, pinned at the box's
-  // bottom, stays readable against any model.
+  // The gradient over the model keeps the pinned price readable.
   const renderPreview = (tower: (typeof towerTypesValues)[number]) => (
     <div
       className={cn(PREVIEW_BOX_CLASSES, isMobile ? "h-14 w-14" : "h-20 w-20")}
@@ -103,8 +99,8 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   const renderTowerButton = (tower: (typeof towerTypesValues)[number]) => {
     const canAfford = money >= tower.cost;
     const isSelected = selectedTowerType === tower.id;
-    // The selected row stays clickable even when unaffordable, so its hotkey
-    // toggle (deselect) is never blocked by a funds drop after a purchase.
+    // The selected row stays clickable when unaffordable so its hotkey
+    // toggle (deselect) is never blocked by a funds drop.
     const isDisabled = !canAfford && !isSelected;
     const deniedData = canAfford
       ? undefined

@@ -39,12 +39,8 @@ export const MedicHealBurstEffect: FC<MedicHealBurstEffectProps> = memo(
     const burstingRef = useRef(false);
     const animElapsedRef = useRef(0);
     const glowColor = getCssColorValue("scene-portal-glow");
-    // The rings only exist during a burst window: between bursts they sit at
-    // opacity 0 but still drew every frame, so they are hidden outside the
-    // window and an idle medic costs 0 draw calls instead of 2. The visibility
-    // flips are rare (once per burst), so the state write is ref-guarded to
-    // land exactly on the transition; a fresh mount starts hidden and the
-    // first frame re-arms it if a burst is already in flight.
+    // The rings are hidden outside the burst window so an idle medic costs 0
+    // draw calls instead of 2.
     const [ringsVisible, setRingsVisible] = useState(false);
     const lastVisibleRef = useRef(false);
     const setRingsVisibleRef = (visible: boolean) => {
@@ -52,8 +48,7 @@ export const MedicHealBurstEffect: FC<MedicHealBurstEffectProps> = memo(
       lastVisibleRef.current = visible;
       setRingsVisible(visible);
     };
-    // Ring 1's colour/emissive are identical for every medic, so it uses the
-    // shared material; ring 2 is the medic's own colour and keeps its own.
+    // Ring 1 uses the shared material; ring 2 keeps its own.
     const ring2Material = useMemo(
       () =>
         new MeshStandardMaterial({

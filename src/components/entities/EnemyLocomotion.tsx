@@ -35,33 +35,22 @@ type EnemyLocomotionProps = {
 };
 
 /**
- * Animates the enemy body from the entity's `EnemyLocomotion` trait — the
- * spec is resolved at spawn (see `spawnEnemy`), so this component never
- * branches on enemy type or model and works identically for a GLB body and
- * the sphere fallback. All motion runs on the pause-aware simulation clock
- * (freezes on pause, speeds up with the time scale) and is skipped under
+ * Animates the body from the `EnemyLocomotion` trait (resolved at spawn).
+ * All motion runs on the pause-aware simulation clock and is skipped under
  * `prefers-reduced-motion`.
- *
- * Channels: hover bob (vertical sine), breathing (scale oscillation),
- * biped walking (opposed hip-pivot swings on models with leg nodes), and the
- * death squash-stretch: while the ECS holds the dead entity back for
- * `deathPreburstSeconds`, the body squashes down and wide, then stretches
- * upward — the removal, the burst, and the split shrapnel land at the pop.
  */
 export const EnemyLocomotion: FC<EnemyLocomotionProps> = memo(
   ({ entity, modelRef, children }) => {
     const { getSimulationTime } = useSimulationClock();
     const reducedMotion = useReducedMotion();
 
-    // Cold data, set once at spawn — snapshot it like `Enemy` does with
-    // `EnemyState`'s cold fields.
+    // Cold data, set once at spawn.
     const [spec] = useState(() => entity.get(EnemyLocomotionTrait));
 
     const groupRef = useRef<Group>(null);
     const walkRigRef = useRef<EnemyWalkRig | null>(null);
     const walkModelRef = useRef<Object3D | null>(null);
-    // Under reduced motion the rest pose is restored once per toggle instead
-    // of rewriting the same values every frame.
+    // Under reduced motion the rest pose is restored once per toggle.
     const reducedMotionResetRef = useRef(false);
     const deathAnimStartRef = useRef<number | null>(null);
 
@@ -96,12 +85,8 @@ export const EnemyLocomotion: FC<EnemyLocomotionProps> = memo(
       reducedMotionResetRef.current = false;
       const time = getSimulationTime(state.clock.elapsedTime);
 
-      // Death anticipation: the ECS keeps the dead entity for the pre-burst
-      // window, so drive the squash-stretch here instead of the idle motion.
-      // The start time comes from the death request's stamp once the death
-      // system has processed the kill, so the animation and the ECS hold can
-      // never drift apart by a frame; the local ref covers the one frame
-      // between the killing blow and the stamp.
+      // Death anticipation: the start time comes from the death request's
+      // stamp so the animation and the ECS hold never drift apart.
       if (spec.deathPreburstSeconds > 0) {
         const live = entity.get(EnemyState);
         if (live && live.health <= 0) {

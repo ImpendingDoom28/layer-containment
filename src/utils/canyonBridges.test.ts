@@ -65,7 +65,6 @@ describe("buildBridgeMasks", () => {
     );
     expect(canyonMask[4 * GRID + 3]).toBe(1);
     expect(waterMask[9 * GRID + 9]).toBe(1);
-    // A canyon tile is not in the water mask and vice versa.
     expect(waterMask[4 * GRID + 3]).toBe(0);
     expect(canyonMask[9 * GRID + 9]).toBe(0);
     expect(canyonMask[0]).toBe(0);
@@ -81,18 +80,14 @@ describe("buildCanyonBridgePaths", () => {
   });
 
   it("keeps the bridge span flush with the ground (no elevation)", () => {
-    // Path runs down column 9; a 3-tile canyon at gridZ 8..10 (gridX 9).
     const path = column(9, 4, 12); // gridZ 4..15
     const canyons = [canyon(9, 8), canyon(9, 9), canyon(9, 10)];
     const [result] = buildCanyonBridgePaths([path], canyons, [], GRID, TILE);
 
-    // The run tiles sit flush at the bridge level (ground)...
     expect(result[8 - 4].y).toBe(BRIDGE_ELEVATION);
     expect(result[9 - 4].y).toBe(BRIDGE_ELEVATION);
     expect(result[10 - 4].y).toBe(BRIDGE_ELEVATION);
 
-    // ...and so does the rest of the path — crossing the canyon no longer
-    // raises the walkway, so the whole span is at ground level.
     expect(result.every((point) => point.y === BRIDGE_ELEVATION)).toBe(true);
   });
 
@@ -100,7 +95,6 @@ describe("buildCanyonBridgePaths", () => {
     const path = column(9, 4, 12);
     const canyons = [canyon(9, 8), canyon(9, 9), canyon(9, 10)];
     const [result] = buildCanyonBridgePaths([path], canyons, [], GRID, TILE);
-    // Same tile count (resampled per tile) and identical x/z footprint.
     expect(result).toHaveLength(path.length);
     result.forEach((point, i) => {
       expect(point.x).toBe(path[i].x);
@@ -116,9 +110,6 @@ describe("buildCanyonBridgePaths", () => {
   });
 
   it("returns non-canyon paths unchanged even when the level has canyons", () => {
-    // Authored coordinates are preserved (off-center x, nonzero y) instead of
-    // being re-sampled to tile centers just because some other path bridges a
-    // canyon.
     const authored: PathWaypoint[] = [
       { x: 4.3, y: 2.5, z: -3.1 },
       { x: 4.3, y: 2.5, z: 5.2 },
@@ -151,20 +142,15 @@ describe("buildCanyonBridgePaths", () => {
   });
 
   it("keeps the deck flush over open water (no elevation)", () => {
-    // Path runs down column 9; a 3-tile water pool at gridZ 8..10 (gridX 9).
-    // Like the canyon span, the water span is flush with the ground: the pool
-    // sits in the ground, so the walkway simply crosses at ground level.
     const path = column(9, 4, 12); // gridZ 4..15
     const waters = [water(9, 8), water(9, 9), water(9, 10)];
     const [result] = buildCanyonBridgePaths([path], [], waters, GRID, TILE);
 
-    // Resampled per tile (shape/length preserved), and flat end to end.
     expect(result).toHaveLength(path.length);
     expect(result.every((point) => point.y === 0)).toBe(true);
   });
 
   it("mixes canyon and water spans on one path (both flush)", () => {
-    // Path runs down column 9: a canyon at gridZ 6..7 and water at gridZ 9..10.
     const path = column(9, 4, 12); // gridZ 4..15
     const canyons = [canyon(9, 6), canyon(9, 7)];
     const waters = [water(9, 9), water(9, 10)];
@@ -193,7 +179,6 @@ describe("getBridgeTiles", () => {
     expect(tiles[0].isRunEnd).toBe(false);
     expect(tiles[2].isRunStart).toBe(false);
     expect(tiles[2].isRunEnd).toBe(true);
-    // Direction is along the path (down +z here).
     expect(tiles[1].dirZ).toBeCloseTo(1);
     expect(tiles[1].dirX).toBeCloseTo(0);
   });
@@ -234,19 +219,16 @@ const block = (
 
 describe("getCanyonWorldBBox", () => {
   it("returns the exact union of the canyon cells' world edges", () => {
-    // A single cell at grid (3,4): center (-6.5, -5.5), edges ±0.5.
     const bbox = getCanyonWorldBBox([canyon(3, 4)], GRID, TILE);
     expect(bbox).toEqual({ minX: -7, maxX: -6, minZ: -6, maxZ: -5 });
   });
 
   it("spans the whole block for a multi-cell canyon", () => {
-    // 4×4 at gridX 6..9 × gridZ 8..11 → x −4..0, z −2..2.
     const bbox = getCanyonWorldBBox(block(6, 9, 8, 11), GRID, TILE);
     expect(bbox).toEqual({ minX: -4, maxX: 0, minZ: -2, maxZ: 2 });
   });
 
   it("skips out-of-grid cells", () => {
-    // A cell at the grid edge (gridX = GRID) is ignored.
     const bbox = getCanyonWorldBBox(
       [canyon(3, 4), canyon(GRID, 4), canyon(3, GRID)],
       GRID,
@@ -284,20 +266,16 @@ describe("sampleBasinFloorY", () => {
   });
 
   it("sits at the surface just beyond the bank", () => {
-    // One bank-width past the edge (x = maxX + RIM_FADE) the S-curve has
-    // eased back to the land.
     const x = bbox.maxX + CANON_BASIN_RIM_FADE;
     expect(depthAt(x, center.z)).toBeCloseTo(0, 5);
   });
 
   it("equals the surface outside the basin", () => {
-    // Far outside the rectangle plus bank.
     expect(depthAt(bbox.maxX + 5, center.z)).toBeCloseTo(0, 5);
     expect(depthAt(center.x, bbox.minZ - 5)).toBeCloseTo(0, 5);
   });
 
   it("eases monotonically from the floor to the land", () => {
-    // Walking out from the edge, the depth never increases.
     const xs = [
       bbox.maxX,
       bbox.maxX + 0.25,
@@ -315,7 +293,6 @@ describe("sampleBasinFloorY", () => {
   });
 
   it("is a flat bottom across the whole rectangle", () => {
-    // Every point inside the bbox is at the full depth (rectangular hull).
     for (const x of [bbox.minX, (bbox.minX + bbox.maxX) / 2, bbox.maxX]) {
       for (const z of [bbox.minZ, (bbox.minZ + bbox.maxZ) / 2, bbox.maxZ]) {
         expect(depthAt(x, z)).toBeCloseTo(CANON_BASIN_DEPTH, 5);
@@ -324,8 +301,6 @@ describe("sampleBasinFloorY", () => {
   });
 
   it("uses the union bbox for multiple canyons", () => {
-    // Two separated canyons: the basin spans the rectangle between them, so
-    // the gap is also carved to the full depth (rectangular-hull semantics).
     const multi = getCanyonWorldBBox(
       [canyon(3, 4), canyon(10, 4)],
       GRID,
@@ -343,7 +318,7 @@ describe("sampleBasinFloorY", () => {
 
 describe("pathCanyonTiles", () => {
   it("lists the canyon tiles a path crosses, with segment direction", () => {
-    const path = column(5, 2, 4); // tiles (5,2),(5,3),(5,4),(5,5)
+    const path = column(5, 2, 4);
     expect(
       pathCanyonTiles(path, [canyon(5, 3), canyon(5, 4)], [], GRID, TILE)
     ).toEqual([
@@ -358,7 +333,7 @@ describe("pathCanyonTiles", () => {
   });
 
   it("lists the water tiles a path crosses (bridgeable = canyon ∪ water)", () => {
-    const path = column(5, 2, 4); // tiles (5,2)..(5,5)
+    const path = column(5, 2, 4);
     expect(
       pathCanyonTiles(path, [], [water(5, 3), water(5, 4)], GRID, TILE)
     ).toEqual([
@@ -390,7 +365,7 @@ describe("isBridgeCrossing", () => {
 
 describe("findBridgeCrossings", () => {
   it("reports two paths crossing the same canyon tile at a right angle", () => {
-    const vertical = column(5, 2, 5); // down column 5, tiles z=2..6
+    const vertical = column(5, 2, 5);
     const horizontal = [wp(2, 4), wp(3, 4), wp(4, 4), wp(5, 4), wp(6, 4)];
     const crossings = findBridgeCrossings(
       [vertical, horizontal],
@@ -409,8 +384,8 @@ describe("findBridgeCrossings", () => {
   });
 
   it("does not report collinear paths merging over the same canyon tiles", () => {
-    const a = column(5, 2, 5); // tiles z=2..6
-    const b = column(5, 4, 5); // tiles z=4..8, same direction
+    const a = column(5, 2, 5);
+    const b = column(5, 4, 5);
     const crossings = findBridgeCrossings(
       [a, b],
       [canyon(5, 4), canyon(5, 5)],
@@ -432,17 +407,13 @@ describe("findBridgeCrossings", () => {
   it("ignores ground-level crossings (no canyon at the crossing tile)", () => {
     const vertical = column(5, 2, 5);
     const horizontal = [wp(2, 4), wp(6, 4)];
-    // Crossing at (5,4), but no canyon or water there -> not a bridge crossing.
     expect(
       findBridgeCrossings([vertical, horizontal], [], [], GRID, TILE)
     ).toEqual([]);
   });
 
   it("flags a path that turns at a canyon tile against a perpendicular path", () => {
-    // Path A turns at (5,5): it enters horizontally from (4,5) and leaves
-    // vertically toward (5,6). The rendered bridge deck at the corner spans
-    // BOTH directions, so a straight horizontal path B through (5,5) overlaps
-    // its vertical leg — even though A's incoming direction is horizontal.
+    // Path A turns at (5,5): the rendered bridge deck at the corner spans BOTH directions.
     const turning = [wp(4, 5), wp(5, 5), wp(5, 6)];
     const straight = [wp(2, 5), wp(5, 5), wp(8, 5)];
     const crossings = findBridgeCrossings(
@@ -458,7 +429,7 @@ describe("findBridgeCrossings", () => {
   });
 
   it("reports two paths crossing the same water tile at a right angle", () => {
-    const vertical = column(5, 2, 5); // down column 5, tiles z=2..6
+    const vertical = column(5, 2, 5);
     const horizontal = [wp(2, 4), wp(3, 4), wp(4, 4), wp(5, 4), wp(6, 4)];
     const crossings = findBridgeCrossings(
       [vertical, horizontal],
@@ -477,10 +448,7 @@ describe("findBridgeCrossings", () => {
   });
 
   it("does not flag a path that turns at a non-canyon tile against a collinear path", () => {
-    // Path a turns at (5,5), but the canyon is further down the column at
-    // (5,7),(5,8) where a runs purely vertical. The corner (both-direction)
-    // logic applies only to canyon tiles, so a and b (both vertical over the
-    // canyon) merge rather than cross.
+    // The corner (both-direction) logic applies only to canyon tiles, so a and b merge rather than cross.
     const a = [wp(2, 5), wp(5, 5), wp(5, 8)]; // east to (5,5), then south
     const b = [wp(5, 2), wp(5, 8)]; // straight down column 5
     const crossings = findBridgeCrossings(

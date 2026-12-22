@@ -22,15 +22,9 @@ import type { Tower as TowerInstance } from "../../core/types/game";
 
 type EntitiesSystemProps = {
   onSellTower: ((towerId: number) => void) | null;
-  /**
-   * Whether placed towers play the placement drop on mount (default: yes).
-   * Off for scenes whose towers are already deployed (the main menu).
-   */
+  /** Off for scenes whose towers are already deployed (the main menu). */
   playPlacementFX?: boolean;
-  /**
-   * Whether towers can be selected by click (default: yes). Off in the main
-   * menu, whose ambient towers are not interactive.
-   */
+  /** Off in the main menu, whose ambient towers are not interactive. */
   towerSelectable?: boolean;
 };
 
@@ -47,19 +41,15 @@ export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
     const { selectTower } = useActions(towerActions);
     const selectedTower = useSelectedTower();
 
-    // The level's statics live on the world's `IsLevel` entity now (the
-    // simulation and the view read the same source): the buildings and the
-    // precomputed tile blockage come off the level entity.
+    // The level's statics live on the world's `IsLevel` entity.
     const levelEntity = useQueryFirst(IsLevel);
     const buildings = useTrait(levelEntity, LevelBuildings) ?? [];
     const tileBlockage = useTrait(levelEntity, LevelBlockage) ?? null;
     const towers = useTowerSnapshots();
-    // Hover is world state now: the pick surface writes the `HoveredTile`
-    // trait on the world; this reads it back (no store mirror).
+    // The pick surface writes `HoveredTile` on the world; this reads it back.
     const hoveredTile = useHoveredTile();
 
-    // Static blockage is precomputed per level load; only the tower check is
-    // dynamic, so this is an O(1) mask read plus a small tower scan.
+    // Static blockage is precomputed; only the tower check is dynamic.
     const hoveredTilePlacementState = hoveredTile
       ? getTilePlacementState({
           gridX: hoveredTile.gridX,
@@ -69,9 +59,7 @@ export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
         })
       : null;
 
-    // Clicking the already-selected tower deselects it; selecting a different
-    // one also closes the shop's pending placement (the original view-layer
-    // part of the click handler).
+    // Selecting a different tower also closes the shop's pending placement.
     const onTowerClick = useCallback(
       (tower: TowerInstance) => {
         if (selectedTower?.id === tower.id) {
@@ -86,9 +74,7 @@ export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
 
     return (
       <>
-        {/* One shared frame loop for every placed building's idle breathing
-            (a gentle pulse on the emissive accents); each Building registers
-            its rig with the driver on model load. */}
+        {/* One shared frame loop; each Building registers its rig on model load. */}
         <BuildingIdleAnimation />
         {buildings.map((building) => (
           <Building key={building.id} building={building} />

@@ -14,7 +14,7 @@ import { IsStats, KillsByTowerType } from "../../../../core/ecs/traits/stats";
 import type { FrameStats } from "../types/frameStats";
 import { METRICS_WINDOW_SECONDS } from "../constants/metrics";
 
-/** JS heap in MB, when the browser exposes it (Chromium); "-" otherwise. */
+/** JS heap in MB (Chromium only). */
 const heapLabel = (): string => {
   const memory = (
     performance as Performance & {
@@ -33,8 +33,7 @@ const heapLabel = (): string => {
 };
 
 /**
- * DOM overlay showing live stress metrics. Reads stores and the shared stats
- * ref inside a rAF loop and writes plain text (no React re-renders per frame).
+ * Live stress metrics overlay: reads stores and the stats ref in a rAF loop.
  */
 export const StressOverlay = ({
   statsRef,
@@ -51,23 +50,18 @@ export const StressOverlay = ({
     const tick = () => {
       const s = statsRef.current;
       const gameStatus = useGameStore.getState().gameStatus;
-      // The level's statics live on the world's `IsLevel` entity now (the
-      // simulation and the view read the same source).
+      // Level statics and the wave counter live on the world.
       const levelEntity = world.queryFirst(IsLevel);
       const levelWaves = levelEntity?.get(LevelWaves);
       const levelProjectiles = levelEntity?.get(LevelProjectiles);
-      // The run's wave counter lives on the `IsRun` entity now (the wave
-      // system and the wave actions read/write it from the world).
       const currentWave = world.queryFirst(IsRun)?.get(WaveCounter)
         ?.currentWave ?? 0;
       const enemiesAlive = getLivingEnemyCount();
       const base = world.queryFirst(isBase);
       const baseHealth = base ? base.get(HealthInfo) : undefined;
-      // A query length (no snapshot build) — the overlay re-reads it every
-      // frame and only needs the count.
+      // A query length — only the count is needed.
       const towersAlive = world.query(IsTower).length;
-      // The run's kill total is derived from the stats entity's per-tower-type
-      // breakdown (the old store mirror is gone).
+      // Kill total from the stats entity's per-tower-type breakdown.
       const killsByTowerType = world.queryFirst(IsStats)?.get(KillsByTowerType);
       let killed = 0;
       for (const byEnemy of Object.values(killsByTowerType ?? {})) {
@@ -90,10 +84,7 @@ export const StressOverlay = ({
             : "-"
         }`,
         `UPGRADE GATE -`,
-        // Model settlement state: "loading" until every model has settled
-        // (loaded or failed), then "valid" (all loaded) or "invalid" (some
-        // settled on their primitive fallback, so the average window is
-        // skipped). Exposed for the stress e2e tests.
+        // "loading" until every model settles; E2E-readable.
         `MODELS       ${
           s.modelsSettled ? (s.runValid ? "valid" : "invalid") : "loading"
         }`,

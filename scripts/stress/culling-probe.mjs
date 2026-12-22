@@ -1,15 +1,7 @@
-/**
- * Culling fraction probe: loads the stress entry, lets it run to steady state,
- * then counts the culled entity roots (towers/enemies, marked with
- * `userData.culledEntity`; an unmarked control build falls back to counting
- * groups that directly own a mesh) that are `visible` vs hidden, and samples
- * live FPS + frame time. Run with and without the culling wired for an honest
- * A/B (in the "clean" build every root stays visible by definition). Exits
- * nonzero when it never reaches steady state or samples invalid data, so a
- * failed run cannot masquerade as a clean result.
- *
- * Usage: node stress/scripts/culling-probe.mjs [--metal]
- */
+// Culling fraction probe: counts the culled entity roots that are visible vs
+// hidden, and samples live FPS + frame time. Exits nonzero when it never
+// reaches steady state or samples invalid data.
+// Usage: node stress/scripts/culling-probe.mjs [--metal]
 import { chromium } from "@playwright/test";
 
 import { ensureStressServer, safeClose, STRESS_URL } from "../stress-server.mjs";
@@ -57,13 +49,8 @@ const sampleGroups = () =>
   page.evaluate(() => {
     const scene = window.__stressScene;
     const groups = { total: 0, visible: 0 };
-    // In the culling build, Enemy/Tower mark their root group with
-    // `userData.culledEntity`, so count exactly those: static groups (path
-    // strips, corners) and nested health-bar groups would bias the visible
-    // percentage toward 100%. A control build (no culling, no markers) has
-    // nothing hidden, so any reasonable denominator reports 100% by
-    // definition — there, fall back to counting groups that directly own a
-    // mesh.
+    // Count exactly the marked roots; static groups and nested health-bar
+    // groups would bias the visible percentage toward 100%.
     const marked = [];
     const findMarked = (o) => {
       if (o.isGroup && o.userData?.culledEntity) marked.push(o);
@@ -105,9 +92,8 @@ while (Date.now() - s0 < 20_000) {
 }
 
 const avg = (arr) => arr.reduce((a, b) => a + b, 0) / (arr.length || 1);
-// Zero marked groups means the probe saw nothing to measure (e.g. a stale
-// non-stress page or a scene without enemies yet) — report it as invalid, not
-// as 100% visible, so a failed run cannot masquerade as a clean A/B result.
+// Zero marked groups means the probe saw nothing to measure — report it as
+// invalid, not as 100% visible.
 const visiblePct = (s) =>
   s.groups.total ? Math.round((s.groups.visible / s.groups.total) * 100) : -1;
 const invalidSample = samples.some((s) =>

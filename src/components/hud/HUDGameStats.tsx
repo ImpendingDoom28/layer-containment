@@ -38,20 +38,15 @@ export const HUDGameStats: FC<HUDGameStatsProps> = ({
   onOpenGameMenu,
 }) => {
   const { t } = useTranslation();
-  // The level's statics live on the world's `IsLevel` entity now (the
-  // simulation and the view read the same source): the wave plan comes off
-  // the level entity.
+  // The level's statics live on the world's `IsLevel` entity.
   const levelEntity = useQueryFirst(IsLevel);
   const levelWaves = useTrait(levelEntity, LevelWaves);
   const totalWaves = levelWaves?.totalWaves ?? 0;
-  // The run's wave counter lives on the `IsRun` entity now (the wave system
-  // and the wave actions read/write it from the world).
+  // The run's wave counter lives on the `IsRun` entity.
   const runEntity = useQueryFirst(IsRun);
   const waveCounter = useTrait(runEntity, WaveCounter);
   const currentWave = waveCounter?.currentWave ?? 0;
-  // The wave system's derived view state lives on the world now (the wave
-  // system publishes it on the wave-state entity); reading it through
-  // `useTrait` re-renders only when a flag actually changes.
+  // Reading through `useTrait` re-renders only when a flag actually changes.
   const waveStateEntity = useQueryFirst(IsWaveState);
   const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
   const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
@@ -74,9 +69,7 @@ export const HUDGameStats: FC<HUDGameStatsProps> = ({
   const waveLabel = `${currentWave} / ${totalWaves}`;
   const showEnemies =
     currentWave > 0 && currentWave <= totalWaves && remainingEnemies > 0;
-  // While the level's comet is still in flight the wave-1 button is withheld
-  // (the portals have not settled on the ground yet); it reappears once the
-  // reveal has settled and `nextWaveReady` is set.
+  // While the comet is in flight the wave-1 button is withheld.
   const showStartWave =
     currentWave < totalWaves && nextWaveReady && (currentWave > 0 || revealSettled);
   const paused = gameStatus === "paused";
@@ -222,8 +215,7 @@ export const HUDGameStats: FC<HUDGameStatsProps> = ({
             </div>
           </UICardContent>
         </UICard>
-        {/* The level's objectives, directly under the stats card: main quests
-            first, bonus quests below (transparent background). */}
+        {/* Directly under the stats card: main quests first, bonus below. */}
         <HUDQuests />
       </div>
     </HUDWrapper>

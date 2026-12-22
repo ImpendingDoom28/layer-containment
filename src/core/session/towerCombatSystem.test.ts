@@ -97,9 +97,6 @@ const tick = (simulationTimeSeconds: number, canResolveGameplay = true) =>
     canResolveGameplay,
   });
 
-// The tower combat system spawns its projectiles as entities now (the old
-// `fireProjectile` callback is gone), so the tests read the shot state back
-// off the projectile entities.
 const projectileIds = createIdCounter();
 const shots = (): ProjectileStateData[] => {
   const states: ProjectileStateData[] = [];
@@ -111,8 +108,6 @@ const shots = (): ProjectileStateData[] => {
   return states;
 };
 
-// The combat system reads the level's static data (the planet radius, the LOS
-// buildings) from the `IsLevel` entity — the same one the level load spawns.
 const spawnLevel = (buildings: Building[] = []) =>
   levelActions(testWorld).spawnLevelEntity({
     run: 1,
@@ -136,16 +131,8 @@ const spawnLevel = (buildings: Building[] = []) =>
 beforeEach(() => {
   projectileActions(testWorld).clearProjectiles();
   enemyActions(testWorld).clearAllEnemies();
-  // The fire receipt is drained by the event sink (which this isolated test
-  // never runs), so clear it manually to keep the world between tests.
   for (const entity of testWorld.query(towerFireReceipt)) entity.destroy();
-  // The projectiles are entities now: sweep them so a leaked shot from an
-  // earlier test does not skew the shot counts.
   projectileActions(testWorld).clearProjectiles();
-  // The run's live status is world state now: the combat system gates on the
-  // `IsRun` entity's `RunStatus`, so a leaked run from an earlier test would
-  // change the gate. Sweep it (the spawn below re-seeds nothing; the "menu"
-  // fallback is what these tests exercise).
   runActions(testWorld).endRun();
   spawnLevel();
   useGameStore.setState({
@@ -155,8 +142,6 @@ beforeEach(() => {
     pathWidth: 1,
     towerHeight: 1,
   });
-  // The simulation reads the tower catalog from the world, so the fixture
-  // publishes it after the store change (the config is a parameter now).
   publishGameConfigToWorld(testWorld, {
     towerTypes: { basic: basicConfig } as Record<Tower["type"], TowerConfig>,
     enemyTypes: null,
@@ -166,8 +151,6 @@ beforeEach(() => {
     towerHeight: 1,
     fullRefund: true,
   });
-  // The tower is an ECS entity now: spawn it through the tower actions
-  // (the spawn recomputes the relay-adjusted effective stats).
   towerActions(testWorld).spawnTower(
     tower.id,
     tower.type,
@@ -206,8 +189,7 @@ describe("createTowerCombatSystem fire timing", () => {
   });
 
   it("resets fire and focused-target state between runs", () => {
-    // Overrides a live entity's targeting strategy (the ECS equivalent of the
-    // old `setTowers` overrides).
+    // Overrides a live entity's targeting strategy.
     const entity = findTowerEntityById(testWorld, tower.id);
     entity?.set(TowerTargetingTrait, { value: "focused" });
     enemyActions(testWorld).spawnEnemy(makeEnemy(1));
@@ -324,9 +306,7 @@ describe("createTowerCombatSystem targeting", () => {
 });
 
 describe("createTowerCombatSystem turret aim", () => {
-  // A frame driven with an explicit per-frame delta, so the turret's eased
-  // turn step is exercised at a real per-frame rate instead of the
-  // fully-converging delta of 1 the default `tick` uses.
+  // The default `tick`'s delta of 1 fully converges the ease.
   const tickWithDelta = (deltaSeconds: number, simulationTimeSeconds: number) =>
     combat.tick({
       deltaSeconds,
@@ -334,11 +314,6 @@ describe("createTowerCombatSystem turret aim", () => {
       canResolveGameplay: true,
     });
 
-  // Registers a bare turret node (at the given world position, identity
-  // rotation) the same way the model would once it loads, so the sim's aim
-  // pass can mirror the yaw onto it and read the muzzle from its matrix.
-  // The bridge is the `TurretNodeRef` trait, written through the tower
-  // actions (the old `combat.registerTurretNode` method is gone).
   const registerTurretNode = (
     position: [number, number, number] = [0, 0, 0]
   ): Object3D => {
@@ -352,13 +327,10 @@ describe("createTowerCombatSystem turret aim", () => {
     const node = registerTurretNode();
     enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0): 90 deg from rest
 
-    // Fire once: the barrel swings to the enemy and stays there.
     tick(1);
     expect(combat.getTurretYaw(tower.id)).toBeCloseTo(Math.PI / 2, 2);
     expect(node.rotation.y).toBeCloseTo(Math.PI / 2, 2);
 
-    // The enemy dies; with nothing in range the turret holds its last aim
-    // (it does not swing back to the rest muzzle).
     enemyActions(testWorld).removeEnemy(1);
     tick(2);
     expect(combat.getTurretYaw(tower.id)).toBeCloseTo(Math.PI / 2, 2);
@@ -366,7 +338,6 @@ describe("createTowerCombatSystem turret aim", () => {
   });
 
   it("reports the picked target for the idle-animation scan", () => {
-    // No enemy in range: the idle scan may take over the turret's yaw.
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
     expect(combat.hasTowerTarget(999)).toBe(false);
 
@@ -374,25 +345,18 @@ describe("createTowerCombatSystem turret aim", () => {
     tick(1);
     expect(combat.hasTowerTarget(tower.id)).toBe(true);
 
-    // Once the target is gone the sim releases the turret to the idle scan.
     enemyActions(testWorld).removeEnemy(1);
     tick(2);
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
   });
 
   it("starts a fresh aim from the node's visible yaw when an idle scan has drifted it", () => {
-    // The stored logical yaw is 0 (no target yet), but the view layer's idle
-    // scan has drifted the visible turret node's yaw in the meantime.
     const node = registerTurretNode();
     node.rotation.y = 0.4;
 
     enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0): 90 deg away
     tick(1);
 
-    // The first aim step must start from the visible yaw (0.4), not the
-    // stored logical yaw (0) — stepping from 0.4 eases a shorter remaining
-    // arc toward the 90 deg target, so the result sits closer to 0.4 than a
-    // step from 0 would. The mesh never snaps on target acquisition.
     const expectedFromVisible =
       0.4 +
       normalizeAngleDelta(Math.PI / 2 - 0.4) *
@@ -404,7 +368,6 @@ describe("createTowerCombatSystem turret aim", () => {
     expect(Math.abs(node.rotation.y - expectedFromVisible)).toBeLessThan(
       Math.abs(node.rotation.y - expectedFromStored)
     );
-    // The fire gate reads the same stepped value, so gate and mesh agree.
     expect(combat.getTurretYaw(tower.id)).toBeCloseTo(node.rotation.y, 6);
   });
 
@@ -412,7 +375,6 @@ describe("createTowerCombatSystem turret aim", () => {
     const node = registerTurretNode();
     enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0): 90 deg from rest
 
-    // Five small frames: the swing is the geometric ease 1 - exp(-8 * t).
     for (let i = 1; i <= 5; i += 1) {
       tickWithDelta(0.016, i * 0.016);
     }
@@ -423,27 +385,18 @@ describe("createTowerCombatSystem turret aim", () => {
   });
 
   it("does not fire until the barrel is aimed at the target", () => {
-    // A fast fire rate (0.01) keeps the cooldown from binding, so the only
-    // thing delaying the first shot is the aim tolerance — the barrel must
-    // actually swing onto the 90-deg-away enemy before a projectile leaves.
+    // A fast fire rate keeps the cooldown from binding.
     findTowerEntityById(testWorld, tower.id)?.set(FireRate, { value: 0.01 });
     enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0): 90 deg from rest
 
-    // Ten small frames: the swing is still well outside the 15 deg tolerance,
-    // so the tower is in range and off cooldown but must not fire.
     for (let i = 1; i <= 10; i += 1) {
       tickWithDelta(0.016, i * 0.016);
     }
     expect(shots()).toHaveLength(0);
 
-    // Six more frames: the barrel has swung within the tolerance and the
-    // first shot goes out at the enemy.
     for (let i = 11; i <= 16; i += 1) {
       tickWithDelta(0.016, i * 0.016);
     }
-    // The fast fire rate (0.01) lets the tower fire every frame once aimed,
-    // so the shot count is the number of frames since the aim settled — the
-    // first shot's target is what the gate is about.
     const fired = shots();
     expect(fired.length).toBeGreaterThan(0);
     expect(fired[0].targetId).toBe(1);
@@ -451,8 +404,6 @@ describe("createTowerCombatSystem turret aim", () => {
 
   it("spawns the projectile at the barrel tip once the turret node is registered", () => {
     const node = registerTurretNode(); // identity, at the origin
-    // Target straight ahead on the rest muzzle axis (+Z), so the barrel does
-    // not swing and the node stays at identity — the tip is the rest muzzle.
     enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
 
     tick(1);
@@ -460,12 +411,9 @@ describe("createTowerCombatSystem turret aim", () => {
 
     const muzzle = basicConfig.muzzle.muzzle!;
     const shot = shots()[0];
-    // The node is at the origin with identity orientation, so the world
-    // barrel tip is the local rest muzzle.
     expect(shot.startX).toBeCloseTo(muzzle.x, 5);
     expect(shot.startY).toBeCloseTo(muzzle.y, 5);
     expect(shot.startZ).toBeCloseTo(muzzle.z, 5);
-    // The fire receipt carries the same world position the sound reads.
     const fireWorld = testWorld
       .queryFirst(towerFireReceipt)
       ?.get(towerFireReceipt)?.worldPosition;
@@ -473,13 +421,10 @@ describe("createTowerCombatSystem turret aim", () => {
     expect(fireWorld!.x).toBeCloseTo(muzzle.x, 5);
     expect(fireWorld!.y).toBeCloseTo(muzzle.y, 5);
     expect(fireWorld!.z).toBeCloseTo(muzzle.z, 5);
-    // The node mirrors the logical aim (here the rest direction, yaw 0).
     expect(node.rotation.y).toBeCloseTo(0, 5);
   });
 
   it("falls back to the tower-centre emitter while the turret node is missing", () => {
-    // No `registerTurretNode` call: the model is still "loading", so the shot
-    // leaves the old centre emitter (surface + 0.7 * normal), not the barrel.
     enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0)
 
     tick(1);
@@ -502,15 +447,12 @@ describe("createTowerCombatSystem disabled gate", () => {
   it("does not fire or track while a tower is disabled, and resumes when re-enabled", () => {
     enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
-    // Inside a corrupter's field: the CorrupterAuraSystem tags the tower.
     const entity = findTowerEntityById(testWorld, tower.id);
     entity?.add(IsDisabled());
     tick(1);
     expect(shots()).toHaveLength(0);
-    // And it is inert: the sim is not tracking a target for it.
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
 
-    // The corrupter leaves: the tag is removed and the tower can fire again.
     entity?.remove(IsDisabled);
     tick(2);
     expect(shots()).toHaveLength(1);
@@ -519,22 +461,16 @@ describe("createTowerCombatSystem disabled gate", () => {
   it("releases the picked target the moment a tower that already has one is disabled", () => {
     enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
-    // The tower acquires and fires at a target, so it holds the `Targeting`
-    // relation.
     tick(1);
     expect(shots()).toHaveLength(1);
     expect(combat.hasTowerTarget(tower.id)).toBe(true);
 
-    // It enters a corrupter's field while tracking: the gate must drop the
-    // `Targeting` relation (not just stop firing), so the view's idle scan
-    // resumes instead of being suppressed by a stale pick.
     const entity = findTowerEntityById(testWorld, tower.id);
     entity?.add(IsDisabled());
     tick(2);
     expect(shots()).toHaveLength(1);
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
 
-    // Re-enabled, the tower re-selects a valid target and fires again.
     entity?.remove(IsDisabled);
     tick(3);
     expect(shots()).toHaveLength(2);
@@ -545,14 +481,11 @@ describe("createTowerCombatSystem deploy gate", () => {
   it("does not fire or track while a tower is deploying, and resumes when it settles", () => {
     enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
-    // A freshly placed tower is marked deploying (its drop is in flight).
     towerActions(testWorld).markTowerDeploying(tower.id, true);
     tick(1);
     expect(shots()).toHaveLength(0);
-    // And it is inert: the sim is not tracking a target for it.
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
 
-    // The drop settles: the gate clears and the tower can fire again.
     towerActions(testWorld).markTowerDeploying(tower.id, false);
     tick(2);
     expect(shots()).toHaveLength(1);

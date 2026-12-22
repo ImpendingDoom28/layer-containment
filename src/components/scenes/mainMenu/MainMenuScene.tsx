@@ -27,22 +27,16 @@ import { Skybox } from "../shared/Skybox";
 import { Light } from "../shared/Light";
 import { useTileOccupancyMasks } from "../../../core/hooks/utils/useTileOccupancyMasks";
 
-// The menu's tiles are purely visual; a stable no-op keeps the memoized
-// `Grid` from re-rendering every time an ambient kill updates the stores.
+// A stable no-op keeps the memoized `Grid` from re-rendering on store updates.
 const noopPlaceTower = () => undefined;
 
 export const MainMenuScene: FC = () => {
-  // Loads the game config and wires the game store; the scene no longer
-  // consumes its effect callbacks (those are now ECS entities), but the
-  // config-loading side effect is still required for the ambient spawns
-  // (enemy types) and the level to initialize.
+  // The config-loading side effect is still required for the ambient spawns.
   useGameSystem();
 
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
 
-  // The level's statics live on the world's `IsLevel` entity now (the
-  // simulation and the view read the same source).
   const { gridSize, gridOffset, pathWaypoints, waters, canyons } =
     useLevelStatics();
 
@@ -60,9 +54,8 @@ export const MainMenuScene: FC = () => {
     canyons,
   });
 
-  // The ambient spawner is a world entity (its pacing state lives on it); the
-  // menu scene owns its lifetime — spawn on mount, destroy on unmount so the
-  // pacing resets when the level is reloaded.
+  // The menu scene owns the spawner's lifetime — spawn on mount, destroy on
+  // unmount so the pacing resets when the level is reloaded.
   useEffect(() => {
     world.spawn(IsAmbientSpawner, AmbientSpawnState());
     return () => {
@@ -73,11 +66,6 @@ export const MainMenuScene: FC = () => {
   }, [world]);
 
   useFrame((state) => {
-    // The pause-aware simulation clock: it freezes with the world (a hidden
-    // tab pauses it) so the spawn interval and the comet-settle gate — both
-    // measured in simulation seconds — stay in sync with the portals' own
-    // reveal, which runs on the same clock. The system reads the spawner
-    // entity's state and rolls a fresh interval per spawn.
     runMainMenuAmbientSpawnSystem(
       world,
       getSimulationTime(state.clock.elapsedTime),
@@ -92,8 +80,7 @@ export const MainMenuScene: FC = () => {
       <Skybox />
       <Light />
       <Ground />
-      {/* The menu's planet ring carries the same living energy veins as the
-          in-game scene, so the backdrop behind the ambient enemies stays alive. */}
+      {/* The menu's planet ring carries the same living energy veins. */}
       <PlanetVeins />
 
       <MainMenuCamera />
@@ -102,33 +89,24 @@ export const MainMenuScene: FC = () => {
         <Path key={index} pathIndex={index} />
       ))}
 
-      {/* Same planet tiles as the in-game scene: the main menu shows the
-          level board itself (land tiles with the regolith shader and the
-          rock props) behind the ambient enemies. Tower placement is
-          impossible in the menu, so the tiles are purely visual and get
-          no-op interaction wiring. */}
+      {/* The tiles are purely visual — no-op interaction wiring. */}
       <Grid placeTower={noopPlaceTower} occupancy={occupancy}
         canyonBBox={null}
       />
 
       <PlanetTileDecorations occupancy={occupancy} />
 
-      {/* The menu's towers are already deployed (ambient), not placed, so they
-          appear at rest — no placement drop. */}
+      {/* The towers are already deployed — no placement drop. */}
       <EntitiesSystem
         onSellTower={null}
         playPlacementFX={false}
         towerSelectable={false}
       />
 
-      {/* Death burst on `ENEMY_KILLED`; menu kills are settled by the shared
-          EnemyDeathSystem so the event fires here too. No reward float: the
-          menu has no gold display. */}
+      {/* No reward float: the menu has no gold display. */}
       <CombatJuice showRewardText={false} />
 
-      {/* The menu loads its ambient level through the same `LevelSystem`, so
-          its spawn portals get the same level-load comet (strike, then the
-          portal grows out of the scorch). */}
+      {/* Same level-load comet as the in-game scene. */}
       <CometStrike />
     </>
   );

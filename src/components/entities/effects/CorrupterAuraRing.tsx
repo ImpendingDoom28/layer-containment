@@ -22,29 +22,21 @@ import { useSimulationClock } from "../../../core/contexts/SimulationClockContex
 import { REGEN_RING_GEOMETRY } from "./primitives/UpgradeVisualGeometries";
 
 type CorrupterAuraRingProps = {
-  /** World radius of the corrupter's field (the `corrupterAura.radius`). */
+  /** World radius of the corrupter's field. */
   radius: number;
-  /** The corrupter's body color (the ring is tinted with it). */
+  /** The corrupter's body color. */
   color: string;
 };
 
-// The running current: the same crisp ground-ring stripe as the regen circle
-// (REGEN_RING_GEOMETRY — the dimensions the user asked to reuse), scaled so
-// the world radius is exactly the aura radius, with a faint counter-rotating
-// stripe beneath and a bright, branching current that travels the edge
-// faster than the chain tower's bolt (the "smaller and faster" version).
-
-// The current's leg (top of the body -> a running point on the ring edge) and
-// two small side branches, re-rolled every flicker tick.
+// The current's leg plus two small side branches, re-rolled every flicker tick.
 const ARC_SEGMENTS = 8;
 const ARC_BRANCH_SEGMENTS = 3;
 const ARC_BRANCHES_PER_ARC = 2;
 const ARC_TOTAL_SEGMENTS =
   ARC_SEGMENTS + ARC_BRANCHES_PER_ARC * ARC_BRANCH_SEGMENTS;
-// A current that runs the ring in well under a second (faster than the chain
-// bolt's sweep).
+// A current that runs the ring in well under a second.
 const ARC_SWEEP_SPEED = 5.2;
-// Re-roll faster than the chain bolt's 24 Hz: the crackle reads as faster.
+// Re-roll faster than the chain bolt's 24 Hz.
 const ARC_FLICKER_HZ = 36;
 // Wobble around the leg's centerline, tapering to the anchored ends.
 const ARC_WOBBLE = 0.1;
@@ -73,18 +65,12 @@ const createCircleGeometry = (
   return geometry;
 };
 
-// A `LineSegmentsGeometry` pre-sized for the whole arc (one segment slot each
-// for the main leg + the branches). `setPositions`/`setColors` wrap the passed
-// arrays without copying, so the two must be distinct.
+// `setPositions`/`setColors` wrap the arrays without copying, so the two must be distinct.
 const createArcGeometry = (segments: number, radius: number): LineSegmentsGeometry => {
   const geometry = new LineSegmentsGeometry();
   geometry.setPositions(new Float32Array(segments * 6));
   geometry.setColors(new Float32Array(segments * 6));
-  // Finite bounds sized to the ring's edge (radius + wobble + the glow
-  // half-width) instead of a sentinel: the enemy's `computeBoundingRadius`
-  // (frustumCulling) unions the subtree's bounds, so a ±1e5 box would make the
-  // whole enemy uncullable. The lines still keep `frustumCulled = false`
-  // (three's per-object cull stays off).
+  // A sentinel bound would make the whole enemy uncullable.
   const bound =
     radius + 0.35 /* branch reach */ + ARC_WOBBLE + GLOW_WIDTH / 2 + 0.05;
   geometry.boundingSphere = new Sphere(new Vector3(), bound);
@@ -95,12 +81,7 @@ const createArcGeometry = (segments: number, radius: number): LineSegmentsGeomet
   return geometry;
 };
 
-/**
- * Writes one re-rolled arc (a wobbled leg from the body to the running ring
- * point, plus side branches) into a `LineSegmentsGeometry`'s instance buffers.
- * The leg's two ends are anchored exactly (the struck points are the arc's
- * tips); the wobble tapers to zero at both ends.
- */
+/** The leg's two ends are anchored exactly; the wobble tapers to zero at both. */
 const rollArc = (
   geometry: LineSegmentsGeometry,
   radius: number,
@@ -120,9 +101,7 @@ const rollArc = (
   const tailX = Math.cos(tailAngle) * radius;
   const tailZ = Math.sin(tailAngle) * radius;
 
-  // Seeded PRNG, re-seeded every flicker tick: stable across frames at a given
-  // tick (the salt keeps the core/glow passes independent), so the current
-  // crackles rather than being pure per-frame noise.
+  // The salt keeps the core/glow passes independent.
   let seed = (Math.floor(time * ARC_FLICKER_HZ) * 2654435761 + salt * 40503) >>> 0;
   if (seed === 0) seed = 0x9e3779b9;
   const rand = (): number => {
@@ -145,10 +124,7 @@ const rollArc = (
     seg += 1;
   };
 
-  // The main current: a wobbled line *along the ring's edge* from the running
-  // point (head) back to the trailing point (tail) — a lightning patch that
-  // travels around the circumference as the sweep advances. Both ends sit on
-  // the ground ring (y ≈ 0, lifted a hair to clear the disc).
+  // Both ends sit on the ground ring.
   const legCount = ARC_SEGMENTS;
   const vx = new Array<number>(legCount + 1);
   const vy = new Array<number>(legCount + 1);
@@ -166,13 +142,12 @@ const rollArc = (
   vx[legCount] = headX; vy[legCount] = 0.03; vz[legCount] = headZ; // anchored to the ring edge
 
   for (let i = 0; i < legCount; i += 1) {
-    // The current brightens toward the running head (the discharge tip).
+    // The current brightens toward the running head.
     const fade = 0.4 + 0.6 * (1 - i / legCount);
     write(vx[i], vy[i], vz[i], vx[i + 1], vy[i + 1], vz[i + 1], fade);
   }
 
-  // Two small branches peeling off the leg's midpoints (little forks that
-  // flicker, like real lightning).
+  // Two small branches peeling off the leg's midpoints.
   for (let b = 0; b < ARC_BRANCHES_PER_ARC; b += 1) {
     const base = 2 + Math.floor(rand() * (legCount - 3));
     let bdx = (rand() - 0.5) * 2;
@@ -196,13 +171,7 @@ const rollArc = (
   cStart.needsUpdate = true;
 };
 
-/**
- * The Corrupter's electromagnetic field, visualized: a faint blue ground ring
- * at the field's radius (the regen circle's geometry/dimensions, scaled to the
- * aura radius) with a bright, branching current running along its edge — the
- * chain tower's bolt, smaller and faster. Driven on the simulation clock, so it
- * freezes with the world (the frozen-clock showcase renders one static pose).
- */
+/** Driven on the simulation clock, so it freezes with the world. */
 export const CorrupterAuraRing: FC<CorrupterAuraRingProps> = memo(
   ({ radius, color }) => {
     const reducedMotion = useReducedMotion();
@@ -276,9 +245,7 @@ export const CorrupterAuraRing: FC<CorrupterAuraRingProps> = memo(
       [color]
     );
 
-    // `LineSegments2` is a three class (no R3F JSX type), so the passes are
-    // constructed imperatively and mounted through `<primitive>` (the same
-    // pattern the chain bolt pool uses).
+    // `LineSegments2` has no R3F JSX type.
     const coreLine = useMemo(
       () => {
         const line = new LineSegments2(coreGeometry, coreMaterial);
@@ -319,8 +286,7 @@ export const CorrupterAuraRing: FC<CorrupterAuraRingProps> = memo(
     ]);
 
     useFrame((state) => {
-      // The current runs on the simulation clock (freezes with the world;
-      // reduced motion pins it to the still t = 0 pose).
+      // Reduced motion pins the current to the still t = 0 pose.
       const time = reducedMotion
         ? 0
         : getSimulationTime(state.clock.elapsedTime);
@@ -329,8 +295,7 @@ export const CorrupterAuraRing: FC<CorrupterAuraRingProps> = memo(
         baseRingRef.current.rotation.y = time * BASE_ROT_SPEED;
       }
 
-      // The running point sweeps the edge on the sim clock; the current trails
-      // ~55 degrees behind it.
+      // The current trails the running point by ~55 degrees.
       const headAngle = time * ARC_SWEEP_SPEED;
       const tailAngle = headAngle + 0.95;
 
@@ -340,22 +305,21 @@ export const CorrupterAuraRing: FC<CorrupterAuraRingProps> = memo(
 
     return (
       <group ref={groupRef}>
-        {/* The faint filled stripe: the regen circle's geometry, scaled so the
-            world radius is exactly the aura radius. */}
+        {/* Scaled so the world radius is exactly the aura radius. */}
         <mesh
           position={[0, 0.02, 0]}
           scale={radius}
           geometry={REGEN_RING_GEOMETRY}
           material={discMaterial}
         />
-        {/* The faint counter-rotating ground ring (the field's edge). */}
+        {/* Counter-rotating ground ring (the field's edge). */}
         <lineLoop
           ref={baseRingRef}
           geometry={baseRingGeometry}
           material={baseRingMaterial}
           position={[0, 0.03, 0]}
         />
-        {/* The bright running current (core + additive glow passes). */}
+        {/* Core + additive glow passes. */}
         <primitive object={coreLine} />
         <primitive object={glowLine} />
       </group>

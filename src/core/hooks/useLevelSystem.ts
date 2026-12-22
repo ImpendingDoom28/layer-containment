@@ -34,15 +34,12 @@ import {
 } from "../stores/useGameStore";
 
 export const useLevelSystem = () => {
-  // The wave system's derived view state lives on the world now (the wave
-  // system publishes it on the wave-state entity); the pause gate reads the
-  // readiness flag through `useTrait` instead of the old wave store.
+  // The wave system's derived view state lives on the world.
   const waveStateEntity = useQueryFirst(IsWaveState);
   const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
   const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
 
-  // The run's money balance lives on the world (the run entity): the HUD reads
-  // it through `useTrait` instead of the old level-store mirror.
+  // The run's money balance lives on the world (the run entity).
   const runEntity = useQueryFirst(IsRun);
   const money = useTrait(runEntity, Money)?.balance ?? 0;
 
@@ -66,8 +63,7 @@ export const useLevelSystem = () => {
     selectTower,
   } = useActions(towerActions);
 
-  // `addEnemy` spawns through a plain (non-koota) helper that takes the world
-  // directly, so the world itself is still needed here.
+  // `addEnemy` spawns through a plain helper that takes the world directly.
   const world = useWorld();
 
   const { getNextTowerId, getNextEnemyId, getNextProjectileId } =
@@ -75,15 +71,8 @@ export const useLevelSystem = () => {
 
   const placeTower = useCallback(
     (gridX: number, gridZ: number, towerType: TowerType): boolean => {
-      // The tower actions own the whole placement flow: they validate money +
-      // blockage, spend the cost, raise the purchase receipt (the stats
-      // actions' `moneySpentRequest`), and emit the `TOWER_PLACED` event —
-      // all in one place. The world x/z are derived from the tile inside the
-      // action (it reads `tileSize` from the game store itself).
-      //
-      // A tower placed while no wave is active (the build phase) is fully
-      // refundable; `nextWaveReady` is true exactly then. The action spawns
-      // the `IsTower` entity; the view layer reads it straight from the world.
+      // The tower actions own the whole placement flow. A tower placed while
+      // no wave is active (`nextWaveReady` true) is fully refundable.
       const entity = placeTowerAction(
         getNextTowerId(),
         towerType,
@@ -93,12 +82,8 @@ export const useLevelSystem = () => {
       );
       if (!entity) return false;
 
-      // The pending shop selection is intentionally kept after a successful
-      // placement so several towers of the same type can be placed in a row —
-      // unless the purchase left the player unable to afford another one:
-      // the selection is dropped right away instead of dangling until the
-      // player clicks the tile and eats a denial (the effective balance
-      // already includes this placement's spend receipt).
+      // Keep the selection for consecutive placements unless the player can no
+      // longer afford another one.
       if (
         selectedTowerTypeToPlace === towerType &&
         getEffectiveBalance(world) < (towerTypes?.[towerType]?.cost ?? 0)
@@ -121,7 +106,7 @@ export const useLevelSystem = () => {
   const removeTower = useCallback(
     (towerId: number) => {
       removeTowerAction(towerId);
-      // The destroyed tower's info panel must close: clear the selection.
+      // Clear the selection so the destroyed tower's panel closes.
       selectTower(null);
     },
     [removeTowerAction, selectTower]
@@ -129,10 +114,9 @@ export const useLevelSystem = () => {
 
   const sellTower = useCallback(
     (towerId: number) => {
-      // The action refunds (full price when placed between waves, else the
-      // standard fraction), raises `TOWER_SOLD` and destroys the entity.
+      // The action refunds, raises `TOWER_SOLD`, and destroys the entity.
       if (!sellTowerAction(towerId)) return;
-      // The sold tower's info panel must close: clear the selection.
+      // Clear the selection so the sold tower's panel closes.
       selectTower(null);
     },
     [sellTowerAction, selectTower]
@@ -159,11 +143,6 @@ export const useLevelSystem = () => {
     getNextTowerId(true);
     getNextEnemyId(true);
     getNextProjectileId(true);
-    // The wave system's derived view state (readiness) is world state now:
-    // the wave-state entity is destroyed here (the level store's reset does
-    // it) and the next run's first wave-system tick reseeds it ready.
-    // The run's upgrade pick stack rides the `IsRun` entity (torn down with
-    // the run), so no separate reset is needed.
   }, [
     resetLevelState,
     getNextTowerId,

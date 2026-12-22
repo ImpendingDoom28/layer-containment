@@ -24,19 +24,14 @@ import { DROP_DURATION } from "./towerPlacementRig";
 
 const MAX_ACTIVE_BURSTS = 8;
 const BURST_DURATION = 0.5;
-// The BRL fires from a single tower at a 4s cadence, so a couple of
-// overlapping rockets is the real-world ceiling; cap the live explosion list
-// just in case several land on the same frame.
+// The BRL's 4s cadence caps real overlap; the cap only covers same-frame landings.
 const MAX_ACTIVE_EXPLOSIONS = 6;
-// A player places towers one at a time; a handful of overlapping dust bursts
-// is the real-world ceiling, so cap the live list just in case.
+// Real-world placement overlap is a handful; the cap covers the edge case.
 const MAX_ACTIVE_PLACEMENTS = 8;
 const REWARD_TEXT_HEIGHT = 0.45;
-// Matches the missing-out upgrade indicator color (public/configs/game.json).
+// Matches the missing-out upgrade indicator color.
 const DODGE_TEXT_COLOR = "#38bdf8";
-// The dust a placed tower kicks up uses the colour of the tiles it lands on
-// (the scene land base), so the burst reads as the ground being kicked up
-// rather than a foreign puff of sand.
+// The dust uses the land colour so it reads as ground being kicked up.
 const DUST_COLOR_TOKEN = "scene-gray-700" as const;
 
 type Burst = {
@@ -61,22 +56,14 @@ type PlacementDust = {
 };
 
 type CombatJuiceProps = {
-  /**
-   * Show the gold reward floats (kill rewards and the sell refund). Off in
-   * the main menu, which has no gold display — the death burst still plays.
-   */
+  /** Off in the main menu (no gold display); the death burst still plays. */
   showRewardText?: boolean;
 };
 
 /**
- * Subscribes to combat game events and renders their juice: gold reward floats
- * (camera-facing sprites — kill rewards and the sell refund), a small burst
- * when an enemy dies or a tower is sold, and — on a BRL rocket impact — a
- * ground-blast area of effect (a fireball plus a ring that expands to the
- * projectile's blast radius). It also kicks up a small dust burst at the base
- * of each freshly placed tower, timed to land as the placement drop impacts.
- * Event payload positions are flat-field coordinates, mapped onto the planet
- * surface here.
+ * Combat juice on game events: reward floats, death bursts, BRL ground blasts,
+ * and placement dust timed to the drop impact. Event payload positions are
+ * flat-field coordinates, mapped onto the planet surface here.
  */
 export const CombatJuice = memo(
   ({ showRewardText = true }: CombatJuiceProps) => {
@@ -86,15 +73,13 @@ export const CombatJuice = memo(
     const [placements, setPlacements] = useState<PlacementDust[]>([]);
     const { getNextId } = useNextId();
 
-    // The level's statics live on the world's `IsLevel` entity now (the
-    // simulation and the view read the same source).
+    // Level statics live on the world's `IsLevel` entity.
     const { gridSize } = useLevelStatics();
     const tileSize = useGameStore((state) => state.tileSize);
     const planetRadius = getPlanetRadius(gridSize, tileSize);
     const reducedMotion = useReducedMotion();
     const t = useTranslationInCanvas();
-    // The dust is the colour of the tiles (the scene land base), read once from
-    // the theme so it stays in sync if the palette changes.
+    // Read once from the theme so it stays in sync if the palette changes.
     const dustColor = useMemo(() => getCssColorValue(DUST_COLOR_TOKEN), []);
 
     useEffect(() => {
@@ -109,8 +94,7 @@ export const CombatJuice = memo(
           0.15,
           planetRadius
         );
-        // Zero-reward kills (splitter shrapnel) get the burst but no float,
-        // so a "+$0" never clutters the path.
+        // Zero-reward kills (splitter shrapnel) get the burst but no float.
         if (showRewardText && data.reward > 0) {
           floatingTextsRef.current?.spawn(
             t("rewardText", { amount: data.reward }),
@@ -177,8 +161,7 @@ export const CombatJuice = memo(
         color?: string;
         worldPosition: { x: number; y: number; z: number };
       }) => {
-        // Only the BRL rocket gets the ground-blast area of effect: a ring
-        // that expands to the projectile's aoeRadius at the impact point.
+        // Only the BRL rocket gets the ground-blast area of effect.
         if (data.projectileType !== "rocket" || !data.aoeRadius) return;
         const position = flatCombatPointToWorldPosition(
           data.worldPosition.x,
@@ -206,9 +189,7 @@ export const CombatJuice = memo(
       const onTowerPlaced = (data: {
         worldPosition: { x: number; y: number; z: number };
       }) => {
-        // A small dust burst at the tower's base, kicked up when the
-        // placement drop impacts. The burst is delayed by the drop duration
-        // so the dust lands exactly as the tower hits the ground.
+        // Delayed by the drop duration so the dust lands as the tower hits ground.
         const position = flatCombatPointToWorldPosition(
           data.worldPosition.x,
           data.worldPosition.z,
@@ -287,9 +268,7 @@ export const CombatJuice = memo(
             quaternion={placement.quaternion}
             color={dustColor}
             baseRadius={placement.baseRadius}
-            // Under reduced motion the tower lands instantly (no drop), so the
-            // dust must not wait out the drop duration — it appears with the
-            // impact.
+            // Under reduced motion there is no drop, so no delay.
             delay={reducedMotion ? 0 : DROP_DURATION}
             onComplete={() => onPlacementComplete(placement.id)}
           />

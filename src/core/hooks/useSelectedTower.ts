@@ -13,16 +13,9 @@ import { towerTypesSelector, useGameStore } from "../stores/useGameStore";
 import type { Tower } from "../types/game";
 
 /**
- * The GUI-selected tower, read straight from the world: the `IsSelectedTower`
- * tag (written by `towerActions.selectTower`) is the selection's single source
- * of truth — no `Tower` copy in the game store.
- *
- * The snapshot re-derives when the selection moves (the tag changes the
- * query's membership), when the info panel's targeting selector changes the
- * `TowerTargeting` trait, when the wave system clears the
- * `PlacedBetweenWaves` tag (the sell price flips to the standard fraction),
- * and when the tower's `IsDisabled` tag flips (a corrupter's field), so the
- * panel's disabled read-out stays in sync.
+ * The GUI-selected tower, read straight from the world (the `IsSelectedTower`
+ * tag is the single source of truth). Re-derives when the selection moves or
+ * the targeting/placed-between-waves/disabled traits flip.
  */
 export const useSelectedTower = (): Tower | null => {
   const towerTypes = useGameStore(towerTypesSelector);

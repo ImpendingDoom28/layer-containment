@@ -11,16 +11,13 @@ import type { Entity } from "koota";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import { EnemyPhase } from "../../../core/ecs/traits/phase";
 
-// One shared unit sphere for every phase glow (scaled per enemy at the mesh
-// level); it is never disposed.
+// One shared unit sphere for every phase glow (scaled per enemy); never disposed.
 const GLOW_SPHERE_GEOMETRY = new SphereGeometry(1, 12, 12);
 
-// The glow's radius relative to the body radius (the body's model is scaled to
-// a diameter of `size * 2`, so its radius is `size`).
+// The glow's radius relative to the body radius.
 const GLOW_RADIUS_RATIO = 1.28;
 
-// The pulse the glow breathes with while the enemy is phased (simulation
-// seconds, rad/s, opacity amplitude).
+// The pulse the glow breathes with while phased (sim seconds, rad/s, amplitude).
 const PULSE_FREQUENCY = 5;
 const PULSE_AMPLITUDE = 0.08;
 const PHASED_BASE_OPACITY = 0.3;
@@ -31,17 +28,7 @@ type PhaseGlowProps = {
   color: string;
 };
 
-/**
- * The Phantom's phase telegraph: a soft glow shell hugging the body that
- * breathes while the enemy is phased and fades out while it is solid. Mounted
- * only on enemies that carry the phase behavior (`EnemyPhase` present), inside
- * the `EnemyLocomotion` group so the shell bobs with the body.
- *
- * The opacity is per-enemy (each Phantom's cycle is offset by its spawn
- * time), so the material is per-instance and disposed with the enemy; the
- * opacity eases toward its target on the pause-aware simulation clock, so the
- * fade freezes with the game.
- */
+/** The Phantom's phase telegraph: a glow shell that breathes while phased and fades while solid. The material is per-instance (each cycle is offset by spawn time) and the opacity eases on the pause-aware simulation clock. */
 export const PhaseGlow: FC<PhaseGlowProps> = memo(
   ({ entity, enemySize, color }) => {
     const { getSimulationTime, getTimeScale } = useSimulationClock();
@@ -69,8 +56,8 @@ export const PhaseGlow: FC<PhaseGlowProps> = memo(
       const target = phased
         ? PHASED_BASE_OPACITY + Math.sin(time * PULSE_FREQUENCY) * PULSE_AMPLITUDE
         : 0;
-      // Frame-rate-independent ease toward the target (scaled by the time
-      // scale so the fade slows into stillness with the world).
+      // Frame-rate-independent ease, scaled by the time scale so the fade
+      // slows with the world.
       opacityRef.current +=
         (target - opacityRef.current) * Math.min(1, delta * getTimeScale() * 6);
       material.opacity = opacityRef.current;

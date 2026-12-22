@@ -9,11 +9,7 @@ type UseLoadingTransitionResult = {
   onExited: () => void;
 };
 
-/**
- * Keeps a loading overlay mounted while `isReady` is false, then lets it
- * play its exit animation (closing) and unmounts it once the component
- * reports the exit via `onExited`.
- */
+// Keeps a loading overlay mounted while `isReady` is false.
 export const useLoadingTransition = (
   isReady: boolean
 ): UseLoadingTransitionResult => {

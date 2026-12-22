@@ -20,10 +20,8 @@ import {
   getCanyonTileBoulderLayout,
 } from "../../utils/canyonBoulders";
 
-// Shared unit boulder geometry; each boulder scales it to its own radius.
 const unitBoulderGeometry = new DodecahedronGeometry(1, 0);
 
-// Reused across the merge instead of allocating per boulder.
 const scratchMatrix = new Matrix4();
 const scratchScale = new Vector3();
 const scratchLocal = new Vector3();
@@ -32,17 +30,11 @@ type CanyonBouldersProps = {
   canyons: CanyonConfig[];
   gridSize: number;
   tileSize: number;
-  /** The canyon's world bbox (null when the level has no canyons); the
-      boulder floor sits at the basin depth derived from it. */
   canyonBBox: CanyonWorldBBox | null;
 };
 
-/**
- * All canyon-tile boulders baked into a single mesh: one draw call for the
- * whole scene instead of one per boulder per tile. The per-tile `CanyonTile`
- * stops rendering its own boulders whenever this component is mounted for the
- * same tiles, so both must be mounted/unmounted together by the same parent.
- */
+// All canyon boulders baked into one mesh; the per-tile `CanyonTile` stops
+// rendering its own boulders while this is mounted (mount them together).
 export const CanyonBoulders: FC<CanyonBouldersProps> = memo(
   ({ canyons, gridSize, tileSize, canyonBBox }) => {
     const radius = useMemo(

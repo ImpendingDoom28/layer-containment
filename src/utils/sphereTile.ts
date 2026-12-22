@@ -11,12 +11,7 @@ export type SphereTilePose = {
   quaternion: Quaternion;
 };
 
-/**
- * The world pose a tile slab sits at: the flat-field grid cell lifted onto the
- * planet sphere so the slab's centre is `slabHalfHeight` above the surface.
- * Shared by the game's `Tile`/`WaterSurface` (slab height `pathYOffset`), the
- * editor's `EditorSphereTile` (fixed thin slab), and `CanyonTile`-style tiles.
- */
+/** The world pose a tile slab sits at: the grid cell lifted onto the planet sphere so the slab's centre is `slabHalfHeight` above the surface. */
 export const getSphereTilePose = (
   gridX: number,
   gridZ: number,
@@ -35,8 +30,8 @@ export const getSphereTilePose = (
 };
 
 // One geometry per (subdivided, tile size, slab height) triple, shared across
-// every tile of a level. The subdivided top face gives the animated water's
-// vertex displacement vertices to swell; plain slabs stay single-segment.
+// every tile of a level; the subdivided top face gives the water's displacement
+// vertices to swell.
 const slabGeometryCache = new Map<string, BoxGeometry>();
 export const getSlabGeometry = (
   tileSize: number,

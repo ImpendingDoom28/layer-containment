@@ -8,32 +8,18 @@ import type {
 } from "../../types/game";
 
 /**
- * Event receipts: one-shot world entities the simulation raises in place of
- * emitting a `gameEvents` event directly, and that the `runEventSink` system
- * drains (converts to the corresponding bus event, then destroys). They are
- * the simulation's single output channel to the view — the "world-as-truth +
- * one event sink" of the decoupling plan: the sim writes the world and raises
- * a receipt, and exactly one place (the sink, at the end of every frame)
- * projects it onto the event bus that the audio and FX consumers subscribe to.
- *
- * Every receipt is a world-state transition the sim owns: a kill, a leak, a
- * dodge, a base hit, a wave start, a tower place/sell, a win, a loss, a
- * rejected placement. View-driven signals that are not world state (money,
- * level enter, pause, button/touch UI, the comet impact) stay direct emits —
- * including the UI denials the view raises itself; only the placement action's
- * rejections (world state) ride a receipt.
- *
- * All receipts are AoS (a fresh payload object per entity): several carry a
- * nested `worldPosition` (or an optional one) and SoA traits hold primitives
- * only. A receipt is never mutated after spawn — it is raised, drained, and
- * destroyed — so change tracking is unnecessary.
+ * Event receipts: one-shot world entities the sim raises instead of emitting a
+ * `gameEvents` event directly; the `runEventSink` system drains them (converts
+ * to a bus event, then destroys). They are the sim's single output channel to
+ * the view. Rule: only world-state transitions ride a receipt; view-driven
+ * signals that are not world state (money, pause, UI) stay direct emits.
+ * All receipts are AoS (fresh payload per entity) and never mutated after spawn.
  */
 
 export type WorldPositionData = { x: number; y: number; z: number };
 
 const createWorldPosition = (): WorldPositionData => ({ x: 0, y: 0, z: 0 });
 
-/** A combat enemy was killed (the death was settled by the EnemyDeathSystem). */
 export type EnemyKilledData = {
   enemyId: number;
   enemyType: EnemyType;
@@ -52,7 +38,6 @@ export const enemyKilledReceipt = trait((): EnemyKilledData => ({
   worldPosition: createWorldPosition(),
 }));
 
-/** A combat enemy reached the end of its path (the base took its healthLoss). */
 export type EnemyReachedEndData = {
   enemyId: number;
   enemyType: EnemyType;
@@ -65,7 +50,6 @@ export const enemyReachedEndReceipt = trait((): EnemyReachedEndData => ({
   worldPosition: createWorldPosition(),
 }));
 
-/** A hit was dodged by a missing-out enemy (no damage dealt). */
 export type EnemyDodgedData = {
   enemyId: number;
   enemyType: EnemyType;
@@ -78,10 +62,7 @@ export const enemyDodgedReceipt = trait((): EnemyDodgedData => ({
   worldPosition: createWorldPosition(),
 }));
 
-/**
- * A projectile connected with an enemy (a hit landed). Raised by the
- * projectile-resolution hook; the sink emits it for the impact FX and audio.
- */
+// Raised by the projectile-resolution hook; the sink emits it for FX/audio.
 export type ProjectileHitData = {
   projectileId: number;
   enemyId: number;
@@ -101,7 +82,6 @@ export const projectileHitReceipt = trait((): ProjectileHitData => ({
   worldPosition: createWorldPosition(),
 }));
 
-/** An AoE / BRL rocket detonated (its area damage resolved). */
 export type ProjectileExplosionData = {
   projectileId: number;
   towerType: TowerType;
@@ -116,7 +96,6 @@ export const projectileExplosionReceipt = trait(
   })
 );
 
-/** A tower fired (the projectile left the muzzle). */
 export type TowerFireData = {
   towerId: number;
   towerType: TowerType;
@@ -131,7 +110,6 @@ export const towerFireReceipt = trait((): TowerFireData => ({
   muzzleLocal: null,
 }));
 
-/** The player placed a tower on a tile. */
 export type TowerPlacedData = {
   towerId: number;
   towerType: TowerType;
@@ -148,7 +126,6 @@ export const towerPlacedReceipt = trait((): TowerPlacedData => ({
   worldPosition: createWorldPosition(),
 }));
 
-/** The player sold a tower (the refund was paid). */
 export type TowerSoldData = {
   towerId: number;
   towerType: TowerType;
@@ -163,7 +140,6 @@ export const towerSoldReceipt = trait((): TowerSoldData => ({
   worldPosition: createWorldPosition(),
 }));
 
-/** A new wave started. */
 export type WaveStartedData = {
   waveNumber: number;
   worldPosition: WorldPositionData;
@@ -174,7 +150,6 @@ export const waveStartedReceipt = trait((): WaveStartedData => ({
   worldPosition: createWorldPosition(),
 }));
 
-/** The player's base took damage (an enemy reached the end of a path). */
 export type BaseDamageData = {
   amount: number;
   worldPosition?: WorldPositionData;
@@ -184,14 +159,12 @@ export const baseDamageReceipt = trait((): BaseDamageData => ({
   amount: 0,
 }));
 
-/** The run was won. */
 export type GameWonData = { gameWonType: "win" };
 
 export const gameWonReceipt = trait((): GameWonData => ({
   gameWonType: "win",
 }));
 
-/** The run was lost (the base was destroyed). */
 export type GameOverData = { gameOverType: "loss" };
 
 export const gameOverReceipt = trait((): GameOverData => ({
@@ -199,11 +172,8 @@ export const gameOverReceipt = trait((): GameOverData => ({
 }));
 
 /**
- * The field just cleared (the last enemy of the active wave is gone): the
- * last-enemy slow-mo beat. Raised by the wave system at the moment of the
- * clear; the pause-clock engine listens for it on the event bus (it opens its
- * slow-mo segment on the beat) and the event sink drains the receipt. The
- * old wave store's `waveClearedPulse` counter is gone with it.
+ * The last-enemy slow-mo beat: raised by the wave system at the moment of the
+ * clear; the pause-clock engine listens for it on the event bus.
  */
 export type WaveClearedPulseData = { clearedAt: number };
 
@@ -212,13 +182,9 @@ export const waveClearedPulseReceipt = trait((): WaveClearedPulseData => ({
 }));
 
 /**
- * The upgrade gate was raised: the wave system's completion branch lists the
- * catalog it may offer (the Unstoppable option pre-filtered — it only
- * counters a placed slow tower). The view draws the three random choices from
- * the catalog and the run's current `UpgradeStack`, shows the gate, and the
- * pick lands back on the stack through `upgradeActions.pickUpgrade`. The
- * receipt is drained by the event sink (it emits `UPGRADE_GATE_OPENED` for the
- * audio/FX consumers) — the old `useUpgradeStore` gate state is gone with it.
+ * The upgrade gate was raised: the completion branch lists the catalog it may
+ * offer (Unstoppable pre-filtered — it only counters a placed slow tower); the
+ * view draws the three choices and the pick lands via `upgradeActions`.
  */
 export type UpgradeGateRequestData = { upgradeIds: EnemyUpgradeId[] };
 
@@ -227,12 +193,8 @@ export const upgradeGateRequest = trait((): UpgradeGateRequestData => ({
 }));
 
 /**
- * A player action the simulation rejected (an unaffordable or blocked tower
- * placement): the placement action raises this receipt instead of emitting
- * `UI_ACTION_DENIED` directly, and the event sink drains it (the audio, HUD
- * shake, and ripple consumers keep listening on the bus). View-driven denials
- * that are not world state (button presses, hold-button feedback) stay direct
- * emits — see the header comment.
+ * A sim-rejected player action (unaffordable/blocked placement). View-driven
+ * denials that are not world state stay direct emits — see the header comment.
  */
 export type UiActionDeniedReceiptData = {
   reason: "insufficient_funds" | "blocked_tile";
@@ -249,12 +211,9 @@ export const uiActionDeniedReceipt = trait((): UiActionDeniedReceiptData => ({
 }));
 
 /**
- * An enemy type entered the field during a live run: the spawn action raises
- * this receipt (the almanac is a persisted view-layer record — a localStorage
- * zustand store — so the simulation must not write it directly), and the event
- * sink drains it and calls `useAlmanacStore.discoverEnemy`. The gate itself
- * (a run in progress) stays in the spawn action: it reads the `IsRun` entity's
- * `RunStatus`, which is world state.
+ * The almanac is a persisted view-layer record, so the simulation raises this
+ * receipt instead of writing it; the sink drains it into
+ * `useAlmanacStore.discoverEnemy`.
  */
 export type EnemyDiscoveredData = { enemyType: EnemyType };
 

@@ -1,10 +1,5 @@
-/**
- * CPU profiler for the stress scene: captures a V8 CPU profile over a steady
- * window and prints the hottest JS functions (self time) plus the heaviest
- * call stacks. Answers "what eats CPU process time the most".
- *
- * Usage: node stress/scripts/cpu-profile.mjs [--metal]
- */
+/** CPU profiler: captures a V8 CPU profile and prints the hottest functions.
+ * Usage: node stress/scripts/cpu-profile.mjs [--metal] */
 import { chromium } from "@playwright/test";
 import { writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -39,8 +34,7 @@ while (Date.now() - t0 < 200_000) {
 
 console.log(`[cpu] profiling ${DURATION_S}s of steady state...`);
 await client.send("Profiler.enable");
-// Profiler.start takes no sampling parameter; set the interval explicitly
-// (microseconds; 2000 samples/s = 500us).
+// Sampling interval in microseconds (500us = 2000 samples/s).
 await client.send("Profiler.setSamplingInterval", { interval: 500 });
 await client.send("Profiler.start");
 await page.waitForTimeout(DURATION_S * 1000);
@@ -52,21 +46,20 @@ const file = path.join(outDir, `cpu-profile-${Date.now()}.cpuprofile`);
 writeFileSync(file, JSON.stringify(profile));
 console.log(`[cpu] profile written to ${file}`);
 
-// Aggregate self time per function (node = call node, with children).
+// Aggregate self time per function.
 const nodes = profile.nodes;
 const byId = new Map(nodes.map((n) => [n.id, n]));
 
-// Build self-time per node id.
+// Self time per node id.
 const selfTime = new Map();
 for (const n of nodes) {
   selfTime.set(n.id, (selfTime.get(n.id) ?? 0) + n.hitCount);
 }
-// hitCount in CpuProfile is a sample count; total time = samples / rate * 1000.
+// hitCount is a sample count.
 const rate = profile.endTime - profile.startTime; // duration in us
 const totalUs = rate;
 
-// Aggregate "total time" per function = own hitCount + sum of descendants.
-// CDP profile nodes expose child ids (node.children), not a parent reference.
+// Total time = own hitCount + descendants.
 const childrenMap = new Map();
 for (const n of nodes) {
   for (const c of n.children ?? []) {

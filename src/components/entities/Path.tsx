@@ -78,35 +78,25 @@ export const Path: FC<PathProps> = memo(
     gridSize: gridSizeProp,
     showEndpoints = true,
   }) => {
-    // The level's statics live on the world's `IsLevel` entity now (the
-    // simulation and the view read the same source); the props still win for
-    // callers that pass their own level data.
+    // The props still win for callers passing their own level data.
     const { gridSize: storeGridSize, pathWaypoints: storePathWaypoints } =
       useLevelStatics();
     const pathWaypoints = pathWaypointsProp ?? storePathWaypoints;
     const gridSize = gridSizeProp ?? storeGridSize;
-    // The comet reveal is world state too: the `CometStrike` orchestrator
-    // writes it onto the `IsLevel` entity and the portals read it here, so a
-    // stale reveal from a previous scene can never match the level's `run`.
+    // World state on the `IsLevel` entity, keyed by `run` so a stale reveal
+    // from a previous scene can never match.
     const levelEntity = useQueryFirst(IsLevel);
     const cometReveal = useTrait(levelEntity, CometReveal) ?? null;
     const levelRun = useTrait(levelEntity, LevelRun)?.run ?? 0;
     const tileSize = useGameStore(tileSizeSelector);
     const pathYOffset = useGameStore(pathYOffsetSelector);
     const pathWidth = useGameStore(pathWidthSelector);
-    // The run's upgrade pick stack lives on the `IsRun` entity now; the portal
-    // preview reads it through `useTrait`.
+    // The run's upgrade pick stack lives on the `IsRun` entity.
     const runEntity = useQueryFirst(IsRun);
     const upgradeStack = useTrait(runEntity, UpgradeStack) ?? [];
 
-    // The size the portal adjusts to: the *next* enemy this portal will
-    // actually spawn, published on the world by the portal-preview system.
-    // It pre-builds the next wave's spawn queue during the build phase (so the
-    // portal already knows the true randomized order before the wave starts)
-    // and re-publishes it as the queue drains — each portal thus readjusts
-    // right before its next enemy emerges. Bosses are excluded from the
-    // sizing. The world is the source of truth (no store mirror); reading the
-    // published record re-renders only when it changes.
+    // Published on the world by the portal-preview system (bosses excluded);
+    // the world is the source of truth — no store mirror.
     const waveStateEntity = useQueryFirst(IsWaveState);
     const portalNextSizes = useTrait(waveStateEntity, PortalNextEnemySize);
     const portalEnemySize = portalNextSizes?.[pathIndex] ?? null;
@@ -163,8 +153,7 @@ export const Path: FC<PathProps> = memo(
       );
     }, [path, pathIndex, radius, pathYOffset]);
 
-    // The Reinforcements tier picked for this run (0-3); the portal warms up
-    // and shows one ring per pick so the upgrade is visible at the spawn point.
+    // The portal shows one ring per Reinforcements pick.
     const reinforcementsTier = countUpgradePicks(
       upgradeStack,
       "reinforcements"
@@ -211,12 +200,8 @@ export const Path: FC<PathProps> = memo(
       );
       const position = surfacePoint.clone().addScaledVector(normal, last.y);
       const baseQuaternion = getSurfaceQuaternion(normal);
-      // Yaw the base so its entrance (local +Z, the gate side) faces the path's
-      // approach (last → previous waypoint). Applied about local Y, then
-      // composed with the surface tilt: `base * yaw` keeps +Z pointing down the
-      // path while the surface quaternion orients the whole base onto the
-      // planet. A single-waypoint path has no approach, so it keeps its rest
-      // orientation.
+      // `base * yaw` keeps the entrance (local +Z) pointing down the path's
+      // approach while the surface quaternion tilts the base onto the planet.
       const yaw =
         previous !== undefined
           ? getEndBuildingYaw(previous.x - last.x, previous.z - last.z)
@@ -234,10 +219,8 @@ export const Path: FC<PathProps> = memo(
       };
     }, [path, radius]);
 
-    // Procedural surface materials: the same two gray tokens as before, now
-    // carrying a world-space pattern (the tint extremes are derived from each
-    // base tone — no new color token — so a theme that redefines the grays
-    // re-tints the path automatically).
+    // Tint extremes derived from the base tones — no new color token, so a
+    // theme that redefines the grays re-tints the path automatically.
     const pathMaterials = useMemo(
       () => ({
         gray500: createPathMaterial({
@@ -266,10 +249,8 @@ export const Path: FC<PathProps> = memo(
       []
     );
 
-    // The path is static per level, so its ~2,000 scene-graph nodes
-    // (group + two meshes per strip step, plus corner tiles) are baked into
-    // two merged meshes — one per material color — which the renderer walks
-    // once per frame instead of thousands of times.
+    // The ~2,000 static scene-graph nodes are baked into two merged meshes —
+    // one per material color.
     const pathMeshes = useMemo((): MergedPathMesh[] => {
       if (!path || (sphereStrips.length === 0 && cornerTiles.length === 0))
         return [];
@@ -339,9 +320,7 @@ export const Path: FC<PathProps> = memo(
       ].filter((m): m is MergedPathMesh => m !== null);
     }, [path, sphereStrips, cornerTiles, pathWidth, tileSize, pathMaterials]);
 
-    // Geometries are replaced with the path, so dispose the outgoing ones.
-    // The materials are stable (created once) and still in use by the
-    // replacement meshes, so they are disposed only on unmount.
+    // Dispose the outgoing geometries; the materials are disposed on unmount.
     useEffect(
       () => () => {
         pathMeshes.forEach((m) => m.geometry.dispose());
@@ -385,15 +364,10 @@ export const Path: FC<PathProps> = memo(
             quaternion={portalProps.quaternion}
             surfaceNormal={portalProps.surfaceNormal}
             reinforcementsTier={reinforcementsTier}
-            // The portal adjusts to the largest regular enemy the next wave
-            // throws from this portal (bosses excluded); `null` keeps it at its
-            // default size.
+            // `null` keeps the portal at its default size.
             size={portalEnemySize}
-            // The comet's reveal for this level load: the portal is hidden
-            // while the comet flies (`armed`) and grows out of the scorch once
-            // it strikes (`revealed`). The reveal only applies while it belongs
-            // to the current load (`run` matches the level's id), so a stale
-            // reveal left behind by a previous scene is ignored.
+            // Hidden while the comet flies (`armed`), grows out of the scorch
+            // once it strikes (`revealed`).
             entry={
               cometReveal !== null && cometReveal.run === levelRun
                 ? { run: cometReveal.run, phase: cometReveal.phase }
@@ -409,9 +383,8 @@ export const Path: FC<PathProps> = memo(
           />
         )}
 
-        {/* The preview reads wave state from the game's shared stores, which the
-          editor does not reset — a ready wave from a previous run would show at
-          the previous level's spawn point, so it renders with the endpoints. */}
+        {/* The editor doesn't reset the wave stores, so the preview would show
+            a stale ready wave — it renders only with the endpoints. */}
         {showEndpoints && <GUINextWavePreview pathIndex={pathIndex} />}
       </group>
     );

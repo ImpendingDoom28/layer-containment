@@ -16,29 +16,17 @@ import type { PositionData } from "./position";
 
 export const IsEnemy = trait();
 
-/**
- * Tags a level boss (a themed enemy spawned alongside a boss wave). The HUD
- * boss bar watches for the first entity carrying this tag to show the boss's
- * name and health; it is destroyed with the boss.
- */
+/** The HUD boss bar watches for the first entity with this tag. */
 export const IsBoss = trait();
 
 /**
- * Raised by damage/arrival when an enemy dies. The EnemyDeathSystem consumes
- * it — immediately for most enemies, but an enemy whose `EnemyLocomotion`
- * carries a `deathPreburstSeconds` window is held back for its squash-stretch
- * anticipation (`requestedAt` records the simulation timestamp of the killing
- * blow; `-1` = not yet stamped) before the split and the burst.
+ * `requestedAt` records the killing blow's timestamp (`-1` = not yet
+ * stamped); an enemy with a `deathPreburstSeconds` window is held back for
+ * its anticipation before the split and burst.
  */
 export const requestEnemyDeath = trait({ requestedAt: -1 });
 
-/**
- * Cold enemy data: changes only on discrete events (damage, slow, heal,
- * upgrades, spawn). `useTrait` subscriptions are safe on this trait.
- *
- * High-frequency motion fields (pathProgress, x, z) live in `EnemyMotion`
- * so per-frame writes do not trigger React re-renders.
- */
+/** Cold data: `useTrait` subscriptions are safe here. Hot fields live in `EnemyMotion`. */
 export type EnemyStateData = {
   id: number;
   type: EnemyType;
@@ -54,35 +42,23 @@ export type EnemyStateData = {
   pathIndex: number;
   upgrades: EnemyUpgradeId[];
   upgradeStacks?: EnemyUpgradeStack[];
-  /** Regenerating: flat HP/sec healed. */
+  /** Flat HP/sec healed. */
   regenFlat?: number;
   slowResistance?: number;
   dodgeChance?: number;
   nextHealPulseAt?: number;
   healPulse?: HealPulseConfig;
-  /** Present on the Splitter: death spawns 2-4 weaker zero-reward children. */
+  /** Splitter: death spawns 2-4 weaker zero-reward children. */
   split?: SplitConfig;
-  /** Present on the Phantom: solid/phase cycling (periodic invulnerability). */
+  /** Phantom: periodic invulnerability. */
   phase?: PhaseConfig;
-  /**
-   * Present on the Corrupter: radius of the field that disables towers
-   * inside it (the CorrupterAuraSystem owns the `IsDisabled` tags).
-   */
+  /** Corrupter: radius of the tower-disabling field. */
   corrupterAura?: CorrupterAuraConfig;
-  /**
-   * Present on speed-ramp enemies: the rule set the SpeedRampSystem reads
-   * (the speed tier permanently rises every N tiles of path covered).
-   */
+  /** Speed-ramp: the tier rises every N tiles of path covered. */
   speedRamp?: SpeedRampConfig;
-  /**
-   * Optional GLB override for this enemy's body (the level boss carries its
-   * own; absent = the type's default model from `ENEMY_MODELS`).
-   */
+  /** Optional GLB override; absent = the type's default model. */
   model?: { url: string; node: string };
-  /**
-   * Optional hit-flash tuning (the generic per-enemy flash override; the level
-   * boss can carry its own on top of the type's). Absent = the shared defaults.
-   */
+  /** Optional hit-flash override; absent = the shared defaults. */
   hitFlash?: HitFlashConfig;
 };
 
@@ -104,29 +80,17 @@ export const createDefaultEnemyState = (): EnemyStateData => ({
 export const EnemyState = trait(createDefaultEnemyState);
 
 /**
- * Hot per-frame enemy motion, written by the EnemyMovementSystem and read
- * by the Enemy render component and the snapshot selectors.
- *
- * SoA (schema) so the movement system can mutate it in place without
- * allocating objects per enemy per frame. No React hook subscribes to this
- * trait, so its per-frame change events cost nothing in the view layer.
- *
- * The world position lives in the generic `Position` trait (see
- * traits/position.ts), which is also written per frame.
+ * Hot per-frame motion, SoA so the movement system mutates it in place.
+ * No React hook subscribes, so per-frame changes cost nothing in the view.
  */
 export const EnemyMotion = trait({
   pathProgress: 0,
-  /** Guards the reach-end effect/callback against re-firing each frame. */
+  /** Guards the reach-end callback against re-firing. */
   hasReachedEnd: false,
   /**
-   * Distance (world units) traveled along the enemy's own path since it
-   * spawned, accumulated per frame by the movement system (the only system
-   * that moves enemies, so the accumulator is exact: a frozen enemy advances
-   * it not at all, and a path-swap rescales it to the new path's distance
-   * for the same progress fraction instead of counting the re-assignment as
-   * travel). The SpeedRampSystem reads it as the basis of its step counter.
-   * Kept on this hot trait (not on the cold `SpeedRamp`) so per-frame writes
-   * never re-render its subscribers; only ramp tiers touch the cold trait.
+   * Distance traveled along the path, accumulated per frame. A path-swap
+   * rescales it to the new path's distance for the same progress fraction.
+   * Kept on the hot trait so per-frame writes never re-render subscribers.
    */
   speedRampDistance: 0,
 });

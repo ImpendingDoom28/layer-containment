@@ -15,62 +15,33 @@ import { gameEvents } from "../utils/eventEmitter";
 import { GameEvent } from "./types/enums/events";
 
 /**
- * The pause-aware simulation clock engine in pure TypeScript (no React, no
- * three.js): a raw clock time (wall-driven, never stopped), an effective
- * game time that freezes the instant movement stops (slow expiry, regen,
- * heal-pulse scheduling, tower-fire timing), and a time scale that eases
- * 1 → 0 over `DILATION_DURATION` seconds when movement stops and back to 1 on
- * resume (snapping under `prefers-reduced-motion`), so visible motion slows
- * into stillness instead of cutting.
+ * Pause-aware simulation clock engine (no React, no three.js): an effective
+ * game time that freezes when movement stops, with a time scale easing
+ * 1 → 0 over `DILATION_DURATION` seconds (snapping under reduced motion).
+ * Driven imperatively by `beginFrame(delta, rawNow)` — the engine never
+ * accumulates its own clock; the caller's raw clock (`rawNow`) anchors the
+ * pause/slow-mo segments, so the same math serves the view and the session.
  *
- * The engine is driven imperatively by `beginFrame(delta, rawNow)` — once per
- * frame (the scene's view clock, from the R3F loop) or per worker tick (the
- * session's simulation clock). `rawNow` is the caller's raw clock source (the
- * three.js `elapsedTime`); the engine uses it only as the anchor for
- * pause/slow-mo segments and reads the effective time at it via
- * `getEffectiveTime`. It never accumulates its own clock, so the same engine
- * serves both the view (which passes the three.js elapsed) and the session
- * (which passes the same view raw clock) with identical pause/slow-mo/dilation
- * math.
- *
- * The pause segment is opened by a store subscription, not a frame, because
- * the browser suspends requestAnimationFrame while the tab is hidden — a
- * frame-driven transition could never observe a pause that starts there (wave
- * spawning would then burst the whole queue on resume). The segment opens at
- * the current raw clock time and is closed at the next frame's raw clock time,
- * which already spans the hidden gap, so the gap folds into one pause segment
- * and is excluded from effective simulation time. `subscribe()`/`dispose()`
- * manage that subscription explicitly (idempotent) so callers can start and
- * stop it on their own lifecycle — important under React StrictMode, whose
- * double-invoke must not leak a second set of subscriptions.
- *
- * The last-enemy slow-mo beat reuses the same machinery: when the wave store
- * receives the wave system's `WAVE_CLEARED` event (the field just cleared)
- * while the world is running,
- * the engine marks a beat pending and the next running frame opens a slow-mo
- * segment — the world eases down to `SLOW_MO_RATE` for `SLOW_MO_BEAT_SECONDS`
- * of wall time and back, and effective game time advances at that rate for the
- * segment. A real pause owns the clock from the instant it starts: an open
- * beat is folded up and a pending one is dropped, so no beat time is counted
- * while the world is stopped.
+ * The pause segment is opened by a store subscription, not a frame: the
+ * browser suspends rAF while the tab is hidden, so a frame-driven transition
+ * could never observe a pause starting there (wave spawning would then burst
+ * on resume). `subscribe()`/`dispose()` are idempotent for React StrictMode.
+ * The last-enemy slow-mo beat reuses the same machinery: `WAVE_CLEARED` while
+ * the world is running opens a slow-mo segment for `SLOW_MO_BEAT_SECONDS` of
+ * wall time; a real pause folds up an open beat and drops a pending one.
  */
 export type PauseClockEngine = {
-  /** Effective simulation time at the given raw clock instant. */
   getEffectiveTime: (rawNow: number) => number;
-  /** Current dilation (1 running, easing to 0 while stopped, `SLOW_MO_RATE` during a beat). */
+  /** Current dilation (1 running, easing to 0 while stopped). */
   timeScale: () => number;
-  /** True while the world is stopped (pause, game over, tab hidden). */
   isStopped: () => boolean;
   /**
-   * One frame/tick: perform the pause/slow-mo segment bookkeeping anchored at
-   * `rawNow` and ease the dilation by the raw wall `delta`.
+   * One frame/tick: segment bookkeeping anchored at `rawNow`, easing the
+   * dilation by the raw wall `delta`.
    */
   beginFrame: (delta: number, rawNow: number) => void;
-  /** Snap the dilation (and all easing) instead of easing — reduced motion. */
   setReducedMotion: (reduced: boolean) => void;
-  /** Start reacting to the game stores (pause/resume, slow-mo beats). Idempotent. */
   subscribe: () => void;
-  /** Stop reacting to the game stores. Idempotent. */
   dispose: () => void;
 };
 
@@ -87,17 +58,12 @@ export const createPauseClockEngine = (): PauseClockEngine => {
   let transitionFrom = 1;
   let transitionElapsed = DILATION_DURATION;
   let reducedMotion = false;
-  // The last-enemy slow-mo beat arrives as the wave system's `WAVE_CLEARED`
-  // event receipt (drained onto the bus by the event sink): the event while
-  // the world is running requests the beat.
+  // `WAVE_CLEARED` (drained onto the bus by the event sink) while running
+  // requests a slow-mo beat.
   let pendingSlowMo = false;
-  // Raw-clock end of the current slow-mo beat, or null while it is not open.
   let slowMoEnd: number | null = null;
-  // The raw clock time at which the most recent store change (pause/resume)
-  // happened: the anchor the pause segment opens at and a folded-up beat ends
-  // at. Updated every frame so a pause that opens between frames is anchored
-  // at the last frame's clock time (the same rule the frame-driven version
-  // used).
+  // Raw clock time of the most recent store change: the anchor the pause
+  // segment opens at. Updated every frame.
   let rawNowAtStop = 0;
   let subscribed = false;
 
@@ -114,9 +80,8 @@ export const createPauseClockEngine = (): PauseClockEngine => {
     );
   };
 
-  // The pause opens on the store flag changing, not on a frame: the browser
-  // suspends requestAnimationFrame while the tab is hidden, so a frame-driven
-  // transition can never observe a pause that starts there.
+  // The pause opens on the store flag changing, not on a frame (rAF is
+  // suspended while the tab is hidden).
   const onStateChange = () => {
     const stopped = isStopped();
     if (stopped) {
@@ -151,7 +116,7 @@ export const createPauseClockEngine = (): PauseClockEngine => {
       pendingResume = false;
     }
 
-    // Open a beat requested while the world is running, on this frame.
+    // Open a requested beat on this frame.
     if (pendingSlowMo && !isStopped() && pauseClock.slowMoSegmentStart === null) {
       beginSlowMoSegment(pauseClock, rawNow, SLOW_MO_RATE);
       slowMoEnd = rawNow + SLOW_MO_BEAT_SECONDS;

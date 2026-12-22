@@ -16,16 +16,8 @@ import {
   type LevelPathsData,
 } from "../traits/level";
 
-/**
- * The level's statics, read live from the world's `IsLevel` entity.
- *
- * The level entity is the single source of truth for the level's load-time
- * data (grid, paths, waters, canyons, blockage) — sim and view alike — so the
- * view layer reads it through these hooks instead of the level store's cache.
- * Every value is a stable reference between level loads (the entity is
- * spawned once per load), so `useMemo`/`memo` consumers downstream stay put
- * across unrelated re-renders.
- */
+// The level's statics, read live from the world's `IsLevel` entity. Every
+// value is a stable reference between level loads.
 export const getLevelStatics = (
   world: World
 ): {

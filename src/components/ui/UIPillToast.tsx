@@ -13,10 +13,7 @@ type UIPillToastProps = {
   iconColor?: IconColor;
   /** The message line. */
   message: string;
-  /**
-   * When set, a dismiss (X) button is rendered on the right and this fires
-   * when it is clicked.
-   */
+  /** When set, a dismiss (X) button is rendered on the right. */
   onDismiss?: () => void;
   /** Aria label for the dismiss button. */
   dismissLabel: string;
@@ -27,18 +24,8 @@ type UIPillToastProps = {
 };
 
 /**
- * A small, self-positioning toast pill: icon + one line of text, optionally
- * with a dismiss button. Desktop: bottom-right corner, 16px from the edge.
- * Mobile: top center, 8px from the top (it may float over the in-game stats
- * header — toasts are short-lived notices).
- *
- * The entrance animation lives on the inner pill while the positioning (and
- * the mobile centering) lives on the wrapper, so the animation's transform
- * never clobbers the layout. It is skipped under `prefers-reduced-motion`
- * (see styles/index.css).
- *
- * Presentational only — it knows nothing about what triggered it. One slot:
- * callers render a single toast at a time.
+ * A small, self-positioning toast pill. The entrance animation lives on the
+ * inner pill while the positioning lives on the wrapper. Presentational only.
  */
 export const UIPillToast: FC<UIPillToastProps> = ({
   icon,

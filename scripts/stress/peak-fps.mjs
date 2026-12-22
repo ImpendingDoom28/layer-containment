@@ -1,13 +1,6 @@
-/**
- * Peak-load FPS watcher for the stress test.
- *
- * Let the full run (all 20 waves, restarts) run for a configurable number of
- * minutes, polling the stress overlay and recording the worst per-sample FPS
- * and the wave it happened on, so the result reflects the heaviest waves
- * (e.g. wave 19 with ~183 concurrent enemies), not just the early ones.
- *
- * Usage: node stress/scripts/peak-fps.mjs [--metal] [--minutes 4]
- */
+/** Peak-load FPS watcher for the stress test; records the worst per-sample FPS
+ * and the wave it happened on.
+ * Usage: node stress/scripts/peak-fps.mjs [--metal] [--minutes 4] */
 import { chromium } from "@playwright/test";
 
 import { ensureStressServer, readDurationArg, safeClose, STRESS_URL } from "../stress-server.mjs";
@@ -42,7 +35,7 @@ let samples = 0;
 let minFpsOverall = Infinity;
 let maxFrameOverall = 0;
 
-// Per-wave worst stats, to see which waves are the heaviest.
+// Per-wave worst stats.
 const perWave = new Map();
 
 while (Date.now() - t0 < totalMs) {

@@ -84,14 +84,8 @@ export const GamePage: FC<GamePageProps> = ({
 
   useMenuParallax();
 
-  // The tower model URLs live in the game config (`towerTypes.<type>.model`),
-  // which loads asynchronously, so they are only known once the config has
-  // loaded. The loading screen waits for the models (the first visible frame
-  // must be a fully-populated scene, not an empty board that fills in as the
-  // models stream in): once `towerTypes` is available, kick off and await the
-  // loads. The enemy models are already preloaded at boot (see
-  // constants/models); the tower loads start here. `getAreModelsLoaded`
-  // is a session singleton, so this resolves exactly once.
+  // The tower model URLs live in the async game config; the loading screen waits
+  // so the first visible frame is fully populated.
   const towerTypes = useGameStore(towerTypesSelector);
   useEffect(() => {
     if (!towerTypes) return;
@@ -128,9 +122,7 @@ export const GamePage: FC<GamePageProps> = ({
   } = useLevelSystem();
   const { onEnemyUpgradePick } = useUpgradesSystem();
 
-  // The menu sub-views (settings, almanac, level picker) are open while no
-  // run has started yet; the auto-reload below must not fire while one of
-  // them is up, or it would close the view the player is interacting with.
+  // The auto-reload below must not fire while a menu sub-view is open.
   const showSettings = useGameStore(showSettingsSelector);
   const showAlmanac = useGameStore(showAlmanacSelector);
   const showLevelPicker = useGameStore(showLevelPickerSelector);
@@ -143,11 +135,8 @@ export const GamePage: FC<GamePageProps> = ({
     [world, entityIds]
   );
 
-  // A fully-cached new version (the background update finished) reloads the
-  // page into it as soon as the player is genuinely back in the plain main
-  // menu — never mid-run, never while a menu sub-view (settings, almanac,
-  // level picker) is open, and never while a run is starting — so an update
-  // can never lose an in-progress run or close a view the player is in.
+  // Reload into the cached update only from the plain main menu — never
+  // mid-run, with a sub-view open, or while a run is starting.
   const updateStatus = useUpdateStore(updateStatusSelector);
   useEffect(() => {
     const inPlainMenu =
@@ -168,14 +157,11 @@ export const GamePage: FC<GamePageProps> = ({
     session,
   ]);
 
-  // A start in flight when the page unmounts would otherwise resolve late and
-  // mutate the shared world/stores from another route; invalidating it here
-  // drops the stale load instead.
+  // Invalidate a start in flight at unmount so it can't mutate shared state
+  // from another route.
   useEffect(() => session.dispose, [session]);
 
-  // Expose the session's simulation clock to DOM consumers outside the
-  // Canvas (the HUD boss bar's phase countdown polls it via `useSimTimeRaf`).
-  // Registered while a session exists, cleared on unmount.
+  // Expose the sim clock to DOM consumers outside the Canvas.
   useEffect(() => {
     setSimClock(session.clock);
     return () => setSimClock(null);
@@ -187,8 +173,7 @@ export const GamePage: FC<GamePageProps> = ({
 
   const onStartGameWithLevel = useCallback(
     async (level: PlayableLevelId) => {
-      // Commit the active level only once the run has actually started; a
-      // failed load must not desync the picker from the session's level.
+      // Commit only once the run started; a failed load must not desync the picker.
       try {
         await session.startRun(level);
         setActivePlayableLevel(level);
@@ -222,8 +207,7 @@ export const GamePage: FC<GamePageProps> = ({
 
   const [controlsIntroOpen, setControlsIntroOpen] = useState(false);
 
-  // Show the controls intro when a run starts on the player's first visit.
-  // It only ever shows once: closing it remembers itself in localStorage.
+  // Only ever shows once: closing it remembers in localStorage.
   useEffect(() => {
     if (gameStatus !== "playing") return;
 
@@ -254,8 +238,7 @@ export const GamePage: FC<GamePageProps> = ({
     areShadersReady &&
     areModelsReady;
 
-  // Loading stays mounted while its text slides out; only the finished
-  // animation (or the reduced-motion path) unmounts it.
+  // Loading stays mounted while its text slides out.
   const {
     isShowing: isShowingLoading,
     isClosing: isClosingLoading,
@@ -285,10 +268,8 @@ export const GamePage: FC<GamePageProps> = ({
         />
       )}
 
-      {/* A failed level load leaves `isLevelConfigLoaded` false forever, so the
-          loading screen would never resolve; surface the error with a retry
-          instead. Shader compilation is preserved: the gate below still mounts
-          (and re-compiles on a successful load) as soon as the level loads. */}
+      {/* A failed load leaves `isLevelConfigLoaded` false forever, so the
+          loading screen would never resolve; surface the error with a retry. */}
       {levelLoadError && !isLevelConfigLoaded && (
         <HUDLevelLoadError message={levelLoadError} onRetry={retryLevelLoad} />
       )}
@@ -296,13 +277,8 @@ export const GamePage: FC<GamePageProps> = ({
       <KeyboardHandlingSystem onGameMenuEscape={gameMenuClose.startClose} />
 
       <AppCanvas testId="game-canvas">
-        {/* Selection-indicator shader prewarm: the range wall (additive
-                alpha-vertex-colour quads) and the focus dim (custom shader)
-                only appear on a tower selection, so their programs would
-                otherwise compile on the first selection and hitch that frame.
-                Hidden stand-ins keep the programs in the scene graph so the
-                ShaderReadyGate's compileAsync covers them during the loading
-                screen (first selection, first placement preview, first dim). */}
+        {/* Hidden stand-ins keep these selection-only programs in the scene
+            graph so compileAsync covers them during the loading screen. */}
         <RangeFadeWallPrewarm />
         <FocusDimPrewarm />
 
@@ -328,9 +304,8 @@ export const GamePage: FC<GamePageProps> = ({
                     placeTower={placeTower}
                     gameStatus={gameStatus}
                     onSellTower={sellTower}
-                    // The camera stays controllable while paused so the held frame
-                    // can be inspected from any angle; only menu, intro, and
-                    // tab-hidden states lock it.
+                    // Camera stays controllable while paused; only menu/intro/
+                    // tab-hidden lock it.
                     shouldStopCamera={shouldLockCamera || controlsIntroOpen}
                   />
                 )}
@@ -367,8 +342,7 @@ export const GamePage: FC<GamePageProps> = ({
         <>
           <HUDPauseOverlay gameStatus={gameStatus} />
 
-          {/* Red-tinted vignette flash when the base takes damage (paired
-              with the base-damage camera punch). Self-gates on health drops. */}
+          {/* Self-gates on health drops. */}
           <HUDBaseDamageFlash />
 
           <HudAnimationSystem />
@@ -386,26 +360,18 @@ export const GamePage: FC<GamePageProps> = ({
                   onOpenGameMenu={openGameMenu}
                 />
 
-                {/* Big boss bar for the level boss (waves 4, 8, 12, ...).
-                    Self-gates on the active `IsBoss` entity. */}
+                {/* Self-gates on the active `IsBoss` entity. */}
                 <HUDBossBar />
 
-                {/* One-shot "BOSS WAVE" flash on boss-wave start. Self-gates
-                    on the active wave's boss + the level boss; the
-                    "already announced" state is recorded on the wave entity so
-                    a game-menu remount does not replay it. */}
+                {/* Self-gates on the active wave's boss; the "already
+                    announced" state lives on the wave entity. */}
                 <HUDBossWaveBanner />
 
-                {/* Mobile scheme: on-screen D-pad for camera moves (no WASD
-                    on touch screens). Self-gates on viewport + scheme. */}
+                {/* Self-gates on viewport + scheme. */}
                 <HUDMobileControls />
               </div>
 
-              {/*
-                Rendered unconditionally so the panel can play its exit
-                animation; it self-gates via the upgrade store and returns
-                null when the gate is closed and no exit is in flight.
-              */}
+              {/* Rendered unconditionally so it can play its exit animation. */}
               <HUDUpgradePanel onEnemyUpgradePick={onEnemyUpgradePick} />
             </>
           )}
@@ -420,20 +386,15 @@ export const GamePage: FC<GamePageProps> = ({
         </>
       )}
 
-      {/*
-        Rendered outside the !isMenu branch so a run that ends with a
-        "menu" status (e.g. going to the main menu from the game-over
-        screen) doesn't unmount it before the exit animation finishes; it
-        self-gates on gameStatus and returns null otherwise.
-      */}
+      {/* Outside the !isMenu branch so a run ending with a "menu" status doesn't
+          unmount it before the exit animation finishes. */}
       <HUDGameOver
         gameStatus={gameStatus}
         money={money}
         stats={getRunStats(world)}
         onRestart={onRestart}
         onGoToMainMenu={onGoToMainMenu}
-        // Offered only on a win, when a next level exists (the modal hides it
-        // on a defeat or the final level).
+        // The modal hides it on a defeat or the final level.
         onNextLevel={nextLevelId ? onStartNextLevel : undefined}
       />
 

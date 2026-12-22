@@ -30,19 +30,16 @@ import {
 import { LevelQuests } from "../traits/quest";
 
 /**
- * Static level data, captured at load time and stamped onto the single
- * `IsLevel` entity. Everything the simulation needs from the level (its
- * paths, grid radius, wave plan, boss, LOS buildings) is passed in explicitly
- * so the actions module stays free of store reads — the level store (or a
- * test) assembles it once and hands it over.
+ * Static level data stamped onto the `IsLevel` entity. Everything the
+ * simulation needs is passed in explicitly so the actions stay store-free.
  */
 export type LevelEntityData = {
-  /** The load's monotonic id (the level store's `levelEnterRun` counter). */
+  /** Load's monotonic id. */
   run: number;
   gridSize: number;
   radius: number;
   gridOffset: number;
-  /** World units per grid cell (the game config's `tileSize`). */
+  /** World units per grid cell (`tileSize`). */
   tileSize: number;
   pathWaypoints: PathWaypoint[][];
   totalWaves: number;
@@ -50,25 +47,16 @@ export type LevelEntityData = {
   boss: BossConfig | null;
   buildings: Building[];
   enemyWeights: Record<EnemyType, number> | null;
-  /** The level's water bodies (world coordinates, recalculated at load). */
   waters: WaterBody[];
-  /** The level's canyon tiles (grid cells). */
   canyons: CanyonConfig[];
-  /** The precomputed static tile blockage (paths/water/canyons/buildings). */
   blockage: TileBlockage | null;
-  /** The level's showcase projectiles (the testing level's static row). */
+  /** Testing level's showcase projectiles. */
   projectiles: Projectile[];
-  /** The level's quest definitions (static level data). Optional: a level
-   * without quests stamps an empty `LevelQuests` (the HUD then shows none). */
+  /** Quest definitions; absent → empty `LevelQuests`. */
   quests?: QuestConfig[];
 };
 
-/**
- * Owns the single `IsLevel` entity: (re)spawned on level load, destroyed on
- * reset. A re-load (a restart on the same level, or a different level)
- * replaces the previous entity first so the world never holds two levels —
- * the same pattern as `runActions.startRun` / `spawnBase`.
- */
+/** Owns the single `IsLevel` entity; a re-load replaces the previous one. */
 export const levelActions = createActions((world) => ({
   spawnLevelEntity: (data: LevelEntityData): void => {
     for (const entity of world.query(IsLevel)) {

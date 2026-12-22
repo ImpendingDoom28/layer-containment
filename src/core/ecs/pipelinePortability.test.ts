@@ -12,9 +12,8 @@ import { testWorld } from "./world";
 import { useLevelStore } from "../stores/useLevelStore";
 import type { Enemy, PathWaypoint } from "../types/game";
 
-// Two parallel 10-unit paths (a mirror pair) — the second is the swap target.
-// Straight lines keep the landing math trivial to assert: any progress on a
-// path sits on its constant z row, so the swap is unambiguous.
+// Two parallel 10-unit paths (the second is the swap target); straight lines
+// keep the landing math trivial to assert.
 const pathWaypoints: PathWaypoint[][] = [
   [
     { x: 0, y: 0, z: 0 },
@@ -46,10 +45,8 @@ const makeEnemy = (id: number, overrides: Partial<Enemy> = {}): Enemy => ({
 });
 
 /**
- * Drives the two portable systems in the pipeline's per-pass order (the path
- * swap, then movement). Both read the level's paths and radius exclusively from
- * the `IsLevel` entity — they never touch a store — so this is the slice of the
- * pipeline that runs on a bare `testWorld` with no zustand.
+ * Drives the path-swap and movement systems in the pipeline's per-pass order;
+ * both read level data exclusively from the `IsLevel` entity (no zustand).
  */
 const tick = (deltaSeconds: number, simulationTimeSeconds: number): void => {
   runPathSwapSystem(testWorld, { simulationTimeSeconds });
@@ -59,14 +56,11 @@ const tick = (deltaSeconds: number, simulationTimeSeconds: number): void => {
   });
 };
 
-// The whole point of the level entity: the simulation's level data lives on the
-// world, so a test (or a headless worker) can drive the pipeline with one
-// `spawnLevelEntity` call and no level store at all. This locks that in.
+// Locks in the portability contract: one `spawnLevelEntity` call, no level store.
 describe("ecs pipeline portability (testWorld + one level entity, zero zustand)", () => {
   beforeEach(() => {
     enemyActions(testWorld).clearAllEnemies();
-    // The single `spawnLevelEntity` call is the entire level setup: the paths,
-    // grid, and radius are published on the world entity, nothing else.
+    // The single `spawnLevelEntity` call is the entire level setup.
     levelActions(testWorld).spawnLevelEntity({
       run: 1,
       gridSize: 10,
@@ -98,23 +92,17 @@ describe("ecs pipeline portability (testWorld + one level entity, zero zustand)"
       })
     );
 
-    // The pipeline's level source is the entity, not the store.
     expect(getLevel(testWorld)).not.toBeNull();
 
-    // Advance ~2s of simulation (0.2s frames): the enemy walks to the mid-path
-    // threshold, telegraphs for a second, then crosses onto path 1 keeping its
-    // progress — entirely off the level entity's waypoints.
+    // Advance ~2s: the enemy telegraphs, then crosses onto path 1 keeping progress.
     for (let t = 0; t <= 2.0001; t += 0.2) {
       tick(0.2, t);
     }
 
     expect(entity.get(EnemyState)!.pathIndex).toBe(1);
-    // On path 1 (the z = 4 row) — the swap landed it on the other lane.
     expect(entity.get(Position)!.z).toBeCloseTo(4, 5);
 
-    // The portability proof: no zustand store carried the level's data. The
-    // level store is still its fresh, unloaded state — every read above came
-    // from the `IsLevel` entity, so the pipeline needs no level store to run.
+    // The portability proof: the level store is still fresh/unloaded.
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
   });
 });

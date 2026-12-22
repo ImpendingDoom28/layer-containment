@@ -3,19 +3,14 @@ import { FC, useEffect, useRef } from "react";
 import { useBaseHealth } from "../../core/hooks/useBaseHealth";
 import { useGameStore } from "../../core/stores/useGameStore";
 
-// The base-damage punch is paired with a red tint: a screen-edge vignette
-// that spikes briefly and decays over ~0.5s (the camera kicks at the same
-// time). The flash is driven by rAF mutations on a persistent element (no
-// React state per hit), the same pattern as the in-scene hit flash.
+// Red vignette spiking and decaying on base damage; driven by rAF mutations on
+// a persistent element (no React state per hit).
 const FLASH_MAX_OPACITY = 0.38;
 const FLASH_DECAY_LAMBDA = 4;
 
 /**
- * Shows the red-tinted damage flash whenever the base's health drops (an
- * enemy reached the end of a path). Mount once in the in-game HUD; it
- * self-gates on `gameStatus === "playing"` and on health actually dropping,
- * so run resets and full-heal transitions never flash. Skipped under
- * `prefers-reduced-motion`.
+ * Red damage flash on base-health drops; self-gates on `gameStatus ===
+ * "playing"` and on health actually dropping, and skips reduced motion.
  */
 export const HUDBaseDamageFlash: FC = () => {
   const gameStatus = useGameStore((state) => state.gameStatus);
@@ -27,8 +22,7 @@ export const HUDBaseDamageFlash: FC = () => {
 
   useEffect(() => {
     if (baseHealth < lastHealthRef.current && gameStatus === "playing") {
-      // A drop: spike the flash (a higher hit doesn't change the flash — it
-      // is a per-tick acknowledgment, not damage-scaled).
+      // A drop spikes the flash (per-tick acknowledgment, not damage-scaled).
       lastHealthRef.current = baseHealth;
       if (
         window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ===
@@ -70,8 +64,7 @@ export const HUDBaseDamageFlash: FC = () => {
         rafRef.current = requestAnimationFrame(tick);
       }
     } else {
-      // No drop (run reset, heal, or first mount): re-baseline without
-      // flashing.
+      // No drop: re-baseline without flashing.
       lastHealthRef.current = baseHealth;
     }
   }, [baseHealth, gameStatus]);

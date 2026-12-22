@@ -23,11 +23,7 @@ import {
 type HUDLoadingProps = {
   message?: string;
   className?: string;
-  /**
-   * Plays the slide-out animation. The caller keeps the overlay mounted
-   * while closing and unmounts it once `onExited` fires, so the text
-   * animates away instead of vanishing.
-   */
+  // Plays the slide-out animation; the caller unmounts once `onExited` fires.
   closing?: boolean;
   onExited?: () => void;
 };
@@ -49,18 +45,15 @@ export const HUDLoading: FC<HUDLoadingProps> = ({
   }, [onExited]);
 
   const notifyExited = useCallback(() => {
-    // The exit animation ending (and the reduced-motion path below) can both
-    // report the exit; only the first one counts.
+    // Only the first exit report counts.
     if (hasExitedRef.current) return;
     hasExitedRef.current = true;
     onExitedRef.current?.();
   }, []);
 
-  // Reduced motion collapses the exit animation to 0ms, so a browser can
-  // finish it before `animationend` is delivered — report the exit directly.
-  // Otherwise wait for the animation, but never longer than a buffered
-  // timeout: if `animationend` never arrives (busy compositor, tab
-  // throttling, interrupted frame), the overlay must still go away.
+  // Reduced motion collapses the exit animation to 0ms, so report the exit
+  // directly. Otherwise wait for the animation, but never longer than a
+  // buffered timeout.
   useEffect(() => {
     if (!closing) return;
     if (reducedMotion) {
@@ -106,8 +99,7 @@ export const HUDLoading: FC<HUDLoadingProps> = ({
     <HUDWrapper
       className={cn(
         "items-end justify-end bg-black",
-        // While sliding out the overlay must not keep swallowing clicks
-        // even if it lingers for a moment.
+        // While sliding out the overlay must not keep swallowing clicks.
         closing && "pointer-events-none",
         className
       )}

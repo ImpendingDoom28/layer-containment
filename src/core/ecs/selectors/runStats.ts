@@ -11,7 +11,7 @@ import {
 
 export type RunStatsSnapshot = {
   totalEarned: number;
-  /** Total kills across every tower type (the end screen's "enemies killed"). */
+  /** Total kills across every tower type. */
   totalKills: number;
   damageByTowerType: Partial<Record<TowerType, number>>;
   spendByTowerType: Partial<Record<TowerType, number>>;
@@ -26,11 +26,8 @@ const createEmptyRunStats = (): RunStatsSnapshot => ({
   killsByTowerType: {},
 });
 
-/**
- * Pure snapshot of the current run's stats for the view layer. Returns an
- * empty snapshot (not `undefined`) when no run is active, so the UI can
- * treat it uniformly.
- */
+/** Pure snapshot of the current run's stats; returns an empty snapshot when
+ * no run is active. */
 export const getRunStats = (world: World): RunStatsSnapshot => {
   const statsEntity = world.queryFirst(IsStats);
   if (!statsEntity) return createEmptyRunStats();
@@ -40,9 +37,7 @@ export const getRunStats = (world: World): RunStatsSnapshot => {
   const spend = statsEntity.get(SpendByTowerType);
   const kills = statsEntity.get(KillsByTowerType);
 
-  // The end screen's "enemies killed" is derived from the stats entity's
-  // per-tower-type kill breakdown (the last-hit attribution sums to the run's
-  // total) instead of a store mirror the old `enemiesKilled` counter kept.
+  // Derived from the per-tower-type kill breakdown (sums to the run total).
   let totalKills = 0;
   for (const byEnemy of Object.values(kills ?? {})) {
     for (const count of Object.values(byEnemy ?? {})) {

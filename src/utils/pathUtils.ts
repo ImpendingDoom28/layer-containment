@@ -23,11 +23,7 @@ export const getPathSegmentYaw = (dx: number, dz: number) => {
   return Math.atan2(-dz, dx);
 };
 
-// Yaw (about Y) that points the player base's entrance (the model's local +Z,
-// where the gate and front buttresses sit) at the path's approach: `dx`/`dz`
-// are the direction from the base (the path's last waypoint) toward the
-// previous waypoint — the side enemies enter from. A yaw of `theta` turns
-// local +Z to (sin θ, 0, cos θ), so `atan2(dx, dz)` lands it on the approach.
+// Points the base's entrance (local +Z) at the path's approach direction.
 export const getEndBuildingYaw = (dx: number, dz: number): number => {
   return Math.atan2(dx, dz);
 };
@@ -54,13 +50,8 @@ export const getPathRenderSegments = (
 };
 
 /**
- * Total length of a path in world units (sum of segment lengths).
- *
- * Caching per `path` identity is safe: zustand keeps the same waypoint array
- * for the lifetime of a level, a level reload produces a new array (and
- * therefore a fresh cache), and an abandoned level's cache is reclaimed by GC
- * via the WeakMap. The enemy movement system calls this per enemy per frame;
- * the cache keeps that to a single lookup after the first frame.
+ * Total path length. Cached per `path` identity: zustand keeps the same
+ * array for a level's lifetime, and a WeakMap reclaims abandoned levels.
  */
 export const getPathLength = withCache((path: PathWaypoint[]): number => {
   let length = 0;
@@ -70,9 +61,6 @@ export const getPathLength = withCache((path: PathWaypoint[]): number => {
   return length;
 });
 
-/**
- * Check if position is at the end of the path
- */
 export function isAtPathEnd(
   progress: number,
   threshold: number = 0.99
@@ -80,9 +68,6 @@ export function isAtPathEnd(
   return progress >= threshold;
 }
 
-/**
- * Calculate the distance from a point to a line segment
- */
 export function pointToLineSegmentDistance(
   px: number,
   pz: number,
@@ -96,31 +81,24 @@ export function pointToLineSegmentDistance(
   const lengthSq = dx * dx + dz * dz;
 
   if (lengthSq === 0) {
-    // Segment is a point
     const distX = px - x1;
     const distZ = pz - z1;
     return Math.hypot(distX, distZ);
   }
 
-  // Calculate t (parameter along the segment)
   const t = Math.max(
     0,
     Math.min(1, ((px - x1) * dx + (pz - z1) * dz) / lengthSq)
   );
 
-  // Find the closest point on the segment
   const closestX = x1 + t * dx;
   const closestZ = z1 + t * dz;
 
-  // Return distance to closest point
   const distX = px - closestX;
   const distZ = pz - closestZ;
   return Math.hypot(distX, distZ);
 }
 
-/**
- * Get position along path based on progress (0 to 1)
- */
 export function getPositionAlongPath(
   progress: number,
   pathWaypoints: PathWaypoint[]
@@ -128,7 +106,6 @@ export function getPositionAlongPath(
   if (progress <= 0) return { ...pathWaypoints[0] };
   if (progress >= 1) return { ...pathWaypoints[pathWaypoints.length - 1] };
 
-  // Calculate total path length
   const segments: PathSegment[] = [];
   let totalLength = 0;
 
@@ -142,7 +119,6 @@ export function getPositionAlongPath(
     totalLength += length;
   }
 
-  // Find which segment we're in
   const targetDistance = progress * totalLength;
   let currentDistance = 0;
 
@@ -162,9 +138,6 @@ export function getPositionAlongPath(
   return { ...pathWaypoints[pathWaypoints.length - 1] };
 }
 
-/**
- * Check if a point is within a tile's bounds
- */
 export function isPointInTile(
   pointX: number,
   pointZ: number,
@@ -181,15 +154,9 @@ export function isPointInTile(
 }
 
 /**
- * Check if a grid tile intersects with the path.
- *
- * The result depends only on the path geometry (plus grid offset / tile size /
- * path width) — never on towers, buildings or water. Caching per
- * `pathWaypoints` identity is safe: zustand keeps the same array for the
- * lifetime of a level, a level reload produces a new array (and therefore a
- * fresh cache), and an abandoned level's cache is reclaimed by GC via the
- * WeakMap. Without the cache this is O(waypoints + segments * 5) per tile,
- * which made it the single hottest function in the CPU profile.
+ * Whether a grid tile intersects the path. Cached per `pathWaypoints`
+ * identity; without the cache this was the single hottest function in the
+ * CPU profile.
  */
 export const isGridTileOnPath = withCache(
   (
@@ -200,15 +167,12 @@ export const isGridTileOnPath = withCache(
     tileSize: number,
     pathWidth: number
   ): boolean => {
-    // Convert grid coordinates to world coordinates (tile center)
     const tileCenterX = gridOffset + gridX + tileSize / 2;
     const tileCenterZ = gridOffset + gridZ + tileSize / 2;
 
-    // Calculate tile bounds (corners)
     const halfTile = tileSize / 2;
 
-    // First, check if any waypoint (corner) is within this tile
-    // Corners take up the whole tile
+    // A waypoint inside the tile is enough.
     for (const path of pathWaypoints) {
       for (const waypoint of path) {
         if (
@@ -226,20 +190,18 @@ export const isGridTileOnPath = withCache(
     }
 
     const tileCorners = [
-      { x: tileCenterX - halfTile, z: tileCenterZ - halfTile }, // bottom-left
-      { x: tileCenterX + halfTile, z: tileCenterZ - halfTile }, // bottom-right
-      { x: tileCenterX - halfTile, z: tileCenterZ + halfTile }, // top-left
-      { x: tileCenterX + halfTile, z: tileCenterZ + halfTile }, // top-right
-      { x: tileCenterX, z: tileCenterZ }, // center
+      { x: tileCenterX - halfTile, z: tileCenterZ - halfTile },
+      { x: tileCenterX + halfTile, z: tileCenterZ - halfTile },
+      { x: tileCenterX - halfTile, z: tileCenterZ + halfTile },
+      { x: tileCenterX + halfTile, z: tileCenterZ + halfTile },
+      { x: tileCenterX, z: tileCenterZ },
     ];
 
-    // Check each path segment (narrower path within tiles)
     for (const element of pathWaypoints) {
       for (let i = 0; i < element.length - 1; i++) {
         const p1 = element[i];
         const p2 = element[i + 1];
 
-        // Check if any tile corner or center is within PATH_WIDTH/2 of the path segment
         for (const corner of tileCorners) {
           const distance = pointToLineSegmentDistance(
             corner.x,
@@ -250,7 +212,6 @@ export const isGridTileOnPath = withCache(
             p2.z
           );
 
-          // If any point is within half the path width, the tile intersects
           if (distance <= pathWidth / 2) {
             return true;
           }
@@ -275,13 +236,7 @@ export const getPositionAlongMultiplePaths = (
   return getPositionAlongPath(progress, path);
 };
 
-/**
- * Unit direction the path travels at a given progress fraction (2D, x/z).
- *
- * The direction is constant along each waypoint segment, so this is what
- * "facing along the path" means at any point — the segment the point lies on.
- * Degenerate inputs (no path, zero-length segments) fall back to +x.
- */
+/** Unit direction the path travels at a progress fraction; falls back to +x. */
 export const getPathDirection = (
   path: PathWaypoint[],
   progress: number

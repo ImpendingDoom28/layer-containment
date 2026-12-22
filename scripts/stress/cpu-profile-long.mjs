@@ -1,9 +1,4 @@
-/**
- * Long CDP CPU profile (Profiler domain) over a configurable window so the
- * time-resolved analyzer can pinpoint what runs during the periodic hitches.
- *
- * Usage: node stress/scripts/cpu-profile-long.mjs [--metal] [--seconds 25]
- */
+/** Long CDP CPU profile. Usage: node stress/scripts/cpu-profile-long.mjs [--metal] [--seconds 25] */
 import { chromium } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 
@@ -27,13 +22,11 @@ await page.getByTestId("game-canvas").waitFor({ timeout: 30_000 });
 
 const cdp = await context.newCDPSession(page);
 
-// Let it reach steady state (past load / shader compile).
 console.log("[cpu-long] waiting 35s for steady state...");
 await page.waitForTimeout(35_000);
 
 await cdp.send("Profiler.enable");
-// Profiler.start takes no sampling parameter; set the interval explicitly
-// (microseconds; 2000 samples/s = 500us).
+// The interval is in microseconds (2000 samples/s = 500us).
 await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
 await cdp.send("Profiler.start");
 console.log(`[cpu-long] profiling ${SECONDS}s...`);

@@ -1,27 +1,15 @@
 import { expect, type Page } from "@playwright/test";
 
-// The first-run controls intro flag lives in localStorage under the game id
-// (see src/core/hasSeenControlsIntro.ts).
 export const CONTROLS_INTRO_SEEN_KEY = "containment-layer-controls-intro-seen";
 
 type OnOpenGameOptions = {
   waitForTowerShop?: boolean;
-  /**
-   * Whether to mark the controls intro as already seen before the run starts.
-   * Defaults to true so existing in-game tests are not interrupted by the
-   * first-run modal.
-   */
+  /** Defaults true so the first-run modal doesn't interrupt in-game tests. */
   skipControlsIntro?: boolean;
 };
 
-// Waits for the main menu to actually be interactive instead of a fixed
-// sleep: the loading overlay ("Preparing graphics…") is gone and the Play
-// button is present. This is the readiness signal the previous
-// `waitForTimeout(2000)` was standing in for — it resolves as soon as the menu
-// is ready (faster on a fast box) and blocks until it is (robust on the
-// GPU-less CI runner). On hosts without a GPU (SwiftShader fallback) the
-// shader-gate can take well over 2 s to resolve, so both waits get a 60s
-// timeout — the budget the explicit Play-wait upstream used.
+// Real readiness signal instead of a fixed sleep; 60s budget for GPU-less CI
+// (SwiftShader), where the shader-gate takes well over 2s.
 export const onWaitForMainMenuReady = async (page: Page) => {
   await expect(page.getByText("Preparing graphics")).not.toBeVisible({
     timeout: 60_000,
@@ -34,11 +22,8 @@ export const onWaitForMainMenuReady = async (page: Page) => {
 export const onOpenMainMenu = async (page: Page) => {
   await page.goto("/");
   await onWaitForMainMenuReady(page);
-  // Trigger the menu's entrance state (hasInteracted) with a synthetic
-  // mousedown: the app wires it to a global mousedown/keydown/touchstart
-  // listener (see useMenuState). A real click on "body" is flaky because the
-  // click point lands mid-entrance-transition on a pointer-events-none layer,
-  // so Playwright's actionability retries until timeout.
+  // Synthetic mousedown (a real click is flaky mid-entrance-transition on a
+  // pointer-events-none layer, so Playwright retries until timeout).
   await page.evaluate(() => {
     window.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
   });
@@ -59,19 +44,14 @@ export const onOpenGame = async (
   await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
   await page.getByTestId("level-picker-level_1").click();
   if (waitForTowerShop) {
-    // The scene render is the slowest part of the flow on the GPU-less CI
-    // runner (SwiftShader); 20s was too tight for a cold render and a few
-    // tests flaked on it.
+    // 20s was too tight for a cold render on the GPU-less CI runner.
     await expect(page.getByRole("heading", { name: "Tower Shop" })).toBeVisible(
       { timeout: 60_000 }
     );
   }
 };
 
-/**
- * Starts a run with the controls intro flag cleared, so the first-run
- * controls modal is guaranteed to appear.
- */
+// Clears the intro flag so the first-run modal is guaranteed to appear.
 export const onOpenGameOnFirstRun = async (page: Page) => {
   await page.addInitScript((key) => {
     localStorage.removeItem(key);

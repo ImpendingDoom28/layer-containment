@@ -188,14 +188,7 @@ const ensurePathExists = (
   return nextPaths;
 };
 
-/**
- * True when `nextPaths` introduces a bridge crossing absent from
- * `previousPaths` — two paths crossing the same bridgeable tile (canyon or
- * water) at a right angle would draw overlapping bridge decks (overlapping
- * rails). Reuses the validator's `findBridgeCrossings`, so every path-mutating
- * editor action (drawing, moving an endpoint, dragging a waypoint) blocks the
- * same case the publish check rejects.
- */
+/** True when `nextPaths` adds a bridge crossing absent from `previousPaths`. */
 const introducesBridgeCrossing = (
   previousPaths: PathWaypoint[][],
   nextPaths: PathWaypoint[][],
@@ -247,7 +240,7 @@ const createWaterDefaults = (
   variant,
 });
 
-/** Clockwise cycle over the eight partial water footprints (the palette grid). */
+/** Clockwise cycle over the eight partial water footprints. */
 const WATER_VARIANT_ROTATION: Partial<Record<WaterVariant, WaterVariant>> = {
   "half-n": "half-e",
   "half-e": "half-s",
@@ -259,11 +252,8 @@ const WATER_VARIANT_ROTATION: Partial<Record<WaterVariant, WaterVariant>> = {
   "corner-sw": "corner-nw",
 };
 
-// The draft's static blockage (paths, water, canyons, buildings), cached per
-// draft object and per tileSize/pathWidth: each edit produces a fresh
-// `draftLevel` (the WeakMap key is collected with its draft, no manual
-// invalidation) and a drag or click runs many per-tile checks against the
-// same draft, so the build happens once per (draft, tile size, path width).
+// Cached per draft object and per tileSize/pathWidth: each edit produces a fresh
+// `draftLevel`, and a drag runs many per-tile checks against the same draft.
 const getDraftBlockage = withCache(
   (
     level: LevelConfigData,
@@ -411,9 +401,7 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
   setEnemyWeight: (enemyType, value) => {
     set((state) => {
       const existingWeights = state.draftLevel.enemyWeights;
-      // A level that already has weights keeps absent types at 0 (the author
-      // deliberately left them out); only a fresh level (enemyWeights: null)
-      // seeds the default weight of 1.
+      // Only a fresh level (enemyWeights: null) seeds the default weight of 1.
       const nextWeights = ALL_ENEMY_TYPES.reduce(
         (acc, type) => {
           acc[type] = existingWeights ? (existingWeights[type] ?? 0) : 1;
@@ -474,10 +462,7 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
         return state;
       }
 
-      // A wave-group pinned to the removed portal would silently re-point to
-      // whatever path slides into its index, so deletion is refused while any
-      // group still targets this path. The editor UI disables the button with
-      // the same rule; this keeps the store safe for programmatic callers.
+      // Deletion is refused while any group still targets this path.
       const hasPinnedGroup = state.draftLevel.waveConfigs.some((wave) =>
         wave.enemies.some((group) => group.pathIndex === removedPathIndex)
       );
@@ -493,8 +478,7 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
         draftLevel: {
           ...state.draftLevel,
           pathWaypoints: nextPaths.length > 0 ? nextPaths : [[]],
-          // Re-index the pins of groups that targeted later paths, so a
-          // group pinned to "the third portal" keeps following it.
+          // Re-index pins that targeted later paths.
           waveConfigs: state.draftLevel.waveConfigs.map((wave) => ({
             ...wave,
             enemies: wave.enemies.map((group) =>
@@ -613,9 +597,6 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
         pathIndex: selectedPathIndex,
         waypointIndex: selectedWaypointIndex,
       } = state.selected;
-
-      // A waypoint over water is allowed: the crossing is bridged at load
-      // (the path is elevated over the span), so the deck carries it.
 
       const nextWaypoint = tileToWaypoint(
         tile,
@@ -1197,12 +1178,7 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
   },
 }));
 
-/**
- * Per-tile primitive hover flag for the editor. `hoveredTile` is a fresh
- * object on every `setHoveredTile`, so a tile that compares its own cell
- * against a boolean selector re-renders only when the cursor crosses it
- * instead of the whole tile grid on every pointer move.
- */
+/** A tile comparing its own cell re-renders only when the cursor crosses it. */
 export const createEditorTileHoveredSelector =
   (gridX: number, gridZ: number) =>
   (state: LevelEditorStore) =>

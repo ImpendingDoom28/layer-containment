@@ -37,12 +37,12 @@ const LOGO_TRACKING = 0.42;
 const PROMPT_SIZE = 0.031;
 const PROMPT_TRACKING = 0.34;
 
-// Extrusion depth and bevel, as fractions of the letter size: enough depth for
-// the letters to read as solid slabs when the camera passes close, and a small
-// bevel so the scene lights catch their edges.
+// Extrusion depth, as a fraction of the letter size: enough depth for the
+// letters to read as solid slabs when the camera passes close. No bevel: at
+// the logo's extra-light weight the strokes are thin, and a bevel's outward
+// expansion makes neighbouring strokes within a glyph (the M's middle notch
+// above all) overlap into a doubled-stroke artifact.
 const EXTRUDE_DEPTH = 0.16;
-const BEVEL_THICKNESS = 0.02;
-const BEVEL_SIZE = 0.014;
 
 const LOGO_COLOR = "#f5f5f5";
 const LOGO_ACCENT_COLOR = "#ff7a1a";
@@ -93,10 +93,7 @@ const buildRow = (
       font,
       size,
       depth: size * EXTRUDE_DEPTH,
-      bevelEnabled: true,
-      bevelThickness: size * BEVEL_THICKNESS,
-      bevelSize: size * BEVEL_SIZE,
-      bevelSegments: 2,
+      bevelEnabled: false,
       curveSegments: 6,
     });
     // `generateShapes` already places the glyph at the origin; the geometry
@@ -170,7 +167,7 @@ export const PlanetTitleText: FC = memo(() => {
         PROMPT_TRACKING
       ),
       lineHeight: size * 1.24,
-      promptGap: size * 0.62,
+      promptGap: size * 0.18,
     };
   }, [font, planetRadius, t]);
 

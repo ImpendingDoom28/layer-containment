@@ -247,7 +247,9 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       // animated ripple (per-tile instance — disposed by the effect below, so
       // the cached shared body material must not be used here). The top face
       // sits at local y = pathYOffset/2; the swell amplitude is a small fixed
-      // world offset.
+      // world offset. The wave field is sampled in the tile's board frame (the
+      // same offset the dry regolith carries) so the swell reads as one
+      // continuous surface across the whole board instead of a per-tile patch.
       return {
         material: createWaterMaterial({
           color: getCssColorValue("scene-water"),
@@ -255,10 +257,11 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
           glow: getCssColorValue("scene-water-emissive"),
           amplitude: WATER_AMPLITUDE,
           topY: waterTopY,
+          boardSampleOffset,
         }),
         shared: false,
       };
-    }, [placementHoverKey, waterTopY, waterClock]);
+    }, [placementHoverKey, waterTopY, waterClock, boardSampleOffset]);
 
     useEffect(
       () => () => {

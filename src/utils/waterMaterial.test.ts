@@ -1,4 +1,5 @@
 import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
+import { Vector2 } from "three";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -150,21 +151,26 @@ describe("getWaterMaterial", () => {
       sampleParams.amplitude
     );
     expect(shader.uniforms["uWaterTopY"]?.value).toBe(sampleParams.topY);
+    expect(shader.uniforms["uWaterBoardSampleOffset"]?.value).toBeInstanceOf(
+      Vector2
+    );
 
     expect(shader.vertexShader).toContain("vWaterWorldPos");
+    expect(shader.vertexShader).toContain("vWaterBoardXZ");
     expect(shader.fragmentShader).toContain("uWaterTime");
     expect(shader.fragmentShader).toContain("uWaterGlow");
     expect(shader.fragmentShader).toContain("waterRipple");
-    // The ripple is sampled in the mesh's own (object) space so adjacent bodies
-    // share one wave AND the swell turns with the planet when it spins.
-    expect(shader.fragmentShader).toContain("waterRipple( vWaterWorldPos.xz )");
+    // The ripple is sampled in the tile's board frame (the varying carries the
+    // local XZ shifted by the board offset) so adjacent tiles share one wave
+    // AND the swell turns with the planet when it spins.
+    expect(shader.fragmentShader).toContain("waterRipple( vWaterBoardXZ )");
     expect(shader.fragmentShader).not.toContain("vWaterLocalPos");
     // Reflections must visibly move: roughness shimmers and the normal is
     // perturbed along the wave field's gradient (view space via viewMatrix).
     expect(shader.fragmentShader).toContain(
       "roughnessFactor = roughnessFactor * ( 0.7 + 0.6 * waterR );"
     );
-    expect(shader.fragmentShader).toContain("waterRippleGradient( vWaterWorldPos.xz )");
+    expect(shader.fragmentShader).toContain("waterRippleGradient( vWaterBoardXZ )");
     expect(shader.fragmentShader).toContain("( viewMatrix * vec4( waterWorldGrad, 0.0 ) ).xyz");
     // A height-field normal tilts against the slope (minus sign), and the
     // gradient carries the object XZ components (gz in the Z slot).
@@ -173,9 +179,13 @@ describe("getWaterMaterial", () => {
     );
     expect(shader.fragmentShader).toContain("vec3( gx, 0.0, gz )");
     // Depth: the vertex shader displaces the top surface along local Y,
-    // sampled in the mesh's own (object) XZ so adjacent tiles swell as one
-    // field AND the swell turns with the planet.
+    // sampled in the tile's board-frame XZ (local space + the board offset) so
+    // adjacent tiles swell as one field AND the swell turns with the planet.
     expect(shader.vertexShader).toContain("waterElevated( waterLocal.y )");
+    expect(shader.vertexShader).toContain("uWaterBoardSampleOffset");
+    expect(shader.vertexShader).toContain(
+      "vec2 waterObjectXZ = waterSampleXZ( waterLocal );"
+    );
     expect(shader.vertexShader).toContain("waterHeight( waterObjectXZ )");
     expect(shader.vertexShader).toContain(
       "transformed.y += uWaterAmplitude * waterHeight( waterObjectXZ ) * waterElevated( waterLocal.y );"

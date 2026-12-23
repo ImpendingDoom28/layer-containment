@@ -1,4 +1,4 @@
-import { Color, MeshStandardMaterial } from "three";
+import { Color, MeshStandardMaterial, Vector2 } from "three";
 
 /** Shared per-frame time uniform: one `{ value }` object every water material
  *  references, so a single write animates all water bodies in the scene. */
@@ -22,6 +22,15 @@ type CreateWaterMaterialParams = {
    * stays watertight.
    */
   topY: number;
+  /**
+   * The tile's flat board position (its XZ in the board frame). The wave field
+   * is sampled at this coordinate instead of the tile's own local mesh space,
+   * so every water tile of the board samples one continuous field across the
+   * whole board instead of each repeating the same tiny local patch. The
+   * board frame rides the spin group, so the swell turns WITH the planet when
+   * the menu spins it instead of sliding across the surface.
+   */
+  boardSampleOffset?: Vector2;
 };
 
 /**
@@ -81,15 +90,22 @@ float waterHeight( vec2 p ) {
 	return waves + waterFbm( vec2( p.x + drift, p.y - drift * 0.7 ) ) * 0.55;
 }`;
 
-// Vertex-side uniforms + top-face mask. Exported for the shader gate.
+// Vertex-side uniforms, top-face mask, and the board-frame sample coordinate.
+// Exported for the shader gate.
 export const WATER_VERTEX_DISPLACE_GLSL = `
 uniform float uWaterTime;
 uniform float uWaterAmplitude;
 uniform float uWaterTopY;
+uniform vec2 uWaterBoardSampleOffset;
 ${WATER_WAVE_GLSL}
 float waterElevated( float y ) {
 	// Top face plus the side top ring (within 1% of the top Y).
 	return step( uWaterTopY - 0.01, y );
+}
+// The sample coordinate of the vertex: the tile's local XZ shifted into the
+// board frame, so the field is continuous across the whole board.
+vec2 waterSampleXZ( vec3 local ) {
+	return local.xz + uWaterBoardSampleOffset;
 }`;
 
 // Fragment-side uniforms, shared wave field, and analytic gradient.
@@ -98,6 +114,7 @@ export const WATER_FRAGMENT_GLSL = `
 uniform float uWaterTime;
 uniform vec3 uWaterGlow;
 varying vec3 vWaterWorldPos;
+varying vec2 vWaterBoardXZ;
 ${WATER_WAVE_GLSL}
 // waterHeight's real peak is ~0.78 (measured, not the 0.5 a naive
 // "+ 0.5" assumes), so fold that into a ~[0, 1] ripple: at troughs the
@@ -119,10 +136,12 @@ vec3 waterRippleGradient( vec2 p ) {
 /**
  * MeshStandardMaterial with a gentle ripple in the emissive, surface tint,
  * roughness, surface normal, and — when `amplitude > 0` — the vertex
- * positions themselves. The pattern is driven by the mesh's own (object) XZ
- * coordinates (not the per-mesh UVs), so adjacent water tiles/bodies share one
- * continuous wave field instead of each pooling its own phase, and the swell
- * turns WITH the tile when the planet spins instead of sliding across it.
+ * positions themselves. The pattern is driven by the tile's board-frame XZ
+ * coordinates (its local space shifted by `boardSampleOffset`, not the
+ * per-mesh UVs), so every water tile on the board samples one continuous wave
+ * field instead of each pooling its own phase or repeating the same local
+ * patch, and the swell turns WITH the tile when the planet spins instead of
+ * sliding across it.
  *
  * The ripple reads as motion with depth: the gradient of the wave field
  * (central differences of the height field, exact for sines and FBM alike)
@@ -151,20 +170,26 @@ export const createWaterMaterial = (
     shader.uniforms["uWaterGlow"] = { value: new Color(params.glow) };
     shader.uniforms["uWaterAmplitude"] = { value: params.amplitude };
     shader.uniforms["uWaterTopY"] = { value: params.topY };
+    shader.uniforms["uWaterBoardSampleOffset"] = {
+      value: params.boardSampleOffset ?? new Vector2(0, 0),
+    };
 
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
       `#include <common>
  varying vec3 vWaterWorldPos;
+ varying vec2 vWaterBoardXZ;
 ${WATER_VERTEX_DISPLACE_GLSL}`
     );
 
     // `transformed` is the mesh's OWN (object) position. The wave field is
-    // sampled in object-space XZ (so adjacent tiles on the sphere share one
-    // continuous swell — their local frames are rotated), and the vertex is
-    // pushed along local Y, i.e. the tile's radial surface normal, so the water
-    // rises off the planet surface. Object space (not world) so the swell turns
-    // WITH the tile when the planet spins instead of sliding across it.
+    // sampled in the tile's board-frame XZ (its local space shifted by the
+    // board offset, so adjacent tiles share one continuous swell — their local
+    // frames are rotated and each tile otherwise repeats the same local patch),
+    // and the vertex is pushed along local Y, i.e. the tile's radial surface
+    // normal, so the water rises off the planet surface. The board frame (not
+    // world) so the swell turns WITH the tile when the planet spins instead of
+    // sliding across it.
     // Displacing here (right after begin_vertex) feeds the projection, the
     // object position, and the shadow position, so the swelled surface, its
     // silhouette, and its shadows stay in phase. The multiply by uWaterAmplitude
@@ -173,14 +198,15 @@ ${WATER_VERTEX_DISPLACE_GLSL}`
       "#include <begin_vertex>",
       `#include <begin_vertex>
  vec3 waterLocal = transformed;
- vec2 waterObjectXZ = waterLocal.xz;
+ vec2 waterObjectXZ = waterSampleXZ( waterLocal );
  transformed.y += uWaterAmplitude * waterHeight( waterObjectXZ ) * waterElevated( waterLocal.y );`
     );
 
     shader.vertexShader = shader.vertexShader.replace(
       "#include <project_vertex>",
       `#include <project_vertex>
- vWaterWorldPos = transformed;`
+ vWaterWorldPos = transformed;
+ vWaterBoardXZ = waterSampleXZ( waterLocal );`
     );
 
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -191,7 +217,7 @@ ${WATER_FRAGMENT_GLSL}`
 
     shader.fragmentShader = shader.fragmentShader.replace(
       "vec3 totalEmissiveRadiance = emissive;",
-      `float waterR = waterRipple( vWaterWorldPos.xz );
+      `float waterR = waterRipple( vWaterBoardXZ );
  vec3 totalEmissiveRadiance = emissive * ( 0.6 + 0.7 * waterR ) + uWaterGlow * waterR * 0.12;`
     );
 
@@ -217,7 +243,7 @@ ${WATER_FRAGMENT_GLSL}`
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
       `#include <normal_fragment_maps>
- vec3 waterWorldGrad = waterRippleGradient( vWaterWorldPos.xz );
+ vec3 waterWorldGrad = waterRippleGradient( vWaterBoardXZ );
  vec3 waterViewGrad = ( viewMatrix * vec4( waterWorldGrad, 0.0 ) ).xyz;
  normal = normalize( normal - 0.12 * waterViewGrad );`
     );
@@ -264,7 +290,16 @@ export const getWaterMaterial = (
   if (existing) {
     return existing;
   }
-  const material = createWaterMaterial({ color, time, glow, amplitude, topY });
+  const material = createWaterMaterial({
+    color,
+    time,
+    glow,
+    amplitude,
+    topY,
+    // Shared bodies carry no board offset: the cache key has no position, so a
+    // board-sampled material would leak the first position into every body.
+    boardSampleOffset: new Vector2(0, 0),
+  });
   byColor.set(key, material);
   return material;
 };

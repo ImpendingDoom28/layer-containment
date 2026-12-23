@@ -7,7 +7,7 @@ import {
   useRef,
 } from "react";
 
-import { MeshStandardMaterial, Vector3, type Group } from "three";
+import { MeshStandardMaterial, Vector2, Vector3, type Group } from "three";
 
 import {
   flatFieldToSphereSurface,
@@ -143,14 +143,18 @@ export const CanyonTile: FC<CanyonTileProps> = memo(
       // The visible surface is this tile, so it carries its own animated ripple
       // (a per-tile instance, disposed below) — a cached shared body material
       // must not be disposed here. The top face sits at local y = RIVER_TOP_Y.
+      // The wave field is sampled in the tile's board frame (the tile group's
+      // position is the board-frame XZ), so the swell reads as one continuous
+      // surface across the whole canyon instead of a per-tile patch.
       return createWaterMaterial({
         color: getCssColorValue("scene-water"),
         time: waterClock.time,
         glow: getCssColorValue("scene-water-emissive"),
         amplitude: WATER_AMPLITUDE,
         topY: RIVER_TOP_Y,
+        boardSampleOffset: new Vector2(worldX, worldZ),
       });
-    }, [isAnimatedRiver, waterClock]);
+    }, [isAnimatedRiver, waterClock, worldX, worldZ]);
 
     // The hover slab marks the placement action on the basin floor: the
     // allowed-action tint when the active tool can act on this cell, the

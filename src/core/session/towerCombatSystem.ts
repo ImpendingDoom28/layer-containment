@@ -148,6 +148,7 @@ export const createTowerCombatSystem = (
   // TurretNodeRef). Destruction of the entity is the cleanup — koota also
   // sweeps the exclusive Targeting pairs in both directions on destroy, so no
   // per-tick stale-map sweeps are needed.
+  const _muzzleLocal = new Vector3();
   const _muzzleWorld = new Vector3();
   // The tower catalog is the game config, published on the world; the cache
   // keeps the per-tick reads out of the trait store (the config is loaded once
@@ -458,23 +459,16 @@ export const createTowerCombatSystem = (
           const startWorld = _muzzleWorld;
           const muzzleNode = entity.get(TurretNodeRef);
           if (muzzleSpec && muzzleNode) {
-            // The muzzle tip in the tower's local frame (the turret node's
-            // yaw rotates the barrel, but the tip's offset from the tower's
-            // axis is fixed in the tower's frame). Map it through the same
-            // sphere projection as the targets: the projectile sim, the
-            // beam/trail pools and the fire receipt all live in the flat
-            // (unrotated) planet frame, so baking the live node's world
-            // matrix here would double-rotate the shot whenever the planet
-            // itself spins (the menu's title spin turns the tower group
-            // under a stationary camera).
-            const muzzleAlongNormal = cachedTowerHeight * muzzleSpec.y;
-            flatCombatPointToWorldPosition(
-              position.x + muzzleSpec.x,
-              position.z + muzzleSpec.z,
-              muzzleAlongNormal,
-              planetRadius,
-              startWorld
-            );
+            // The muzzle tip lives in the turret node's local frame; baking
+            // the node's live world matrix gives the exact barrel tip in the
+            // same world space the projectile sim, the beam/trail pools and
+            // the fire receipt all read. Combat only runs inside a game
+            // session, where the planet is static, so the node's transform
+            // (the footing's surface pose plus the model's fit scale) is
+            // simply the truth — no flat-space approximation needed.
+            _muzzleLocal.set(muzzleSpec.x, muzzleSpec.y, muzzleSpec.z);
+            muzzleNode.localToWorld(_muzzleLocal);
+            startWorld.copy(_muzzleLocal);
           } else {
             const emitterAlongNormal =
               grid.type === "laser"

@@ -15,6 +15,8 @@ import { i18n } from "../../core/i18n/i18n";
 import type {
   EnemyConfig,
   EnemyType,
+  EnemyUpgradeConfig,
+  EnemyUpgradeId,
   TowerConfig,
   TowerType,
 } from "../../core/types/game";
@@ -57,6 +59,16 @@ const makeEnemyConfig = (id: EnemyType, name: string): EnemyConfig =>
     size: 1,
     healthLoss: 1,
   }) as EnemyConfig;
+
+const makeUpgradeConfig = (id: EnemyUpgradeId, name: string): EnemyUpgradeConfig =>
+  ({
+    id,
+    name,
+    description: "",
+    displayRank: 1,
+    tiers: [{}, {}, {}],
+    indicatorColor: "#fff",
+  }) as EnemyUpgradeConfig;
 
 const statsWithUsage = (): RunStatsSnapshot => ({
   totalEarned: 123,
@@ -168,6 +180,24 @@ describe("HUDRunDetails", () => {
     expect(panel.textContent).toContain("×3");
   });
 
+  it("shows a spend-only tower row even without damage or kills", () => {
+    root = createRoot(container);
+    // A tower bought before it attacks (or a Relay) has spend but no damage key.
+    mountPanel({
+      totalEarned: 0,
+      totalKills: 0,
+      damageByTowerType: {},
+      spendByTowerType: { relay: 150 },
+      killsByTowerType: {},
+      upgradeStack: [],
+    });
+
+    const panel = container.querySelector('[data-testid="run-details"]')!;
+    // The relay's cost is in the aggregate spend, so its row must appear.
+    expect(panel.textContent).toContain("Relay Tower");
+    expect(panel.textContent).toContain("150");
+  });
+
   it("shows no breakdown sections when the run did nothing", () => {
     root = createRoot(container);
     mountPanel({
@@ -183,6 +213,43 @@ describe("HUDRunDetails", () => {
     // Only the summary chips remain; no tower/enemy tables.
     expect(panel.querySelector("table")).toBeNull();
     expect(panel.textContent).not.toContain("Basic Tower");
+  });
+
+  it("keeps the upgrade rows when the store resets enemyUpgrades on the way out", () => {
+    root = createRoot(container);
+    const upgradeIds: EnemyUpgradeId[] = [
+      "armored",
+      "swift",
+      "slowResistance",
+      "regenerating",
+      "reinforcements",
+      "missingOut",
+    ];
+    useGameStore.setState({
+      enemyUpgrades: Object.fromEntries(
+        upgradeIds.map((id) => [
+          id,
+          makeUpgradeConfig(id, id === "armored" ? "Armored" : id),
+        ])
+      ) as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
+    });
+
+    const stats: RunStatsSnapshot = {
+      ...statsWithUsage(),
+      upgradeStack: ["armored"],
+    };
+    mountPanel(stats);
+
+    const panel = container.querySelector('[data-testid="run-details"]')!;
+    expect(panel.textContent).toContain("Armored");
+
+    // The frozen win-screen view must survive the store resetting the config to
+    // null (which happens when the player returns to the main menu) — the
+    // picked-upgrade rows stay visible until the panel unmounts.
+    act(() => {
+      useGameStore.setState({ enemyUpgrades: null });
+    });
+    expect(panel.textContent).toContain("Armored");
   });
 
   it("renders a back button only when onBack is supplied", () => {

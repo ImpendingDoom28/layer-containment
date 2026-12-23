@@ -1,4 +1,4 @@
-import { FC, useMemo } from "react";
+import { FC, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { EnemyType, TowerType } from "../../core/types/game";
@@ -57,15 +57,25 @@ export const HUDRunDetails: FC<RunDetailsProps> = ({
   const { t } = useTranslation();
   const enemyUpgrades = useGameStore(enemyUpgradesSelector);
 
+  // The frozen win-screen view must keep its upgrade definitions even after the
+  // store resets `enemyUpgrades` to null on the way back to the main menu, so
+  // remember the last valid definitions until this panel unmounts. The live
+  // game-menu view always sees the current config.
+  const lastKnownUpgrades = useRef(enemyUpgrades);
+  if (enemyUpgrades) {
+    lastKnownUpgrades.current = enemyUpgrades;
+  }
+  const resolvedUpgrades = enemyUpgrades ?? lastKnownUpgrades.current;
+
   const upgradeEntries = useMemo(() => {
-    if (!enemyUpgrades) return [];
+    if (!resolvedUpgrades) return [];
     return getUniqueUpgradeIdsInStackOrder(stats.upgradeStack)
       .map((upgradeId) => ({
-        upgrade: enemyUpgrades[upgradeId],
+        upgrade: resolvedUpgrades[upgradeId],
         stackTier: getStackTierForEnemy(upgradeId, stats.upgradeStack),
       }))
       .filter((entry) => entry.upgrade !== undefined);
-  }, [enemyUpgrades, stats.upgradeStack]);
+  }, [resolvedUpgrades, stats.upgradeStack]);
 
   // Aggregate kills per enemy type across every tower, for the "kills by
   // enemy" breakdown the win screen's compact table does not show.
@@ -82,20 +92,26 @@ export const HUDRunDetails: FC<RunDetailsProps> = ({
 
   // Tower rows ordered by kills (most active first); enemy rows by kills too,
   // so the "additional data" reads as a ranked list without needing the config.
-  const activeTowerTypes = useMemo(
-    () =>
-      (Object.keys(stats.damageByTowerType) as TowerType[])
-        .filter(
-          (towerType) =>
-            (stats.damageByTowerType[towerType] ?? 0) > 0 ||
-            (stats.spendByTowerType[towerType] ?? 0) > 0 ||
-            getTowerKills(stats, towerType) > 0
-        )
-        .sort(
-          (a, b) => getTowerKills(stats, b) - getTowerKills(stats, a)
-        ),
-    [stats]
-  );
+  // Enumerate the union of the damage, spend, and kill-map keys: a tower bought
+  // before it attacks (or a Relay tower) has spend but no damage key, and its
+  // cost is already in the aggregate spend, so it must still get a row.
+  const activeTowerTypes = useMemo(() => {
+    const towerTypeKeys = new Set<TowerType>([
+      ...Object.keys(stats.damageByTowerType),
+      ...Object.keys(stats.spendByTowerType),
+      ...Object.keys(stats.killsByTowerType),
+    ] as TowerType[]);
+    return [...towerTypeKeys]
+      .filter(
+        (towerType) =>
+          (stats.damageByTowerType[towerType] ?? 0) > 0 ||
+          (stats.spendByTowerType[towerType] ?? 0) > 0 ||
+          getTowerKills(stats, towerType) > 0
+      )
+      .sort(
+        (a, b) => getTowerKills(stats, b) - getTowerKills(stats, a)
+      );
+  }, [stats]);
 
   const activeEnemyTypes = useMemo(
     () =>

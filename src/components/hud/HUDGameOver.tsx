@@ -96,9 +96,15 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
         quests: questConfigs,
         counters: questCounters,
       });
+      // Reset the details toggle only when a new end-of-run view opens, not on
+      // every snapshot refresh — a fresh `stats` object from an unrelated
+      // parent update (e.g. a page-visibility change) must not collapse an
+      // open details view mid-exit.
+      if (!hasOpened) {
+        setShowDetails(false);
+      }
       setHasOpened(true);
       setClosing(false);
-      setShowDetails(false);
     } else if (hasOpened) {
       setClosing(true);
     }

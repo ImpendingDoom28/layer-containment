@@ -218,10 +218,6 @@ export const HUDMainMenu: FC<HUDMainMenuProps> = memo(
               onCloseProfiles();
               setShowLevelPicker(true);
             }}
-            onCreated={() => {
-              onCloseProfiles();
-              setShowLevelPicker(true);
-            }}
           />
         )}
         {activeView === "levelPicker" && (

@@ -88,10 +88,7 @@ const ruValues = {
     difficultyEasyDescription: "Сюжетный режим — наслаждайтесь путём, без давления.",
     difficultyNormalDescription: "Стандартное испытание — задуманный опыт.",
     difficultyHardDescription: "Для ветеранов — жёсткая экономика, усиленные враги.",
-    profiles: "Профили",
-    profilesScreenDescription:
-      "Выберите слот сохранения, чтобы играть, или начните новый. Каждый профиль хранит свой прогресс и сложность.",
-    profileNew: "Новый профиль",
+    selectProfile: "Выбор профиля",
     profileEmpty: "Пустой слот",
     profileDelete: "Удалить профиль",
     profileDeleteConfirmTitle: "Удалить профиль?",

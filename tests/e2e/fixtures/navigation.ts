@@ -41,10 +41,10 @@ export const onOpenGame = async (
   }
   await onOpenMainMenu(page);
   await page.getByRole("button", { name: "Play" }).click();
-  // Play opens the profile (save slot) screen first; create a profile (which
-  // picks its difficulty) to continue into the sector list.
+  // Play opens the profile (save slot) screen first; press the first empty
+  // slot (which picks its difficulty) to continue into the sector list.
   await expect(page.getByTestId("profile-screen")).toBeVisible();
-  await page.getByTestId("profile-new").click();
+  await page.getByTestId("profile-slot-0").click();
   await expect(page.getByTestId("profile-create-form")).toBeVisible();
   await page.getByTestId("profile-create-continue").click();
   await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
@@ -65,7 +65,7 @@ export const onOpenGameOnFirstRun = async (page: Page) => {
   await onOpenMainMenu(page);
   await page.getByRole("button", { name: "Play" }).click();
   await expect(page.getByTestId("profile-screen")).toBeVisible();
-  await page.getByTestId("profile-new").click();
+  await page.getByTestId("profile-slot-0").click();
   await expect(page.getByTestId("profile-create-form")).toBeVisible();
   await page.getByTestId("profile-create-continue").click();
   await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();

@@ -78,10 +78,7 @@ export const en = {
     difficultyEasyDescription: "Story mode — enjoy the journey, no pressure.",
     difficultyNormalDescription: "Standard challenge — the intended experience.",
     difficultyHardDescription: "For veterans — tighter economy, tougher enemies.",
-    profiles: "Profiles",
-    profilesScreenDescription:
-      "Choose a save slot to play, or start a new one. Each profile keeps its own progress and difficulty.",
-    profileNew: "New Profile",
+    selectProfile: "Select Profile",
     profileEmpty: "Empty slot",
     profileDelete: "Delete profile",
     profileDeleteConfirmTitle: "Delete profile?",

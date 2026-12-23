@@ -94,6 +94,7 @@ const COLOR_VARIANTS = {
   HeartPulse: ["green", "yellow", "red"],
   Keyboard: ["primary"],
   Pencil: ["muted"],
+  Plus: ["muted"],
   Radar: ["primary70"],
   Radio: ["primary", "primary70"],
   Rocket: ["primary70"],

@@ -1,4 +1,4 @@
-import { FC, useState } from "react";
+import { type FC, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../ui/Icon";
@@ -6,10 +6,10 @@ import { UIButton } from "../../ui/buttons/UIButton";
 import {
   UICard,
   UICardContent,
-  UICardDescription,
   UICardHeader,
   UICardTitle,
 } from "../../ui/UICard";
+import { UICardButton } from "../../ui/UICardButton";
 import { UIConfirmModal } from "../../ui/UIConfirmModal";
 import { UITypography } from "../../ui/UITypography";
 import {
@@ -24,7 +24,6 @@ import {
   slotsSelector,
   useSaveStore,
 } from "../../../core/stores/useSaveStore";
-import { cn } from "../../ui/lib/twUtils";
 
 const DIFFICULTY_LABEL_KEYS = {
   easy: "menu.difficultyEasy",
@@ -32,27 +31,28 @@ const DIFFICULTY_LABEL_KEYS = {
   hard: "menu.difficultyHard",
 } as const satisfies Record<DifficultyId, string>;
 
-const NEW_PROFILE_DIFFICULTY_KEY = "menu.profileDifficultyTitle";
+const DIFFICULTY_DESCRIPTION_KEYS = {
+  easy: "menu.difficultyEasyDescription",
+  normal: "menu.difficultyNormalDescription",
+  hard: "menu.difficultyHardDescription",
+} as const satisfies Record<DifficultyId, string>;
 
 type HUDProfileScreenProps = {
   onBack: () => void;
-  /** Called after an existing slot is selected, ready to open the sector list. */
+  /** Called after a slot (existing or newly created) is selected. */
   onContinue: () => void;
-  /** Called after a new profile is created (difficulty already chosen). */
-  onCreated: () => void;
 };
 
 /**
  * The profile (save slot) screen shown between the main menu and the sector
- * list: four slots, each either empty or holding a playthrough. Selecting a
- * filled slot continues into the sector list; pressing an empty slot opens the
- * difficulty chooser and creates the profile on continue. Deleting a slot asks
- * for confirmation first.
+ * list: four full-width slots, each either empty or holding a playthrough.
+ * Pressing a filled slot continues into the sector list; pressing an empty
+ * slot opens the difficulty chooser and creates the profile on continue.
+ * Deleting a slot asks for confirmation first.
  */
 export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
   onBack,
   onContinue,
-  onCreated,
 }) => {
   const { t } = useTranslation();
   const slots = useSaveStore(slotsSelector);
@@ -68,21 +68,24 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
     null
   );
 
-  const onCreate = (index: number) => {
-    setPendingSlot(index);
-    setNewDifficulty("normal");
+  const onSlotPress = (index: number) => {
+    if (pendingSlot !== null) return;
+    const slot = slots[index];
+    if (slot === null) {
+      // Empty slot: open the difficulty chooser to create it.
+      setPendingSlot(index);
+      setNewDifficulty("normal");
+      return;
+    }
+    selectSlot(index);
+    onContinue();
   };
 
   const onCreateContinue = () => {
     if (pendingSlot === null) return;
     const created = createProfile(newDifficulty);
     setPendingSlot(null);
-    if (created !== -1) onCreated();
-  };
-
-  const onSelectFilled = (index: number) => {
-    selectSlot(index);
-    onContinue();
+    if (created !== -1) onContinue();
   };
 
   const onConfirmDelete = () => {
@@ -91,44 +94,39 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
     setConfirmDeleteSlot(null);
   };
 
-  const allFull = slots.every((slot) => slot !== null);
-
   return (
-    <UICard className="h-full w-full bg-transparent" data-testid="profile-screen">
+    <UICard
+      className="h-full w-full bg-transparent"
+      data-testid="profile-screen"
+    >
       <UICardHeader>
         <UICardTitle>
           <UIButton onClick={onBack} variant="ghost" size="icon">
             <Icon name="ArrowLeft" />
           </UIButton>
-          <UITypography variant="h4">{t("menu.profiles")}</UITypography>
+          <UITypography variant="h4">{t("menu.selectProfile")}</UITypography>
         </UICardTitle>
-        <UICardDescription>{t("menu.profilesScreenDescription")}</UICardDescription>
       </UICardHeader>
-      <UICardContent className="min-h-0 flex-1 flex flex-col gap-4 overflow-y-auto">
-        <div className="grid grid-cols-2 gap-3">
-          {slots.map((slot, index) => {
-            const filled = slot !== null;
-            const isActive = index === activeSlot;
-            return (
-              <div
-                key={index}
-                data-testid={`profile-slot-${index}`}
-                className={cn(
-                  "relative flex flex-col gap-2 rounded-xl border p-3 transition-all duration-300",
-                  filled
-                    ? "border-border/60 bg-card/90 hover:border-primary/35 hover:bg-muted/40"
-                    : "border-dashed border-border/40 bg-card/40",
-                  isActive && "border-primary/60 ring-1 ring-primary/35"
-                )}
-              >
-                <button
-                  type="button"
-                  data-testid={`profile-slot-select-${index}`}
-                  disabled={pendingSlot !== null || !filled}
-                  onClick={() => filled && onSelectFilled(index)}
-                  className="flex flex-1 flex-col gap-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-default"
-                >
-                  <div className="flex items-center gap-2">
+      <UICardContent className="min-h-0 flex-1 flex flex-col gap-3 overflow-y-auto">
+        {slots.map((slot, index) => {
+          const filled = slot !== null;
+          const isActive = index === activeSlot;
+          return (
+            <div key={index} className="relative">
+              <UICardButton
+                testId={`profile-slot-${index}`}
+                animationDelayMs={index * 70}
+                onClick={() => onSlotPress(index)}
+                icon={
+                  <Icon
+                    name={filled ? "Radio" : "Plus"}
+                    color={isActive ? "primary" : filled ? "primary" : "muted"}
+                    size={16}
+                    className="shrink-0"
+                  />
+                }
+                title={
+                  <>
                     <UITypography variant="medium" className="tracking-wide">
                       {index + 1}.{" "}
                       {filled
@@ -138,44 +136,36 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                     {isActive && (
                       <Icon name="Check" color="primary" size={14} className="shrink-0" />
                     )}
-                  </div>
-                  {filled && (
-                    <UICardDescription className="p-0">
-                      {t("menu.profileBeatenCount", {
-                        count: slot.beatenLevelIndex + 1,
-                      })}
-                    </UICardDescription>
-                  )}
-                </button>
-                {filled && (
-                  <div className="flex items-center gap-1 self-end">
-                    <UIButton
-                      data-testid={`profile-slot-delete-${index}`}
-                      onClick={() => setConfirmDeleteSlot(index)}
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={t("menu.profileDelete")}
-                    >
-                      <Icon name="Trash2" color="destructive" size={14} />
-                    </UIButton>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {!allFull && pendingSlot === null && (
-          <UIButton
-            data-testid="profile-new"
-            onClick={() => onCreate(slots.findIndex((slot) => slot === null))}
-            variant="outline"
-            className="w-full justify-center"
-          >
-            <Icon name="Plus" size={16} />
-            {t("menu.profileNew")}
-          </UIButton>
-        )}
+                  </>
+                }
+                descriptions={
+                  filled
+                    ? [
+                        t("menu.profileBeatenCount", {
+                          count: slot.beatenLevelIndex + 1,
+                        }),
+                      ]
+                    : []
+                }
+              />
+              {filled && (
+                <UIButton
+                  data-testid={`profile-slot-delete-${index}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setConfirmDeleteSlot(index);
+                  }}
+                  variant="ghost"
+                  size="icon-xs"
+                  className="absolute right-2 top-1/2 -translate-y-1/2"
+                  aria-label={t("menu.profileDelete")}
+                >
+                  <Icon name="Trash2" color="destructive" size={14} />
+                </UIButton>
+              )}
+            </div>
+          );
+        })}
 
         {pendingSlot !== null && (
           <div
@@ -183,40 +173,37 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
             className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/5 p-3"
           >
             <UITypography variant="medium" className="tracking-wide">
-              {t(NEW_PROFILE_DIFFICULTY_KEY)}
+              {t("menu.profileDifficultyTitle")}
             </UITypography>
             <div
               role="radiogroup"
               aria-label={t("menu.difficulty")}
               className="flex flex-col gap-2"
             >
-              {DIFFICULTY_IDS.map((id) => {
+              {DIFFICULTY_IDS.map((id, index) => {
                 const active = id === newDifficulty;
                 return (
-                  <button
+                  <UICardButton
                     key={id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    data-testid={`profile-difficulty-option-${id}`}
+                    testId={`profile-difficulty-option-${id}`}
+                    animationDelayMs={index * 70}
                     onClick={() => setNewDifficulty(id)}
-                    className={cn(
-                      "flex items-center gap-2 rounded-lg border p-2 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
-                      active
-                        ? "border-primary/60 bg-primary/10 ring-1 ring-primary/35"
-                        : "border-border/60 bg-card/90 hover:border-primary/35 hover:bg-muted/40"
-                    )}
-                  >
-                    <Icon
-                      name={active ? "Check" : "ChevronRight"}
-                      color={active ? "primary" : "muted"}
-                      size={14}
-                      className="shrink-0"
-                    />
-                    <UITypography variant="small" className="tracking-wide">
-                      {t(DIFFICULTY_LABEL_KEYS[id])}
-                    </UITypography>
-                  </button>
+                    selected={active}
+                    icon={
+                      <Icon
+                        name={active ? "Check" : "ChevronRight"}
+                        color={active ? "primary" : "muted"}
+                        size={16}
+                        className="shrink-0"
+                      />
+                    }
+                    title={
+                      <UITypography variant="medium" className="tracking-wide">
+                        {t(DIFFICULTY_LABEL_KEYS[id])}
+                      </UITypography>
+                    }
+                    descriptions={[t(DIFFICULTY_DESCRIPTION_KEYS[id])]}
+                  />
                 );
               })}
             </div>

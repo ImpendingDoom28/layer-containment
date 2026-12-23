@@ -1,4 +1,4 @@
-import { FC, useEffect, useState } from "react";
+import { type FC, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../ui/Icon";
@@ -23,9 +23,9 @@ import {
   UICardHeader,
   UICardTitle,
 } from "../../ui/UICard";
+import { UICardButton } from "../../ui/UICardButton";
 import { UITypography } from "../../ui/UITypography";
 import { LevelPreviewSvg } from "./LevelPreviewSvg";
-import { cn } from "../../ui/lib/twUtils";
 
 type LevelPickerEntry = {
   id: PlayableLevelId;
@@ -106,75 +106,61 @@ export const HUDLevelPicker: FC<HUDLevelPickerProps> = ({
           const description = data.description.trim();
           const unlocked = isLevelUnlocked(index);
 
+          const descriptions: ReactNode[] = [];
+          if (unlocked && description) {
+            descriptions.push(
+              <span className="line-clamp-2">{description}</span>
+            );
+          }
+          if (unlocked) {
+            descriptions.push(
+              t("menu.waves", { count: data.waveConfigs.length })
+            );
+          }
+
           return (
-            <button
+            <UICardButton
               key={id}
-              type="button"
-              data-testid={`level-picker-${id}`}
+              testId={`level-picker-${id}`}
               disabled={!unlocked}
-              aria-disabled={!unlocked}
-              aria-label={unlocked ? undefined : `${title}, ${t("menu.levelLocked")}`}
+              disabledLabel={`${title}, ${t("menu.levelLocked")}`}
+              animationDelayMs={index * 70}
               onClick={() => onSelectLevel(id, data.startingHealth)}
-              className={cn(
-                "text-left transition-all duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
-                "rounded-xl",
-                !unlocked && "cursor-not-allowed opacity-60 grayscale"
-              )}
-              style={{
-                animationDelay: `${index * 70}ms`,
-              }}
+              icon={
+                <div className="relative size-[4.5rem] shrink-0 overflow-hidden rounded-md bg-muted/20 ring-1 ring-border/30">
+                  <LevelPreviewSvg
+                    pathWaypoints={data.pathWaypoints}
+                    buildings={data.buildings}
+                    gridSize={data.gridSize}
+                    tileSize={tileSize}
+                    className={unlocked ? "opacity-95" : "opacity-40"}
+                  />
+                  {!unlocked && (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <Icon name="Lock" color="muted" size={24} />
+                    </div>
+                  )}
+                </div>
+              }
+              title={
+                <>
+                  <Icon
+                    name={unlocked ? "Radio" : "Lock"}
+                    color={unlocked ? "primary" : "muted"}
+                    size={16}
+                    className="shrink-0"
+                  />
+                  <UITypography
+                    variant="medium"
+                    className="tracking-wide truncate"
+                  >
+                    {title}
+                  </UITypography>
+                </>
+              }
+              descriptions={descriptions}
             >
-              <UICard
-                className={cn(
-                  "overflow-hidden border-border/60 bg-card/90 ring-1 ring-border/40",
-                  unlocked &&
-                    "transition-transform duration-300 hover:ring-primary/35 hover:translate-x-0.5"
-                )}
-              >
-                <UICardContent className="flex flex-row items-center gap-3 p-3">
-                  <div className="relative size-[4.5rem] shrink-0 overflow-hidden rounded-md bg-muted/20 ring-1 ring-border/30">
-                    <LevelPreviewSvg
-                      pathWaypoints={data.pathWaypoints}
-                      buildings={data.buildings}
-                      gridSize={data.gridSize}
-                      tileSize={tileSize}
-                      className={unlocked ? "opacity-95" : "opacity-40"}
-                    />
-                    {!unlocked && (
-                      <div className="absolute inset-0 flex items-center justify-center">
-                        <Icon name="Lock" color="muted" size={24} />
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <UICardTitle className="flex items-center gap-2 p-0">
-                      <Icon
-                        name={unlocked ? "Radio" : "Lock"}
-                        color={unlocked ? "primary" : "muted"}
-                        size={16}
-                        className="shrink-0"
-                      />
-                      <UITypography
-                        variant="medium"
-                        className="tracking-wide truncate"
-                      >
-                        {title}
-                      </UITypography>
-                    </UICardTitle>
-                    {unlocked && description ? (
-                      <UICardDescription className="p-0 line-clamp-2">
-                        {description}
-                      </UICardDescription>
-                    ) : null}
-                    {unlocked && (
-                      <UICardDescription className="p-0">
-                        {t("menu.waves", { count: data.waveConfigs.length })}
-                      </UICardDescription>
-                    )}
-                  </div>
-                </UICardContent>
-              </UICard>
-            </button>
+            </UICardButton>
           );
         })}
       </UICardContent>

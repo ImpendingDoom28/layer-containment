@@ -33,7 +33,7 @@ const readActiveDifficulty = async (page: Page) => {
 const createProfile = async (page: Page, difficulty: string) => {
   await page.getByRole("button", { name: "Play" }).click();
   await expect(page.getByTestId("profile-screen")).toBeVisible();
-  await page.getByTestId("profile-new").click();
+  await page.getByTestId("profile-slot-0").click();
   await expect(page.getByTestId("profile-create-form")).toBeVisible();
   await page.getByTestId(`profile-difficulty-option-${difficulty}`).click();
   await page.getByTestId("profile-create-continue").click();
@@ -77,8 +77,8 @@ test("creating a profile picks the difficulty and continues to the level picker"
   const screen = page.getByTestId("profile-screen");
   await expect(screen).toBeVisible();
 
-  // The first slot is empty; the create form shows a difficulty chooser.
-  await page.getByTestId("profile-new").click();
+  // The first slot is empty; pressing it opens the difficulty chooser.
+  await page.getByTestId("profile-slot-0").click();
   const form = page.getByTestId("profile-create-form");
   await expect(form).toBeVisible();
   await expect(page.getByTestId("profile-difficulty-option-normal")).toHaveAttribute(
@@ -118,8 +118,7 @@ test("an existing profile can be selected and its difficulty persists", async ({
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
   await page.getByRole("button", { name: "Play" }).click();
   await expect(page.getByTestId("profile-screen")).toBeVisible();
-  await expect(page.getByTestId("profile-slot-select-0")).toBeEnabled();
-  await page.getByTestId("profile-slot-select-0").click();
+  await page.getByTestId("profile-slot-0").click();
   await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
 
   await expect

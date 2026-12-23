@@ -42,7 +42,10 @@ import {
   type LineOfSightObstacle,
 } from "../../utils/mathUtils";
 import { getPositionAlongMultiplePaths } from "../../utils/pathUtils";
-import { flatCombatPointToWorldPosition } from "../../utils/planetSurfaceMapping";
+import {
+  flatCombatFrameToWorldPosition,
+  flatCombatPointToWorldPosition,
+} from "../../utils/planetSurfaceMapping";
 import { isTargetStale, pickTowerTarget } from "../../utils/towerTargeting";
 import { towerActions } from "../ecs/actions/towerActions";
 import { IsLevel } from "../ecs/traits/level";
@@ -459,16 +462,20 @@ export const createTowerCombatSystem = (
           const startWorld = _muzzleWorld;
           const muzzleNode = entity.get(TurretNodeRef);
           if (muzzleSpec && muzzleNode) {
-            // The muzzle tip lives in the turret node's local frame; baking
-            // the node's live world matrix gives the exact barrel tip in the
-            // same world space the projectile sim, the beam/trail pools and
-            // the fire receipt all read. Combat only runs inside a game
-            // session, where the planet is static, so the node's transform
-            // (the footing's surface pose plus the model's fit scale) is
-            // simply the truth — no flat-space approximation needed.
+            // The muzzle tip lives in the turret node's local frame; baking it
+            // through the node's world matrix gives the exact barrel tip — the
+            // footing's surface pose, the mirrored aim yaw and the model's fit
+            // scale, all live. The bake must stay in the same flat planet frame
+            // as the targets: the menu's `PlanetSpin` group rotates the whole
+            // planet (and the projectile/beam pools inside it), so a spin-baked
+            // point would be rotated a second time in the view and the shot
+            // would leave the barrel tip at a stale angle.
             _muzzleLocal.set(muzzleSpec.x, muzzleSpec.y, muzzleSpec.z);
-            muzzleNode.localToWorld(_muzzleLocal);
-            startWorld.copy(_muzzleLocal);
+            flatCombatFrameToWorldPosition(
+              _muzzleLocal,
+              muzzleNode,
+              startWorld
+            );
           } else {
             const emitterAlongNormal =
               grid.type === "laser"

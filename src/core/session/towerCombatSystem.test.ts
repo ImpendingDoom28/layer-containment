@@ -512,6 +512,44 @@ describe("createTowerCombatSystem turret aim", () => {
     expect(shot.startZ).toBeCloseTo(expected.z, 5);
   });
 
+  it("cancels the menu planet-spin rotation when baking the muzzle tip", () => {
+    // The menu ticks combat with ambient towers inside the `PlanetSpin`
+    // group, whose spin is re-applied by the view when the pools render — a
+    // spin-baked muzzle would leave the barrel tip at a stale angle. The
+    // bake must strip the spin and stay in the flat planet frame.
+    const spin = new Object3D();
+    spin.name = "planet-spin";
+    spin.rotation.y = 0.7;
+    const node = registerTurretNode();
+    spin.add(node);
+    node.position.set(3, 7, -2);
+    node.rotation.y = Math.PI / 3;
+    spin.updateMatrixWorld(true);
+    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
+
+    // Let the barrel swing onto the target first (the fire gate holds off
+    // until the aim settles), then fire.
+    tick(0.5);
+    tick(1);
+    expect(shots()).toHaveLength(1);
+
+    const muzzle = basicConfig.muzzle.muzzle!;
+    const shot = shots()[0];
+    // Same tip as without the spin group: the footing pose and the mirrored
+    // aim yaw, with the spin cancelled out.
+    const yaw = node.rotation.y;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const expected = {
+      x: cos * muzzle.x + sin * muzzle.z + 3,
+      y: muzzle.y + 7,
+      z: -sin * muzzle.x + cos * muzzle.z - 2,
+    };
+    expect(shot.startX).toBeCloseTo(expected.x, 5);
+    expect(shot.startY).toBeCloseTo(expected.y, 5);
+    expect(shot.startZ).toBeCloseTo(expected.z, 5);
+  });
+
   it("falls back to the tower-centre emitter while the turret node is missing", () => {
     // No `registerTurretNode` call: the model is still "loading", so the shot
     // leaves the old centre emitter (surface + 0.7 * normal), not the barrel.

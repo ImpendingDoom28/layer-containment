@@ -1,4 +1,4 @@
-import { Matrix4, Quaternion, Vector3 } from "three";
+import { Matrix4, Object3D, Quaternion, Vector3 } from "three";
 
 import { tileToWorldCoordinate } from "./levelEditor";
 
@@ -95,6 +95,34 @@ export const flatCombatPointToWorldPosition = (
   );
   const result = out ?? new Vector3();
   return result.copy(surfacePoint).addScaledVector(normal, offsetAlongNormal);
+};
+
+// Cancelling the menu planet-spin ancestor: the projectile/beam pools render
+// inside the same `PlanetSpin` group, so a combat-space point baked with the
+// group's rotation applied would receive it a second time in the view and the
+// shot would leave the barrel tip at a stale angle. The spin lives only on the
+// `planet-spin` group's rotation; everything below it (footing pose, aim yaw,
+// fit scale) belongs to the flat frame, so the local-matrix chain is composed
+// from the node up to — but not including — the spin group. The chain is built
+// from the nodes' local matrices rather than their `matrixWorld`: the menu
+// freezes the planet subtree and copies the spin onto the group's quaternion,
+// and the sim writes the aim yaw onto the turret node right before firing, so
+// the node's local matrix is recomposed here while the frozen ancestors'
+// matrices were re-baked by `freezeSubtree` this frame.
+export const flatCombatFrameToWorldPosition = (
+  local: Vector3,
+  node: Object3D,
+  out?: Vector3
+): Vector3 => {
+  const result = out ?? new Vector3();
+  node.updateMatrix();
+  result.copy(local);
+  let current: Object3D | null = node;
+  while (current && current.name !== "planet-spin") {
+    result.applyMatrix4(current.matrix);
+    current = current.parent;
+  }
+  return result;
 };
 
 // The board's tiles sit tangent to the analytic (true) sphere, but the ground

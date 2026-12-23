@@ -94,12 +94,6 @@ export const MainMenuScene: FC = () => {
 
       <Skybox />
       <Light />
-      {/* The atmosphere shell: the scene's green horizon aura, attached to the
-          planet instead of the camera — clear air in front, haze toward the
-          horizon (see PlanetAtmosphere). It is a rotationally symmetric shell
-          (its haze reads off the view ray, not the surface), so it stays outside
-          the spin group. */}
-      <PlanetAtmosphere />
       {/* The title text as real 3D geometry: the DOM logo hands over to this
           plane once the flight starts, and the camera flies through it (see
           PlanetTitleText). It disposes itself after the flight lands. */}
@@ -111,9 +105,10 @@ export const MainMenuScene: FC = () => {
           lifetime — under the stationary title camera AND under the orbiting
           menu rig — so the surface and the deployed towers read as rotating
           (the stars and space stay still — see `MainMenuCamera`). The ground
-          sphere, the energy-vein shell and the board content all live in this
-          group and turn together; the title text and the atmosphere shell are
-          deliberately OUTSIDE it. */}
+          sphere, the energy-vein shell, the atmosphere shell and the board
+          content all live in this group and turn together; the title text is
+          deliberately OUTSIDE it (it is camera-facing scenery, not part of
+          the planet). */}
       <PlanetSpin>
         <Ground />
         {/* The menu's planet ring carries the same living energy veins as the
@@ -121,6 +116,14 @@ export const MainMenuScene: FC = () => {
             alive. The veins turn with the ground so the crack network the
             pulses light stays aligned with the surface as it rotates. */}
         <PlanetVeins />
+        {/* The atmosphere shell: the scene's green horizon aura, attached to
+            the planet instead of the camera — clear air in front, haze toward
+            the horizon (see PlanetAtmosphere). It lives inside the spin group
+            so the shell rides the planet's transform like the rest of the
+            planet (its haze is rotationally symmetric, so the spin does not
+            change how it reads, but the attachment keeps it part of the
+            planet). */}
+        <PlanetAtmosphere />
 
         {pathWaypoints.map((_, index) => (
           <Path key={index} pathIndex={index} />

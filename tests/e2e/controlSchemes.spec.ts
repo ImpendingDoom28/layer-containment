@@ -125,7 +125,9 @@ test("shows the on-screen D-pad on mobile with the mobile scheme", async ({
 const openInGameSettings = async (page: Page) => {
   await page.getByTestId("mobile-menu-button").click();
   await expect(page.getByRole("heading", { name: "Game Menu" })).toBeVisible();
-  await page.getByRole("button", { name: "Settings" }).click();
+  // Exact match: the game menu also has a "Settings overview" row, so a loose
+  // "Settings" name would resolve to two buttons.
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.getByText("Controls")).toBeVisible();
 };
 

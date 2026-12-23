@@ -41,9 +41,11 @@ import { EnemyModelPreview } from "./EnemyModelPreview";
 import { TowerModelPreview } from "./TowerModelPreview";
 
 // The square 3D preview box that replaces the old colored icon circle in the
-// card header (tower shop uses its own box; this one sits in the header).
+// card header (tower shop uses its own box; this one sits in the header). The
+// mid-gray backdrop keeps the undiscovered silhouette (a dark flat material)
+// clearly readable against the near-black card.
 const PREVIEW_BOX_CLASSES =
-  "relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-muted/60 ring-1 ring-border/50";
+  "relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-gray-500 ring-1 ring-border/50";
 
 type AlmanacTab = "enemies" | "towers" | "upgrades";
 

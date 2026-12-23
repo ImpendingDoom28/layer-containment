@@ -45,7 +45,7 @@ import { TowerModelPreview } from "./TowerModelPreview";
 // mid-gray backdrop keeps the undiscovered silhouette (a dark flat material)
 // clearly readable against the near-black card.
 const PREVIEW_BOX_CLASSES =
-  "relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-gray-500 ring-1 ring-border/50";
+  "h-16 w-16 shrink-0 overflow-hidden rounded-md bg-gray-500 ring-1 ring-border/50 absolute";
 
 type AlmanacTab = "enemies" | "towers" | "upgrades";
 
@@ -108,10 +108,7 @@ const AlmanacStatRow: FC<AlmanacStatRowProps> = ({
 }) => (
   <div className="flex min-w-0 items-center gap-1.5">
     <Icon name={icon} color={iconColor} size={12} className="shrink-0" />
-    <UITypography
-      variant="small"
-      className="shrink-0 text-muted-foreground"
-    >
+    <UITypography variant="small" className="shrink-0 text-muted-foreground">
       {label}:
     </UITypography>
     <UITypography
@@ -139,19 +136,22 @@ const AlmanacEnemyCard: FC<AlmanacEnemyCardProps> = ({
     <UICard
       className={`relative ${
         isDiscovered
-          ? "ring-1 ring-primary/30"
+          ? "ring-1 ring-primary/30 gap-8"
           : "ring-1 ring-muted-foreground/20 italic"
       }`}
     >
       <UICardHeader
-        className={`py-2! has-data-[slot=card-action]:grid-cols-[auto_1fr_auto] grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border ${
+        className={`py-4! pb-0! has-data-[slot=card-action]:grid-cols-[auto_1fr_auto] grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border ${
           !isDiscovered ? "text-muted-foreground" : ""
         }`}
       >
         <div className={PREVIEW_BOX_CLASSES}>
-          <EnemyModelPreview type={enemyConfig.id} isDiscovered={isDiscovered} />
+          <EnemyModelPreview
+            type={enemyConfig.id}
+            isDiscovered={isDiscovered}
+          />
         </div>
-        <UICardTitle>
+        <UICardTitle className="ml-18">
           <UITypography variant="medium">
             {isDiscovered
               ? t(`enemies.${enemyConfig.id}.name`)
@@ -207,7 +207,7 @@ const AlmanacEnemyCard: FC<AlmanacEnemyCardProps> = ({
             </div>
           </>
         ) : (
-          <div className="flex flex-col items-center justify-center py-4 text-center">
+          <div className="flex flex-col items-center justify-center text-center">
             <div className="mb-2 text-2xl opacity-30">👁️‍🗨️</div>
             <UITypography
               variant="small"
@@ -356,9 +356,7 @@ type AlmanacUpgradeCardProps = {
   upgradeConfig: EnemyUpgradeConfig;
 };
 
-const AlmanacUpgradeCard: FC<AlmanacUpgradeCardProps> = ({
-  upgradeConfig,
-}) => {
+const AlmanacUpgradeCard: FC<AlmanacUpgradeCardProps> = ({ upgradeConfig }) => {
   const { t } = useTranslation();
   const upgradeIcon = ALMANAC_UPGRADE_ICONS[upgradeConfig.id];
 
@@ -413,7 +411,9 @@ export const HUDAlmanac: FC<HUDAlmanacProps> = ({ onBack }) => {
   const enemyUpgrades = useGameStore(enemyUpgradesSelector);
   const discoveredEnemies = useAlmanacStore(discoveredEnemiesSelector);
   const [activeTab, setActiveTab] = useState<AlmanacTab>("enemies");
-  const tabRefs = useRef<Partial<Record<AlmanacTab, HTMLButtonElement | null>>>({});
+  const tabRefs = useRef<Partial<Record<AlmanacTab, HTMLButtonElement | null>>>(
+    {}
+  );
   const tabIds = {
     enemies: "almanac-tab-enemies",
     towers: "almanac-tab-towers",
@@ -422,23 +422,17 @@ export const HUDAlmanac: FC<HUDAlmanacProps> = ({ onBack }) => {
   const panelId = "almanac-tabpanel";
 
   const enemyEntries = (
-    enemyTypes
-      ? (Object.entries(enemyTypes) as [EnemyType, EnemyConfig][])
-      : []
+    enemyTypes ? (Object.entries(enemyTypes) as [EnemyType, EnemyConfig][]) : []
   ).sort((a, b) => a[0].localeCompare(b[0]));
   const towerEntries = (
-    towerTypes
-      ? (Object.entries(towerTypes) as [TowerType, TowerConfig][])
-      : []
+    towerTypes ? (Object.entries(towerTypes) as [TowerType, TowerConfig][]) : []
   ).sort((a, b) => a[1].cost - b[1].cost);
   const upgradeEntries = (
     enemyUpgrades
-      ? (
-          Object.entries(enemyUpgrades) as [
-            EnemyUpgradeId,
-            EnemyUpgradeConfig,
-          ][]
-        )
+      ? (Object.entries(enemyUpgrades) as [
+          EnemyUpgradeId,
+          EnemyUpgradeConfig,
+        ][])
       : []
   ).sort((a, b) => a[1].displayRank - b[1].displayRank);
 
@@ -499,10 +493,7 @@ export const HUDAlmanac: FC<HUDAlmanacProps> = ({ onBack }) => {
             </div>
             {towerEntries.length === 0 && (
               <div className="flex flex-col items-center justify-center flex-1 py-12 text-center">
-                <UITypography
-                  variant="body"
-                  className="text-muted-foreground"
-                >
+                <UITypography variant="body" className="text-muted-foreground">
                   {t("almanac.noTowerData")}
                 </UITypography>
               </div>
@@ -519,10 +510,7 @@ export const HUDAlmanac: FC<HUDAlmanacProps> = ({ onBack }) => {
             </div>
             {upgradeEntries.length === 0 && (
               <div className="flex flex-col items-center justify-center flex-1 py-12 text-center">
-                <UITypography
-                  variant="body"
-                  className="text-muted-foreground"
-                >
+                <UITypography variant="body" className="text-muted-foreground">
                   {t("almanac.noUpgradeData")}
                 </UITypography>
               </div>
@@ -544,10 +532,7 @@ export const HUDAlmanac: FC<HUDAlmanacProps> = ({ onBack }) => {
                   }}
                 />
               </div>
-              <UITypography
-                variant="small"
-                className="w-full py-1 text-end"
-              >
+              <UITypography variant="small" className="w-full py-1 text-end">
                 {t("almanac.discoveredCount", {
                   found: discoveryCount,
                   total: totalCount,
@@ -567,10 +552,7 @@ export const HUDAlmanac: FC<HUDAlmanacProps> = ({ onBack }) => {
 
             {enemyEntries.length === 0 && (
               <div className="flex flex-col items-center justify-center flex-1 py-12 text-center">
-                <UITypography
-                  variant="body"
-                  className="text-muted-foreground"
-                >
+                <UITypography variant="body" className="text-muted-foreground">
                   {t("almanac.noData")}
                 </UITypography>
               </div>
@@ -589,9 +571,7 @@ export const HUDAlmanac: FC<HUDAlmanacProps> = ({ onBack }) => {
           </UIButton>
           <UITypography variant="h4">{t("almanac.title")}</UITypography>
         </UICardTitle>
-        <UICardDescription>
-          {t("almanac.description")}
-        </UICardDescription>
+        <UICardDescription>{t("almanac.description")}</UICardDescription>
       </UICardHeader>
 
       <UICardContent className="min-h-0 flex-1 gap-4">

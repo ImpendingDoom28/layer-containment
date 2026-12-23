@@ -37,6 +37,13 @@ import type {
   TowerConfig,
   TowerType,
 } from "../../core/types/game";
+import { EnemyModelPreview } from "./EnemyModelPreview";
+import { TowerModelPreview } from "./TowerModelPreview";
+
+// The square 3D preview box that replaces the old colored icon circle in the
+// card header (tower shop uses its own box; this one sits in the header).
+const PREVIEW_BOX_CLASSES =
+  "relative h-16 w-16 shrink-0 overflow-hidden rounded-md bg-muted/60 ring-1 ring-border/50";
 
 type AlmanacTab = "enemies" | "towers" | "upgrades";
 
@@ -134,34 +141,24 @@ const AlmanacEnemyCard: FC<AlmanacEnemyCardProps> = ({
           : "ring-1 ring-muted-foreground/20 italic"
       }`}
     >
-      <UICardHeader className="py-0! border-b border-border relative">
-        <UICardTitle
-          className={`absolute top-1 left-4 gap-2 ${!isDiscovered ? "text-muted-foreground" : ""}`}
-        >
-          <div
-            className={`relative flex items-center justify-center w-8 h-8 rounded-full ${!isDiscovered ? "bg-muted" : ""}`}
-            style={{
-              backgroundColor: isDiscovered ? enemyConfig.color : undefined,
-              boxShadow: isDiscovered
-                ? `0 0 12px ${enemyConfig.color}40`
-                : undefined,
-            }}
-          >
-            {!isDiscovered && (
-              <span className="text-xs not-italic font-bold text-muted-foreground">
-                ?
-              </span>
-            )}
-          </div>
+      <UICardHeader
+        className={`py-2! grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border ${
+          !isDiscovered ? "text-muted-foreground" : ""
+        }`}
+      >
+        <div className={PREVIEW_BOX_CLASSES}>
+          <EnemyModelPreview type={enemyConfig.id} isDiscovered={isDiscovered} />
+        </div>
+        <UICardTitle>
           <UITypography variant="medium">
             {isDiscovered
               ? t(`enemies.${enemyConfig.id}.name`)
               : t("almanac.undiscoveredName")}
           </UITypography>
         </UICardTitle>
-        <UICardAction>
+        <UICardAction className="col-start-3 row-span-1 self-center">
           <div
-            className={`mt-2 px-2 py-0.5 text-xs rounded-t-xs ${
+            className={`px-2 py-0.5 text-xs rounded-t-xs ${
               isDiscovered
                 ? "bg-green-500/20 text-green-400"
                 : "bg-muted text-muted-foreground"
@@ -305,27 +302,21 @@ const AlmanacTowerCard: FC<AlmanacTowerCardProps> = ({ towerConfig }) => {
 
   return (
     <UICard className="relative ring-1 ring-primary/20">
-      <UICardHeader className="py-0! border-b border-border relative">
-        <UICardTitle className="absolute top-1 left-4 gap-2">
-          <div
-            className="relative flex items-center justify-center w-8 h-8 rounded-full text-white"
-            style={{
-              backgroundColor: towerConfig.color,
-              boxShadow: `0 0 12px ${towerConfig.color}40`,
-            }}
-          >
-            <Icon name={towerIcon} size={16} className="shrink-0" />
-          </div>
+      <UICardHeader className="py-2! grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border">
+        <div className={PREVIEW_BOX_CLASSES}>
+          <TowerModelPreview model={towerConfig.model} />
+        </div>
+        <UICardTitle>
           <UITypography variant="medium">
             {t(`towers.${towerConfig.id}.name`)}
           </UITypography>
         </UICardTitle>
-        <UICardAction>
+        <UICardAction className="col-start-3 row-span-1 self-center">
           <UIMoney
             money={towerConfig.cost}
             variant="medium"
             iconSize={12}
-            className="mt-2 shrink-0"
+            className="shrink-0"
           />
         </UICardAction>
       </UICardHeader>

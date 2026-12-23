@@ -184,6 +184,31 @@
   }
 }
 
+/* The tower info panel slides out from behind the tower shop, so its travel
+ * starts at the shop's right edge and is much longer than the side-panel
+ * slide. */
+@keyframes ui-info-panel-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ui-info-panel-slide-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)));
+  }
+}
+
 @utility ui-panel-slide-in {
   animation: ui-panel-slide-in var(--ui-panel-slide-duration, 250ms)
     var(--ui-panel-slide-easing, ease-out) var(--ui-panel-slide-delay, 0ms) both;
@@ -192,6 +217,16 @@
 @utility ui-panel-slide-out {
   animation: ui-panel-slide-out var(--ui-panel-slide-duration, 250ms)
     var(--ui-panel-slide-easing, ease-in) var(--ui-panel-slide-delay, 0ms) both;
+}
+
+@utility ui-info-panel-slide-in {
+  animation: ui-info-panel-slide-in var(--ui-panel-slide-in-duration, 250ms)
+    var(--ui-panel-slide-in-easing, ease-out) 0ms both;
+}
+
+@utility ui-info-panel-slide-out {
+  animation: ui-info-panel-slide-out var(--ui-panel-slide-out-duration, 150ms)
+    var(--ui-panel-slide-out-easing, ease-in) 0ms both;
 }
 
 @utility ui-panel-slide-left {

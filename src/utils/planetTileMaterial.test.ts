@@ -52,7 +52,7 @@ describe("createPlanetTileMaterial", () => {
     expect(otherMat.customProgramCacheKey?.()).toBe(key);
   });
 
-  it("injects the world-space regolith field with the expected uniforms", () => {
+  it("injects the object-space regolith field with the expected uniforms", () => {
     const mat = createPlanetTileMaterial(sampleParams);
     const shader: ShaderStub = {
       uniforms: { ...minimalShaderForHook.uniforms },
@@ -69,11 +69,12 @@ describe("createPlanetTileMaterial", () => {
       {} as WebGLRenderer
     );
 
-    // The shared planet field is inlined verbatim, and sampled in world XZ
-    // (the vertex shader carries the world position), so adjacent tiles and
-    // the ground sphere form one continuous surface.
+    // The shared planet field is inlined verbatim, and sampled in the tile's
+    // own (object) XZ (the vertex shader carries the object position), so
+    // adjacent tiles and the ground sphere form one continuous surface AND the
+    // surface turns with the planet when it spins.
     expect(shader.fragmentShader).toContain(TERRAIN_NOISE_GLSL);
-    expect(shader.vertexShader).toContain("vPlanetWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
+    expect(shader.vertexShader).toContain("vPlanetWorldPos = transformed;");
     expect(shader.fragmentShader).toContain("varying vec3 vPlanetWorldPos;");
     expect(shader.fragmentShader).toContain("vPlanetWorldPos.xz");
 
@@ -139,10 +140,11 @@ describe("createPlanetTileMaterial", () => {
     expect(shader.uniforms["uCrackDarkness"]).toBeDefined();
 
     // The tile tops carry the same crack field as the ground sphere, sampled
-    // in world XZ, so the cracks run continuously across the board rim. The
-    // field is computed once at main() scope and reused by the roughness chunk
-    // (the expensive crack evaluation is not paid per chunk; a finite-difference
-    // normal tilt was too costly to keep under software GL).
+    // in the tile's own (object) XZ, so the cracks run continuously across the
+    // board rim AND turn with the planet. The field is computed once at main()
+    // scope and reused by the roughness chunk (the expensive crack evaluation
+    // is not paid per chunk; a finite-difference normal tilt was too costly to
+    // keep under software GL).
     expect(shader.fragmentShader).toContain(
       "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );"
     );

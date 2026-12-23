@@ -24,11 +24,13 @@ export type PlanetTileMaterialParams = {
 };
 
 /**
- * The land-tile slab's regolith surface: a procedural stone painted in
- * world-space XZ with the shared planet terrain field (see
+ * The land-tile slab's regolith surface: a procedural stone painted in the
+ * tile's own (object) space XZ with the shared planet terrain field (see
  * `terrainNoise`), so the tile tops are one continuous surface that the
  * exposed ground sphere around the board picks up seamlessly — no per-tile
- * patchwork, no UV seams, no texture asset.
+ * patchwork, no UV seams, no texture asset. The pattern turns WITH the tile
+ * when the planet spins (the main menu turns the whole board), instead of
+ * sliding across it.
  *
  * The top face carries the full treatment: low-frequency mottling and tonal
  * patches (large-scale), FBM grain (fine), sparse mineral specks, dark grit,
@@ -47,12 +49,12 @@ export type PlanetTileMaterialParams = {
  *
  * All tints ride uniforms and the slab half-height is a uniform, so every
  * tile in the scene shares one GLSL program (`customProgramCacheKey`); the
- * slabs share one material per slab height (land regolith is painted in
- * world space, so no per-tile instance is needed at all).
+ * slabs share one material per slab height (land regolith is painted in the
+ * tile's own space, so no per-tile instance is needed at all).
  *
  * The shared field also carries the planet's crack lines (`planetCrackField`
  * in `terrainNoise`): thin recessed lines (a dark color mix and a roughness
- * lift) carved into the slab tops with the same world-space sample as the
+ * lift) carved into the slab tops with the same object-space sample as the
  * exposed ring, so a crack runs continuously from a tile top across the board
  * rim into the planet. The field is evaluated once per fragment and kept to a
  * single FBM octave stack (no domain warp, no normal tilt) so the fragment
@@ -106,7 +108,7 @@ varying float vPlanetLocalY;`
     shader.vertexShader = shader.vertexShader.replace(
       "#include <project_vertex>",
       `#include <project_vertex>
-vPlanetWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+vPlanetWorldPos = transformed;
 vPlanetTop = float( transformed.y >= uTileHalfHeight - 0.0001 );
 vPlanetLocalY = transformed.y;`
     );
@@ -127,13 +129,14 @@ varying float vPlanetLocalY;
 ${TERRAIN_NOISE_GLSL}`
     );
 
-    // Color: the shared regolith field, sampled in world XZ so adjacent tiles
-    // and the ground sphere form one continuous surface. The top face gets
-    // the full treatment; the side faces (the slab's edges, visible at the
-    // board rim / canyon edges / editor) darken toward the base along the
-    // slab's local Y. The crack lines carve recessed cuts into the top face
-    // (the same world-space field the ring samples, so a crack runs
-    // continuously across the board rim).
+    // Color: the shared regolith field, sampled in the tile's own XZ so
+    // adjacent tiles and the ground sphere form one continuous surface AND the
+    // pattern turns with the tile when the planet spins. The top face gets the
+    // full treatment; the side faces (the slab's edges, visible at the board
+    // rim / canyon edges / editor) darken toward the base along the slab's
+    // local Y. The crack lines carve recessed cuts into the top face (the same
+    // object-space field the ring samples, so a crack runs continuously across
+    // the board rim).
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>

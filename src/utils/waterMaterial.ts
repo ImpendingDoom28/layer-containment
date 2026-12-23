@@ -119,9 +119,10 @@ vec3 waterRippleGradient( vec2 p ) {
 /**
  * MeshStandardMaterial with a gentle ripple in the emissive, surface tint,
  * roughness, surface normal, and — when `amplitude > 0` — the vertex
- * positions themselves. The pattern is driven by world-space XZ coordinates
- * (not the per-mesh UVs), so adjacent water tiles/bodies share one continuous
- * wave field instead of each pooling its own phase.
+ * positions themselves. The pattern is driven by the mesh's own (object) XZ
+ * coordinates (not the per-mesh UVs), so adjacent water tiles/bodies share one
+ * continuous wave field instead of each pooling its own phase, and the swell
+ * turns WITH the tile when the planet spins instead of sliding across it.
  *
  * The ripple reads as motion with depth: the gradient of the wave field
  * (central differences of the height field, exact for sines and FBM alike)
@@ -158,26 +159,28 @@ export const createWaterMaterial = (
 ${WATER_VERTEX_DISPLACE_GLSL}`
     );
 
-    // `transformed` is the local position. The wave field is sampled in
-    // world-space XZ (so adjacent tiles on the sphere share one continuous
-    // swell — their local frames are rotated), and the vertex is pushed along
-    // local Y, i.e. the tile's radial surface normal, so the water rises off
-    // the planet surface. Displacing here (right after begin_vertex) feeds the
-    // projection, the world position, and the shadow position, so the swelled
-    // surface, its silhouette, and its shadows stay in phase. The multiply by
-    // uWaterAmplitude makes the whole term 0 for flat materials.
+    // `transformed` is the mesh's OWN (object) position. The wave field is
+    // sampled in object-space XZ (so adjacent tiles on the sphere share one
+    // continuous swell — their local frames are rotated), and the vertex is
+    // pushed along local Y, i.e. the tile's radial surface normal, so the water
+    // rises off the planet surface. Object space (not world) so the swell turns
+    // WITH the tile when the planet spins instead of sliding across it.
+    // Displacing here (right after begin_vertex) feeds the projection, the
+    // object position, and the shadow position, so the swelled surface, its
+    // silhouette, and its shadows stay in phase. The multiply by uWaterAmplitude
+    // makes the whole term 0 for flat materials.
     shader.vertexShader = shader.vertexShader.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
  vec3 waterLocal = transformed;
- vec2 waterWorldXZ = ( modelMatrix * vec4( waterLocal, 1.0 ) ).xz;
- transformed.y += uWaterAmplitude * waterHeight( waterWorldXZ ) * waterElevated( waterLocal.y );`
+ vec2 waterObjectXZ = waterLocal.xz;
+ transformed.y += uWaterAmplitude * waterHeight( waterObjectXZ ) * waterElevated( waterLocal.y );`
     );
 
     shader.vertexShader = shader.vertexShader.replace(
       "#include <project_vertex>",
       `#include <project_vertex>
- vWaterWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`
+ vWaterWorldPos = transformed;`
     );
 
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -209,7 +212,7 @@ ${WATER_FRAGMENT_GLSL}`
     // Normal perturbation: for a height field h(x,z) the surface normal is
     // proportional to ( -dh/dx, 1, -dh/dz ), so the view-space normal tilts
     // AGAINST the slope — the minus is what makes the highlight travel up the
-    // wave face. The world-space gradient is rotated into view space so the
+    // wave face. The object-space gradient is rotated into view space so the
     // tilt is correct for every tile orientation on the planet.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",

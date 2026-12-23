@@ -40,7 +40,7 @@ describe("createPathMaterial", () => {
     expect(b.customProgramCacheKey?.()).toBe(a.customProgramCacheKey?.());
   });
 
-  it("injects the worn-stone terms with the expected uniforms and world-space sampling", () => {
+  it("injects the worn-stone terms with the expected uniforms and object-space sampling", () => {
     const mat = createPathMaterial(sampleParams);
     const shader: ShaderStub = {
       uniforms: { ...minimalShaderForHook.uniforms },
@@ -62,11 +62,12 @@ describe("createPathMaterial", () => {
     expect(shader.uniforms["uPathHighlight"]).toBeDefined();
     expect(shader.uniforms["uPathShadow"]).toBeDefined();
 
-    // The pattern is sampled in world space so every strip chunk of the
-    // merged path shares one continuous surface: the vertex shader carries
-    // the world position, the fragment shader receives it as a varying.
+    // The pattern is sampled in the mesh's own (object) space so every strip
+    // chunk of the merged path shares one continuous surface AND the surface
+    // turns with the planet when it spins: the vertex shader carries the
+    // object position, the fragment shader receives it as a varying.
     expect(shader.vertexShader).toContain(
-      "vPathWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;"
+      "vPathWorldPos = transformed;"
     );
     expect(shader.fragmentShader).toContain("varying vec3 vPathWorldPos;");
     expect(shader.fragmentShader).toContain("vPathWorldPos.xz");

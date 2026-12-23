@@ -19,21 +19,22 @@ type CreatePathMaterialParams = {
 
 /**
  * A worn-stone `MeshStandardMaterial` for the path surface: low-frequency
- * tonal mottling, fine grain, and sparse grit specks painted in world space,
- * so every path strip and corner tile on the planet shares one continuous
- * surface — no UV seams between the ~2,000 baked strip chunks, and no texture
- * asset to load.
+ * tonal mottling, fine grain, and sparse grit specks painted in the mesh's own
+ * (object) space, so every path strip and corner tile on the planet shares one
+ * continuous surface — no UV seams between the ~2,000 baked strip chunks, and
+ * no texture asset to load. The pattern turns WITH the mesh when the planet
+ * spins (the main menu turns the whole board), instead of sliding across it.
  *
  * The field modulates the base color, the roughness, and the fragment normal
  * (the grain through the analytic gradient of the FBM, closed form: each
  * value-noise octave differentiates as `a_i * 2.13^i * u'(f)` with
  * `u' = 6 f (1 - f)` — the test checks it against finite differences), all
- * sampled in world XZ. The speck masks are band-limited (lattice-interpolated
- * noise, not a thresholded raw hash, so they do not flicker when the camera
- * pans), and the bump is kept small: at the game's camera distance the grain
- * is a whisper of relief, not a relief map. One GLSL program is shared by
- * every path in the scene (`customProgramCacheKey`), so the material is
- * created once per level load.
+ * sampled in the mesh's own XZ. The speck masks are band-limited
+ * (lattice-interpolated noise, not a thresholded raw hash, so they do not
+ * flicker when the camera pans), and the bump is kept small: at the game's
+ * camera distance the grain is a whisper of relief, not a relief map. One GLSL
+ * program is shared by every path in the scene (`customProgramCacheKey`), so
+ * the material is created once per level load.
  */
 export const createPathMaterial = (
   params: CreatePathMaterialParams
@@ -59,8 +60,12 @@ export const createPathMaterial = (
  ${TERRAIN_NOISE_GLSL}`
     );
 
-    // `transformed` is the local (pre-merge) position; modelMatrix is the
-    // identity here, so this is the world position of the merged path.
+    // `transformed` is the mesh's OWN (object) position. The pattern is sampled
+    // in object space, not world space: the surface texture then turns WITH the
+    // mesh when the planet spins (the main menu turns the whole board), instead
+    // of sliding across it. The strip geometry is baked in world space and the
+    // mesh carries no transform of its own, so its object space is the board's
+    // natural frame — every strip chunk still shares one continuous field.
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
       `#include <common>
@@ -69,12 +74,12 @@ export const createPathMaterial = (
     shader.vertexShader = shader.vertexShader.replace(
       "#include <project_vertex>",
       `#include <project_vertex>
- vPathWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`
+ vPathWorldPos = transformed;`
     );
 
     // Color: low-frequency mottling (large tonal patches), fine grain, and
-    // sparse specks — all sampled in world XZ so the pattern is continuous
-    // across every strip chunk.
+    // sparse specks — all sampled in the mesh's own XZ so the pattern is
+    // continuous across every strip chunk AND turns with the planet.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>

@@ -122,7 +122,7 @@ describe("getWaterMaterial", () => {
     expect(onB).not.toBe(onA);
   });
 
-  it("injects ripple code with the expected uniforms and world-space varying", () => {
+  it("injects ripple code with the expected uniforms and object-space varying", () => {
     const mat = getWaterMaterial(
       sampleParams.color,
       sampleParams.time,
@@ -155,7 +155,8 @@ describe("getWaterMaterial", () => {
     expect(shader.fragmentShader).toContain("uWaterTime");
     expect(shader.fragmentShader).toContain("uWaterGlow");
     expect(shader.fragmentShader).toContain("waterRipple");
-    // The ripple is sampled in world space so adjacent bodies share one wave.
+    // The ripple is sampled in the mesh's own (object) space so adjacent bodies
+    // share one wave AND the swell turns with the planet when it spins.
     expect(shader.fragmentShader).toContain("waterRipple( vWaterWorldPos.xz )");
     expect(shader.fragmentShader).not.toContain("vWaterLocalPos");
     // Reflections must visibly move: roughness shimmers and the normal is
@@ -166,17 +167,18 @@ describe("getWaterMaterial", () => {
     expect(shader.fragmentShader).toContain("waterRippleGradient( vWaterWorldPos.xz )");
     expect(shader.fragmentShader).toContain("( viewMatrix * vec4( waterWorldGrad, 0.0 ) ).xyz");
     // A height-field normal tilts against the slope (minus sign), and the
-    // gradient carries the world XZ components (gz in the Z slot).
+    // gradient carries the object XZ components (gz in the Z slot).
     expect(shader.fragmentShader).toContain(
       "normal = normalize( normal - 0.12 * waterViewGrad );"
     );
     expect(shader.fragmentShader).toContain("vec3( gx, 0.0, gz )");
     // Depth: the vertex shader displaces the top surface along local Y,
-    // sampled in world-space XZ so adjacent tiles swell as one field.
+    // sampled in the mesh's own (object) XZ so adjacent tiles swell as one
+    // field AND the swell turns with the planet.
     expect(shader.vertexShader).toContain("waterElevated( waterLocal.y )");
-    expect(shader.vertexShader).toContain("waterHeight( waterWorldXZ )");
+    expect(shader.vertexShader).toContain("waterHeight( waterObjectXZ )");
     expect(shader.vertexShader).toContain(
-      "transformed.y += uWaterAmplitude * waterHeight( waterWorldXZ ) * waterElevated( waterLocal.y );"
+      "transformed.y += uWaterAmplitude * waterHeight( waterObjectXZ ) * waterElevated( waterLocal.y );"
     );
     // Organic motion: the field is sines plus drifting FBM noise, and the
     // gradient is a central difference of the full field (sines + noise share

@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   setShowAlmanacSelector,
-  setShowDifficultySelector,
   setShowLevelPickerSelector,
+  setShowProfilesSelector,
   setShowSettingsSelector,
   showAlmanacSelector,
-  showDifficultySelector,
   showLevelPickerSelector,
+  showProfilesSelector,
   showSettingsSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
@@ -17,11 +17,11 @@ export const useMenuState = () => {
   const showSettings = useGameStore(showSettingsSelector);
   const showAlmanac = useGameStore(showAlmanacSelector);
   const showLevelPicker = useGameStore(showLevelPickerSelector);
-  const showDifficulty = useGameStore(showDifficultySelector);
+  const showProfiles = useGameStore(showProfilesSelector);
   const setShowSettings = useGameStore(setShowSettingsSelector);
   const setShowAlmanac = useGameStore(setShowAlmanacSelector);
   const setShowLevelPicker = useGameStore(setShowLevelPickerSelector);
-  const setShowDifficulty = useGameStore(setShowDifficultySelector);
+  const setShowProfiles = useGameStore(setShowProfilesSelector);
 
   useEffect(() => {
     const onInteraction = () => {
@@ -44,30 +44,24 @@ export const useMenuState = () => {
   const onOpenSettings = useCallback(() => {
     setShowAlmanac(false);
     setShowLevelPicker(false);
-    setShowDifficulty(false);
+    setShowProfiles(false);
     setShowSettings(true);
-  }, [setShowAlmanac, setShowLevelPicker, setShowDifficulty, setShowSettings]);
+  }, [setShowAlmanac, setShowLevelPicker, setShowProfiles, setShowSettings]);
 
   const onOpenAlmanac = useCallback(() => {
     setShowSettings(false);
     setShowLevelPicker(false);
-    setShowDifficulty(false);
+    setShowProfiles(false);
     setShowAlmanac(true);
-  }, [setShowAlmanac, setShowLevelPicker, setShowDifficulty, setShowSettings]);
+  }, [setShowSettings, setShowLevelPicker, setShowProfiles, setShowAlmanac]);
 
-  // Play opens the difficulty screen first; the sector list follows.
+  // Play opens the profile (save slot) screen first; the sector list follows
+  // from there (a new profile picks its difficulty during creation).
   const onOpenLevelPicker = useCallback(() => {
     setShowSettings(false);
     setShowAlmanac(false);
-    setShowDifficulty(true);
-  }, [setShowAlmanac, setShowDifficulty, setShowSettings]);
-
-  const onOpenDifficulty = useCallback(() => {
-    setShowSettings(false);
-    setShowAlmanac(false);
-    setShowLevelPicker(false);
-    setShowDifficulty(true);
-  }, [setShowAlmanac, setShowLevelPicker, setShowDifficulty, setShowSettings]);
+    setShowProfiles(true);
+  }, [setShowSettings, setShowAlmanac, setShowProfiles]);
 
   const onCloseAlmanac = useCallback(() => {
     setShowAlmanac(false);
@@ -77,14 +71,14 @@ export const useMenuState = () => {
     setShowLevelPicker(false);
   }, [setShowLevelPicker]);
 
-  const onCloseDifficulty = useCallback(() => {
-    setShowDifficulty(false);
-  }, [setShowDifficulty]);
+  const onCloseProfiles = useCallback(() => {
+    setShowProfiles(false);
+  }, [setShowProfiles]);
 
   const getActiveView = () => {
     if (showSettings) return "settings" as const;
     if (showAlmanac) return "almanac" as const;
-    if (showDifficulty) return "difficulty" as const;
+    if (showProfiles) return "profiles" as const;
     if (showLevelPicker) return "levelPicker" as const;
     return "menu" as const;
   };
@@ -97,17 +91,16 @@ export const useMenuState = () => {
     setShowAlmanac,
     showLevelPicker,
     setShowLevelPicker,
-    showDifficulty,
-    setShowDifficulty,
+    showProfiles,
+    setShowProfiles,
     showSettings,
     setShowSettings,
     onOpenSettings,
     onOpenAlmanac,
     onOpenLevelPicker,
-    onOpenDifficulty,
     onCloseAlmanac,
     onCloseLevelPicker,
-    onCloseDifficulty,
+    onCloseProfiles,
     activeView,
   };
 };

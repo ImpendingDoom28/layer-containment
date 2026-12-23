@@ -88,6 +88,22 @@ const ruValues = {
     difficultyEasyDescription: "Сюжетный режим — наслаждайтесь путём, без давления.",
     difficultyNormalDescription: "Стандартное испытание — задуманный опыт.",
     difficultyHardDescription: "Для ветеранов — жёсткая экономика, усиленные враги.",
+    profiles: "Профили",
+    profilesScreenDescription:
+      "Выберите слот сохранения, чтобы играть, или начните новый. Каждый профиль хранит свой прогресс и сложность.",
+    profileNew: "Новый профиль",
+    profileEmpty: "Пустой слот",
+    profileDelete: "Удалить профиль",
+    profileDeleteConfirmTitle: "Удалить профиль?",
+    profileDeleteConfirmMessage:
+      "Это безвозвратно сотрёт прогресс слота. Действие нельзя отменить.",
+    profileDifficultyTitle: "Сложность нового профиля",
+    profileBeatenCount: "{{count}} пройденный сектор",
+    profileBeatenCount_one: "{{count}} пройденный сектор",
+    profileBeatenCount_few: "{{count}} пройденных сектора",
+    profileBeatenCount_many: "{{count}} пройденных секторов",
+    profileBeatenCount_other: "{{count}} пройденных секторов",
+    profileBack: "Назад",
   },
   gameMenu: {
     title: "Меню игры",

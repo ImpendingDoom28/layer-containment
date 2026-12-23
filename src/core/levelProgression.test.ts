@@ -14,6 +14,8 @@ const LAST_INDEX = PLAYABLE_LEVEL_IDS.length - 1;
 describe("levelProgression", () => {
   beforeEach(() => {
     useSaveStore.getState().resetSave();
+    // Progress is per-slot, so activate a profile for the record to advance.
+    useSaveStore.getState().createProfile("normal");
   });
 
   it("reports no levels beaten when nothing is stored", () => {
@@ -57,6 +59,7 @@ describe("levelProgression", () => {
     expect(getBeatenLevelIndex()).toBe(LAST_INDEX);
     // With nothing recorded, a negative mark stays a no-op.
     useSaveStore.getState().resetSave();
+    useSaveStore.getState().createProfile("normal");
     markLevelBeaten(-5);
     expect(getBeatenLevelIndex()).toBe(-1);
   });

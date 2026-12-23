@@ -477,8 +477,10 @@ describe("createGameSession level progression", () => {
       writable: true,
     });
     // The save store keeps its state in memory; reset it so each test starts
-    // from a fresh save file.
+    // from a fresh save file, then activate a profile (progress is per-slot,
+    // so an active slot is required for the beaten record to advance).
     useSaveStore.getState().resetSave();
+    useSaveStore.getState().createProfile("normal");
   });
 
   it("marks the level beaten on a win", async () => {

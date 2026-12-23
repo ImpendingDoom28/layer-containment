@@ -1,6 +1,10 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 
-import { useSaveStore, migrateLegacySaves } from "./useSaveStore";
+import {
+  useSaveStore,
+  migrateLegacySaves,
+  SAVE_SLOT_COUNT,
+} from "./useSaveStore";
 import { GAME_NAME_ID } from "../../constants/game";
 
 type MemoryStorage = {
@@ -41,33 +45,111 @@ describe("useSaveStore", () => {
   });
 
   afterEach(() => {
-    // Restore a clean save state between tests.
     useSaveStore.getState().resetSave();
   });
 
-  it("defaults to a fresh save", () => {
+  it("defaults to four empty slots and no active profile", () => {
     const state = useSaveStore.getState();
-    expect(state.beatenLevelIndex).toBe(-1);
-    expect(state.discoveredEnemies).toEqual([]);
-    expect(state.difficulty).toBe("normal");
+    expect(state.slots).toHaveLength(SAVE_SLOT_COUNT);
+    expect(state.slots.every((slot) => slot === null)).toBe(true);
+    expect(state.activeSlot).toBe(-1);
   });
 
-  it("marks a level beaten and never regresses", () => {
+  it("creates a profile in the first empty slot and activates it", () => {
+    const index = useSaveStore.getState().createProfile("hard");
+    expect(index).toBe(0);
+    const state = useSaveStore.getState();
+    expect(state.activeSlot).toBe(0);
+    expect(state.slots[0]).toEqual({
+      beatenLevelIndex: -1,
+      discoveredEnemies: [],
+      difficulty: "hard",
+    });
+    expect(state.slots[1]).toBeNull();
+  });
+
+  it("fills slots in order and reports -1 when full", () => {
+    const { createProfile } = useSaveStore.getState();
+    expect(createProfile("easy")).toBe(0);
+    expect(createProfile("normal")).toBe(1);
+    expect(createProfile("hard")).toBe(2);
+    expect(createProfile("easy")).toBe(3);
+    expect(createProfile("normal")).toBe(-1);
+    expect(useSaveStore.getState().activeSlot).toBe(3);
+  });
+
+  it("selects an existing slot and ignores empty ones", () => {
+    useSaveStore.getState().createProfile("normal");
+    useSaveStore.getState().createProfile("hard");
+    useSaveStore.getState().selectSlot(0);
+    expect(useSaveStore.getState().activeSlot).toBe(0);
+    // Empty slot: selection is a no-op, the active slot stays.
+    useSaveStore.getState().selectSlot(3);
+    expect(useSaveStore.getState().activeSlot).toBe(0);
+    // Out-of-range indices are ignored.
+    useSaveStore.getState().selectSlot(-1);
+    useSaveStore.getState().selectSlot(99);
+    expect(useSaveStore.getState().activeSlot).toBe(0);
+  });
+
+  it("deletes a slot and deactivates it when it was active", () => {
+    useSaveStore.getState().createProfile("normal");
+    useSaveStore.getState().createProfile("hard");
+    useSaveStore.getState().selectSlot(0);
+    useSaveStore.getState().deleteSlot(0);
+    const state = useSaveStore.getState();
+    expect(state.slots[0]).toBeNull();
+    expect(state.slots[1]?.difficulty).toBe("hard");
+    expect(state.activeSlot).toBe(-1);
+    // Deleting an empty slot is a no-op.
+    useSaveStore.getState().deleteSlot(0);
+    expect(useSaveStore.getState().slots[0]).toBeNull();
+  });
+
+  it("marks a level beaten in the active slot and never regresses", () => {
+    useSaveStore.getState().createProfile("normal");
     useSaveStore.getState().markLevelBeaten(2);
-    expect(useSaveStore.getState().beatenLevelIndex).toBe(2);
+    expect(useSaveStore.getState().slots[0]?.beatenLevelIndex).toBe(2);
     useSaveStore.getState().markLevelBeaten(0);
-    expect(useSaveStore.getState().beatenLevelIndex).toBe(2);
+    expect(useSaveStore.getState().slots[0]?.beatenLevelIndex).toBe(2);
+    // No active slot: the mark is a no-op.
+    useSaveStore.getState().resetSave();
+    useSaveStore.getState().markLevelBeaten(2);
+    expect(useSaveStore.getState().slots[0]).toBeNull();
   });
 
-  it("discovers an enemy once", () => {
+  it("discovers an enemy once in the active slot", () => {
+    useSaveStore.getState().createProfile("normal");
     useSaveStore.getState().discoverEnemy("basic");
     useSaveStore.getState().discoverEnemy("basic");
-    expect(useSaveStore.getState().discoveredEnemies).toEqual(["basic"]);
+    expect(useSaveStore.getState().slots[0]?.discoveredEnemies).toEqual([
+      "basic",
+    ]);
   });
 
-  it("sets the difficulty", () => {
+  it("sets the difficulty of the active slot only", () => {
+    useSaveStore.getState().createProfile("normal");
+    useSaveStore.getState().createProfile("easy");
+    useSaveStore.getState().selectSlot(0);
     useSaveStore.getState().setDifficulty("hard");
-    expect(useSaveStore.getState().difficulty).toBe("hard");
+    const state = useSaveStore.getState();
+    expect(state.slots[0]?.difficulty).toBe("hard");
+    expect(state.slots[1]?.difficulty).toBe("easy");
+  });
+
+  it("keeps slot progress independent across profiles", () => {
+    useSaveStore.getState().createProfile("normal");
+    useSaveStore.getState().markLevelBeaten(3);
+    useSaveStore.getState().discoverEnemy("basic");
+    useSaveStore.getState().createProfile("hard");
+    // The new slot starts fresh and is active.
+    expect(useSaveStore.getState().slots[1]?.beatenLevelIndex).toBe(-1);
+    expect(useSaveStore.getState().slots[1]?.discoveredEnemies).toEqual([]);
+    // Switching back restores the first slot's progress.
+    useSaveStore.getState().selectSlot(0);
+    const state = useSaveStore.getState();
+    expect(state.slots[0]?.beatenLevelIndex).toBe(3);
+    expect(state.slots[0]?.discoveredEnemies).toEqual(["basic"]);
   });
 });
 
@@ -83,32 +165,30 @@ describe("migrateLegacySaves", () => {
 
   it("is a no-op when there are no legacy keys", () => {
     migrateLegacySaves();
-    expect(useSaveStore.getState().beatenLevelIndex).toBe(-1);
-    expect(useSaveStore.getState().discoveredEnemies).toEqual([]);
-    expect(useSaveStore.getState().difficulty).toBe("normal");
+    expect(useSaveStore.getState().slots[0]).toBeNull();
   });
 
-  it("migrates the beaten record from the legacy key", () => {
+  it("migrates the beaten record into slot 0", () => {
     globalThis.localStorage.setItem(LEVELS_KEY, "2");
     migrateLegacySaves();
-    expect(useSaveStore.getState().beatenLevelIndex).toBe(2);
+    expect(useSaveStore.getState().slots[0]?.beatenLevelIndex).toBe(2);
     expect(globalThis.localStorage.getItem(LEVELS_KEY)).toBeNull();
   });
 
-  it("migrates discovered enemies from the legacy almanac key", () => {
+  it("migrates discovered enemies into slot 0", () => {
     globalThis.localStorage.setItem(
       ALMANAC_KEY,
       JSON.stringify({ state: { discoveredEnemies: ["basic", "wraith"] } })
     );
     migrateLegacySaves();
-    expect(useSaveStore.getState().discoveredEnemies).toEqual([
+    expect(useSaveStore.getState().slots[0]?.discoveredEnemies).toEqual([
       "basic",
       "wraith",
     ]);
     expect(globalThis.localStorage.getItem(ALMANAC_KEY)).toBeNull();
   });
 
-  it("migrates the difficulty from the legacy settings key and keeps the rest", () => {
+  it("migrates the difficulty into slot 0 and keeps the rest of settings", () => {
     globalThis.localStorage.setItem(
       SETTINGS_KEY,
       JSON.stringify({
@@ -116,7 +196,7 @@ describe("migrateLegacySaves", () => {
       })
     );
     migrateLegacySaves();
-    expect(useSaveStore.getState().difficulty).toBe("hard");
+    expect(useSaveStore.getState().slots[0]?.difficulty).toBe("hard");
     // The settings key survives (keybindings/language stay there); only the
     // difficulty field is stripped.
     const raw = globalThis.localStorage.getItem(SETTINGS_KEY);
@@ -129,24 +209,26 @@ describe("migrateLegacySaves", () => {
     expect(parsed.state["bloomEnabled"]).toBe(false);
   });
 
-  it("merges legacy discoveries with existing save discoveries", () => {
+  it("merges legacy discoveries with slot 0 discoveries", () => {
+    useSaveStore.getState().createProfile("normal");
     useSaveStore.getState().discoverEnemy("phantom");
     globalThis.localStorage.setItem(
       ALMANAC_KEY,
       JSON.stringify({ state: { discoveredEnemies: ["phantom", "wraith"] } })
     );
     migrateLegacySaves();
-    expect(useSaveStore.getState().discoveredEnemies).toEqual([
+    expect(useSaveStore.getState().slots[0]?.discoveredEnemies).toEqual([
       "phantom",
       "wraith",
     ]);
   });
 
-  it("keeps the higher beaten record when the save already advanced", () => {
+  it("keeps the higher beaten record when slot 0 already advanced", () => {
+    useSaveStore.getState().createProfile("normal");
     useSaveStore.getState().markLevelBeaten(4);
     globalThis.localStorage.setItem(LEVELS_KEY, "2");
     migrateLegacySaves();
-    expect(useSaveStore.getState().beatenLevelIndex).toBe(4);
+    expect(useSaveStore.getState().slots[0]?.beatenLevelIndex).toBe(4);
   });
 
   it("tolerates a missing save key and malformed legacy values", () => {
@@ -154,7 +236,7 @@ describe("migrateLegacySaves", () => {
     globalThis.localStorage.setItem(ALMANAC_KEY, "{broken json");
     globalThis.localStorage.setItem(SETTINGS_KEY, "{}");
     expect(() => migrateLegacySaves()).not.toThrow();
-    expect(useSaveStore.getState().beatenLevelIndex).toBe(-1);
+    expect(useSaveStore.getState().slots[0]?.beatenLevelIndex ?? -1).toBe(-1);
   });
 
   it("tolerates throwing storage", () => {
@@ -170,6 +252,5 @@ describe("migrateLegacySaves", () => {
       },
     });
     expect(() => migrateLegacySaves()).not.toThrow();
-    expect(useSaveStore.getState().beatenLevelIndex).toBe(-1);
   });
 });

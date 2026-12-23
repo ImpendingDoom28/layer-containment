@@ -6,7 +6,7 @@ import { UIButton, UIButtonProps } from "../../ui/buttons/UIButton";
 import { UITypography } from "../../ui/UITypography";
 import { HUDSettings } from "../HUDSettings";
 import { HUDAlmanac } from "../HUDAlmanac";
-import { HUDDifficultyScreen } from "../difficulty/HUDDifficultyScreen";
+import { HUDProfileScreen } from "../profiles/HUDProfileScreen";
 import { HUDLevelPicker } from "../levelPicker/HUDLevelPicker";
 import { HUDWrapper } from "../HUDWrapper";
 import { HUDSidePanel } from "../HUDSidePanel";
@@ -23,7 +23,7 @@ import { isDebugFlag } from "../../../core/flags/isDebugFlag";
 
 type HUDMainMenuProps = MenuActions;
 
-type ClosingView = "settings" | "almanac" | "difficulty" | "levelPicker";
+type ClosingView = "settings" | "almanac" | "profiles" | "levelPicker";
 
 type MenuAction = Omit<UIButtonProps, "children" | "onClick"> & {
   // Locale key of the button label.
@@ -55,7 +55,7 @@ export const HUDMainMenu: FC<HUDMainMenuProps> = memo(
       onOpenLevelPicker,
       onCloseAlmanac,
       onCloseLevelPicker,
-      onCloseDifficulty,
+      onCloseProfiles,
       setShowLevelPicker,
       setShowSettings,
     } = useMenuState();
@@ -69,12 +69,12 @@ export const HUDMainMenu: FC<HUDMainMenuProps> = memo(
             ? () => setShowSettings(false)
             : view === "almanac"
               ? () => onCloseAlmanac()
-              : view === "difficulty"
-                ? () => onCloseDifficulty()
+              : view === "profiles"
+                ? () => onCloseProfiles()
                 : () => onCloseLevelPicker();
         startClose(action);
       },
-      [startClose, setShowSettings, onCloseAlmanac, onCloseDifficulty, onCloseLevelPicker]
+      [startClose, setShowSettings, onCloseAlmanac, onCloseProfiles, onCloseLevelPicker]
     );
 
     const handlePanelExited = useCallback(() => {
@@ -211,11 +211,15 @@ export const HUDMainMenu: FC<HUDMainMenuProps> = memo(
         {activeView === "almanac" && (
           <HUDAlmanac onBack={() => startClosing("almanac")} />
         )}
-        {activeView === "difficulty" && (
-          <HUDDifficultyScreen
-            onBack={() => startClosing("difficulty")}
+        {activeView === "profiles" && (
+          <HUDProfileScreen
+            onBack={() => startClosing("profiles")}
             onContinue={() => {
-              onCloseDifficulty();
+              onCloseProfiles();
+              setShowLevelPicker(true);
+            }}
+            onCreated={() => {
+              onCloseProfiles();
               setShowLevelPicker(true);
             }}
           />

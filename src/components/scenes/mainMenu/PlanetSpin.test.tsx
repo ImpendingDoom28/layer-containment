@@ -38,7 +38,7 @@ describe("PlanetSpin", () => {
     expect(group.rotation.y).toBeGreaterThan(0);
   });
 
-  it("stops turning once the player dismisses the title screen", async () => {
+  it("keeps turning through the flight and the menu orbit", async () => {
     const renderer = await ReactThreeTestRenderer.create(<PlanetSpin />);
     const group = getSpinGroup(renderer);
 
@@ -51,7 +51,8 @@ describe("PlanetSpin", () => {
     await advanceFrame(renderer);
     await advanceFrame(renderer);
 
-    // The spin holds its angle: the flight descends onto a settled board.
-    expect(group.rotation.y).toBeCloseTo(angleAfterDismiss, 6);
+    // The planet keeps turning under the descending/orbiting camera, so the
+    // deployed towers read as rotating in the menu view.
+    expect(group.rotation.y).toBeGreaterThan(angleAfterDismiss);
   });
 });

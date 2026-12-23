@@ -107,12 +107,13 @@ export const MainMenuScene: FC = () => {
 
       <MainMenuCamera />
 
-      {/* The planet itself turns slowly around its pole while the title screen
-          is up, so the surface reads as rotating beneath the stationary camera
-          and logo (the stars and space stay still — see `MainMenuCamera`). The
-          ground sphere, the energy-vein shell and the board content all live in
-          this group and turn together; the title text and the atmosphere shell
-          are deliberately OUTSIDE it. */}
+      {/* The planet itself turns slowly around its pole for the whole menu
+          lifetime — under the stationary title camera AND under the orbiting
+          menu rig — so the surface and the deployed towers read as rotating
+          (the stars and space stay still — see `MainMenuCamera`). The ground
+          sphere, the energy-vein shell and the board content all live in this
+          group and turn together; the title text and the atmosphere shell are
+          deliberately OUTSIDE it. */}
       <PlanetSpin>
         <Ground />
         {/* The menu's planet ring carries the same living energy veins as the

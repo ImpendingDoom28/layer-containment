@@ -117,9 +117,13 @@ ModelPreviewRig.displayName = "ModelPreviewRig";
 
 // The almanac lists many cards at once; mounting every preview's WebGL canvas
 // in the same frame stalls the renderer (the SwiftShader CI runner and weak
-// GPUs alike). The canvas mounts only once its box scrolls near the viewport
-// and stays mounted afterwards — remounting a canvas is far more expensive
-// than keeping one.
+// GPUs alike), and keeping them all mounted can exhaust the browser's WebGL
+// context budget (the main scene canvas is one too). The canvas mounts only
+// while its box is near the viewport and unmounts (releasing its context)
+// once it scrolls away, with a release debounce so fast scrolling does not
+// thrash canvas creation/disposal.
+const RELEASE_DEBOUNCE_MS = 500;
+
 const useNearViewport = (): [
   React.RefObject<HTMLDivElement | null>,
   boolean,
@@ -129,19 +133,32 @@ const useNearViewport = (): [
 
   useEffect(() => {
     const element = ref.current;
-    if (!element || inView) return;
+    if (!element) return;
+    let releaseTimer: number | undefined;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
+        const intersecting = entries.some((entry) => entry.isIntersecting);
+        if (intersecting) {
+          if (releaseTimer !== undefined) {
+            window.clearTimeout(releaseTimer);
+            releaseTimer = undefined;
+          }
           setInView(true);
-          observer.disconnect();
+        } else if (releaseTimer === undefined) {
+          releaseTimer = window.setTimeout(() => {
+            setInView(false);
+            releaseTimer = undefined;
+          }, RELEASE_DEBOUNCE_MS);
         }
       },
       { rootMargin: "200px" }
     );
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [inView]);
+    return () => {
+      observer.disconnect();
+      if (releaseTimer !== undefined) window.clearTimeout(releaseTimer);
+    };
+  }, []);
 
   return [ref, inView];
 };
@@ -155,8 +172,9 @@ type ModelPreviewProps = {
 /** A small 3D preview of a model from a 45° angle. The model is loaded through
  * the same `useGLTF` cache the game scene uses (never downloaded twice) and
  * prepared with the board's base-fit transform. `frameloop` is "demand" so the
- * canvas only re-renders when the model resolves. The canvas mounts only when
- * the box is near the viewport (see `useNearViewport`). */
+ * canvas only re-renders when the model resolves. The canvas mounts only while
+ * the box is near the viewport and releases its WebGL context when it scrolls
+ * away (see `useNearViewport`). */
 export const ModelPreview: FC<ModelPreviewProps> = memo(
   ({ model, silhouette = false }) => {
     const [boxRef, inView] = useNearViewport();

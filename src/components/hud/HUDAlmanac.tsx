@@ -142,7 +142,7 @@ const AlmanacEnemyCard: FC<AlmanacEnemyCardProps> = ({
       }`}
     >
       <UICardHeader
-        className={`py-2! grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border ${
+        className={`py-2! has-data-[slot=card-action]:grid-cols-[auto_1fr_auto] grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border ${
           !isDiscovered ? "text-muted-foreground" : ""
         }`}
       >
@@ -302,7 +302,7 @@ const AlmanacTowerCard: FC<AlmanacTowerCardProps> = ({ towerConfig }) => {
 
   return (
     <UICard className="relative ring-1 ring-primary/20">
-      <UICardHeader className="py-2! grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border">
+      <UICardHeader className="py-2! has-data-[slot=card-action]:grid-cols-[auto_1fr_auto] grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border">
         <div className={PREVIEW_BOX_CLASSES}>
           <TowerModelPreview model={towerConfig.model} />
         </div>

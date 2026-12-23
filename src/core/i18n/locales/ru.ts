@@ -79,6 +79,9 @@ const ruValues = {
     waves_many: "{{count}} волн",
     waves_other: "{{count}} волн",
     difficulty: "Сложность",
+    difficultyScreenDescription:
+      "Выберите уровень сложности. Он применится ко всем следующим секторам.",
+    difficultyContinue: "Продолжить",
     difficultyEasy: "Лёгкая",
     difficultyNormal: "Обычная",
     difficultyHard: "Сложная",

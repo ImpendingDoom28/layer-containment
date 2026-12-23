@@ -7,6 +7,10 @@ import { registerServiceWorker } from "./core/pwa/registerServiceWorker";
 import { runUpdateCheck } from "./core/pwa/updateCheck";
 import { useUpdateStore } from "./core/pwa/useUpdateStore";
 import { AppRouter } from "./core/router";
+// Import order matters: the save store migrates the legacy progress keys into
+// the save file at module load, and it must run before the settings store
+// hydrates (the migration copies the legacy difficulty out of `-settings-v1`).
+import "./core/stores/useSaveStore";
 import { useSettingsStore } from "./core/stores/useSettingsStore";
 
 // AppRouter picks BrowserRouter (http) or HashRouter (file://) by protocol.

@@ -213,7 +213,7 @@ export const uiActionDeniedReceipt = trait((): UiActionDeniedReceiptData => ({
 /**
  * The almanac is a persisted view-layer record, so the simulation raises this
  * receipt instead of writing it; the sink drains it into
- * `useAlmanacStore.discoverEnemy`.
+ * `useSaveStore.discoverEnemy`.
  */
 export type EnemyDiscoveredData = { enemyType: EnemyType };
 

@@ -14,14 +14,17 @@ import {
   type DifficultyId,
 } from "../../core/configs/difficultyConfig";
 import {
-  difficultySelector,
   languageSelector,
   pauseWhenTabHiddenSelector,
-  setDifficultySelector,
   setLanguageSelector,
   setPauseWhenTabHiddenSelector,
   useSettingsStore,
 } from "../../core/stores/useSettingsStore";
+import {
+  saveDifficultySelector,
+  setSaveDifficultySelector,
+  useSaveStore,
+} from "../../core/stores/useSaveStore";
 
 const DIFFICULTY_LABEL_KEYS = {
   easy: "menu.difficultyEasy",
@@ -35,8 +38,8 @@ export const HUDSettingsGeneralSection: FC = () => {
   const setPauseWhenTabHidden = useSettingsStore(setPauseWhenTabHiddenSelector);
   const language = useSettingsStore(languageSelector);
   const setLanguage = useSettingsStore(setLanguageSelector);
-  const difficulty = useSettingsStore(difficultySelector);
-  const setDifficulty = useSettingsStore(setDifficultySelector);
+  const difficulty = useSaveStore(saveDifficultySelector);
+  const setDifficulty = useSaveStore(setSaveDifficultySelector);
 
   return (
     <section className="flex flex-col gap-4">

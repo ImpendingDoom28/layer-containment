@@ -32,6 +32,7 @@ import {
 } from "../ecs/traits/stats";
 import { waveStartedReceipt } from "../ecs/traits/event";
 import { getBeatenLevelIndex } from "../levelProgression";
+import { useSaveStore } from "../stores/useSaveStore";
 import { testWorld } from "../ecs/world";
 import { createIdCounter } from "../hooks/utils/useNextId";
 import { useGameStore } from "../stores/useGameStore";
@@ -475,6 +476,9 @@ describe("createGameSession level progression", () => {
       configurable: true,
       writable: true,
     });
+    // The save store keeps its state in memory; reset it so each test starts
+    // from a fresh save file.
+    useSaveStore.getState().resetSave();
   });
 
   it("marks the level beaten on a win", async () => {

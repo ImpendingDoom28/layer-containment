@@ -14,8 +14,8 @@ import { IsLevel, LevelBoss, LevelWaves } from "../../core/ecs/traits/level";
 import { UpgradeStack } from "../../core/ecs/traits/gameRun";
 import {
   discoveredEnemiesSelector,
-  useAlmanacStore,
-} from "../../core/stores/useAlmanacStore";
+  useSaveStore,
+} from "../../core/stores/useSaveStore";
 import { EnemyConfig, EnemyType } from "../../core/types/game";
 import { useTranslationInCanvas } from "../../core/i18n/useTranslationInCanvas";
 import { bossHealthWithUpgrades, isBossWave } from "../../utils/bossHp";
@@ -126,7 +126,7 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
 
   const levelEnemyUpgradeStack = useTrait(runEntity, UpgradeStack) ?? [];
 
-  const discoveredEnemies = useAlmanacStore(discoveredEnemiesSelector);
+  const discoveredEnemies = useSaveStore(discoveredEnemiesSelector);
 
   // Withheld until the comet reveal settles (the HUD's start-button gate).
   const shouldShow = useMemo(() => {

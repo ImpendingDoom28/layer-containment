@@ -69,6 +69,9 @@ export const en = {
     waves: "{{count}} wave",
     waves_other: "{{count}} waves",
     difficulty: "Difficulty",
+    difficultyScreenDescription:
+      "Choose your challenge. The tier applies to every sector you play next.",
+    difficultyContinue: "Continue",
     difficultyEasy: "Easy",
     difficultyNormal: "Normal",
     difficultyHard: "Hard",

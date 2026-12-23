@@ -63,7 +63,7 @@ import { getLevel } from "../ecs/selectors/level";
 import { projectileActions } from "../ecs/actions/projectileActions";
 import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
-import { useSettingsStore } from "../stores/useSettingsStore";
+import { useSaveStore } from "../stores/useSaveStore";
 import { useUpgradeGateStore } from "../stores/useUpgradeGateStore";
 import { runSimulationPipeline } from "./simulationPipeline";
 import { createSimClock } from "./simClock";
@@ -182,7 +182,7 @@ export const createGameSession = ({
     }
 
     // The single seam between the raw level config and the run.
-    const difficultyId = useSettingsStore.getState().difficulty;
+    const difficultyId = useSaveStore.getState().difficulty;
     const difficultyConfigs = await loadDifficultyConfig();
     if (generation !== loadGeneration) return false;
     const {

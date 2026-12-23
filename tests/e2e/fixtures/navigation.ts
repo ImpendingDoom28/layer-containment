@@ -41,6 +41,9 @@ export const onOpenGame = async (
   }
   await onOpenMainMenu(page);
   await page.getByRole("button", { name: "Play" }).click();
+  // Play opens the difficulty screen first; continue into the sector list.
+  await expect(page.getByTestId("difficulty-screen")).toBeVisible();
+  await page.getByTestId("difficulty-continue").click();
   await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
   await page.getByTestId("level-picker-level_1").click();
   if (waitForTowerShop) {
@@ -58,6 +61,8 @@ export const onOpenGameOnFirstRun = async (page: Page) => {
   }, CONTROLS_INTRO_SEEN_KEY);
   await onOpenMainMenu(page);
   await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.getByTestId("difficulty-screen")).toBeVisible();
+  await page.getByTestId("difficulty-continue").click();
   await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
   await page.getByTestId("level-picker-level_1").click();
 };

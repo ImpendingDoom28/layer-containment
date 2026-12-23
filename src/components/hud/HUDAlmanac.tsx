@@ -303,12 +303,12 @@ const AlmanacTowerCard: FC<AlmanacTowerCardProps> = ({ towerConfig }) => {
   const statEntries = getTowerStatEntries(towerConfig, t);
 
   return (
-    <UICard className="relative ring-1 ring-primary/20">
-      <UICardHeader className="py-2! has-data-[slot=card-action]:grid-cols-[auto_1fr_auto] grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border">
+    <UICard className="relative ring-1 ring-primary/20 gap-8">
+      <UICardHeader className="py-4! pb-0! has-data-[slot=card-action]:grid-cols-[auto_1fr_auto] grid-cols-[auto_1fr_auto] items-center gap-2 border-b border-border">
         <div className={PREVIEW_BOX_CLASSES}>
           <TowerModelPreview model={towerConfig.model} />
         </div>
-        <UICardTitle>
+        <UICardTitle className="ml-18">
           <UITypography variant="medium">
             {t(`towers.${towerConfig.id}.name`)}
           </UITypography>

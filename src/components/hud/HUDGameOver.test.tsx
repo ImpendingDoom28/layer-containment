@@ -77,6 +77,7 @@ const emptyStats = (): RunStatsSnapshot => ({
   damageByTowerType: {},
   spendByTowerType: {},
   killsByTowerType: {},
+  upgradeStack: [],
 });
 
 const statsWithUsage = (): RunStatsSnapshot => ({
@@ -88,6 +89,7 @@ const statsWithUsage = (): RunStatsSnapshot => ({
     basic: { tank: 2, fast: 1 },
     laser: { basic: 3 },
   },
+  upgradeStack: [],
 });
 
 const QUESTS: QuestConfig[] = [
@@ -238,7 +240,7 @@ describe("HUDGameOver", () => {
     expect(container.querySelector("[data-game-camera-block]")).toBeNull();
   });
 
-  it("shows the total-earned stat and the per-tower table on a win", () => {
+  it("shows the total-earned stat on a win and the per-tower table behind Details", () => {
     root = createRoot(container);
     mountOverlay(statsWithUsage(), "won");
 
@@ -248,10 +250,21 @@ describe("HUDGameOver", () => {
     expect(overlay!.textContent).toContain("Total Earned");
     expect(overlay!.textContent).toContain("123");
 
+    // The compact summary no longer carries the table; it lives in the
+    // details view behind the "Details" toggle.
+    expect(overlay!.textContent).not.toContain("Basic Tower");
+    const detailsButton = [...overlay!.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Details"
+    );
+    expect(detailsButton).not.toBeUndefined();
+
+    act(() => {
+      detailsButton!.click();
+    });
+
     expect(overlay!.textContent).toContain("Basic Tower");
     expect(overlay!.textContent).toContain("Laser Tower");
     expect(overlay!.textContent).not.toContain("Relay Tower");
-
     expect(overlay!.textContent).toContain("50");
     expect(overlay!.textContent).toContain("100");
   });

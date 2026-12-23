@@ -1,19 +1,29 @@
 import { FC, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryFirst, useTrait, useWorld } from "koota/react";
 
 import { Icon } from "../ui/Icon";
 import type { GameStatus } from "../../core/types/game";
 import {
+  setShowRunDetailsSelector,
   setShowSettingsSelector,
+  showRunDetailsSelector,
   showSettingsSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
+import { IsLevel, LevelWaves } from "../../core/ecs/traits/level";
+import { IsRun } from "../../core/ecs/traits/gameRun";
+import { Money } from "../../core/ecs/traits/money";
+import { WaveCounter } from "../../core/ecs/traits/runProgress";
+import { getRunStats } from "../../core/ecs/selectors/runStats";
+import { useQuests } from "../../core/hooks/useQuests";
 import type { HeldClose } from "../../core/hooks/useHeldClose";
 import { UIButton } from "../ui/buttons/UIButton";
 import { UICard, UICardContent, UICardHeader, UICardTitle } from "../ui/UICard";
 import { UIConfirmModal } from "../ui/UIConfirmModal";
 import { UITypography } from "../ui/UITypography";
 import { cn } from "../ui/lib/twUtils";
+import { HUDRunDetails } from "./HUDRunDetails";
 import { HUDSettings } from "./HUDSettings";
 import { HUDSidePanel } from "./HUDSidePanel";
 import { BlurBackdrop } from "./main/BlurBackdrop";
@@ -42,20 +52,37 @@ export const HUDGameMenu: FC<HUDGameMenuProps> = ({
   const { menuRef, blurDimensions, setBlurDimensions } = useBlurBackdrop();
   const setShowSettings = useGameStore(setShowSettingsSelector);
   const showSettings = useGameStore(showSettingsSelector);
+  const setShowRunDetails = useGameStore(setShowRunDetailsSelector);
+  const showRunDetails = useGameStore(showRunDetailsSelector);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [showRestartConfirm, setShowRestartConfirm] = useState(false);
+
+  // Live run reads for the details view (the menu opens mid-run, so the run
+  // entity is still alive and the snapshot reflects the current run).
+  const world = useWorld();
+  const { quests, counters } = useQuests();
+  const levelEntity = useQueryFirst(IsLevel);
+  const levelWaves = useTrait(levelEntity, LevelWaves);
+  const totalWaves = levelWaves?.totalWaves ?? 0;
+  const runEntity = useQueryFirst(IsRun);
+  const waveCounter = useTrait(runEntity, WaveCounter);
+  const currentWave = waveCounter?.currentWave ?? 0;
+  const money = useTrait(runEntity, Money)?.balance ?? 0;
+  const runStats = getRunStats(world);
 
   useEffect(() => {
     if (gameStatus !== "gameMenu") {
       cancelClose();
       setShowSettings(false);
+      setShowRunDetails(false);
       setShowExitConfirm(false);
       setShowRestartConfirm(false);
     }
-  }, [gameStatus]);
+  }, [gameStatus, setShowRunDetails]);
 
   const handleBackdropFaded = () => {
     setShowSettings(false);
+    setShowRunDetails(false);
     finishClose(onResume);
   };
 
@@ -73,7 +100,17 @@ export const HUDGameMenu: FC<HUDGameMenuProps> = ({
         onFaded={handleBackdropFaded}
       />
       <HUDSidePanel side="left" menuRef={menuRef} closing={closing}>
-        {showSettings ? (
+        {showRunDetails ? (
+          <HUDRunDetails
+            stats={runStats}
+            money={money}
+            currentWave={currentWave}
+            totalWaves={totalWaves}
+            quests={quests}
+            counters={counters}
+            onBack={() => setShowRunDetails(false)}
+          />
+        ) : showSettings ? (
           <HUDSettings className="w-full" />
         ) : (
           <UICard
@@ -130,6 +167,21 @@ export const HUDGameMenu: FC<HUDGameMenuProps> = ({
                   >
                     <span className="transition-transform group-hover:translate-x-1">
                       {t("gameMenu.settings")}
+                    </span>
+                    <Icon
+                      name="ArrowRight"
+                      color="muted"
+                      size={16}
+                      className="transition-transform group-hover:translate-x-1"
+                    />
+                  </UIButton>
+                  <UIButton
+                    onClick={() => setShowRunDetails(true)}
+                    variant="ghost"
+                    className="justify-between text-sm text-left group text-foreground hover:border-primary/30"
+                  >
+                    <span className="transition-transform group-hover:translate-x-1">
+                      {t("gameMenu.details")}
                     </span>
                     <Icon
                       name="ArrowRight"

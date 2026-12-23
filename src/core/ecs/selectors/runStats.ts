@@ -1,6 +1,7 @@
 import type { World } from "koota";
 
-import type { EnemyType, TowerType } from "../../types/game";
+import type { EnemyType, EnemyUpgradeId, TowerType } from "../../types/game";
+import { IsRun, UpgradeStack } from "../traits/gameRun";
 import {
   DamageByTowerType,
   KillsByTowerType,
@@ -16,6 +17,8 @@ export type RunStatsSnapshot = {
   damageByTowerType: Partial<Record<TowerType, number>>;
   spendByTowerType: Partial<Record<TowerType, number>>;
   killsByTowerType: Partial<Record<TowerType, Partial<Record<EnemyType, number>>>>;
+  /** The enemy upgrades picked during the run, in pick order. */
+  upgradeStack: EnemyUpgradeId[];
 };
 
 const createEmptyRunStats = (): RunStatsSnapshot => ({
@@ -24,6 +27,7 @@ const createEmptyRunStats = (): RunStatsSnapshot => ({
   damageByTowerType: {},
   spendByTowerType: {},
   killsByTowerType: {},
+  upgradeStack: [],
 });
 
 /** Pure snapshot of the current run's stats; returns an empty snapshot when
@@ -56,5 +60,6 @@ export const getRunStats = (world: World): RunStatsSnapshot => {
         { ...byEnemy },
       ])
     ) as RunStatsSnapshot["killsByTowerType"],
+    upgradeStack: [...(world.queryFirst(IsRun)?.get(UpgradeStack) ?? [])],
   };
 };

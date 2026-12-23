@@ -92,6 +92,7 @@ const ruValues = {
     continue: "Продолжить",
     restart: "Заново",
     settings: "Настройки",
+    details: "Детали забега",
     goToMainMenu: "В главное меню",
     exitGame: "Выйти из игры",
     exitGameMessage:
@@ -101,6 +102,7 @@ const ruValues = {
     proceed: "Продолжить",
   },
   common: {
+    back: "Назад",
     cancel: "Отмена",
     confirm: "Подтвердить",
     gotIt: "Понятно",
@@ -179,6 +181,18 @@ const ruValues = {
     playAgain: "Играть снова",
     nextLevel: "Следующий уровень",
     goToMainMenu: "В главное меню",
+    showDetails: "Детали",
+  },
+  runDetails: {
+    title: "Детали забега",
+    description: "Полная статистика этого забега.",
+    byTower: "По башням",
+    byEnemy: "По врагам",
+    upgrades: "Улучшения",
+    totals: "Итого",
+  },
+  settingsOverview: {
+    title: "Обзор настроек",
   },
   almanac: {
     title: "Алманах",

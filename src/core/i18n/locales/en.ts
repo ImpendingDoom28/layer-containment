@@ -82,6 +82,7 @@ export const en = {
     continue: "Continue",
     restart: "Restart",
     settings: "Settings",
+    details: "Run details",
     goToMainMenu: "Go to Main Menu",
     exitGame: "Exit game",
     exitGameMessage:
@@ -91,6 +92,7 @@ export const en = {
     proceed: "Proceed",
   },
   common: {
+    back: "Back",
     cancel: "Cancel",
     confirm: "Confirm",
     gotIt: "Got it",
@@ -157,6 +159,18 @@ export const en = {
     playAgain: "Play Again",
     nextLevel: "Next Level",
     goToMainMenu: "Go to Main Menu",
+    showDetails: "Details",
+  },
+  runDetails: {
+    title: "Run details",
+    description: "The full statistics of this run.",
+    byTower: "By tower",
+    byEnemy: "By enemy",
+    upgrades: "Upgrades",
+    totals: "Totals",
+  },
+  settingsOverview: {
+    title: "Settings overview",
   },
   almanac: {
     title: "Almanac",

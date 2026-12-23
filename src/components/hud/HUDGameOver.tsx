@@ -1,13 +1,9 @@
 import { FC, useEffect, useState, type AnimationEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { EnemyType, GameStatus, TowerType } from "../../core/types/game";
+import type { GameStatus } from "../../core/types/game";
+import type { QuestConfig, QuestCounters } from "../../core/types/quests";
 import type { RunStatsSnapshot } from "../../core/ecs/selectors/runStats";
-import {
-  enemyTypesSelector,
-  towerTypesSelector,
-  useGameStore,
-} from "../../core/stores/useGameStore";
 import { IsLevel, LevelWaves } from "../../core/ecs/traits/level";
 import { useQuests } from "../../core/hooks/useQuests";
 import { useQueryFirst, useTrait } from "koota/react";
@@ -18,23 +14,17 @@ import { UIButton } from "../ui/buttons/UIButton";
 import {
   UICard,
   UICardContent,
+  UICardDescription,
   UICardFooter,
   UICardHeader,
   UICardTitle,
 } from "../ui/UICard";
 import { UIMoney } from "../ui/UIMoney";
-import { UITable, UITableCell, UITableRow } from "../ui/UITable";
 import { UITypography } from "../ui/UITypography";
 import { cn } from "../ui/lib/twUtils";
 import { HUDOverlay } from "./HUDOverlay";
 import { QuestList } from "./HUDQuests";
-
-// Trim large damage totals so the stats table stays readable.
-const formatDamage = (damage: number): string => {
-  if (damage < 1000) return String(Math.round(damage));
-  if (damage < 10000) return `${(damage / 1000).toFixed(1)}k`;
-  return `${Math.round(damage / 1000)}k`;
-};
+import { HUDRunDetails } from "./HUDRunDetails";
 
 type HUDGameOverProps = {
   gameStatus: GameStatus;
@@ -44,6 +34,16 @@ type HUDGameOverProps = {
   onGoToMainMenu: () => void;
   /** Starts the next level; offered on a win only when supplied. */
   onNextLevel?: () => void | Promise<void>;
+};
+
+type FrozenRun = {
+  currentWave: number;
+  totalWaves: number;
+  money: number;
+  stats: RunStatsSnapshot;
+  isWin: boolean;
+  quests: QuestConfig[];
+  counters: QuestCounters;
 };
 
 export const HUDGameOver: FC<HUDGameOverProps> = ({
@@ -61,9 +61,6 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
   const waveCounter = useTrait(runEntity, WaveCounter);
   const currentWave = waveCounter?.currentWave ?? 0;
 
-  // Types come from the game config.
-  const towerTypes = useGameStore(towerTypesSelector);
-  const enemyTypes = useGameStore(enemyTypesSelector);
   // The level's statics live on the world's `IsLevel` entity.
   const levelEntity = useQueryFirst(IsLevel);
   const levelWaves = useTrait(levelEntity, LevelWaves);
@@ -74,15 +71,17 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
   const [hasOpened, setHasOpened] = useState(false);
   const [closing, setClosing] = useState(false);
   // Remember the final stats/outcome so they stay stable during the exit.
-  const [frozen, setFrozen] = useState({
+  const [frozen, setFrozen] = useState<FrozenRun>({
     currentWave,
     totalWaves,
     money,
     stats,
+    isWin: false,
     quests: questConfigs,
     counters: questCounters,
-    isWin: false,
   });
+  // Content swap inside the card: the summary or the details view.
+  const [showDetails, setShowDetails] = useState(false);
 
   const isEnd = gameStatus === "gameOver" || gameStatus === "won";
 
@@ -93,12 +92,13 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
         totalWaves,
         money,
         stats,
+        isWin: gameStatus === "won",
         quests: questConfigs,
         counters: questCounters,
-        isWin: gameStatus === "won",
       });
       setHasOpened(true);
       setClosing(false);
+      setShowDetails(false);
     } else if (hasOpened) {
       setClosing(true);
     }
@@ -127,25 +127,7 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
 
   if (!hasOpened) return null;
 
-  const { isWin, quests, counters } = frozen;
-  const runStats = frozen.stats;
-
-  // Types come from the config.
-  const allTowerTypes = Object.keys(towerTypes ?? {}) as TowerType[];
-  const allEnemyTypes = Object.keys(enemyTypes ?? {}) as EnemyType[];
-
-  const totalKillsByTower = (towerType: TowerType): number =>
-    Object.values(runStats.killsByTowerType[towerType] ?? {}).reduce(
-      (sum, count) => sum + count,
-      0
-    );
-
-  // Only tower types that did something appear in the table.
-  const activeTowerTypes = allTowerTypes.filter((towerType) => {
-    const damage = runStats.damageByTowerType[towerType] ?? 0;
-    const spend = runStats.spendByTowerType[towerType] ?? 0;
-    return damage > 0 || spend > 0 || totalKillsByTower(towerType) > 0;
-  });
+  const { isWin } = frozen;
 
   return (
     <HUDOverlay
@@ -164,137 +146,88 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
         )}
         onAnimationEnd={handleCardAnimationEnd}
       >
-        <UICardHeader className="space-y-4">
+        <UICardHeader className="space-y-2">
           <UICardTitle className="justify-center">
             <UITypography
-              variant="h1"
+              variant="h4"
               className={isWin ? "text-green-400" : "text-red-400"}
             >
               {isWin ? t("gameOver.victory") : t("gameOver.gameOver")}
             </UITypography>
           </UICardTitle>
-          {isWin && (
-            <div className="p-4 text-center rounded bg-green-900/50">
-              <UITypography variant="small" className="text-green-300">
-                {t("gameOver.victoryMessage")}
-              </UITypography>
-            </div>
-          )}
-
-          {!isWin && (
-            <div className="p-4 text-center rounded bg-red-900/50">
-              <UITypography variant="small" className="text-red-300">
-                {t("gameOver.defeatMessage")}
-              </UITypography>
-            </div>
-          )}
+          <UICardDescription className="text-center">
+            {isWin
+              ? t("gameOver.victoryMessage")
+              : t("gameOver.defeatMessage")}
+          </UICardDescription>
         </UICardHeader>
 
         <UICardContent className="gap-4">
-          <div className="flex flex-row flex-wrap items-center justify-center gap-4">
-            <div className="text-center">
-              <UITypography variant="small" className="text-muted-foreground">
-                {t("gameOver.finalMoney")}
-              </UITypography>
-              <div className="flex items-center justify-center">
-                <UIMoney money={frozen.money} variant="h3" iconSize={20} />
+          {showDetails ? (
+            <HUDRunDetails
+              stats={frozen.stats}
+              money={frozen.money}
+              currentWave={frozen.currentWave}
+              totalWaves={frozen.totalWaves}
+              quests={frozen.quests}
+              counters={frozen.counters}
+              onBack={() => setShowDetails(false)}
+            />
+          ) : (
+            <>
+              <div className="flex flex-row flex-wrap items-center justify-center gap-4">
+                <div className="text-center">
+                  <UITypography variant="small" className="text-muted-foreground">
+                    {t("gameOver.finalMoney")}
+                  </UITypography>
+                  <div className="flex items-center justify-center">
+                    <UIMoney money={frozen.money} variant="h3" iconSize={20} />
+                  </div>
+                </div>
+
+                <div className="text-center">
+                  <UITypography variant="small" className="text-muted-foreground">
+                    {t("gameOver.totalEarned")}
+                  </UITypography>
+                  <div className="flex items-center justify-center">
+                    <UIMoney
+                      money={frozen.stats.totalEarned}
+                      variant="h3"
+                      iconSize={20}
+                    />
+                  </div>
+                </div>
+
+                <div className="text-center">
+                  <UITypography variant="small" className="text-muted-foreground">
+                    {t("gameOver.enemiesKilled")}
+                  </UITypography>
+                  <UITypography variant="h3">{frozen.stats.totalKills}</UITypography>
+                </div>
+                <div className="text-center">
+                  <UITypography variant="small" className="text-muted-foreground">
+                    {t("gameOver.wavesSurvived")}
+                  </UITypography>
+                  <UITypography variant="h3">
+                    {frozen.currentWave} / {frozen.totalWaves}
+                  </UITypography>
+                </div>
               </div>
-            </div>
 
-            <div className="text-center">
-              <UITypography variant="small" className="text-muted-foreground">
-                {t("gameOver.totalEarned")}
-              </UITypography>
-              <div className="flex items-center justify-center">
-                <UIMoney
-                  money={runStats.totalEarned}
-                  variant="h3"
-                  iconSize={20}
-                />
+              {/* Quests from the frozen snapshot, stable during the exit. */}
+              <QuestList quests={frozen.quests} counters={frozen.counters} />
+
+              {/* The expanded breakdown lives in the details view; the summary
+                  stays compact so the win screen reads at a glance. */}
+              <div className="flex justify-center">
+                <UIButton
+                  variant="outline"
+                  onClick={() => setShowDetails(true)}
+                >
+                  {t("gameOver.showDetails")}
+                </UIButton>
               </div>
-            </div>
-
-            <div className="text-center">
-              <UITypography variant="small" className="text-muted-foreground">
-                {t("gameOver.enemiesKilled")}
-              </UITypography>
-              <UITypography variant="h3">{frozen.stats.totalKills}</UITypography>
-            </div>
-            <div className="text-center">
-              <UITypography variant="small" className="text-muted-foreground">
-                {t("gameOver.wavesSurvived")}
-              </UITypography>
-              <UITypography variant="h3">
-                {frozen.currentWave} / {frozen.totalWaves}
-              </UITypography>
-            </div>
-          </div>
-
-          {/* Quests from the frozen snapshot, stable during the exit. */}
-          <QuestList quests={quests} counters={counters} />
-
-          {activeTowerTypes.length > 0 && (
-            <div className="overflow-x-auto">
-              <UITable
-                className="text-sm"
-                headers={[
-                  t("gameOver.statTowerType"),
-                  t("gameOver.statDamage"),
-                  t("gameOver.statSpent"),
-                  t("gameOver.statKills"),
-                ]}
-              >
-                {activeTowerTypes.map((towerType) => {
-                  const killsByEnemy =
-                    runStats.killsByTowerType[towerType] ?? {};
-                  const breakdown = allEnemyTypes
-                    .filter((enemyType) => (killsByEnemy[enemyType] ?? 0) > 0)
-                    .map(
-                      (enemyType) =>
-                        `${t(`enemies.${enemyType}.name`)} ×${killsByEnemy[enemyType]}`
-                    )
-                    .join(" · ");
-
-                  return (
-                    <UITableRow
-                      key={towerType}
-                      className="border-t border-white/10"
-                    >
-                      <UITableCell>{t(`towers.${towerType}.name`)}</UITableCell>
-                      <UITableCell align="right">
-                        {formatDamage(
-                          runStats.damageByTowerType[towerType] ?? 0
-                        )}
-                      </UITableCell>
-                      <UITableCell align="right" plain>
-                        <UIMoney
-                          money={runStats.spendByTowerType[towerType] ?? 0}
-                          variant="small"
-                          iconSize={12}
-                          className="inline-flex"
-                        />
-                      </UITableCell>
-                      <UITableCell align="right" plain>
-                        <span className="inline-flex flex-col items-end">
-                          <UITypography variant="medium" as="span">
-                            {totalKillsByTower(towerType)}
-                          </UITypography>
-                          {breakdown && (
-                            <UITypography
-                              variant="small"
-                              as="span"
-                              className="text-muted-foreground"
-                            >
-                              {breakdown}
-                            </UITypography>
-                          )}
-                        </span>
-                      </UITableCell>
-                    </UITableRow>
-                  );
-                })}
-              </UITable>
-            </div>
+            </>
           )}
         </UICardContent>
 

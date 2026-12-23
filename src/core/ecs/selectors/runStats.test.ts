@@ -26,6 +26,7 @@ describe("getRunStats", () => {
       damageByTowerType: {},
       spendByTowerType: {},
       killsByTowerType: {},
+      upgradeStack: [],
     });
   });
 

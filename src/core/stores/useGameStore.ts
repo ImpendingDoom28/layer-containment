@@ -36,6 +36,8 @@ type GameStoreState = {
   showSettings: boolean;
   showAlmanac: boolean;
   showLevelPicker: boolean;
+  /** The optional "additional data" (run details) panel open flag. */
+  showRunDetails: boolean;
   isPageVisible: boolean;
 };
 
@@ -43,6 +45,7 @@ type GameStoreActions = {
   setShowSettings: (show: boolean) => void;
   setShowAlmanac: (show: boolean) => void;
   setShowLevelPicker: (show: boolean) => void;
+  setShowRunDetails: (show: boolean) => void;
   initializeGameState: (config: GameConfigData) => void;
   setGameStatus: (status: GameStore["gameStatus"]) => void;
   setPreviousStatus: (status: GameStore["previousStatus"]) => void;
@@ -68,6 +71,7 @@ const DEFAULT_STATE: GameStoreState = {
   showSettings: false,
   showAlmanac: false,
   showLevelPicker: false,
+  showRunDetails: false,
   tileSize: 0,
   towerBaseRadius: 0,
   towerHeight: 0,
@@ -126,6 +130,10 @@ export const useGameStore = create<GameStore>((set) => ({
     set({ showLevelPicker: show });
   },
 
+  setShowRunDetails: (show: boolean) => {
+    set({ showRunDetails: show });
+  },
+
   setGameStatus: (status) => {
     set({ gameStatus: status });
   },
@@ -156,6 +164,7 @@ export const useGameStore = create<GameStore>((set) => ({
       showSettings: false,
       showAlmanac: false,
       showLevelPicker: false,
+      showRunDetails: false,
       gameStatus: "playing",
     });
   },
@@ -176,6 +185,10 @@ export const showLevelPickerSelector = (state: GameStore) =>
   state.showLevelPicker;
 export const setShowLevelPickerSelector = (state: GameStore) =>
   state.setShowLevelPicker;
+export const showRunDetailsSelector = (state: GameStore) =>
+  state.showRunDetails;
+export const setShowRunDetailsSelector = (state: GameStore) =>
+  state.setShowRunDetails;
 export const tileSizeSelector = (state: GameStore) => state.tileSize;
 export const enemyTypesSelector = (state: GameStore) => state.enemyTypes;
 export const pathWidthSelector = (state: GameStore) => state.pathWidth;

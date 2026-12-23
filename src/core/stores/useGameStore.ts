@@ -38,6 +38,8 @@ type GameStoreState = {
   showLevelPicker: boolean;
   /** The optional "additional data" (run details) panel open flag. */
   showRunDetails: boolean;
+  /** The "all available settings" overview open flag. */
+  showSettingsOverview: boolean;
   isPageVisible: boolean;
 };
 
@@ -46,6 +48,7 @@ type GameStoreActions = {
   setShowAlmanac: (show: boolean) => void;
   setShowLevelPicker: (show: boolean) => void;
   setShowRunDetails: (show: boolean) => void;
+  setShowSettingsOverview: (show: boolean) => void;
   initializeGameState: (config: GameConfigData) => void;
   setGameStatus: (status: GameStore["gameStatus"]) => void;
   setPreviousStatus: (status: GameStore["previousStatus"]) => void;
@@ -72,6 +75,7 @@ const DEFAULT_STATE: GameStoreState = {
   showAlmanac: false,
   showLevelPicker: false,
   showRunDetails: false,
+  showSettingsOverview: false,
   tileSize: 0,
   towerBaseRadius: 0,
   towerHeight: 0,
@@ -133,6 +137,9 @@ export const useGameStore = create<GameStore>((set) => ({
   setShowRunDetails: (show: boolean) => {
     set({ showRunDetails: show });
   },
+  setShowSettingsOverview: (show: boolean) => {
+    set({ showSettingsOverview: show });
+  },
 
   setGameStatus: (status) => {
     set({ gameStatus: status });
@@ -165,6 +172,7 @@ export const useGameStore = create<GameStore>((set) => ({
       showAlmanac: false,
       showLevelPicker: false,
       showRunDetails: false,
+      showSettingsOverview: false,
       gameStatus: "playing",
     });
   },
@@ -189,6 +197,10 @@ export const showRunDetailsSelector = (state: GameStore) =>
   state.showRunDetails;
 export const setShowRunDetailsSelector = (state: GameStore) =>
   state.setShowRunDetails;
+export const showSettingsOverviewSelector = (state: GameStore) =>
+  state.showSettingsOverview;
+export const setShowSettingsOverviewSelector = (state: GameStore) =>
+  state.setShowSettingsOverview;
 export const tileSizeSelector = (state: GameStore) => state.tileSize;
 export const enemyTypesSelector = (state: GameStore) => state.enemyTypes;
 export const pathWidthSelector = (state: GameStore) => state.pathWidth;

@@ -92,6 +92,7 @@ const ruValues = {
     continue: "Продолжить",
     restart: "Заново",
     settings: "Настройки",
+    settingsOverview: "Обзор настроек",
     details: "Детали забега",
     goToMainMenu: "В главное меню",
     exitGame: "Выйти из игры",

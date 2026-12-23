@@ -7,8 +7,10 @@ import type { GameStatus } from "../../core/types/game";
 import {
   setShowRunDetailsSelector,
   setShowSettingsSelector,
+  setShowSettingsOverviewSelector,
   showRunDetailsSelector,
   showSettingsSelector,
+  showSettingsOverviewSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
 import { IsLevel, LevelWaves } from "../../core/ecs/traits/level";
@@ -24,6 +26,7 @@ import { UIConfirmModal } from "../ui/UIConfirmModal";
 import { UITypography } from "../ui/UITypography";
 import { cn } from "../ui/lib/twUtils";
 import { HUDRunDetails } from "./HUDRunDetails";
+import { HUDSettingsOverview } from "./HUDSettingsOverview";
 import { HUDSettings } from "./HUDSettings";
 import { HUDSidePanel } from "./HUDSidePanel";
 import { BlurBackdrop } from "./main/BlurBackdrop";
@@ -54,6 +57,8 @@ export const HUDGameMenu: FC<HUDGameMenuProps> = ({
   const showSettings = useGameStore(showSettingsSelector);
   const setShowRunDetails = useGameStore(setShowRunDetailsSelector);
   const showRunDetails = useGameStore(showRunDetailsSelector);
+  const setShowSettingsOverview = useGameStore(setShowSettingsOverviewSelector);
+  const showSettingsOverview = useGameStore(showSettingsOverviewSelector);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [showRestartConfirm, setShowRestartConfirm] = useState(false);
 
@@ -75,14 +80,16 @@ export const HUDGameMenu: FC<HUDGameMenuProps> = ({
       cancelClose();
       setShowSettings(false);
       setShowRunDetails(false);
+      setShowSettingsOverview(false);
       setShowExitConfirm(false);
       setShowRestartConfirm(false);
     }
-  }, [gameStatus, setShowRunDetails]);
+  }, [gameStatus, setShowRunDetails, setShowSettingsOverview]);
 
   const handleBackdropFaded = () => {
     setShowSettings(false);
     setShowRunDetails(false);
+    setShowSettingsOverview(false);
     finishClose(onResume);
   };
 
@@ -109,6 +116,11 @@ export const HUDGameMenu: FC<HUDGameMenuProps> = ({
             quests={quests}
             counters={counters}
             onBack={() => setShowRunDetails(false)}
+          />
+        ) : showSettingsOverview ? (
+          <HUDSettingsOverview
+            className="w-full"
+            onBack={() => setShowSettingsOverview(false)}
           />
         ) : showSettings ? (
           <HUDSettings className="w-full" />
@@ -182,6 +194,21 @@ export const HUDGameMenu: FC<HUDGameMenuProps> = ({
                   >
                     <span className="transition-transform group-hover:translate-x-1">
                       {t("gameMenu.details")}
+                    </span>
+                    <Icon
+                      name="ArrowRight"
+                      color="muted"
+                      size={16}
+                      className="transition-transform group-hover:translate-x-1"
+                    />
+                  </UIButton>
+                  <UIButton
+                    onClick={() => setShowSettingsOverview(true)}
+                    variant="ghost"
+                    className="justify-between text-sm text-left group text-foreground hover:border-primary/30"
+                  >
+                    <span className="transition-transform group-hover:translate-x-1">
+                      {t("gameMenu.settingsOverview")}
                     </span>
                     <Icon
                       name="ArrowRight"

@@ -82,6 +82,7 @@ export const en = {
     continue: "Continue",
     restart: "Restart",
     settings: "Settings",
+    settingsOverview: "Settings overview",
     details: "Run details",
     goToMainMenu: "Go to Main Menu",
     exitGame: "Exit game",

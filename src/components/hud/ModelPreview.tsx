@@ -1,6 +1,7 @@
 import {
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -114,6 +115,37 @@ const ModelPreviewRig: FC<ModelPreviewRigProps> = ({
 
 ModelPreviewRig.displayName = "ModelPreviewRig";
 
+// The almanac lists many cards at once; mounting every preview's WebGL canvas
+// in the same frame stalls the renderer (the SwiftShader CI runner and weak
+// GPUs alike). The canvas mounts only once its box scrolls near the viewport
+// and stays mounted afterwards — remounting a canvas is far more expensive
+// than keeping one.
+const useNearViewport = (): [
+  React.RefObject<HTMLDivElement | null>,
+  boolean,
+] => {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [inView, setInView] = useState(false);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || inView) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "200px" }
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [inView]);
+
+  return [ref, inView];
+};
+
 type ModelPreviewProps = {
   model: EnemyModelSpec;
   /** Renders the model as a darkened silhouette (undiscovered look). */
@@ -123,27 +155,33 @@ type ModelPreviewProps = {
 /** A small 3D preview of a model from a 45° angle. The model is loaded through
  * the same `useGLTF` cache the game scene uses (never downloaded twice) and
  * prepared with the board's base-fit transform. `frameloop` is "demand" so the
- * canvas only re-renders when the model resolves. */
+ * canvas only re-renders when the model resolves. The canvas mounts only when
+ * the box is near the viewport (see `useNearViewport`). */
 export const ModelPreview: FC<ModelPreviewProps> = memo(
-  ({ model, silhouette = false }) => (
-    <div className="pointer-events-none absolute inset-0" aria-hidden>
-      <Canvas
-        dpr={[1, 1.5]}
-        frameloop="demand"
-        camera={{ position: PREVIEW_CAMERA_POSITION, fov: 30 }}
-        gl={{ antialias: true }}
-      >
-        <ambientLight intensity={0.6} />
-        <directionalLight position={[1.5, 3, 1.5]} intensity={1.1} />
-        <directionalLight position={[-1.5, 1, -1]} intensity={0.35} />
-        <ModelPreviewRig
-          url={model.url}
-          node={model.node}
-          silhouette={silhouette}
-        />
-      </Canvas>
-    </div>
-  )
+  ({ model, silhouette = false }) => {
+    const [boxRef, inView] = useNearViewport();
+    return (
+      <div ref={boxRef} className="pointer-events-none absolute inset-0" aria-hidden>
+        {inView && (
+          <Canvas
+            dpr={[1, 1.5]}
+            frameloop="demand"
+            camera={{ position: PREVIEW_CAMERA_POSITION, fov: 30 }}
+            gl={{ antialias: true }}
+          >
+            <ambientLight intensity={0.6} />
+            <directionalLight position={[1.5, 3, 1.5]} intensity={1.1} />
+            <directionalLight position={[-1.5, 1, -1]} intensity={0.35} />
+            <ModelPreviewRig
+              url={model.url}
+              node={model.node}
+              silhouette={silhouette}
+            />
+          </Canvas>
+        )}
+      </div>
+    );
+  }
 );
 
 ModelPreview.displayName = "ModelPreview";

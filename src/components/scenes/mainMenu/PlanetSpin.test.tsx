@@ -42,20 +42,20 @@ describe("PlanetSpin", () => {
     expect(group.rotation.y).toBeGreaterThan(0);
   });
 
-  it("rolls the planet about the camera's outward axis", async () => {
+  it("keeps the pole on the world Y so the horizon stays level", async () => {
     const renderer = await mount();
     const group = getSpinGroup(renderer);
-    expect(group.rotation.z).toBe(0);
 
     await advanceFrame(renderer);
     await advanceFrame(renderer);
 
-    // The roll axis is the camera's outward direction (world +Z at the
-    // renderer's default pose); turning about it accumulates on the Z
-    // rotation while the Y spin turns the planet. The roll pivots on the
-    // board (the group's origin), so the board stays pinned at the origin
-    // while the planet rolls beneath it.
-    expect(group.rotation.z).toBeGreaterThan(0);
+    // The spin is about the world Y only: the planet's pole (and with it the
+    // board's floor normal) stays on the world Y no matter how far the planet
+    // turns, so the camera's horizon is level at every spin angle. The board
+    // pivots on the group's origin, so it stays pinned at the origin while the
+    // planet turns beneath it.
+    expect(group.rotation.x).toBeCloseTo(0, 6);
+    expect(group.rotation.z).toBeCloseTo(0, 6);
     expect(group.rotation.y).toBeGreaterThan(0);
     expect(group.position.length()).toBe(0);
   });

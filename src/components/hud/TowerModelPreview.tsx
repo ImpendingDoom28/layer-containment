@@ -1,127 +1,16 @@
-import {
-  memo,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FC,
-} from "react";
-
-import { Canvas, useThree } from "@react-three/fiber";
-import { Box3, Group, Vector3, type Object3D } from "three";
+import { memo, type FC } from "react";
 
 import type { TowerModelSpec } from "../../core/types/game";
-import { ModelLoader } from "../entities/ModelLoader";
-import { prepareTowerModel } from "../entities/TowerModel";
-
-// The base is first fitted to 1 unit by `prepareTowerModel`, then rescaled to
-// `PREVIEW_FIT_SPAN` to fill the square box. The 45° camera makes the visible
-// square ≈2.56 units, so 2.4 fills ~94%.
-const PREVIEW_FIT_SPAN = 2.4;
-
-// Model turned 45° about Y so the turret reads on a diagonal.
-const PREVIEW_TURN_Y = Math.PI / 4;
-
-// Camera at 45° down from the horizontal.
-const PREVIEW_CAMERA_POSITION: [number, number, number] = [0, 3, 3];
-
-// √2/2: projection factor for a 45° view.
-const PROJECTION_FACTOR = Math.SQRT1_2;
-
-// Reuses the board's base-fit transform.
-const prepareForPreview = (source: Object3D) =>
-  prepareTowerModel(source, 1);
-
-// Shared scratch state for the one-time per-model fit math.
-const _box = new Box3();
-const _center = new Vector3();
-const _size = new Vector3();
-
-type PreviewRigProps = {
-  model: TowerModelSpec;
-};
-
-/** Points the camera at the origin from a 45° angle and fits the loaded model
- * into the square box. Runs once per load, never per frame. */
-const PreviewRig: FC<PreviewRigProps> = ({ model }) => {
-  const innerRef = useRef<Group>(null);
-  const [object, setObject] = useState<Object3D | null>(null);
-
-  const camera = useThree((state) => state.camera);
-  const invalidate = useThree((state) => state.invalidate);
-
-  const onObjectReady = useCallback((obj: Object3D | null) => {
-    setObject(obj);
-  }, []);
-
-  useLayoutEffect(() => {
-    // Top angle: 45° down from the horizontal.
-    camera.up.set(0, 1, 0);
-    camera.position.set(...PREVIEW_CAMERA_POSITION);
-    camera.lookAt(0, 0, 0);
-
-    const group = innerRef.current;
-    if (!group || !object) return;
-    _box.setFromObject(object);
-    _box.getCenter(_center);
-    _box.getSize(_size);
-    // From a 45° camera the projected width is (x + z) * √2/2 and the height
-    // (y + z) * √2/2. Fit on the larger.
-    const projectedW = (_size.x + _size.z) * PROJECTION_FACTOR;
-    const projectedH = (_size.y + _size.z) * PROJECTION_FACTOR;
-    const projectedSpan = Math.max(projectedW, projectedH);
-    const scale = projectedSpan > 0 ? PREVIEW_FIT_SPAN / projectedSpan : 1;
-    group.scale.setScalar(scale);
-    group.position.set(
-      -_center.x * scale,
-      -_center.y * scale,
-      -_center.z * scale,
-    );
-    // `frameloop="demand"` only re-renders on invalidation.
-    invalidate();
-  }, [object, invalidate, camera]);
-
-  return (
-    <group rotation-y={PREVIEW_TURN_Y}>
-      <group ref={innerRef}>
-        <ModelLoader
-          url={model.url}
-          node={model.node}
-          prepare={prepareForPreview}
-          fallback={null}
-          onObjectReady={onObjectReady}
-        />
-      </group>
-    </group>
-  );
-};
-
-PreviewRig.displayName = "PreviewRig";
+import { ModelPreview } from "./ModelPreview";
 
 type TowerModelPreviewProps = {
   model: TowerModelSpec;
 };
 
-/** A small 3D preview of a tower's model from a 45° angle. The model is loaded
- * through the same `useGLTF` cache the game scene uses (never downloaded
- * twice) and prepared with the board's base-fit transform. `frameloop` is
- * "demand" so the canvas only re-renders when the model resolves. */
+/** A small 3D preview of a tower's model from a 45° angle, shared with the
+ * almanac's tower cards through `ModelPreview`. */
 export const TowerModelPreview: FC<TowerModelPreviewProps> = memo(
-  ({ model }) => (
-    <div className="pointer-events-none absolute inset-0" aria-hidden>
-      <Canvas
-        dpr={[1, 1.5]}
-        frameloop="demand"
-        camera={{ position: PREVIEW_CAMERA_POSITION, fov: 30 }}
-        gl={{ antialias: true }}
-      >
-        <ambientLight intensity={0.6} />
-        <directionalLight position={[1.5, 3, 1.5]} intensity={1.1} />
-        <directionalLight position={[-1.5, 1, -1]} intensity={0.35} />
-        <PreviewRig model={model} />
-      </Canvas>
-    </div>
-  )
+  ({ model }) => <ModelPreview model={model} />
 );
 
 TowerModelPreview.displayName = "TowerModelPreview";

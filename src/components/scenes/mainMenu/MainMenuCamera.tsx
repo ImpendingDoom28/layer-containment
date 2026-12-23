@@ -60,6 +60,13 @@ export const MainMenuCamera: FC = () => {
   // flight lands, so the camera eases into the drift instead of snapping
   // straight to the orbit speed.
   const orbitSpeedRef = useRef(0);
+  // The orbit's anchor: the camera circles a fixed world axis (the board's
+  // pole, world +Y) at a fixed radius and height, so its trajectory is the same
+  // circle no matter how the planet turns underneath it. The anchor is captured
+  // when the flight lands and never re-derived from the camera's position, so
+  // the planet's rotation (which turns the board and towers, not the camera)
+  // can never drag the camera's circle around.
+  const orbitAnchorRef = useRef({ angle: 0, radius: 0, height: 0 });
 
   // Widen the default camera's far plane so the title pose (far above the
   // planet) can frame the whole sphere. The fov stays the R3F default — the
@@ -107,8 +114,17 @@ export const MainMenuCamera: FC = () => {
   useEffect(() => {
     if (!introFinished) return;
     const { radius, height } = MAIN_MENU_CAMERA_CONFIG;
-    // Resume the orbit at the angle the camera currently sits at.
-    angleRef.current = Math.atan2(camera.position.z, camera.position.x);
+    // Anchor the orbit at the angle the camera currently sits at: the circle
+    // the camera follows from here on is fixed in the world (the same circle
+    // regardless of the planet's rotation), so the anchor is captured once and
+    // the per-frame orbit reads it instead of re-deriving it.
+    const anchorAngle = Math.atan2(camera.position.z, camera.position.x);
+    orbitAnchorRef.current = {
+      angle: anchorAngle,
+      radius,
+      height,
+    };
+    angleRef.current = anchorAngle;
     camera.position.set(radius, height, 0);
     camera.lookAt(0, 0, 0);
   }, [introFinished, camera]);
@@ -126,9 +142,12 @@ export const MainMenuCamera: FC = () => {
       );
       angleRef.current += delta * orbitSpeedRef.current;
 
-      camera.position.x = Math.cos(angleRef.current) * radius;
-      camera.position.z = Math.sin(angleRef.current) * radius;
-      camera.position.y = height;
+      // The orbit rides the fixed world anchor: the same circle at the same
+      // radius and height, whatever the planet does underneath it.
+      const anchor = orbitAnchorRef.current;
+      camera.position.x = Math.cos(anchor.angle + angleRef.current) * anchor.radius;
+      camera.position.z = Math.sin(anchor.angle + angleRef.current) * anchor.radius;
+      camera.position.y = anchor.height;
       camera.lookAt(0, 0, 0);
       return;
     }

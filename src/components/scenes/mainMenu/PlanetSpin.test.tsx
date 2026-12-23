@@ -1,6 +1,7 @@
-import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { describe, expect, it } from "vitest";
 import type { Group } from "three";
+
+import ReactThreeTestRenderer from "@react-three/test-renderer";
 
 import { useMainMenuIntroStore } from "../../../core/stores/useMainMenuIntroStore";
 import { PlanetSpin } from "./PlanetSpin";
@@ -18,6 +19,9 @@ const advanceFrame = async (renderer: Renderer) => {
   });
 };
 
+const mount = async (): Promise<Renderer> =>
+  ReactThreeTestRenderer.create(<PlanetSpin />);
+
 const getSpinGroup = (renderer: Renderer): Group => {
   const group = renderer.scene.find(
     (node) => node.props["name"] === "planet-spin"
@@ -28,7 +32,7 @@ const getSpinGroup = (renderer: Renderer): Group => {
 
 describe("PlanetSpin", () => {
   it("turns the planet while the title screen is up", async () => {
-    const renderer = await ReactThreeTestRenderer.create(<PlanetSpin />);
+    const renderer = await mount();
     const group = getSpinGroup(renderer);
     expect(group.rotation.y).toBe(0);
 
@@ -38,8 +42,26 @@ describe("PlanetSpin", () => {
     expect(group.rotation.y).toBeGreaterThan(0);
   });
 
+  it("rolls the planet about the camera's outward axis", async () => {
+    const renderer = await mount();
+    const group = getSpinGroup(renderer);
+    expect(group.rotation.z).toBe(0);
+
+    await advanceFrame(renderer);
+    await advanceFrame(renderer);
+
+    // The roll axis is the camera's outward direction (world +Z at the
+    // renderer's default pose); turning about it accumulates on the Z
+    // rotation while the Y spin turns the planet. The roll pivots on the
+    // board (the group's origin), so the board stays pinned at the origin
+    // while the planet rolls beneath it.
+    expect(group.rotation.z).toBeGreaterThan(0);
+    expect(group.rotation.y).toBeGreaterThan(0);
+    expect(group.position.length()).toBe(0);
+  });
+
   it("keeps turning through the flight and the menu orbit", async () => {
-    const renderer = await ReactThreeTestRenderer.create(<PlanetSpin />);
+    const renderer = await mount();
     const group = getSpinGroup(renderer);
 
     await ReactThreeTestRenderer.act(async () => {

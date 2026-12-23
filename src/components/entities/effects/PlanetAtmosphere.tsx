@@ -8,7 +8,13 @@ import {
   Vector3,
 } from "three";
 
+import { useFrame } from "@react-three/fiber";
+
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
+import {
+  introFinishedSelector,
+  useMainMenuIntroStore,
+} from "../../../core/stores/useMainMenuIntroStore";
 import { tileSizeSelector, useGameStore } from "../../../core/stores/useGameStore";
 import {
   getPlanetRadius,
@@ -76,6 +82,13 @@ const LIMB_GLOW_FADE_END = 160.0;
 // space instead of ending on a hard circle.
 const SHELL_EDGE_FADE = 0.18;
 
+// The menu reveal: the atmosphere (the green circle around the globe) never
+// shows during the intro — the title screen and the descent flight stay clean
+// — and fades in over `MENU_ATMOSPHERE_FADE_SECONDS` once the intro flight has
+// landed on the game menu (the orbiting menu), so the effect is never lost but
+// never ruins the intro with the unexpected circle either.
+const MENU_ATMOSPHERE_FADE_SECONDS = 2.5;
+
 const ATMOSPHERE_VERTEX_SHADER = /* glsl */ `
 varying vec3 vWorldPos;
 
@@ -89,6 +102,7 @@ void main() {
 const ATMOSPHERE_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uHazeColor;
 uniform vec3 uVeilColor;
+uniform float uOpacity;
 uniform float uDensity;
 uniform float uMaxHaze;
 uniform float uHighBoost;
@@ -203,7 +217,9 @@ void main() {
     min(1.0 - exp(-density * chord), uMaxHaze) *
     edgeFade *
     (1.0 - haloMask * (1.0 - nearSurface));
-  gl_FragColor = vec4(hazeColor, haze);
+  // The menu reveal's fade: the whole shell's haze scales with the opacity, so
+  // the circle fades in as one layer instead of popping on.
+  gl_FragColor = vec4(hazeColor, haze * uOpacity);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -219,15 +235,23 @@ void main() {
  * outside (the title pose) the limb of the planet glows against space. The
  * scene's camera-distance fog is gone — this shell is the haze.
  *
- * Rendered on the shell's back faces with depth testing on: the planet
- * occludes the shell behind it, and only the air between the camera and the
- * horizon shows. Purely view-side — no simulation, raycast-disabled, frozen
- * like the other static planet shells, and covered by the `ShaderReadyGate`
- * pre-compile.
+  * Rendered on the shell's back faces with depth testing on: the planet
+  * occludes the shell behind it, and only the air between the camera and the
+  * horizon shows. Purely view-side — no simulation, raycast-disabled, frozen
+  * like the other static planet shells, and covered by the `ShaderReadyGate`
+ * pre-compile. The shell stays hidden through the intro (the title screen and
+ * the descent flight) and fades in once the flight lands on the game menu, so
+ * the circle never ruins the intro.
  */
 export const PlanetAtmosphere: FC = memo(() => {
   const { gridSize } = useLevelStatics();
   const tileSize = useGameStore(tileSizeSelector);
+  // The circle shows only once the intro flight has landed on the game menu
+  // (the orbiting menu): the title screen and the descent flight stay clean,
+  // and the fade-in below reveals the effect then.
+  const introFinished = useMainMenuIntroStore(introFinishedSelector);
+  // The reveal's progress, animated in the render loop (no re-renders).
+  const fadeRef = useRef(0);
 
   const planetRadius = getPlanetRadius(gridSize, tileSize);
 
@@ -246,6 +270,7 @@ export const PlanetAtmosphere: FC = memo(() => {
         uniforms: {
           uHazeColor: { value: new Color(HAZE_COLOR) },
           uVeilColor: { value: new Color(VEIL_COLOR) },
+          uOpacity: { value: 0 },
           uDensity: { value: HAZE_DENSITY },
           uMaxHaze: { value: HAZE_MAX_ALPHA },
           uHighBoost: { value: HIGH_AIR_DENSITY_BOOST },
@@ -300,6 +325,25 @@ export const PlanetAtmosphere: FC = memo(() => {
   useLayoutEffect(() => {
     if (meshRef.current) freezeSubtree(meshRef.current);
   }, [geometry]);
+
+  // The fade-in: the opacity ramps 0 -> 1 over `MENU_ATMOSPHERE_FADE_SECONDS`
+  // once the intro flight has landed on the game menu (the orbiting menu) —
+  // the title screen and the descent flight stay clean — and the whole shell
+  // is hidden while the opacity is zero, so nothing renders (or costs) before
+  // the fade completes. The fade rides the shader's `uOpacity` (not the
+  // material's own opacity) so the `ShaderReadyGate`'s pre-compile still sees
+  // the material as visible.
+  useFrame((_state, delta) => {
+    const target = introFinished ? 1 : 0;
+    const step = delta / MENU_ATMOSPHERE_FADE_SECONDS;
+    fadeRef.current = Math.min(
+      Math.max(fadeRef.current + (target > fadeRef.current ? step : -step), 0),
+      1
+    );
+    material.uniforms["uOpacity"].value = fadeRef.current;
+    const group = meshRef.current?.parent;
+    if (group) group.visible = fadeRef.current > 0;
+  });
 
   if (!geometry) return null;
 

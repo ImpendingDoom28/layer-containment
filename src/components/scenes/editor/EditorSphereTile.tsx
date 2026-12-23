@@ -1,6 +1,6 @@
 import { FC, memo, useMemo } from "react";
 
-import { MeshStandardMaterial } from "three";
+import { MeshStandardMaterial, Vector2 } from "three";
 
 import { getCssColorValue, type ColorToken } from "../../ui/lib/cssUtils";
 import type { LevelEditorTool } from "../../../core/types/editor";
@@ -12,7 +12,7 @@ import {
   flatFieldToSphereSurface,
   getPlanetRadius,
 } from "../../../utils/planetSurfaceMapping";
-import { createPlanetTileMaterial } from "../../../utils/planetTileMaterial";
+import { createLandRegolithMaterial } from "../../../utils/planetTileMaterial";
 import { getSlabGeometry, getSphereTilePose } from "../../../utils/sphereTile";
 import {
   createEditorTileHoveredSelector,
@@ -43,26 +43,24 @@ const getToolPreviewColor = (tool: LevelEditorTool): string =>
 // instead of one per tile (never disposed — the scene's lifetime).
 const editorTileMaterialCache = new Map<string, MeshStandardMaterial>();
 
-// The plain land slabs are identical on every land tile (the regolith is
-// painted in world space, so the per-tile seed is gone): one material per
-// land color, never disposed (the scene's lifetime).
+// The plain land slabs carry the same board-frame regolith as the game tiles,
+// so each sits at its own board position: one material per (land color, board
+// position), never disposed (the scene's lifetime). The program is shared
+// across all of them (`customProgramCacheKey`).
 const editorLandMaterialCache = new Map<string, MeshStandardMaterial>();
-const getEditorLandRegolithMaterial = (landBaseColor: string) => {
-  const entry = editorLandMaterialCache.get(landBaseColor);
+const getEditorLandRegolithMaterial = (
+  landBaseColor: string,
+  boardSampleOffset: Vector2
+) => {
+  const key = `${landBaseColor}|${boardSampleOffset.x}|${boardSampleOffset.y}`;
+  const entry = editorLandMaterialCache.get(key);
   if (entry) return entry;
-  const material = createPlanetTileMaterial({
-    baseColor: landBaseColor,
-    emissive: getCssColorValue("scene-black"),
-    emissiveIntensity: 0,
-    metalness: 0.05,
-    roughness: 0.88,
-    tileHalfHeight: LEVEL_EDITOR_TILE_HEIGHT / 2,
-    regolithHighlight: getCssColorValue("scene-regolith-highlight"),
-    regolithShadow: getCssColorValue("scene-regolith-shadow"),
-    transparent: true,
-    opacity: 0.45,
-  });
-  editorLandMaterialCache.set(landBaseColor, material);
+  const material = createLandRegolithMaterial(
+    LEVEL_EDITOR_TILE_HEIGHT,
+    boardSampleOffset,
+    { baseColor: landBaseColor, transparent: true, opacity: 0.45 }
+  );
+  editorLandMaterialCache.set(key, material);
   return material;
 };
 
@@ -146,8 +144,9 @@ export const EditorSphereTile: FC<EditorSphereTileProps> = memo(
       return -(depth + LEVEL_EDITOR_TILE_HEIGHT / 2);
     }, [worldX, worldZ, radius, placementState.isCanyon, canyonBBox]);
 
-    // All slabs are shared instances (the world-space regolith field needs no
-    // per-tile material), so none are disposed here.
+    // The board-frame regolith needs one material per board position, so the
+    // land slab is per-tile; the non-land slabs stay shared. None are disposed
+    // here (the caches and the per-tile materials live with the scene).
     const material = useMemo(() => {
       if (
         !placementState.isOnPath &&
@@ -155,7 +154,10 @@ export const EditorSphereTile: FC<EditorSphereTileProps> = memo(
         !placementState.isCanyon &&
         !isHovered
       ) {
-        return getEditorLandRegolithMaterial(landBaseColor);
+        return getEditorLandRegolithMaterial(
+          landBaseColor,
+          new Vector2(worldX, worldZ)
+        );
       }
 
       let color: string;

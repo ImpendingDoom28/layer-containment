@@ -6,7 +6,7 @@ import {
   useRef,
 } from "react";
 
-import { Mesh, MeshStandardMaterial } from "three";
+import { Mesh, MeshStandardMaterial, Vector2 } from "three";
 
 import {
   pathYOffsetSelector,
@@ -18,7 +18,8 @@ import {
   createEditorTileHoveredSelector,
   useLevelEditorStore,
 } from "../../core/stores/useLevelEditorStore";
-import { createPlanetTileMaterial } from "../../utils/planetTileMaterial";
+import { createLandRegolithMaterial } from "../../utils/planetTileMaterial";
+import { tileToWorldCoordinate } from "../../utils/levelEditor";
 import { freezeSubtree } from "../../utils/freezeSubtree";
 import { getSlabGeometry, getSphereTilePose } from "../../utils/sphereTile";
 import { getCssColorValue } from "../ui/lib/cssUtils";
@@ -50,26 +51,19 @@ const getLandHoverMaterial = (key: "canPlace" | "cannotPlace") => {
   });
 };
 
-// The land regolith is painted in world space, so every land tile on the
-// same slab height shows the identical surface: one material per slab height
-// (never disposed — the scene's lifetime) instead of one per tile.
-const landRegolithMaterialCache = new Map<number, MeshStandardMaterial>();
+// The land regolith is one continuous field sampled in the board frame, so
+// every tile carries its own board-frame offset: one material per (slab
+// height, board position) (never disposed — the scene's lifetime). The
+// program is shared across all of them (`customProgramCacheKey`).
+const landRegolithMaterialCache = new Map<string, MeshStandardMaterial>();
 const getSharedLandRegolithMaterial = (
-  pathYOffset: number
+  pathYOffset: number,
+  boardSampleOffset: Vector2
 ): MeshStandardMaterial => {
-  const key = pathYOffset;
+  const key = `${pathYOffset}|${boardSampleOffset.x}|${boardSampleOffset.y}`;
   const entry = landRegolithMaterialCache.get(key);
   if (entry) return entry;
-  const material = createPlanetTileMaterial({
-    baseColor: getCssColorValue("scene-gray-700"),
-    emissive: getCssColorValue("scene-black"),
-    emissiveIntensity: 0,
-    metalness: 0.05,
-    roughness: 0.88,
-    tileHalfHeight: pathYOffset / 2,
-    regolithHighlight: getCssColorValue("scene-regolith-highlight"),
-    regolithShadow: getCssColorValue("scene-regolith-shadow"),
-  });
+  const material = createLandRegolithMaterial(pathYOffset, boardSampleOffset);
   landRegolithMaterialCache.set(key, material);
   return material;
 };
@@ -146,6 +140,17 @@ export const Tile: FC<TileProps> = memo(
       () => getSphereTilePose(gridX, gridZ, gridSize, tileSize, -pathYOffset / 2),
       [gridX, gridZ, gridSize, tileSize, pathYOffset]
     );
+    // The tile's flat board position (its XZ in the board frame): the regolith
+    // field is sampled here so every tile samples one continuous surface across
+    // the whole board, matching the exposed ring's board-frame sample.
+    const boardSampleOffset = useMemo(
+      () =>
+        new Vector2(
+          tileToWorldCoordinate(gridX, gridSize, tileSize),
+          tileToWorldCoordinate(gridZ, gridSize, tileSize)
+        ),
+      [gridX, gridZ, gridSize, tileSize]
+    );
 
     const meshRef = useRef<Mesh>(null);
     useLayoutEffect(() => {
@@ -153,7 +158,7 @@ export const Tile: FC<TileProps> = memo(
     }, [planetPose]);
 
     // Every material here is a shared instance (the hover tints and the
-    // world-space land regolith outlive the tile), so none are disposed with
+    // board-frame land regolith outlive the tile), so none are disposed with
     // the tile. Tiles the path crosses also render the regolith: the
     // onPath mask covers the whole tiles the path touches (placement stays
     // blocked on every corner of a partial tile), while the visible strip
@@ -168,8 +173,8 @@ export const Tile: FC<TileProps> = memo(
         return getLandHoverMaterial("cannotPlace");
       }
 
-      return getSharedLandRegolithMaterial(pathYOffset);
-    }, [placementHoverKey, pathYOffset]);
+      return getSharedLandRegolithMaterial(pathYOffset, boardSampleOffset);
+    }, [placementHoverKey, pathYOffset, boardSampleOffset]);
 
     return (
       <mesh

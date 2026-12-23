@@ -1,4 +1,5 @@
 import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
+import { Vector2 } from "three";
 import { describe, expect, it } from "vitest";
 
 import { createPlanetTileMaterial } from "./planetTileMaterial";
@@ -70,15 +71,18 @@ describe("createPlanetTileMaterial", () => {
     );
 
     // The shared planet field is inlined verbatim, and sampled in the tile's
-    // own (object) XZ (the vertex shader carries the object position), so
-    // adjacent tiles and the ground sphere form one continuous surface AND the
-    // surface turns with the planet when it spins.
+    // board-frame XZ (the vertex shader carries the object position shifted by
+    // the board-frame offset), so adjacent tiles and the ground sphere form one
+    // continuous surface AND the surface turns with the planet when it spins.
     expect(shader.fragmentShader).toContain(TERRAIN_NOISE_GLSL);
-    expect(shader.vertexShader).toContain("vPlanetWorldPos = transformed;");
+    expect(shader.vertexShader).toContain(
+      "vPlanetWorldPos = vec3( transformed.x + uBoardSampleOffset.x, transformed.y, transformed.z + uBoardSampleOffset.y );"
+    );
     expect(shader.fragmentShader).toContain("varying vec3 vPlanetWorldPos;");
     expect(shader.fragmentShader).toContain("vPlanetWorldPos.xz");
 
     expect(shader.uniforms["uTileHalfHeight"]).toBeDefined();
+    expect(shader.uniforms["uBoardSampleOffset"]).toBeDefined();
     expect(shader.uniforms["uRegolithHighlight"]).toBeDefined();
     expect(shader.uniforms["uRegolithShadow"]).toBeDefined();
 
@@ -92,6 +96,20 @@ describe("createPlanetTileMaterial", () => {
     expect(shader.fragmentShader).toContain("terrainFbm( tp * 5.0 )");
     expect(shader.fragmentShader).toContain("uRegolithHighlight, speckle * 0.16");
     expect(shader.fragmentShader).toContain("uRegolithShadow, grit * 0.22");
+
+    // The large-scale features the exposed ring carries — the broad tonal
+    // sweep and the dark basins — so the board and the planet read as one
+    // surface at disc scale.
+    expect(shader.fragmentShader).toContain(
+      "terrainFbm( tp * 0.05 + vec2( 2.3, 5.1 ) )"
+    );
+    expect(shader.fragmentShader).toContain(
+      "terrainFbm( tp * 0.03 + vec2( 8.9, 1.7 ) )"
+    );
+    expect(shader.fragmentShader).toContain("reg *= 1.0 + broadTone * 0.8;");
+    expect(shader.fragmentShader).toContain(
+      "reg = mix( reg, uRegolithShadow, basin * 0.7 );"
+    );
 
     // Roughness: a matte ground whose grain breathes the specular slightly.
     expect(shader.fragmentShader).toContain(
@@ -152,5 +170,31 @@ describe("createPlanetTileMaterial", () => {
       "roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );"
     );
     expect(shader.fragmentShader).not.toContain("crackViewGrad");
+  });
+
+  it("carries the tile's board-frame offset as a uniform", () => {
+    const offset = new Vector2(3.5, -7.25);
+    const mat = createPlanetTileMaterial({
+      ...sampleParams,
+      boardSampleOffset: offset,
+    });
+    const shader: ShaderStub = {
+      uniforms: { ...minimalShaderForHook.uniforms },
+      vertexShader: minimalShaderForHook.vertexShader,
+      fragmentShader: minimalShaderForHook.fragmentShader,
+    };
+
+    const onBeforeCompile = mat.onBeforeCompile;
+    if (onBeforeCompile == null) {
+      throw new Error("expected onBeforeCompile");
+    }
+    onBeforeCompile(
+      shader as WebGLProgramParametersWithUniforms,
+      {} as WebGLRenderer
+    );
+
+    const uniform = shader.uniforms["uBoardSampleOffset"];
+    expect(uniform).toBeDefined();
+    expect((uniform as { value: Vector2 }).value).toBe(offset);
   });
 });

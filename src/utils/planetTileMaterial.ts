@@ -1,5 +1,6 @@
-import { Color, MeshStandardMaterial } from "three";
+import { Color, MeshStandardMaterial, Vector2 } from "three";
 
+import { getCssColorValue } from "../components/ui/lib/cssUtils";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 export type PlanetTileMaterialParams = {
@@ -21,21 +22,32 @@ export type PlanetTileMaterialParams = {
   reliefStrength?: number;
   transparent?: boolean;
   opacity?: number;
+  /** The tile's flat board position (its XZ in the board frame). The regolith
+      field is sampled at this coordinate instead of the tile's own local mesh
+      space, so every tile of a slab height samples one continuous field across
+      the whole board — the same field the exposed ring and the path sample —
+      and the pattern turns WITH the planet when the menu spins it (the board
+      frame rides the spin group) instead of each tile repeating its own tiny
+      local patch. */
+  boardSampleOffset?: Vector2;
 };
 
 /**
  * The land-tile slab's regolith surface: a procedural stone painted in the
- * tile's own (object) space XZ with the shared planet terrain field (see
- * `terrainNoise`), so the tile tops are one continuous surface that the
- * exposed ground sphere around the board picks up seamlessly — no per-tile
- * patchwork, no UV seams, no texture asset. The pattern turns WITH the tile
- * when the planet spins (the main menu turns the whole board), instead of
- * sliding across it.
+ * tile's board-frame XZ (its local space shifted by `boardSampleOffset`) with
+ * the shared planet terrain field (see `terrainNoise`), so the tile tops are one
+ * continuous surface that the exposed ground sphere around the board picks up
+ * seamlessly — no per-tile patchwork, no UV seams, no texture asset. The pattern
+ * turns WITH the tile when the planet spins (the main menu turns the whole
+ * board), instead of sliding across it.
  *
  * The top face carries the full treatment: low-frequency mottling and tonal
  * patches (large-scale), FBM grain (fine), sparse mineral specks, dark grit,
- * and faint seams between the slabs. The side faces — visible only at the
- * board's rim, at canyon edges, and in the editor's thin slabs — darken
+ * faint seams between the slabs, and the same two large-scale features the
+ * exposed ring carries (a broad tonal sweep and a few dark basins), so the
+ * board and the planet read as one surface at disc scale. The side faces —
+ * visible only at the board's rim, at canyon edges, and in the editor's thin
+ * slabs — darken
  * toward the base along the slab's local Y (a vertex-attribute gradient, so
  * no extra geometry) with the same grain, reading as a solid stone block
  * rather than a sticker. The grain also modulates the roughness and the
@@ -49,8 +61,10 @@ export type PlanetTileMaterialParams = {
  *
  * All tints ride uniforms and the slab half-height is a uniform, so every
  * tile in the scene shares one GLSL program (`customProgramCacheKey`); the
- * slabs share one material per slab height (land regolith is painted in the
- * tile's own space, so no per-tile instance is needed at all).
+ * slabs share one material per slab height AND per board position (the
+ * regolith field is sampled at the tile's board-frame coordinate, so each
+ * tile carries its own offset — one material per tile, but the field is one
+ * continuous surface across the whole board).
  *
  * The shared field also carries the planet's crack lines (`planetCrackField`
  * in `terrainNoise`): thin recessed lines (a dark color mix and a roughness
@@ -77,6 +91,10 @@ export const createPlanetTileMaterial = (
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms["uTileHalfHeight"] = { value: halfH };
+    shader.uniforms["uBoardSampleOffset"] = {
+      value:
+        params.boardSampleOffset ?? new Vector2(0, 0),
+    };
     shader.uniforms["uRegolithHighlight"] = {
       value: new Color(params.regolithHighlight),
     };
@@ -100,6 +118,7 @@ export const createPlanetTileMaterial = (
       "#include <common>",
       `#include <common>
 uniform float uTileHalfHeight;
+uniform vec2 uBoardSampleOffset;
 varying float vPlanetTop;
 varying vec3 vPlanetWorldPos;
 varying float vPlanetLocalY;`
@@ -108,7 +127,7 @@ varying float vPlanetLocalY;`
     shader.vertexShader = shader.vertexShader.replace(
       "#include <project_vertex>",
       `#include <project_vertex>
-vPlanetWorldPos = transformed;
+vPlanetWorldPos = vec3( transformed.x + uBoardSampleOffset.x, transformed.y, transformed.z + uBoardSampleOffset.y );
 vPlanetTop = float( transformed.y >= uTileHalfHeight - 0.0001 );
 vPlanetLocalY = transformed.y;`
     );
@@ -156,9 +175,19 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 	float speckle = smoothstep( 0.32, 0.46, terrainValueNoise( tp * 14.0 ) );
 	float grit = smoothstep( 0.36, 0.5, terrainValueNoise( tp * 26.0 + vec2( 3.7, 9.2 ) ) );
 	float seam = smoothstep( 0.47, 0.5, abs( terrainValueNoise( tp * 4.5 + vec2( 7.3, 1.9 ) ) ) );
+	// The same two large-scale features the exposed ring carries (the broad
+	// tonal sweep and the dark basins), so the board and the planet read as one
+	// surface at disc scale: the ring's spin-visible tonal variation and basins
+	// continue across the board rim instead of the board reading as a flat,
+	// uniform patch. Sampled in the tile's board-frame XZ, so the fields turn
+	// WITH the board when the planet spins.
+	float broadTone = terrainFbm( tp * 0.05 + vec2( 2.3, 5.1 ) );
+	float basin = smoothstep( 0.15, 0.45, terrainFbm( tp * 0.03 + vec2( 8.9, 1.7 ) ) );
 	vec3 reg = diffuseColor.rgb;
 	reg *= 0.92 + 0.16 * ( 0.5 + mottle * 0.6 + grain * 0.4 );
 	reg *= 1.0 + tone * 0.12;
+	reg *= 1.0 + broadTone * 0.8;
+	reg = mix( reg, uRegolithShadow, basin * 0.7 );
 	reg = mix( reg, uRegolithHighlight, speckle * 0.16 );
 	reg = mix( reg, uRegolithShadow, grit * 0.22 );
 	reg *= 1.0 - seam * 0.18;
@@ -215,3 +244,31 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 
   return mat;
 };
+
+/**
+ * The standard land regolith material for a tile at a board-frame XZ position:
+ * the same stone treatment and PBR values the exposed ring samples
+ * (`scene-gray-700` base, matte roughness), so the board and the planet read
+ * as one surface. `boardSampleOffset` is the tile's flat board position (its
+ * XZ in the board frame); the caller caches one material per board position
+ * (the regolith field is one continuous surface, so each tile carries its own
+ * offset), and `customProgramCacheKey` keeps every material on one GLSL
+ * program.
+ */
+export const createLandRegolithMaterial = (
+  pathYOffset: number,
+  boardSampleOffset: Vector2,
+  overrides: Partial<PlanetTileMaterialParams> = {}
+): MeshStandardMaterial =>
+  createPlanetTileMaterial({
+    baseColor: getCssColorValue("scene-gray-700"),
+    emissive: getCssColorValue("scene-black"),
+    emissiveIntensity: 0,
+    metalness: 0.05,
+    roughness: 0.88,
+    tileHalfHeight: pathYOffset / 2,
+    regolithHighlight: getCssColorValue("scene-regolith-highlight"),
+    regolithShadow: getCssColorValue("scene-regolith-shadow"),
+    boardSampleOffset,
+    ...overrides,
+  });

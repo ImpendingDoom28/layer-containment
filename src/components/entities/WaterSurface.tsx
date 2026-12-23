@@ -7,7 +7,7 @@ import {
   useRef,
 } from "react";
 
-import { Group, Mesh, MeshStandardMaterial } from "three";
+import { Group, Mesh, MeshStandardMaterial, Vector2 } from "three";
 
 import {
   pathYOffsetSelector,
@@ -20,7 +20,8 @@ import {
   useLevelEditorStore,
 } from "../../core/stores/useLevelEditorStore";
 import { WATER_VARIANTS } from "../../utils/tileOccupancy";
-import { createPlanetTileMaterial } from "../../utils/planetTileMaterial";
+import { createLandRegolithMaterial } from "../../utils/planetTileMaterial";
+import { tileToWorldCoordinate } from "../../utils/levelEditor";
 import {
   createWaterMaterial,
   WATER_AMPLITUDE,
@@ -79,26 +80,19 @@ const getLandHoverMaterial = (key: "canPlace" | "cannotPlace") => {
   });
 };
 
-// The dry half of a partial water tile is the same world-space regolith as a
-// land tile: the field is sampled in world XZ, so one material serves every
-// dry shore (keyed by slab height only); it lives as long as the scene.
+// The dry half of a partial water tile is the same board-frame regolith as a
+// land tile: the field is sampled at the tile's board position, so one
+// material serves every dry shore at that position (keyed by slab height and
+// board position); it lives as long as the scene.
 const landRegolithMaterialCache = new Map<string, MeshStandardMaterial>();
 const getLandRegolithMaterial = (
-  pathYOffset: number
+  pathYOffset: number,
+  boardSampleOffset: Vector2
 ): MeshStandardMaterial => {
-  const key = `${pathYOffset}`;
+  const key = `${pathYOffset}|${boardSampleOffset.x}|${boardSampleOffset.y}`;
   const entry = landRegolithMaterialCache.get(key);
   if (entry) return entry;
-  const material = createPlanetTileMaterial({
-    baseColor: getCssColorValue("scene-gray-700"),
-    emissive: getCssColorValue("scene-black"),
-    emissiveIntensity: 0,
-    metalness: 0.05,
-    roughness: 0.88,
-    tileHalfHeight: pathYOffset / 2,
-    regolithHighlight: getCssColorValue("scene-regolith-highlight"),
-    regolithShadow: getCssColorValue("scene-regolith-shadow"),
-  });
+  const material = createLandRegolithMaterial(pathYOffset, boardSampleOffset);
   landRegolithMaterialCache.set(key, material);
   return material;
 };
@@ -186,6 +180,17 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
         ),
       [gridX, gridZ, gridSize, tileSize, waterTopY, editorMode]
     );
+    // The tile's flat board position (its XZ in the board frame): the dry
+    // regolith is sampled here so it reads as the same continuous surface as
+    // the land tiles and the exposed ring.
+    const boardSampleOffset = useMemo(
+      () =>
+        new Vector2(
+          tileToWorldCoordinate(gridX, gridSize, tileSize),
+          tileToWorldCoordinate(gridZ, gridSize, tileSize)
+        ),
+      [gridX, gridZ, gridSize, tileSize]
+    );
 
     // The slab keeps the full pathYOffset height; the recess is the pose
     // itself (top face at the mid-swell level), so the mesh position is the
@@ -209,7 +214,7 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
     const isPartialWater = variantSlabs.water != null;
 
     // The dry slab's material is always a shared instance (hover tints, or
-    // the world-space regolith), so it is never disposed with the tile.
+    // the board-frame regolith), so it is never disposed with the tile.
     const landSlab = useMemo(() => {
       if (!isPartialWater) return null;
       if (placementHoverKey === "canPlace") {
@@ -218,8 +223,8 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       if (placementHoverKey === "cannotPlace") {
         return getLandHoverMaterial("cannotPlace");
       }
-      return getLandRegolithMaterial(pathYOffset);
-    }, [isPartialWater, placementHoverKey, pathYOffset]);
+      return getLandRegolithMaterial(pathYOffset, boardSampleOffset);
+    }, [isPartialWater, placementHoverKey, pathYOffset, boardSampleOffset]);
 
     const groupRef = useRef<Group>(null);
     const meshRef = useRef<Mesh>(null);

@@ -160,8 +160,9 @@ test("shows the selected tower's info panel beside the shop", async ({
   await expect(panel).toContainText("Slow Tower");
   await expect(panel).toContainText("Slows enemies on hit");
 
-  // Deselecting slides the panel back behind the shop.
-  await page.getByTestId("tower-cancel-selection").click();
+  // Deselecting (clicking the selected row again) slides the panel back
+  // behind the shop.
+  await page.getByTestId("tower-slow").click();
   await expect(panel).toBeHidden({ timeout: 5_000 });
 });
 

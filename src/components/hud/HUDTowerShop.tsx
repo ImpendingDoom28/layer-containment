@@ -1,7 +1,6 @@
 import { FC, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../ui/Icon";
 import { UIButton } from "@/components/ui/buttons/UIButton";
 import { useIsMobile } from "../../core/hooks/useIsMobile";
 import {
@@ -11,13 +10,7 @@ import {
   useGameStore,
 } from "../../core/stores/useGameStore";
 import { HUDWrapper } from "./HUDWrapper";
-import {
-  UICard,
-  UICardAction,
-  UICardContent,
-  UICardHeader,
-  UICardTitle,
-} from "../ui/UICard";
+import { UICard, UICardContent, UICardHeader, UICardTitle } from "../ui/UICard";
 import { UITypography } from "../ui/UITypography";
 import { UIMoney } from "../ui/UIMoney";
 import { cn } from "@/components/ui/lib/twUtils";
@@ -176,22 +169,6 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
     );
   };
 
-  const selectedCancel = selectedTowerType && (
-    <UIButton
-      data-testid="tower-cancel-selection"
-      onClick={onCancelSelection}
-      variant="destructive"
-      aria-label={t("towerShop.cancelSelection")}
-      className={cn(isMobile ? "h-16 w-14 shrink-0" : "h-8")}
-    >
-      {isMobile ? (
-        <Icon name="X" color="destructive" />
-      ) : (
-        t("towerShop.cancelSelection")
-      )}
-    </UIButton>
-  );
-
   if (isMobile) {
     return (
       <>
@@ -203,7 +180,6 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
             <div className="scroll-hide flex min-w-0 flex-1 items-end gap-2 overflow-x-auto pb-1">
               {towerTypesValues.map((tower) => renderTowerButton(tower))}
             </div>
-            {selectedCancel}
           </div>
         </HUDWrapper>
         <HUDTowerInfoPanel shopRef={shopRef} />
@@ -224,7 +200,6 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
               <UICardTitle>
                 <UITypography variant="h4">{t("towerShop.title")}</UITypography>
               </UICardTitle>
-              {selectedCancel && <UICardAction>{selectedCancel}</UICardAction>}
             </UICardHeader>
             <UICardContent className="gap-2 px-0">
               <div className="grid grid-cols-3 gap-2">

@@ -78,6 +78,7 @@ const ICON_NAMES = {
   Rocket: 1,
   Route: 1,
   Shield: 1,
+  Swords: 1,
   Skull: 1,
   Snowflake: 1,
   Trash2: 1,

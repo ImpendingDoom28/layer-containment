@@ -115,15 +115,17 @@ test("a tower can be selected and deselected from the bottom shop bar", async ({
   // Placement cannot be exercised here; the selection flow can.
   await openGameOnMobile(page);
 
-  // The tower name is an aria-label, so select by testid.
+  // The tower name is an aria-label, so select by testid. The selected row is
+  // the only selection indicator now (there is no cancel button): a selected
+  // tower renders the "default" button variant, unselected ones "outline".
+  // Clicking the selected row again toggles the selection off.
   const basic = page.getByTestId("tower-basic");
   await expect(basic).toBeVisible();
   await basic.click();
+  await expect(basic).toHaveAttribute("data-variant", "default");
 
-  await expect(page.getByTestId("tower-cancel-selection")).toBeVisible();
-
-  await page.getByTestId("tower-cancel-selection").click();
-  await expect(page.getByTestId("tower-cancel-selection")).toBeHidden();
+  await basic.click();
+  await expect(basic).not.toHaveAttribute("data-variant", "default");
 });
 
 test("game menu opens from the mobile menu button", async ({ page }) => {

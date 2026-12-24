@@ -24,9 +24,7 @@ test("a short camera nudge over a tile does not place the selected tower", async
   await expect(
     page.getByRole("heading", { name: "150" })
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Cancel Selection" })
-  ).toBeVisible();
+  await expect(page.getByTestId("tower-info-panel")).toBeVisible();
 });
 
 test("places a basic tower and starts the first wave", async ({ page }) => {
@@ -55,9 +53,7 @@ test("places a basic tower and starts the first wave", async ({ page }) => {
     page.getByRole("heading", { name: String(MONEY_AFTER_FIRST_BASIC_TOWER) })
   ).toBeVisible();
   // Sticky placement selection.
-  await expect(
-    page.getByRole("button", { name: "Cancel Selection" })
-  ).toBeVisible();
+  await expect(page.getByTestId("tower-info-panel")).toBeVisible();
 
   await expect(
     page.getByTestId("money-card-flash")

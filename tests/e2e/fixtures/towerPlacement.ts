@@ -8,11 +8,11 @@ export const onPlaceBasicTower = async (
   page: Page,
   expectedMoneyAfter: number
 ): Promise<void> => {
-  // Sticky placement selection: the selection may already be active from a
-  // previous placement, and clicking the selected shop row toggles it off —
-  // so only click the shop button when nothing is selected yet.
+  // The shop selection is sticky and the selected row toggles on re-click, so
+  // only click the shop button when nothing is selected yet. The info panel
+  // (shown only while a tower is selected) is the selection indicator.
   const isSelectionActive = await page
-    .getByRole("button", { name: "Cancel Selection" })
+    .getByTestId("tower-info-panel")
     .isVisible()
     .catch(() => false);
   if (!isSelectionActive) {
@@ -26,7 +26,7 @@ export const onPlaceBasicTower = async (
 
     // Sticky placement selection: the shop selection stays active after a
     // successful placement, so the tower is detected by the money drop alone
-    // (the "Cancel Selection" button remains visible by design).
+    // (the selection stays active by design).
     const towerWasPlaced = await page
       .getByRole("heading", { name: String(expectedMoneyAfter) })
       .isVisible()

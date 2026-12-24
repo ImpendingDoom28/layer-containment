@@ -49,7 +49,9 @@ export const PlanetSpin: FC<PlanetSpinProps> = memo(({ children }) => {
     // stranded at their initial pose while this parent turns. Re-bake the
     // frozen subtree against the new orientation every frame, so the whole
     // planet (surface, veins, board, towers) rotates as one for the lifetime of
-    // the menu.
+    // the menu. Per-frame-driven objects (the projectile hook's arc roots and
+    // carried lights, marked via `markDynamic`) are skipped by the re-bake so
+    // their matrices keep updating.
     freezeSubtree(group);
   });
 

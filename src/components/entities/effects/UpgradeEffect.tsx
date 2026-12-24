@@ -753,7 +753,7 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
 
     // Per-enemy buffer: positions + progress are mutated per frame.
     const regenPointGeometry = useMemo(
-      () => (layout.hasRegen ? createRegenPointGeometry() : null),
+      () => (layout.hasRegen ? createRegenPointGeometry() : undefined),
       [layout.hasRegen]
     );
     useEffect(() => {
@@ -764,7 +764,7 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
 
     // Per-enemy buffer: top vertices are mutated per frame.
     const regenWaveGeometry = useMemo(
-      () => (layout.hasRegen ? createRegenWaveGeometry() : null),
+      () => (layout.hasRegen ? createRegenWaveGeometry() : undefined),
       [layout.hasRegen]
     );
     useEffect(() => {

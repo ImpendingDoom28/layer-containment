@@ -141,6 +141,31 @@ test("shows all tower types in the shop after starting a run", async ({
   ).toBeVisible();
 });
 
+test("shows the selected tower's info panel beside the shop", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await onOpenGame(page, { waitForTowerShop: true });
+
+  const panel = page.getByTestId("tower-info-panel");
+  await expect(panel).toBeHidden();
+
+  await page.getByTestId("tower-basic").click();
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText("Basic Tower");
+  await expect(panel).toContainText("Fast firing single-target tower");
+
+  // Selecting another tower swaps the info in place (no re-slide).
+  await page.getByTestId("tower-slow").click();
+  await expect(panel).toContainText("Slow Tower");
+  await expect(panel).toContainText("Slows enemies on hit");
+
+  // Deselecting (clicking the selected row again) slides the panel back
+  // behind the shop.
+  await page.getByTestId("tower-slow").click();
+  await expect(panel).toBeHidden({ timeout: 5_000 });
+});
+
 test("rebinds a control in the Settings Controls section and remembers it", async ({
   page,
 }) => {

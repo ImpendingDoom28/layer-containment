@@ -91,11 +91,11 @@ const ruValues = {
     difficultyNormalBullet1: "Врагов тяжело победить, они бьют сильно",
     difficultyNormalBullet2: "Новые чары врагов",
     difficultyNormalBullet3: "Награды лучше",
-    difficultyNormalBullet4: "Доступны новые снаряжение и артефакты",
+    difficultyNormalBullet4: "Стандартная экономика и лимит прорывов",
     difficultyHardBullet1: "Враги супер-крепкие и супер-жестокие",
     difficultyHardBullet2: "Много врагов с мощными чарами",
     difficultyHardBullet3: "Награды супер-хорошие",
-    difficultyHardBullet4: "Ещё больше снаряжения и артефактов",
+    difficultyHardBullet4: "Жёсткая экономика и строгий лимит прорывов",
     selectProfile: "Выбор профиля",
     profileEmpty: "Пустой слот",
     profileDelete: "Удалить профиль",
@@ -149,7 +149,6 @@ const ruValues = {
   },
   towerShop: {
     title: "Магазин башен",
-    cancelSelection: "Отменить выбор",
   },
   gameStats: {
     wave: "Волна",

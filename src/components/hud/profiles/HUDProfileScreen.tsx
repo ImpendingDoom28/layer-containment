@@ -131,7 +131,12 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
     >
       <UICardHeader>
         <UICardTitle>
-          <UIButton onClick={onBack} variant="ghost" size="icon">
+          <UIButton
+            onClick={onBack}
+            variant="ghost"
+            size="icon"
+            aria-label={t("menu.profileBack")}
+          >
             <Icon name="ArrowLeft" />
           </UIButton>
           <UITypography variant="h4">{t("menu.selectProfile")}</UITypography>

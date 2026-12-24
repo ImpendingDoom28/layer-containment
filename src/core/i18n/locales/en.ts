@@ -81,11 +81,11 @@ export const en = {
     difficultyNormalBullet1: "Enemies are hard to defeat and hit hard",
     difficultyNormalBullet2: "New enemy enchantments",
     difficultyNormalBullet3: "Rewards are better",
-    difficultyNormalBullet4: "New gear and artifacts available",
+    difficultyNormalBullet4: "Standard economy and leak cap",
     difficultyHardBullet1: "Enemies are ultra beefy and ultra punishing",
     difficultyHardBullet2: "Lots of enemies with powerful enchantments",
     difficultyHardBullet3: "Rewards are ultra good",
-    difficultyHardBullet4: "Even more gear and artifacts available",
+    difficultyHardBullet4: "Tighter economy and a stricter leak cap",
     selectProfile: "Select Profile",
     profileEmpty: "Empty slot",
     profileDelete: "Delete profile",
@@ -136,7 +136,6 @@ export const en = {
   },
   towerShop: {
     title: "Tower Shop",
-    cancelSelection: "Cancel Selection",
   },
   gameStats: {
     wave: "Wave",

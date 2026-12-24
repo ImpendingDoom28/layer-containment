@@ -1,7 +1,6 @@
-import { FC, useMemo } from "react";
+import { FC, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../ui/Icon";
 import { UIButton } from "@/components/ui/buttons/UIButton";
 import { useIsMobile } from "../../core/hooks/useIsMobile";
 import {
@@ -11,13 +10,7 @@ import {
   useGameStore,
 } from "../../core/stores/useGameStore";
 import { HUDWrapper } from "./HUDWrapper";
-import {
-  UICard,
-  UICardAction,
-  UICardContent,
-  UICardHeader,
-  UICardTitle,
-} from "../ui/UICard";
+import { UICard, UICardContent, UICardHeader, UICardTitle } from "../ui/UICard";
 import { UITypography } from "../ui/UITypography";
 import { UIMoney } from "../ui/UIMoney";
 import { cn } from "@/components/ui/lib/twUtils";
@@ -34,6 +27,7 @@ import {
   useSettingsStore,
 } from "../../core/stores/useSettingsStore";
 import { TowerModelPreview } from "./TowerModelPreview";
+import { HUDTowerInfoPanel } from "./HUDTowerInfoPanel";
 
 const TOWER_SELECT_BINDING_KEYS: KeybindingKey[] = [
   "selectTower1",
@@ -55,6 +49,7 @@ const PREVIEW_BOX_CLASSES =
 export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
+  const shopRef = useRef<HTMLDivElement>(null);
   const setSelectedTowerType = useGameStore(
     setSelectedTowerTypeToPlaceSelector
   );
@@ -174,58 +169,47 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
     );
   };
 
-  const selectedCancel = selectedTowerType && (
-    <UIButton
-      data-testid="tower-cancel-selection"
-      onClick={onCancelSelection}
-      variant="destructive"
-      aria-label={t("towerShop.cancelSelection")}
-      className={cn(isMobile ? "h-16 w-14 shrink-0" : "h-8")}
-    >
-      {isMobile ? (
-        <Icon name="X" color="destructive" />
-      ) : (
-        t("towerShop.cancelSelection")
-      )}
-    </UIButton>
-  );
-
   if (isMobile) {
     return (
-      <HUDWrapper className="inset-x-0 bottom-0 top-auto p-2">
-        <div
-          data-testid="tower-shop"
-          className="ui-menu-tilt ui-menu-tilt-right flex min-w-0 flex-1 items-end justify-between gap-2"
-        >
-          <div className="scroll-hide flex min-w-0 flex-1 items-end gap-2 overflow-x-auto pb-1">
-            {towerTypesValues.map((tower) => renderTowerButton(tower))}
+      <>
+        <HUDWrapper className="z-(--z-tower-shop) inset-x-0 bottom-0 top-auto p-2">
+          <div
+            data-testid="tower-shop"
+            className="ui-menu-tilt ui-menu-tilt-right flex min-w-0 flex-1 items-end justify-between gap-2"
+          >
+            <div className="scroll-hide flex min-w-0 flex-1 items-end gap-2 overflow-x-auto pb-1">
+              {towerTypesValues.map((tower) => renderTowerButton(tower))}
+            </div>
           </div>
-          {selectedCancel}
-        </div>
-      </HUDWrapper>
+        </HUDWrapper>
+        <HUDTowerInfoPanel shopRef={shopRef} />
+      </>
     );
   }
 
   return (
-    <HUDWrapper className="bottom-2 left-2 right-auto top-auto">
-      <div
-        data-testid="tower-shop"
-        className="ui-menu-tilt ui-menu-tilt-left ui-menu-tilt-shadow-left"
-      >
-        <UICard className="flex flex-col gap-2 p-3">
-          <UICardHeader className="px-0">
-            <UICardTitle>
-              <UITypography variant="h4">{t("towerShop.title")}</UITypography>
-            </UICardTitle>
-            {selectedCancel && <UICardAction>{selectedCancel}</UICardAction>}
-          </UICardHeader>
-          <UICardContent className="gap-2 px-0">
-            <div className="grid grid-cols-3 gap-2">
-              {towerTypesValues.map((tower) => renderTowerButton(tower))}
-            </div>
-          </UICardContent>
-        </UICard>
-      </div>
-    </HUDWrapper>
+    <>
+      <HUDWrapper className="z-(--z-tower-shop) bottom-2 left-2 right-auto top-auto">
+        <div
+          ref={shopRef}
+          data-testid="tower-shop"
+          className="ui-menu-tilt ui-menu-tilt-left ui-menu-tilt-shadow-left"
+        >
+          <UICard className="flex flex-col gap-2 p-3">
+            <UICardHeader className="px-0">
+              <UICardTitle>
+                <UITypography variant="h4">{t("towerShop.title")}</UITypography>
+              </UICardTitle>
+            </UICardHeader>
+            <UICardContent className="gap-2 px-0">
+              <div className="grid grid-cols-3 gap-2">
+                {towerTypesValues.map((tower) => renderTowerButton(tower))}
+              </div>
+            </UICardContent>
+          </UICard>
+        </div>
+      </HUDWrapper>
+      <HUDTowerInfoPanel shopRef={shopRef} />
+    </>
   );
 };

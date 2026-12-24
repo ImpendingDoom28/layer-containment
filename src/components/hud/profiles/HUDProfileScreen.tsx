@@ -175,14 +175,7 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                 testId={`profile-slot-${index}`}
                 animationDelayMs={index * 70}
                 onClick={() => onSlotPress(index)}
-                icon={
-                  <Icon
-                    name={filled ? "Radio" : "Plus"}
-                    color={isActive ? "primary" : filled ? "primary" : "muted"}
-                    size={16}
-                    className="shrink-0"
-                  />
-                }
+                centerContent={!filled}
                 title={
                   <>
                     <UITypography variant="medium" className="tracking-wide">
@@ -208,6 +201,16 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                       ["\u00A0"]
                 }
               />
+              {!filled && (
+                // Absolutely positioned so the centered title stays centered
+                // in the button; a trailing icon would anchor it to the left.
+                <Icon
+                  name="Plus"
+                  color="muted"
+                  size={16}
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                />
+              )}
               {filled && (
                 <UIButton
                   data-testid={`profile-slot-delete-${index}`}
@@ -247,6 +250,15 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
           <UICard className="relative z-10 w-full max-w-3xl max-h-[90vh] overflow-y-auto animate-in fade-in slide-in-from-bottom-10 zoom-in-95 duration-300 ease-out">
             <UICardHeader>
               <UICardTitle className="flex flex-row items-center gap-2">
+                <UIButton
+                  data-testid="profile-create-cancel"
+                  onClick={() => setPendingSlot(null)}
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("menu.profileBack")}
+                >
+                  <Icon name="ArrowLeft" />
+                </UIButton>
                 <UITypography variant="medium" className="tracking-wide">
                   {t("menu.profileDifficultyTitle")}
                 </UITypography>
@@ -320,16 +332,7 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                 );
               })}
               </div>
-              <div className="flex items-center justify-end gap-3">
-                <UIButton
-                  data-testid="profile-create-cancel"
-                  onClick={() => setPendingSlot(null)}
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("menu.profileBack")}
-                >
-                  <Icon name="ArrowLeft" />
-                </UIButton>
+              <div className="flex items-center justify-end">
                 <UIButton
                   data-testid="profile-create-continue"
                   onClick={onCreateContinue}

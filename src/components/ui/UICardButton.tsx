@@ -17,6 +17,12 @@ export type UICardButtonProps = {
   descriptions?: ReactNode[];
   /** Staggered entrance delay in ms (matches the level picker's cascade). */
   animationDelayMs?: number;
+  /**
+   * Horizontally centers the title/description block in the row (e.g. empty
+   * profile slots). Consumers with a trailing icon (a plus, a delete button)
+   * position it absolutely so it cannot anchor the centered text.
+   */
+  centerContent?: boolean;
   /** Renders the card dimmed and non-interactive (locked / unavailable). */
   disabled?: boolean;
   /** Accessible label override when disabled (e.g. a "locked" hint). */
@@ -44,6 +50,7 @@ export const UICardButton: FC<UICardButtonProps> = ({
   title,
   descriptions = [],
   animationDelayMs = 0,
+  centerContent = false,
   disabled = false,
   disabledLabel,
   selected,
@@ -77,9 +84,22 @@ export const UICardButton: FC<UICardButtonProps> = ({
             "transition-transform duration-300 hover:ring-primary/35 hover:translate-x-0.5"
         )}
       >
-        <UICardContent className="flex flex-row items-center gap-3 p-3">
+        <UICardContent
+          className={cn(
+            "flex flex-row items-center gap-3 p-3",
+            // Center the block when the row has no leading icon to balance
+            // against (empty profile slots); the level picker keeps the
+            // default left-aligned flow.
+            centerContent && "justify-center"
+          )}
+        >
           {icon}
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div
+            className={cn(
+              "flex min-w-0 flex-1 flex-col gap-0.5",
+              centerContent && "items-center text-center"
+            )}
+          >
             <UICardTitle className="flex items-center gap-2 p-0">
               {title}
             </UICardTitle>

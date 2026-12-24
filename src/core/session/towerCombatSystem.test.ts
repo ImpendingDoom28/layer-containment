@@ -625,9 +625,59 @@ describe("createTowerCombatSystem deploy gate", () => {
     // And it is inert: the sim is not tracking a target for it.
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
 
-    // The drop settles: the gate clears and the tower can fire again.
-    towerActions(testWorld).markTowerDeploying(tower.id, false);
-    tick(2);
-    expect(shots()).toHaveLength(1);
+  // The drop settles: the gate clears and the tower can fire again.
+  towerActions(testWorld).markTowerDeploying(tower.id, false);
+  tick(2);
+  expect(shots()).toHaveLength(1);
+});
+
+describe("createTowerCombatSystem chain lightning", () => {
+  const chainConfig: TowerConfig = {
+    id: "chain",
+    name: "Chain Lightning",
+    cost: 200,
+    damage: 25,
+    range: 3.5,
+    fireRate: 2,
+    targeting: "nearest",
+    projectileType: "chain",
+    projectileSpeed: 7,
+    maxChainHops: 3,
+    chainDamageMultiplierPerHop: 0.7,
+    color: "#fbbf24",
+    description: "",
+    model: { url: "assets/models/tower_chain.glb", node: "Tower_Chain_ROOT" },
+    muzzle: { turretNode: "Field_Array", muzzle: { x: -0.0092, y: 0.764, z: 1.0387 } },
+  };
+
+  const spawnChainTower = () => {
+    useGameStore.setState({
+      towerTypes: { chain: chainConfig } as Record<Tower["type"], TowerConfig>,
+    });
+    publishGameConfigToWorld(testWorld, {
+      towerTypes: { chain: chainConfig } as Record<Tower["type"], TowerConfig>,
+      enemyTypes: null,
+      enemyUpgrades: null,
+      tileSize: 1,
+      towerSellPriceMultiplier: 1,
+      towerHeight: 1,
+      fullRefund: true,
+    });
+    towerActions(testWorld).spawnTower(5, "chain", 0, 0, 0, 0);
+  };
+
+  it("spawns a chain projectile when it fires", () => {
+    spawnChainTower();
+    enemyActions(testWorld).spawnEnemy(makeEnemy(1));
+
+    // The chain tower's fire rate is 2 s between shots; the basic tower's is
+    // 1 s, so a single 1 s tick would not be enough for a chain shot.
+    tick(2.5);
+    const chainShots = shots().filter(
+      (shot) => shot.projectileType === "chain"
+    );
+    expect(chainShots).toHaveLength(1);
+    expect(chainShots[0].chainQueue).toBeDefined();
   });
+});
 });

@@ -92,7 +92,7 @@ export const MainMenuScene: FC = () => {
     <>
       <LevelSystem levelName="level_main" />
 
-      <Skybox />
+      <Skybox introGate />
       <Light />
       {/* The title text as real 3D geometry: the DOM logo hands over to this
           plane once the flight starts, and the camera flies through it (see

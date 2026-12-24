@@ -10,7 +10,10 @@ import {
 } from "three";
 import type { Group } from "three";
 
-import { useMainMenuIntroStore } from "../../../core/stores/useMainMenuIntroStore";
+import {
+  introFinishedSelector,
+  useMainMenuIntroStore,
+} from "../../../core/stores/useMainMenuIntroStore";
 import { getCssColorValue } from "../../ui/lib/cssUtils";
 
 const SKYBOX_RADIUS = 100;
@@ -36,6 +39,11 @@ const STAR_DRIFT_SPEED = 0.006;
 const TINT_GREEN_FRACTION = 0.35;
 const HORIZON_TINT_MIX = 0.00625;
 const SKY_TINT_MIX = 0.00875;
+// The intro gate's fade: the horizon band ramps back in over the same seconds
+// the atmosphere's reveal uses (`MENU_ATMOSPHERE_FADE_SECONDS` in
+// `PlanetAtmosphere`), so the sky and the atmosphere appear together once the
+// intro flight has landed.
+const SKY_HORIZON_FADE_SECONDS = 2.5;
 
 // Shared across every Skybox instance — the geometry never varies per mount.
 const skyGeometry = new SphereGeometry(SKYBOX_RADIUS, 32, 32);
@@ -54,6 +62,7 @@ uniform vec3 uOverheadColor;
 uniform vec3 uHorizonColor;
 uniform vec3 uTintColor;
 uniform vec3 uSpaceColor;
+uniform float uSpaceMix;
 
 varying vec3 vDirection;
 
@@ -68,6 +77,12 @@ void main() {
   // horizon line, so the in-game sky keeps its bright rim.
   float belowFactor = smoothstep(0.0, 0.3, -vDirection.y);
   color = mix(color, uSpaceColor, belowFactor);
+  // The intro gate: the title pose frames the whole planet against black space,
+  // but the horizon band (a ring around the sphere's equator) still reads as a
+  // bright arc at the left/right screen edges. During the intro the band is
+  // mixed fully to space black; uSpaceMix ramps it back in once the flight
+  // lands (driven in the useFrame below), so the in-game sky keeps its rim.
+  color = mix(color, uSpaceColor, uSpaceMix);
   gl_FragColor = vec4(color, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -128,6 +143,14 @@ type SkyboxProps = {
   baseColor?: string;
   starColor?: string;
   tintColor?: string;
+  /**
+   * Gates the sky's horizon band behind the main-menu intro: while the intro
+   * is running (title screen + descent flight) the band is mixed fully to
+   * space black, and fades back in once the flight lands. Opt-in, because the
+   * game scene and the editor share this Skybox but never run the intro — a
+   * global store read would leave their skies black forever.
+   */
+  introGate?: boolean;
 };
 
 export const Skybox: FC<SkyboxProps> = memo(
@@ -136,6 +159,7 @@ export const Skybox: FC<SkyboxProps> = memo(
     baseColor = getCssColorValue("scene-sky-base"),
     starColor = getCssColorValue("scene-white"),
     tintColor = getCssColorValue("scene-water-emissive"),
+    introGate = false,
   }) => {
     const starGeometry = useMemo(() => {
       const positions = new Float32Array(starCount * 3);
@@ -194,6 +218,10 @@ export const Skybox: FC<SkyboxProps> = memo(
           // Deep-space black for the below-horizon background (see the sky
           // fragment shader): a hair of blue so it reads as space, not a hole.
           uSpaceColor: { value: new Color("#030309") },
+          // The intro gate's mix: 1 = fully space black (no horizon band),
+          // 0 = the normal sky. Driven in the useFrame below when `introGate`
+          // is set; otherwise it stays 0 and the sky is untouched.
+          uSpaceMix: { value: 0 },
         },
         vertexShader: SKY_VERTEX_SHADER,
         fragmentShader: SKY_FRAGMENT_SHADER,
@@ -227,7 +255,7 @@ export const Skybox: FC<SkyboxProps> = memo(
       };
     }, [starGeometry, skyMaterial, starMaterial]);
 
-    useFrame((state) => {
+    useFrame((state, delta) => {
       // The stars hold still while the title screen is up: the planet turns
       // beneath a stationary camera and logo, so a drifting star field would
       // read as "the sky is spinning" and fight the planet's spin. The drift
@@ -240,6 +268,20 @@ export const Skybox: FC<SkyboxProps> = memo(
       lastTimeRef.current = state.clock.elapsedTime;
       starMaterial.uniforms["uTime"].value = driftTimeRef.current;
       starMaterial.uniforms["uPixelRatio"].value = state.gl.getPixelRatio();
+      // The intro gate: the horizon band is mixed to space black while the
+      // intro runs, then fades back in over `SKY_HORIZON_FADE_SECONDS` once
+      // the flight lands — the same timing as the atmosphere's reveal, so the
+      // two effects appear together. `introGate` is off for the game scene and
+      // the editor, so their skies stay untouched.
+      if (introGate) {
+        const target = introFinished ? 0 : 1;
+        const step = delta / SKY_HORIZON_FADE_SECONDS;
+        spaceMixRef.current = Math.min(
+          Math.max(spaceMixRef.current + (target > spaceMixRef.current ? step : -step), 0),
+          1
+        );
+        skyMaterial.uniforms["uSpaceMix"].value = spaceMixRef.current;
+      }
       // Keep the sky sphere outside the camera: the group's scale is written
       // directly each frame (the group is NOT frozen — its scale changes with
       // the camera's distance, so freezing it would strand the dome and the
@@ -259,6 +301,11 @@ export const Skybox: FC<SkyboxProps> = memo(
     // reading so the delta is the wall-clock gap, not the accumulated time.
     const driftTimeRef = useRef(0);
     const lastTimeRef = useRef(0);
+    // The intro gate's fade state: 1 while the intro is running (the band is
+    // hidden), ramping to 0 once the flight lands. Mirrors the atmosphere's
+    // reveal so both effects appear together.
+    const spaceMixRef = useRef(introGate ? 1 : 0);
+    const introFinished = useMainMenuIntroStore(introFinishedSelector);
 
     return (
       <group name="skybox" ref={groupRef}>

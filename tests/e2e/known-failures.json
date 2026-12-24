@@ -1,0 +1,61 @@
+{
+  "description": "Known e2e test failures on clean master. These are pre-existing and should not be treated as regressions.",
+  "lastUpdated": "2026-12-24",
+  "failures": [
+    {
+      "file": "tests/e2e/smoke.spec.ts",
+      "test": "shows Empower Next Wave after wave 1 completes and clears after pick",
+      "reason": "Headless Chromium WebGL scene does not render; ShaderReadyGate never resolves. Documented in .agents/smoke-test-handoff.md",
+      "category": "environment"
+    },
+    {
+      "file": "tests/e2e/smoke.spec.ts",
+      "test": "lists the picked upgrade in the game stats panel and opens its modal",
+      "reason": "Same as above — WebGL rendering issue in headless environment",
+      "category": "environment"
+    },
+    {
+      "file": "tests/e2e/controlsIntro.spec.ts",
+      "test": "shows first-run How to play modal",
+      "reason": "WebGL scene rendering issue",
+      "category": "environment"
+    },
+    {
+      "file": "tests/e2e/mobile.spec.ts",
+      "test": "mobile layout at 375x667 viewport",
+      "reason": "WebGL scene rendering issue",
+      "category": "environment"
+    },
+    {
+      "file": "tests/e2e/i18n.spec.ts",
+      "test": "i18n tests",
+      "reason": "WebGL scene rendering issue",
+      "category": "environment"
+    },
+    {
+      "file": "tests/e2e/shaders.spec.ts",
+      "test": "WebGL shader compile tests",
+      "reason": "WebGL scene rendering issue",
+      "category": "environment"
+    },
+    {
+      "file": "tests/e2e/testingLevel.spec.ts",
+      "test": "testing level route tests",
+      "reason": "WebGL scene rendering issue",
+      "category": "environment"
+    },
+    {
+      "file": "tests/e2e/controlSchemes.spec.ts",
+      "test": "control scheme switcher tests",
+      "reason": "WebGL scene rendering issue",
+      "category": "environment"
+    }
+  ],
+  "notes": [
+    "These failures are documented in .agents/smoke-test-handoff.md",
+    "The root cause is that headless Chromium has no GPU and the WebGL scene stalls at 'Preparing graphics...'",
+    "CI runs with SwiftShader (software GL) which is slow but works",
+    "To assess a branch, run the suite with --retries=1 and re-run failures in isolation",
+    "Only flag a regression if a test fails in isolation on the branch but passes in isolation on master"
+  ]
+}

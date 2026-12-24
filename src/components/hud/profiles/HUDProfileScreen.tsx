@@ -19,7 +19,6 @@ import {
   type DifficultyId,
 } from "../../../core/configs/difficultyConfig";
 import {
-  activeSlotSelector,
   createProfileSelector,
   deleteSlotSelector,
   selectSlotSelector,
@@ -87,7 +86,6 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
 }) => {
   const { t } = useTranslation();
   const slots = useSaveStore(slotsSelector);
-  const activeSlot = useSaveStore(activeSlotSelector);
   const createProfile = useSaveStore(createProfileSelector);
   const selectSlot = useSaveStore(selectSlotSelector);
   const deleteSlot = useSaveStore(deleteSlotSelector);
@@ -168,7 +166,6 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
       <UICardContent className="min-h-0 flex-1 flex flex-col gap-3 overflow-y-auto">
         {slots.map((slot, index) => {
           const filled = slot !== null;
-          const isActive = index === activeSlot;
           return (
             <div key={index} className="relative">
               <UICardButton
@@ -184,9 +181,6 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                         ? t(DIFFICULTY_LABEL_KEYS[slot.difficulty])
                         : t("menu.profileEmpty")}
                     </UITypography>
-                    {isActive && (
-                      <Icon name="Check" color="primary" size={14} className="shrink-0" />
-                    )}
                   </>
                 }
                 descriptions={

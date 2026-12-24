@@ -193,38 +193,47 @@
 /* The tower info panel emerges from behind the tower shop and then scales
  * toward the viewer, like a block building into a chain / a fish scale: the
  * panel first slides out from under the shop's right edge (hidden-x travel),
- * then grows from a smaller scale so it reads as coming closer to the user.
- * The two phases run in one keyframe sequence so the whole motion stays a
- * single animation the component can listen for via animationend. */
+ * then — only after that travel finishes — grows from a smaller scale so it
+ * reads as coming closer to the user. The two phases run on nested elements
+ * (outer: move, inner: scale) so their transforms never fight over one
+ * property; the component listens for animationend on each. */
 @keyframes ui-info-panel-slide-in {
-  0% {
+  from {
     opacity: 0;
-    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)))
-      scale(0.82);
+    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)));
   }
-  55% {
+  to {
     opacity: 1;
-    transform: translateX(0) scale(0.9);
+    transform: translateX(0);
   }
-  100% {
-    opacity: 1;
-    transform: translateX(0) scale(1);
+}
+
+@keyframes ui-info-panel-scale-in {
+  from {
+    transform: scale(0.86);
+  }
+  to {
+    transform: scale(1);
   }
 }
 
 @keyframes ui-info-panel-slide-out {
-  0% {
+  from {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateX(0);
   }
-  45% {
-    opacity: 1;
-    transform: translateX(0) scale(0.9);
-  }
-  100% {
+  to {
     opacity: 0;
-    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)))
-      scale(0.82);
+    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)));
+  }
+}
+
+@keyframes ui-info-panel-scale-out {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(0.86);
   }
 }
 
@@ -238,16 +247,35 @@
     var(--ui-panel-slide-easing, ease-in) var(--ui-panel-slide-delay, 0ms) both;
 }
 
+/* Phase 1 (move): the outer wrapper travels out from behind the shop, flat. */
 @utility ui-info-panel-slide-in {
-  animation: ui-info-panel-slide-in var(--ui-panel-slide-in-duration, 320ms)
+  animation: ui-info-panel-slide-in var(--ui-panel-slide-in-duration, 260ms)
     var(--ui-panel-slide-in-easing, ease-out) 0ms both;
+}
+
+/* Phase 2 (approach): the inner wrapper grows, starting only after the move
+ * finished, so the two motions never overlap. transform-origin stays left
+ * center so the growth reads as the panel pushing toward the viewer from the
+ * shop's edge. */
+@utility ui-info-panel-scale-in {
+  animation: ui-info-panel-scale-in var(--ui-panel-scale-duration, 220ms)
+    var(--ui-panel-scale-easing, ease-out) var(--ui-panel-slide-in-duration, 260ms)
+    both;
+  transform-origin: left center;
+}
+
+/* Exit: phase 1 shrinks the panel back (inner), phase 2 slides it away behind
+ * the shop (outer), each starting after the previous finished. */
+@utility ui-info-panel-scale-out {
+  animation: ui-info-panel-scale-out var(--ui-panel-scale-duration, 160ms)
+    var(--ui-panel-scale-easing, ease-in) 0ms both;
   transform-origin: left center;
 }
 
 @utility ui-info-panel-slide-out {
   animation: ui-info-panel-slide-out var(--ui-panel-slide-out-duration, 200ms)
-    var(--ui-panel-slide-out-easing, ease-in) 0ms both;
-  transform-origin: left center;
+    var(--ui-panel-slide-out-easing, ease-in) var(--ui-panel-scale-duration, 160ms)
+    both;
 }
 
 @utility ui-panel-slide-left {
@@ -400,7 +428,9 @@
    * opacity change, so the exit state sets opacity 0 explicitly — otherwise
    * the panel stays fully visible until the unmount timeout fires. */
   .ui-info-panel-slide-in,
-  .ui-info-panel-slide-out {
+  .ui-info-panel-scale-in,
+  .ui-info-panel-slide-out,
+  .ui-info-panel-scale-out {
     animation: none;
   }
 

@@ -30,16 +30,16 @@ type HUDTowerInfoPanelProps = {
 };
 
 const PANEL_WIDTH_PX = 224;
-const PANEL_RIGHT_GAP_PX = 8;
 const MOBILE_PANEL_WIDTH_PX = 176;
 // Floats above the mobile bottom shop bar on the left: the D-pad sits at the
 // bottom-right, so the panel anchors to the left edge instead.
 const MOBILE_PANEL_BOTTOM_PX = 80;
 const MOBILE_PANEL_LEFT_GAP_PX = 8;
-// Fallback unmount delay: longer than the slide-out duration, so the
-// animation normally finishes first. If animationend never fires (software
-// renderers can stall frames entirely), the panel still leaves cleanly.
-const EXIT_UNMOUNT_DELAY_MS = 400;
+// Fallback unmount delay: longer than the full exit sequence (shrink 160ms +
+// slide-away 200ms = 360ms), so the animation normally finishes first. If
+// animationend never fires (software renderers can stall frames entirely),
+// the panel still leaves cleanly.
+const EXIT_UNMOUNT_DELAY_MS = 460;
 
 // Icon per stat, mirroring the almanac's tower stat rows (icon + value, no
 // label text).
@@ -163,7 +163,8 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
   }, [selectedTowerType]);
 
   const onPanelAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
-    // Child animations bubble up, so check the target.
+    // The exit sequence has two phases (shrink, then slide away); the slide
+    // is the last one, so unmount on its completion.
     if (
       event.target === event.currentTarget &&
       event.animationName === "ui-info-panel-slide-out"
@@ -219,7 +220,7 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
         width,
         bottom: isMobile ? `${MOBILE_PANEL_BOTTOM_PX}px` : undefined,
         left: isMobile ? `${MOBILE_PANEL_LEFT_GAP_PX}px` : "auto",
-        right: isMobile ? "auto" : `${PANEL_RIGHT_GAP_PX}px`,
+        right: isMobile ? "auto" : "0px",
         // Slide in from the screen edge on mobile (no shop card to hide
         // behind).
         "--ui-info-panel-hidden-x": `${MOBILE_PANEL_WIDTH_PX}px`,
@@ -231,12 +232,9 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
       width,
       height: `${shopHeight}px`,
       bottom: `${window.innerHeight - shopBox.bottom}px`,
-      right: `${
-        window.innerWidth - shopBox.right - PANEL_RIGHT_GAP_PX - width
-      }px`,
-      "--ui-info-panel-hidden-x": `${
-        shopBox.right - shopBox.left + PANEL_RIGHT_GAP_PX
-      }px`,
+      // Flush against the shop's right edge — no gap.
+      right: `${window.innerWidth - shopBox.right - width}px`,
+      "--ui-info-panel-hidden-x": `${shopBox.right - shopBox.left}px`,
     } as CSSProperties;
   }, [isMobile, shopBox]);
 
@@ -263,35 +261,45 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
       style={style}
       onAnimationEnd={onPanelAnimationEnd}
     >
-      <UICard className="ui-menu-tilt ui-menu-tilt-right ui-menu-tilt-shadow-right h-full">
-        <UICardHeader className="px-3">
-          <UICardTitle>
-            <UITypography variant="h4">
-              {t(`towers.${tower.id}.name`)}
+      {/* Two nested wrappers keep the motion phases independent: the outer one
+       * handles the slide (translateX), the inner one the approach (scale) —
+       * one transform property per element, so the phases can't fight. */}
+      <div
+        className={cn(
+          "h-full",
+          isOpen ? "ui-info-panel-scale-in" : "ui-info-panel-scale-out"
+        )}
+      >
+        <UICard className="ui-menu-tilt ui-menu-tilt-right ui-menu-tilt-shadow-right h-full">
+          <UICardHeader className="px-3">
+            <UICardTitle>
+              <UITypography variant="h4">
+                {t(`towers.${tower.id}.name`)}
+              </UITypography>
+            </UICardTitle>
+          </UICardHeader>
+          <UICardContent className="gap-2 px-3">
+            <UITypography variant="small" className="text-muted-foreground">
+              {t(`towers.${tower.id}.description`)}
             </UITypography>
-          </UICardTitle>
-        </UICardHeader>
-        <UICardContent className="gap-2 px-3">
-          <UITypography variant="small" className="text-muted-foreground">
-            {t(`towers.${tower.id}.description`)}
-          </UITypography>
-          <div className="grid grid-cols-3 gap-x-2 gap-y-1">
-            {statEntries.map((entry) => (
-              <div
-                key={entry.labelKey}
-                className="flex items-center gap-1"
-                title={`${t(entry.labelKey)}: ${entry.value}`}
-              >
-                <Icon name={entry.icon} color="primary70" size={12} />
-                <span className="sr-only">{t(entry.labelKey)}</span>
-                <UITypography variant="verySmall" whiteSpace="nowrap">
-                  {entry.value}
-                </UITypography>
-              </div>
-            ))}
-          </div>
-        </UICardContent>
-      </UICard>
+            <div className="grid grid-cols-3 gap-x-2 gap-y-1">
+              {statEntries.map((entry) => (
+                <div
+                  key={entry.labelKey}
+                  className="flex items-center gap-1"
+                  title={`${t(entry.labelKey)}: ${entry.value}`}
+                >
+                  <Icon name={entry.icon} color="primary70" size={12} />
+                  <span className="sr-only">{t(entry.labelKey)}</span>
+                  <UITypography variant="verySmall" whiteSpace="nowrap">
+                    {entry.value}
+                  </UITypography>
+                </div>
+              ))}
+            </div>
+          </UICardContent>
+        </UICard>
+      </div>
     </div>
   );
 };

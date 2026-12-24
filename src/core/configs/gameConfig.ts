@@ -76,6 +76,12 @@ const enemyUpgradeIdSchema = z.enum([
 const towerModelSchema = z.object({
   url: z.string(),
   node: z.string(),
+  lod: z
+    .object({
+      mid: z.string(),
+      low: z.string(),
+    })
+    .optional(),
 });
 const muzzlePointSchema = z.object({
   x: z.number(),
@@ -134,16 +140,13 @@ const enemyConfigSchema: z.ZodType<EnemyConfig> = z.object({
   phase: phaseConfigSchema.optional(),
   corrupterAura: corrupterAuraConfigSchema.optional(),
   // Kept so a parsed `enemyTypes` entry preserves the ability (Zod's default
-  // object parse would otherwise strip the undeclared key, and the type's
-  // config is the default the spawn reads).
+  // parse would otherwise strip the undeclared key).
   speedRamp: speedRampConfigSchema.optional(),
   // Kept so a parsed `enemyTypes` entry preserves an optional body-model
-  // override (the spawn reads `enemyConfig.model` as the default the boss
-  // override falls back to); Zod's default parse would otherwise strip it.
+  // override (Zod's default parse would otherwise strip it).
   model: modelSchema.optional(),
   // Kept so a parsed `enemyTypes` entry preserves the optional hit-flash
-  // tuning (the spawn reads `enemyConfig.hitFlash` as the default the boss
-  // override falls back to); Zod's default parse would otherwise strip it.
+  // tuning (Zod's default parse would otherwise strip it).
   hitFlash: hitFlashConfigSchema.optional(),
 });
 
@@ -186,13 +189,9 @@ export const gameConfigSchema = z.object({
 
 export type GameConfigData = z.infer<typeof gameConfigSchema>;
 
-// Several components mount `useGameSystem` on the same first frame (the page
-// and the main-menu scene), and the `isGameConfigLoaded` flag only flips once
-// the fetch settles — so without this each mount races the same
-// /configs/game.json fetch. A shared in-flight promise makes concurrent calls
-// share one fetch; it is kept after success so later callers get the cached
-// config instead of re-fetching, and cleared on failure so a transient error
-// can be retried.
+// A shared in-flight promise makes concurrent calls share one fetch; kept
+// after success so later callers get the cached config, cleared on failure so
+// a transient error can be retried.
 let pendingConfig: Promise<GameConfigData> | null = null;
 
 const fetchGameConfig = async (): Promise<GameConfigData> => {
@@ -211,10 +210,7 @@ const fetchGameConfig = async (): Promise<GameConfigData> => {
   return result.data;
 };
 
-/**
- * Loads game configuration from JSON file and initializes exports
- * Call this before starting the game to ensure config is loaded
- */
+/** Loads game configuration from JSON file. */
 export function loadGameConfig() {
   if (pendingConfig === null) {
     pendingConfig = fetchGameConfig().catch((error) => {

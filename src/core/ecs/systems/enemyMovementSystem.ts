@@ -18,9 +18,7 @@ import {
 import { flatFieldToSphereSurface } from "../../../utils/planetSurfaceMapping";
 import { getLevel } from "../selectors/level";
 
-// The movement query, cached at module scope (the README's `cacheQuery`
-// pattern): it runs every frame over every enemy, and the cached ref skips the
-// per-call query hashing.
+// Cached at module scope to skip the per-call query hashing.
 const enemyMovementQuery = cacheQuery(
   EnemyState,
   EnemyMotion,
@@ -28,40 +26,22 @@ const enemyMovementQuery = cacheQuery(
   FacingDirection
 );
 
-// Module-level scratch vectors: a single world, single system instance,
-// so they are safe to share.
+// Safe to share: single world, single system instance.
 const scratchSurface = new Vector3();
 const scratchNormal = new Vector3();
 const scratchEndPos = new Vector3();
 
 export type EnemyMovementSystemOptions = {
-  /**
-   * Called once when an enemy reaches the end of its path. May be null
-   * (main menu scene): the enemy then stays at the end of the path.
-   */
+  /** Called once when an enemy reaches the end of its path; null (main menu) = it stays there. */
   onEnemyReachEnd: ((enemyId: number) => void) | null;
-  /**
-   * When false, enemies clamped at the path end do not settle the end
-   * (effect + removal) yet — they finish it on the first frame where it
-   * is true again (resume). Defaults to true.
-   */
+  /** When false, enemies at the path end do not settle yet. Defaults to true. */
   canFinish?: boolean;
 };
 
 /**
- * Advances all enemies along their paths in a single batched pass.
- *
- * `pathProgress` is a fraction of the enemy's own path, so progress advances
- * by `speed / pathLength` per second — a constant world-space speed
- * regardless of how long the path (or its waypoint gaps) are. (Previously
- * the fraction advanced by a fixed divisor of speed, making enemies move
- * faster in world units on longer paths.)
- *
- * Writes only `EnemyMotion` (hot, unsubscribed by React) per frame; the
- * cold `EnemyState` is written by other systems on discrete events (regen
- * ticks here) and the standalone `EnemySlow` by the ApplySlowSystem.
- * Reaching the end of the path is collected and settled after the query
- * pass so entities are never destroyed mid-iteration.
+ * Advances all enemies in one batched pass; `pathProgress` is a fraction of the
+ * enemy's own path (constant world-space speed). Path-end arrivals are settled
+ * after the query pass so entities are never destroyed mid-iteration.
  */
 export const runEnemyMovementSystem = (
   world: World,
@@ -71,9 +51,7 @@ export const runEnemyMovementSystem = (
 ): void => {
   if (delta <= 0) return;
 
-  // The level's paths and planet radius come from the `IsLevel` entity (the
-  // simulation no longer reads the level store): with no level spawned there
-  // is nothing to move along.
+  // Paths and planet radius come from the `IsLevel` entity; no level = nothing to move along.
   const level = getLevel(world);
   if (!level) return;
   const pathWaypoints = level.pathWaypoints;
@@ -86,36 +64,25 @@ export const runEnemyMovementSystem = (
     .updateEach(([state, motion, position, facing], entity) => {
       if (state.health <= 0) return;
 
-      // A path-swap in its telegraph window: the enemy stands still until the
-      // PathSwapSystem performs the jump (its `telegraphReadyAt` is then in the
-      // past). This is a dedicated freeze on path advancement — a slow (which
-      // an Unstoppable enemy can resist) would not reliably hold it. Regen
-      // below still runs while frozen, so a healing boss keeps healing during
-      // the wind-up.
+      // Path-swap telegraph: a dedicated freeze on path advancement (a slow
+      // could be resisted). Regen still runs while frozen.
       const pathSwap = entity.get(PathSwap);
       const frozen = !!pathSwap && pathSwap.telegraphReadyAt > effectiveTime;
 
       if (!frozen) {
-        // Reads the slow state written by the ApplySlowSystem (which runs
-        // first in the frame). The enemy carries the EnemySlow trait only while
-        // a slow is in effect, so absence means full speed. `until > effectiveTime`
-        // (effectiveTime >= 0) already implies the slow is not expired.
+        // EnemySlow is present only while a slow is in effect.
         const slow = entity.get(EnemySlow);
         let effectiveSpeed =
           slow && slow.until > effectiveTime && slow.multiplier < 1
             ? state.speed * slow.multiplier
             : state.speed;
-        // A phased Phantom moves at its phase speed (the PhaseSystem toggles
-        // the flag this frame, before movement runs); slow and phase multiply
-        // together — a slow tower still slows it while it is phased.
+        // Slow and phase multiply together — a slow still slows a phased Phantom.
         const phase = entity.get(EnemyPhase);
         if (phase?.isPhased && state.phase) {
           effectiveSpeed *= state.phase.phaseSpeedMultiplier;
         }
-        // A speed-ramp tier (the SpeedRampSystem advances it from the covered
-        // distance) multiplies the enemy's speed permanently — the increase
-        // never decays, so the enemy keeps moving with the new speed for the
-        // rest of the round. Slow and phase multiply on top of it.
+        // Speed-ramp tiers multiply speed permanently (never decays); slow and
+        // phase multiply on top.
         const ramp = entity.get(SpeedRamp);
         if (ramp) {
           effectiveSpeed *= getSpeedRampMultiplier(ramp.config, ramp.steps);
@@ -124,17 +91,12 @@ export const runEnemyMovementSystem = (
         const path = pathWaypoints[state.pathIndex];
         const pathLength = path ? getPathLength(path) : 0;
         if (pathLength > 0) {
-          // The movement pass is the only thing that moves enemies, so this
-          // is the exact distance traveled this frame — the accumulator the
-          // SpeedRampSystem reads (a frozen enemy never reaches this line, so
-          // a telegraph holds its distance too).
+          // Exact distance traveled this frame — the accumulator the SpeedRampSystem reads.
           motion.speedRampDistance += effectiveSpeed * delta;
           motion.pathProgress += (effectiveSpeed * delta) / pathLength;
         }
 
-        // Keep the facing aligned to the direction of travel so the enemy
-        // always faces down the path (refreshed here so corner turns and
-        // mid-path spawns stay correct; spawnEnemy sets the initial value too).
+        // Refreshed here so corner turns and mid-path spawns stay correct.
         const direction = path
           ? getPathDirection(path, motion.pathProgress)
           : { x: 1, z: 0 };
@@ -142,9 +104,7 @@ export const runEnemyMovementSystem = (
         facing.z = direction.z;
 
         if (isAtPathEnd(motion.pathProgress)) {
-          // Clamp the motion to the path end. The hasReachedEnd flag (hot
-          // trait) guards the one-shot end effect and removal against
-          // re-firing every frame — mirroring the old per-entity ref.
+          // hasReachedEnd (hot trait) guards the one-shot end effect/removal against re-firing.
           const endPos = getPositionAlongMultiplePaths(
             pathWaypoints,
             state.pathIndex,
@@ -155,8 +115,7 @@ export const runEnemyMovementSystem = (
           position.y = endPos.y;
           position.z = endPos.z;
 
-          // Deferred end while paused: the enemy is clamped but the end
-          // (effect + base damage) settles on the first resumable frame.
+          // Deferred end while paused: settles on the first resumable frame.
           if (!canFinish || motion.hasReachedEnd) return;
 
           motion.hasReachedEnd = true;

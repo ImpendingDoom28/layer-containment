@@ -10,21 +10,15 @@ const subscribe = (onStoreChange: () => void) => {
   };
 };
 
-// A stable string snapshot: `resolvedLanguage` is only replaced when the
-// language actually changes, so `useSyncExternalStore` does not loop.
+// `resolvedLanguage` is only replaced on a real change, so the store does not loop.
 const getSnapshot = (): string => i18n.resolvedLanguage ?? "";
 
 /**
- * Re-render subscription for i18next that works outside of React context —
- * including inside the R3F canvas, which is a separate reconciler root that
- * does not receive the DOM tree's context (so `useTranslation` is not usable
- * in canvas components). Returns a `t` that reads from the i18next singleton
- * and re-renders consumers on language changes.
+ * Works outside of React context: the R3F canvas is a separate reconciler root and
+ * does not receive the DOM tree's context, so `useTranslation` is unusable there.
  */
 export const useTranslationInCanvas = (): TFunction<"translation", undefined> => {
   const language = useSyncExternalStore(subscribe, getSnapshot);
-  // The identity follows the language snapshot, so memos that depend on `t`
-  // recompute their translations when the language changes.
   return useCallback(i18n.t.bind(i18n), [language]) as TFunction<
     "translation",
     undefined

@@ -35,9 +35,8 @@ const ClockProbe: FC = () => {
 
 const STEP = 0.05;
 
-// RTTR does not advance the three clock's elapsed time from the `delta`
-// argument, so each test drives the clock by setting `elapsedTime` explicitly
-// before advancing a single frame (the same pattern the hidden-tab test uses).
+// RTTR does not advance the clock's elapsed time from the `delta` argument, so each
+// test sets `elapsedTime` explicitly before advancing a single frame.
 const makeStepper =
   (renderer: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>) =>
   async (t: number) => {
@@ -63,8 +62,7 @@ describe("usePauseClock slow-mo beat", () => {
         <ClockProbe />
       </SimulationClockProvider>
     );
-    // One frame to capture the clock, then normalize it to zero so every
-    // anchor the clock opens at is an exact number.
+    // One frame to capture the clock, then normalize it to zero.
     await ReactThreeTestRenderer.act(async () => {
       await renderer.advanceFrames(1, STEP);
     });
@@ -78,26 +76,19 @@ describe("usePauseClock slow-mo beat", () => {
       await step(0);
       expect(holder.timeScale!()).toBe(1);
 
-      // The wave system raises the last-enemy beat as an event receipt; the
-      // event sink projects it onto the bus, and the clock engine listens
-      // there (the test emits the bus event directly — the same contract).
+      // The clock engine listens on the event bus (the test emits it directly).
       gameEvents.emit(GameEvent.WAVE_CLEARED, { clearedAt: 0 });
 
-      // The beat opens on the next frame (t=0.05) and runs
-      // SLOW_MO_BEAT_SECONDS of wall time; the scale eases 1 → SLOW_MO_RATE
-      // over 0.2s (4 steps), well before the beat ends.
+      // The scale eases 1 → SLOW_MO_RATE over 0.2s (4 steps).
       for (const t of [0.05, 0.1, 0.15, 0.2, 0.25]) await step(t);
       expect(holder.timeScale!()).toBeCloseTo(SLOW_MO_RATE, 5);
-      // While the beat is open, simulation time advances at the beat rate:
       // 0.2s of wall time from the beat's start at 0.05 → 0.06s of game time.
       expect(holder.simTime!(holder.clock!.elapsedTime)).toBeCloseTo(
         0.05 + 0.2 * SLOW_MO_RATE,
         5
       );
 
-      // The beat ends at its wall-time budget and the world eases back to
-      // full speed over 0.2s; the banked loss is the beat's lost time:
-      // SLOW_MO_BEAT_SECONDS × (1 − rate).
+      // The banked loss is the beat's lost time: SLOW_MO_BEAT_SECONDS × (1 − rate).
       const beatEnd = 0.05 + SLOW_MO_BEAT_SECONDS;
       const wall = beatEnd + 0.2;
       for (
@@ -124,14 +115,11 @@ describe("usePauseClock slow-mo beat", () => {
     const step = makeStepper(renderer);
     try {
       await step(0);
-      // The wave system raises the last-enemy beat as an event receipt; the
-      // event sink projects it onto the bus, and the clock engine listens
-      // there (the test emits the bus event directly — the same contract).
+      // The clock engine listens on the event bus (the test emits it directly).
       gameEvents.emit(GameEvent.WAVE_CLEARED, { clearedAt: 0 });
       await step(0.05); // beat opens at t=0.05
 
-      // Pausing mid-beat folds the beat up and freezes simulation time at
-      // the pause's start (the last frame's clock time, 0.05).
+      // Pausing mid-beat folds the beat up and freezes simulation time at 0.05.
       await ReactThreeTestRenderer.act(async () => {
         useGameStore.getState().setGameStatus("paused");
       });
@@ -157,17 +145,13 @@ describe("usePauseClock slow-mo beat", () => {
       await ReactThreeTestRenderer.act(async () => {
         useGameStore.getState().setGameStatus("paused");
       });
-      // The wave system raises the last-enemy beat as an event receipt; the
-      // event sink projects it onto the bus, and the clock engine listens
-      // there (the test emits the bus event directly — the same contract).
+      // The clock engine listens on the event bus (the test emits it directly).
       gameEvents.emit(GameEvent.WAVE_CLEARED, { clearedAt: 0 });
       for (const t of [0.05, 0.1, 0.15, 0.2]) await step(t);
       expect(holder.timeScale!()).toBe(0);
 
-      // Resuming restores full speed with no beat lag: only the pause
-      // (0 → the first resumed frame at 0.25) is excluded from simulation
-      // time — if the dropped beat had leaked, there would be an extra
-      // SLOW_MO_BEAT_SECONDS × (1 − rate) of loss on top.
+      // Only the pause (0 → 0.25) is excluded: a leaked dropped beat would add an
+      // extra SLOW_MO_BEAT_SECONDS × (1 − rate) of loss.
       await ReactThreeTestRenderer.act(async () => {
         useGameStore.getState().setGameStatus("playing");
       });

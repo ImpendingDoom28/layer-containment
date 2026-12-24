@@ -10,21 +10,14 @@ export const runWinSystem = (world: World) => {
   const run = world.queryFirst(IsRun, requestWin);
   if (!run) return;
 
-  // The gate reads the run's live status (the `IsRun` entity's `RunStatus`,
-  // the simulation's source of truth), not the frame's: the frame is stamped
-  // at the pass start, so a terminal outcome raised earlier in the same pass
-  // (the win resolver above) must still be seen — otherwise a same-pass
-  // defeat request would re-resolve "playing" and emit a second terminal
-  // receipt. `setRunStatus` is the single projection: it writes the world's
-  // `RunStatus` and mirrors it onto the store's `gameStatus`, so the DOM
-  // overlays react to the transition.
+  // The gate reads the live `RunStatus`, not the frame's (stamped at the pass
+  // start): a terminal outcome raised earlier in the same pass must still be seen,
+  // or a same-pass defeat would emit a second terminal receipt.
   if ((run.get(RunStatus) ?? "menu") === "playing") {
     runActions(world).setRunStatus("won");
-    // Signal the run ended; the stats system flushes the receipts raised in
-    // this same frame so the end screen freezes a complete snapshot.
+    // The stats system flushes this frame's receipts so the end screen is complete.
     statsActions(world).markRunEnded();
-    // Raised only on the transition (the scene keeps running after a win, so
-    // re-raising per frame would re-emit the SFX); the sink drains it.
+    // Raised only on the transition, or the SFX would re-emit per frame.
     world.spawn(gameWonReceipt());
   }
 
@@ -35,16 +28,13 @@ export const runBaseDefeatSystem = (world: World) => {
   const pendingRequests = world.query(requestBaseDefeat);
   if (pendingRequests.length === 0) return;
 
-  // See `runWinSystem`: the live status gate keeps a same-pass win from being
-  // overwritten by a defeat resolution.
+  // See `runWinSystem`: the live status gate.
   const run = world.queryFirst(IsRun);
   if ((run?.get(RunStatus) ?? "menu") === "playing") {
     runActions(world).setRunStatus("gameOver");
-    // Signal the run ended; the stats system flushes the receipts raised in
-    // this same frame so the end screen freezes a complete snapshot.
+    // The stats system flushes this frame's receipts.
     statsActions(world).markRunEnded();
-    // Raised only on the transition (the scene keeps running after defeat, so
-    // re-raising per frame would re-emit the SFX); the sink drains it.
+    // Raised only on the transition.
     world.spawn(gameOverReceipt());
   }
 

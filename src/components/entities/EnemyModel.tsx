@@ -18,17 +18,15 @@ import type { EnemyType } from "../../core/types/game";
 import { bakeStaticModel } from "../../utils/bakeStaticModel";
 import { ModelLoader } from "./ModelLoader";
 
-// Shared, cached scratch vectors for the one-time recenter math (enemies
-// spawn a handful at a time; the vectors are reused and are not per-frame).
+// Shared scratch vectors for the one-time recenter math (not per-frame).
 const _center = new Vector3();
 const _size = new Vector3();
 const _offset = new Vector3();
 const _quat = new Quaternion();
 const _euler = new Euler();
 
-// The walk rig animates the leg pivots by rotation, so the legs must stay
-// unmerged (and unrenamed): any mesh under a `Leg_L` / `Leg_R` node is kept
-// as-is.
+// The walk rig animates the leg pivots, so meshes under `Leg_L`/`Leg_R` stay
+// unmerged.
 const isUnderLegPivot = (object: Object3D): boolean => {
   let node: Object3D | null = object;
   while (node !== null) {
@@ -40,14 +38,7 @@ const isUnderLegPivot = (object: Object3D): boolean => {
   return false;
 };
 
-/**
- * Rescales a model so its largest span equals `size`, recenters it on the
- * origin, then yaws it so the nose points down the group's local +X (the
- * enemy's direction of travel). The source node is baked (same-material static
- * meshes merged, legs excluded) and cloned, so the cached GLTF (shared by
- * every enemy) is never mutated; the clone only *references* the shared
- * geometry/material, so it needs no dispose on unmount.
- */
+/** Rescales, recenters, and yaws the model so the nose points down local +X. The source is baked and cloned, so the cached GLTF is never mutated and the clone needs no dispose (it only references the shared geometry/material). */
 const prepareModel = (
   source: Object3D,
   size: number,
@@ -59,9 +50,8 @@ const prepareModel = (
   box.getSize(_size);
   const maxSpan = Math.max(_size.x, _size.y, _size.z);
   const scale = maxSpan > 0 ? size / maxSpan : 1;
-  // Offset = -(scale) * R * center: the center is rotated into the target
-  // orientation before being negated, so the recentered model stays centered
-  // for any yaw.
+  // Offset = -(scale) * R * center: the center is rotated before negating, so
+  // the model stays centered for any yaw.
   _euler.set(0, rotationY, 0);
   _quat.setFromEuler(_euler);
   _offset.copy(_center).multiplyScalar(scale).applyQuaternion(_quat).negate();
@@ -71,8 +61,7 @@ const prepareModel = (
   group.quaternion.copy(_quat);
   group.scale.setScalar(scale);
   const clone = bakeStaticModel(source, isUnderLegPivot);
-  // Enemy models are physical, so let them cast and receive shadows like the
-  // other enemy bodies (the plain sphere fallback gets the same flags in Enemy).
+  // Enemy models cast and receive shadows like the other enemy bodies.
   clone.traverse((child) => {
     if ((child as Partial<Mesh>).isMesh) {
       (child as Mesh).castShadow = true;
@@ -88,20 +77,11 @@ type EnemyModelProps = {
   size: number;
   fallback: ReactNode;
   onModelReady?: (object: Object3D | null) => void;
-  /**
-   * Optional GLB override for this enemy's body (the level boss carries its
-   * own model; absent = the type's default from `ENEMY_MODELS`).
-   */
+  /** Optional GLB override; absent = the type's default from `ENEMY_MODELS`. */
   model?: EnemyModelSpec;
 };
 
-/**
- * Renders the 3D model of an enemy type as the body. Loading, node extraction,
- * and Suspense isolation are all delegated to the generic `ModelLoader`; this
- * component only supplies the shared `prepare` transform (scale to the body's
- * diameter, recenter, and yaw the nose into the direction of travel). `size`
- * is the enemy body radius; `type` picks the model from `ENEMY_MODELS`.
- */
+/** Renders an enemy type's 3D model as the body; loading and Suspense isolation are delegated to `ModelLoader`. `size` is the body radius. */
 export const EnemyModel: FC<EnemyModelProps> = memo(
   ({ type, size, fallback, onModelReady, model: modelOverride }) => {
     const model: EnemyModelSpec = modelOverride ?? ENEMY_MODELS[type];
@@ -116,9 +96,11 @@ export const EnemyModel: FC<EnemyModelProps> = memo(
       <ModelLoader
         url={model.url}
         node={model.node}
+        lodVariants={model.lod}
         prepare={prepare}
         fallback={fallback}
         onObjectReady={onModelReady}
+        lod
       />
     );
   }

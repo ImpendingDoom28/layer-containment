@@ -52,8 +52,7 @@ import { IsLevel } from "../ecs/traits/level";
 import { getLevel } from "../ecs/selectors/level";
 import type { SimulationFrame } from "./types";
 
-// Small helper: the `Targeting` relation must point at the enemy *entity*,
-// so resolve the enemy domain id to its entity before linking.
+// The `Targeting` relation must point at the enemy *entity*.
 const findEnemyEntityById = (
   world: World,
   enemyId: number
@@ -64,31 +63,20 @@ const findEnemyEntityById = (
 
 const BASE_FOOTPRINT_HALF = 0.4;
 
-// A tower only fires once its barrel is within this angle (the shortest arc)
-// of the target, so a projectile never arcs sideways off a tower still
-// swinging around. 15 degrees.
+// A tower only fires within this aim arc, so a projectile never arcs sideways
+// off a tower still swinging. 15 degrees.
 export const TOWER_AIM_TOLERANCE = Math.PI / 12;
 
-// Per-frame eased swing rate for the turret turning toward its target (the same
-// exponential ease the enemies use to turn their facing): `1 - exp(-lambda*dt)`
-// of the remaining arc per frame, so the swing decelerates as it converges.
+// Per-frame eased swing rate: `1 - exp(-lambda*dt)` of the remaining arc.
 export const TOWER_TURN_LAMBDA = 8;
 
-// A tower re-runs its full target selection (the range + line-of-sight scan
-// over every enemy) at most once per this interval, and immediately whenever
-// the cached target dies, leaves the range, or loses line of sight. The
-// per-frame pass reuses the cached target in between, so the turret keeps
-// swinging at the same enemy while the scan budget is spent once per tower
-// instead of once per frame. 0.15s: ~7x cheaper than every frame, yet a
-// target can traverse at most speed * 0.15 ≈ 0.37 world units between re-picks
-// — well inside the aim tolerance and the enemy size, so a cached pick is
-// never visibly wrong.
+// Full target scan at most once per this interval (and immediately when the
+// cached target dies/leaves range). 0.15s: ~7x cheaper than per-frame, and a
+// target moves at most ~0.37 world units between re-picks — inside the aim
+// tolerance, so a cached pick is never visibly wrong.
 export const TOWER_TARGET_REPICK_INTERVAL = 0.15;
 
-// The tower query, cached at module scope (the README's `cacheQuery` pattern):
-// it runs every frame over every tower, and the cached ref skips the per-call
-// query hashing. Relays are excluded at the query level (the `Not` modifier):
-// they are buff sources, not attackers.
+// Cached at module scope; relays excluded via `Not` (buff sources, not attackers).
 const towerQuery = cacheQuery(
   IsTower,
   Not(RelayBuffSource),
@@ -104,8 +92,7 @@ const towerQuery = cacheQuery(
   TowerEffectiveStats
 );
 
-// Wrap a yaw difference to the shortest arc in (-PI, PI], so comparing
-// e.g. -170 deg against +170 deg reads as a 20 deg turn, not 340.
+// Wrap a yaw difference to the shortest arc in (-PI, PI].
 export const normalizeAngleDelta = (delta: number): number => {
   let d = delta % (Math.PI * 2);
   if (d > Math.PI) d -= Math.PI * 2;
@@ -113,8 +100,7 @@ export const normalizeAngleDelta = (delta: number): number => {
   return d;
 };
 
-// Yaw (about Y) pointing the turret's rest muzzle (local +Z) at a flat
-// (x, z) direction from the tower: yaw = atan2(dx, dz).
+// Yaw pointing the turret's rest muzzle (local +Z) at a flat direction.
 export const yawToward = (
   towerX: number,
   towerZ: number,
@@ -122,9 +108,7 @@ export const yawToward = (
   z: number
 ): number => Math.atan2(x - towerX, z - towerZ);
 
-// Eased turn of `from` toward `to` with rate TOWER_TURN_LAMBDA (the same ease
-// the enemies use for their facing): `1 - exp(-8 * dt)` of the remaining arc
-// per frame, so the swing decelerates as it converges.
+// Eased turn: `1 - exp(-8 * dt)` of the remaining arc per frame.
 export const stepYaw = (from: number, to: number, dt: number): number =>
   from +
   normalizeAngleDelta(to - from) * (1 - Math.exp(-TOWER_TURN_LAMBDA * dt));
@@ -134,9 +118,7 @@ export type TowerCombatSystem = {
   reset: () => void;
   /** The logical yaw a turret has eased toward so far (0 before the first swing). */
   getTurretYaw: (towerId: number) => number;
-  /** True while the tower has a live picked target and the aim pass is
-   *  driving its turret node, so the view layer's idle scan leaves the
-   *  node's yaw alone. */
+  /** True while the tower has a live target and the aim pass drives its node. */
   hasTowerTarget: (towerId: number) => boolean;
 };
 
@@ -144,32 +126,18 @@ export const createTowerCombatSystem = (
   world: World,
   getNextProjectileId: (reset?: boolean) => number
 ): TowerCombatSystem => {
-  // The 8 per-tower Maps (fireTimes, lastTargets, turretYaws, cachedTargets,
-  // repickTimes, deployingTowers, muzzleOffsetsCursor, turretNodes) are gone:
-  // every one of them is now a trait (TowerFireState, LastTarget, TurretYaw,
-  // the Targeting relation, RepickTime, IsDeploying, MuzzleCursor,
-  // TurretNodeRef). Destruction of the entity is the cleanup — koota also
-  // sweeps the exclusive Targeting pairs in both directions on destroy, so no
-  // per-tick stale-map sweeps are needed.
+  // Per-tower state lives in traits; entity destruction is the cleanup.
   const _muzzleLocal = new Vector3();
   const _muzzleWorld = new Vector3();
-  // The tower catalog is the game config, published on the world; the cache
-  // keeps the per-tick reads out of the trait store (the config is loaded once
-  // per session, so the reference changes only on a config reload).
+  // Cache keeps per-tick reads out of the trait store.
   let cachedTowerTypes: Record<TowerType, TowerConfig> | null = null;
   let cachedTowerHeight = 0;
-  // The level's static data (LOS buildings + the path end footprints) is
-  // cached per `IsLevel` entity: it changes only on level load, so the
-  // obstacles list is rebuilt only when the entity changes.
+  // Obstacles rebuilt only when the `IsLevel` entity changes.
   let cachedLevelEntity: Entity | null = null;
   let lineOfSightObstacles: LineOfSightObstacle[] = [];
 
   const reset = (): void => {
-    // The per-tower state (fire cooldown, focused target, yaw, repick time)
-    // lives in the entities themselves; a run reset clears it in place — the
-    // towers stay alive (the level store re-spawns the level's pre-placed
-    // towers through `towerActions.spawnTower`, which destroys any existing
-    // entity with the same id first).
+    // Run reset clears per-tower state in place; towers stay alive.
     towerActions(world).resetTowerCombatState();
     cachedTowerTypes = null;
     cachedTowerHeight = 0;
@@ -185,10 +153,7 @@ export const createTowerCombatSystem = (
   const tick = (frame: SimulationFrame) => {
     if (!frame.canResolveGameplay) return;
 
-    // The run's live status is the `IsRun` entity's `RunStatus` (the
-    // simulation's source of truth; no run entity means the menu). The tower
-    // catalog and height are the game config, published on the world (the
-    // simulation reads it from there instead of the game store).
+    // The `IsRun` entity's `RunStatus` is the simulation's source of truth.
     const runStatus = world.queryFirst(IsRun)?.get(RunStatus) ?? "menu";
     if (runStatus !== "playing" && runStatus !== "menu") return;
     const towerTypes = world.get(GameConfigTowerTypes) ?? null;
@@ -224,11 +189,6 @@ export const createTowerCombatSystem = (
     const enemies = getLivingEnemyList(world);
     const currentTime = frame.simulationTimeSeconds;
 
-    // Towers are entities now: one query over `IsTower` instead of the store's
-    // `towers` array. Relays are buff sources (their behavior is the
-    // `RelayBuffSource` trait), not attackers: the `Not` modifier excludes them
-    // at the query level instead of a `type === "relay"` branch or an in-loop
-    // trait check.
     world
       .query(towerQuery)
       .updateEach(
@@ -250,18 +210,11 @@ export const createTowerCombatSystem = (
           const cfg = cachedTowerTypes?.[grid.type];
           if (!cfg) return;
 
-          // A tower mid-deploy (its placement drop still in flight) does not
-          // fire or track — the mass has not finished settling.
+          // Mid-deploy: does not fire or track.
           if (entity.has(IsDeploying)) return;
 
-          // A tower inside a corrupter's field is disabled — no fire, no
-          // tracking (the CorrupterAuraSystem owns the tag; the field lifts
-          // the moment the corrupter leaves the tower's radius). Release any
-          // target it had picked before it was disabled: leaving the
-          // `Targeting` relation in place would keep `hasTowerTarget` true
-          // (suppressing the view's idle scan) and the stale pick would only be
-          // cleared on the next re-pick. Dropping it here means the re-enabled
-          // tower re-selects a valid target on its first live frame.
+          // Disabled: release any held target so `hasTowerTarget` goes false
+          // and the re-enabled tower re-selects on its first live frame.
           if (entity.has(IsDisabled)) {
             const heldTarget = entity.targetFor(Targeting);
             if (heldTarget) {
@@ -281,24 +234,14 @@ export const createTowerCombatSystem = (
               lineOfSightObstacles
             );
 
-          // Target selection is throttled: the full range + line-of-sight scan
-          // over every enemy runs at most once per TOWER_TARGET_REPICK_INTERVAL
-          // (on the pause-adjusted simulation clock), or immediately when the
-          // cached target is no longer usable. The `Targeting` relation (an
-          // exclusive koota relation) holds the picked enemy entity instead of
-          // the old `cachedTargets` map.
+          // Throttled: full scan at most once per TOWER_TARGET_REPICK_INTERVAL.
           const lastRepick = repickTime.value;
           const shouldRepick =
             lastRepick === -1 ||
             currentTime - lastRepick >= TOWER_TARGET_REPICK_INTERVAL;
 
-          // The cached target is resolved by id against this frame's living
-          // list: an enemy that died or was removed at the base is simply
-          // absent, so a missing cached id is a stale-target signal (the old
-          // `_livingEnemies` reference check is the same idea — a removed
-          // enemy keeps its health, so health alone cannot prove it is gone).
-          // The relation holds the target's *entity*; the enemy's domain id
-          // (what the living list is keyed by) lives on its `EnemyState`.
+          // A missing cached id means the enemy is gone (health alone cannot
+          // prove it — a removed enemy keeps its health).
           const cachedId =
             entity.targetFor(Targeting)?.get(EnemyState)?.id ?? -1;
           const cachedEnemy: Enemy | null =
@@ -350,9 +293,7 @@ export const createTowerCombatSystem = (
             repickTime.value = currentTime;
           }
 
-          // Turret aim: the logical yaw lives in the `TurretYaw` trait (not a
-          // map); the view layer writes the live turret node into the
-          // `TurretNodeRef` AoS trait, and the sim mirrors the yaw onto it.
+          // The sim mirrors the yaw onto the `TurretNodeRef` node.
           const node = entity.get(TurretNodeRef);
           const currentYaw = node ? node.rotation.y : turretYaw.yaw;
           let desiredYaw = currentYaw;
@@ -388,9 +329,7 @@ export const createTowerCombatSystem = (
           let chainAdditionalHits:
             Array<{ enemyId: number; damage: number }> | undefined;
 
-          // Chain lightning is a behavior trait, not a type branch: an entity
-          // with `ChainLightning` computes the hop chain; the combat code has
-          // zero `tower.type === "chain"` branching.
+          // Chain lightning is a behavior trait, not a type branch.
           const chain = entity.get(ChainLightning);
           if (chain) {
             chainAdditionalHits = computeChainAdditionalHits(

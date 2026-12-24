@@ -29,10 +29,8 @@ const dismissIntro = async (page: Page) => {
     .toBe(true);
 };
 
-// PWA: manifest + icon links in the shell, and service worker registration
-// in a production build. This suite runs against `vite preview` (see
-// pwa/playwright.config.ts), where the SW registration guard (production +
-// secure origin) holds; the default dev-server suite excludes it.
+// Runs against `vite preview` (see pwa/playwright.config.ts), where the SW
+// registration guard (production + secure origin) holds.
 test.describe("PWA", () => {
   test("index.html links the manifest and PWA icons", async ({ request }) => {
     const html = await request.get("/");
@@ -52,10 +50,8 @@ test.describe("PWA", () => {
     const html = await request.get("/");
     const text = await html.text();
 
-    // Full-bleed standalone PWA: the viewport extends into the safe areas
-    // (viewport-fit=cover) instead of reserving a black status-bar band,
-    // which is what left a huge black bar at the top and clipped the bottom
-    // of the HUD on iOS landscape.
+    // viewport-fit=cover extends into the safe areas instead of reserving a
+    // black status-bar band (which clipped the HUD on iOS landscape).
     expect(text).toContain("viewport-fit=cover");
     // black-translucent lets the content draw underneath the status bar.
     expect(text).toContain('name="apple-mobile-web-app-status-bar-style"');
@@ -114,33 +110,19 @@ test.describe("PWA", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Versioned offline cache + background update flow (public/sw.js, exercised
-// end-to-end).
-//
-// Each test gets a fresh browser context, so the caches start empty. The
-// first boot installs the service worker and precaches the deployed version
-// (v1). "Simulating a deploy" swaps the live index.html (what the SW's fresh
-// fetches see) for a modified one through context.route: it gains a new
-// <script> asset URL, so the deploy's version (a hash of the URL set) differs
-// from the installed one — a title marker alone would not change the hash.
-// The app pings the SW on every boot (runUpdateCheck), which is what drives
-// the update; the tests navigate again after the "deploy" so that boot's ping
-// sees the new version. The SW replies on the ServiceWorkerContainer (the
-// app listens there), and the tests assert on the resulting UI: the cached
-// shell that booted, the failure/ready banners, and the auto-reload.
-// ---------------------------------------------------------------------------
+// Versioned offline cache + background update flow (public/sw.js). Each test
+// gets a fresh context (empty caches); the first boot precaches v1.
+// "Simulating a deploy" swaps the live index.html via context.route so its
+// version hash changes (a new <script> URL — a title marker alone would not
+// change the hash). The app pings the SW on every boot (runUpdateCheck).
 
 type DeployedVersion = "v1" | "v2";
 
-// The asset a v2 deploy adds to index.html. Its presence (a new URL in the
-// deploy) is what changes the version hash; the file itself is a no-op.
+// The asset a v2 deploy adds; its presence changes the version hash.
 const MARKER_SCRIPT = "/pwa-marker-v2.js";
 
-// Marks the deployed index.html with the version, so a test can tell which
-// shell a page booted from. The marker rides in the cached shell's <head>
-// (the app only overwrites the title's text, not its attributes), and the
-// added <script> URL is what actually changes the version hash.
+// The version marker rides in the cached shell's <head> (the app only
+// overwrites the title's text, not its attributes).
 const indexWithVersion = (version: DeployedVersion, html: string) =>
   html
     .replace(
@@ -149,13 +131,10 @@ const indexWithVersion = (version: DeployedVersion, html: string) =>
     )
     .replace("</head>", `<script src="${MARKER_SCRIPT}"></script>\n</head>`);
 
-// Boots the app on the current deploy and waits for the menu, which also
-// registers, installs and activates the service worker.
 const bootMenu = async (page: Page) => {
   await page.goto("/");
-  // Wait until the service worker has installed and activated. (Playwright's
-  // ServiceWorker object exposes no state, so this polls the registration
-  // itself; the update flow requires the worker to be active.)
+  // Playwright's ServiceWorker object exposes no state, so poll the
+  // registration itself until it is activated.
   await page.waitForFunction(
     async () => {
       const registration = await navigator.serviceWorker.getRegistration();
@@ -177,12 +156,9 @@ const bootMenu = async (page: Page) => {
   await expect(play).toBeVisible({ timeout: 30_000 });
 };
 
-// Simulates a new deploy: the live index.html (what the SW's fresh fetches
-// see) gains the v2 marker + the marker-script URL, so its version differs
-// from the installed one. `slowFreshIndexMs` delays the SW's fresh index
-// fetch (used to push the update past its 30s budget, or to time it behind a
-// run entry); only the fresh index fetch is delayed — cached navigations and
-// the precached assets are unaffected.
+// Simulates a new deploy. `slowFreshIndexMs` delays only the SW's fresh
+// index fetch (past its 30s budget, or behind a run entry); cached
+// navigations and precached assets are unaffected.
 const deployV2 = async (
   context: BrowserContext,
   { slowFreshIndexMs = 0 }: { slowFreshIndexMs?: number } = {}
@@ -195,9 +171,8 @@ const deployV2 = async (
     const isFresh = url.searchParams.get("src") === "fresh";
     const isIndex =
       url.pathname === "/" || url.pathname.endsWith("/index.html");
-    // The SW's fresh index fetch (computeVersion / precacheVersion): serve
-    // the v2 deploy, optionally slowly. A delay beyond the SW's 30s budget
-    // makes the update's AbortController fire (update-failed).
+    // Serving the SW's fresh index fetch (computeVersion / precacheVersion);
+    // a delay beyond the SW's 30s budget fires its AbortController.
     if (request.method() === "GET" && isFresh && isIndex) {
       if (slowFreshIndexMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, slowFreshIndexMs));
@@ -209,12 +184,11 @@ const deployV2 = async (
           body: v2Html,
         });
       } catch {
-        // The request was aborted by the SW's timeout before the (delayed)
-        // fulfill landed; the SW has already reported the failure.
+        // Aborted by the SW's timeout before the (delayed) fulfill landed.
       }
       return;
     }
-    // The new asset the v2 shell references (the SW precaches it fresh).
+    // The new asset the v2 shell references.
     if (url.pathname === MARKER_SCRIPT) {
       return route.fulfill({
         status: 200,
@@ -226,8 +200,7 @@ const deployV2 = async (
   });
 };
 
-// The version marker of the shell the page booted from (null on the original
-// v1 shell, which has no marker; "v2" on the deployed shell).
+// null on the original v1 shell (no marker); "v2" on the deployed shell.
 const bootedVersion = async (page: Page): Promise<DeployedVersion> => {
   const attribute = await page
     .evaluate(() => {
@@ -241,8 +214,7 @@ const bootedVersion = async (page: Page): Promise<DeployedVersion> => {
   return (attribute ?? "v1") as DeployedVersion;
 };
 
-// Waits until the shell the page has booted is the given version (survives
-// the app's auto-reload, which re-navigates to the new shell).
+// Survives the app's auto-reload, which re-navigates to the new shell.
 const waitForBootedVersion = async (
   page: Page,
   version: DeployedVersion,
@@ -264,10 +236,8 @@ test.describe("PWA versioned cache and updates", () => {
     await bootMenu(page);
     await deployV2(context);
 
-    // A second navigation (now under the activated worker) is served from the
-    // fully-cached v1 shell — the altered deploy never reaches the user on
-    // the navigation. Read the marker right after load, before the app's
-    // background update (and any auto-reload) has a chance to run.
+    // A second navigation is served from the fully-cached v1 shell. Read the
+    // marker right after load, before the background update can run.
     await page.goto("/");
     expect(await bootedVersion(page)).toBe("v1");
   });
@@ -279,20 +249,17 @@ test.describe("PWA versioned cache and updates", () => {
     test.setTimeout(300_000);
     await bootMenu(page);
 
-    // "Deploy" v2 but serve the SW's fresh index slowly (beyond the SW's 30s
-    // update budget), so the background precache is aborted and the update
-    // fails — the user stays on v1 and is told the update couldn't complete.
+    // Slow fresh index (beyond the SW's 30s budget) aborts the precache and
+    // fails the update — the user stays on v1.
     await deployV2(context, { slowFreshIndexMs: 35_000 });
 
-    // Open 2: the boot ping triggers the background update; the 30s budget
-    // elapses and the failure surfaces as a dismissible banner on the
-    // still-running v1 page.
+    // The boot ping triggers the update; after the budget elapses the failure
+    // surfaces as a dismissible banner on the still-running v1 page.
     await page.goto("/");
     const banner = page.getByTestId("update-failure-banner");
     await expect(banner).toBeVisible({ timeout: 75_000 });
     await expect(banner).toContainText("Couldn't update the game");
 
-    // Dismissible for this launch.
     await page.getByTestId("update-failure-dismiss").click();
     await expect(banner).toBeHidden();
 
@@ -300,8 +267,7 @@ test.describe("PWA versioned cache and updates", () => {
     await page.goto("/");
     expect(await bootedVersion(page)).toBe("v1");
 
-    // The retry happens on the next launch: the dismissal doesn't persist,
-    // the check re-runs and the banner comes back.
+    // The dismissal doesn't persist: the check re-runs next launch.
     await expect(page.getByTestId("update-failure-banner")).toBeVisible({
       timeout: 75_000,
     });
@@ -315,9 +281,8 @@ test.describe("PWA versioned cache and updates", () => {
     await bootMenu(page);
     await deployV2(context);
 
-    // Open 2 serves the cached v1 shell; its boot ping runs the background
-    // update, which precaches v2 and reports "update-ready". In the menu the
-    // app auto-reloads into the new shell, so wait for the v2 shell to boot.
+    // The cached v1 shell's boot ping precaches v2 and reports
+    // "update-ready"; in the menu the app auto-reloads into the new shell.
     await page.goto("/");
     await waitForBootedVersion(page, "v2", 120_000);
   });
@@ -330,13 +295,9 @@ test.describe("PWA versioned cache and updates", () => {
     await page.addInitScript((key) => {
       localStorage.setItem(key, "1");
     }, CONTROLS_INTRO_SEEN_KEY);
-    // Records the shell version of the document that actually receives the
-    // Play click. Reading the version *after* the click would race the
-    // app's early reload (a reload can fire around the click, so a post-click
-    // read cannot distinguish "the click landed on v1" from "the click landed
-    // on v2 after the early reload"). Capturing it on the click event itself
-    // (installed on every document via addInitScript) attributes the click to
-    // the right shell, so the test branches on where the run actually started.
+    // Capture the shell version on the click event itself (a post-click read
+    // would race the app's early reload and could not attribute the click to
+    // the right shell), so the test branches on where the run started.
     await page.addInitScript(() => {
       document.addEventListener(
         "click",
@@ -353,14 +314,10 @@ test.describe("PWA versioned cache and updates", () => {
     });
     await bootMenu(page);
 
-    // Deploy v2 with the SW's fresh index fetches delayed (the update fetches
-    // the index twice — computeVersion + precacheVersion), so the "ready"
-    // reply lands ~20-24s after the goto below: still inside the SW's hard
-    // 30s update budget, but behind the Play click only on a runner whose
-    // menu renders within ~15s. The app checks for updates only at page boot
-    // (one check per load, and its reply listener is removed after that check
-    // settles), so the test cannot trigger a check after the run starts —
-    // timing the reply relative to the run start is the only lever.
+    // The update fetches the index twice (computeVersion + precacheVersion),
+    // so the "ready" reply lands ~20-24s after the goto: inside the SW's 30s
+    // budget, but behind the Play click only on a fast runner. The app checks
+    // for updates only at page boot, so timing the reply is the only lever.
     await deployV2(context, { slowFreshIndexMs: 8_000 });
 
     await page.goto("/");
@@ -374,26 +331,15 @@ test.describe("PWA versioned cache and updates", () => {
       await dismissIntro(page);
     }
 
-    // Start a run. The v1 Play button is only visible on the plain main menu
-    // while the update is NOT yet "ready" (if it were, the guard would already
-    // have reloaded the page). Three orderings are possible, distinguished by
-    // the shell version of the document that received the Play click
-    // (__pwaClickVersion, captured on the click event):
-    //   "v1" (click landed on v1) → the update was not ready at click time; the
-    //     picker opened and the guard suppresses the reload, so the run starts
-    //     on v1 and the mid-run restart path below is the intended flow.
-    //   "v2" (click landed on v2) → the (correct) early auto-reload fired and
-    //     the click then resolved on the v2 shell's own Play button.
-    //   no click (rejected) → the early reload fired while the click was still
-    //     auto-waiting (a slow software-GL menu), interrupting it before it
-    //     landed.
-    // Both "v2" and "no click" are the permitted early-reload ordering, so the
-    // test tolerates them: it verifies the v2 install / boot (the mid-run path
-    // is not exercised on that run — inherent to the app checking for updates
-    // only at page boot, so no test-side timing can force it on every runner
-    // without an app-side mid-run re-check). A wrong reload that would close
-    // the v1 picker can only happen *after* the click landed on v1, which the
-    // mid-run path below catches via its Deploy-heading + banner assertions.
+    // Three orderings are possible, distinguished by __pwaClickVersion
+    // (captured on the click event):
+    //   "v1" → the run started on v1; the mid-run restart path is exercised.
+    //   "v2" → the (correct) early auto-reload fired and the click resolved on
+    //     the v2 shell's own Play button.
+    //   no click → the early reload interrupted the auto-waiting click.
+    // "v2" and "no click" are the permitted early-reload ordering, so the test
+    // tolerates them and only verifies the v2 install/boot — the mid-run path
+    // cannot be forced on every runner without an app-side mid-run re-check.
     const clickLanded = await page
       .getByRole("button", { name: "Play" })
       .click({ timeout: 90_000 })
@@ -404,24 +350,17 @@ test.describe("PWA versioned cache and updates", () => {
     })) as "v1" | "v2" | null;
 
     if (!clickLanded || clickVersion === "v2") {
-      // The early reload fired before the run started: the update completed
-      // and was installed on the plain main menu (or the click resolved on the
-      // v2 shell's menu), so v2 is now the current version and no update
-      // remains pending — no banner, no further reload. The mid-run path is
-      // not exercised this run, but the v2 install / boot is still verified —
-      // waitForBootedVersion polls until the v2 shell commits, so a stale
-      // pre-reload v1 read cannot leak through — and a fresh boot stays on v2
-      // (its boot ping is up-to-date because the current version now equals
-      // the deployed one).
+      // Early reload fired before the run started; v2 is installed and a
+      // fresh boot stays on v2. waitForBootedVersion polls until the v2
+      // shell commits, so a stale v1 read cannot leak through.
       await waitForBootedVersion(page, "v2", 90_000);
       await page.goto("/");
       expect(await bootedVersion(page)).toBe("v2");
       return;
     }
 
-    // clickVersion === "v1" and the click landed: the run started on v1.
     // The picker mounts after the level configs load; under software GL that
-    // exceeds the 5 s expect default (the failure this test flaked on).
+    // exceeds the 5 s expect default (the flake this test had).
     await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible({
       timeout: CI_EXPECT_TIMEOUT_MS,
     });
@@ -435,9 +374,8 @@ test.describe("PWA versioned cache and updates", () => {
     await expect(readyBanner).toBeVisible({ timeout: 60_000 });
     await expect(readyBanner).toContainText("New version ready");
 
-    // Return to the main menu: "Go to Main Menu" opens an exit-confirm modal;
-    // confirming it ends the run (gameStatus -> "menu"), which is the moment
-    // the pending auto-reload into the new shell fires.
+    // Confirming the exit modal ends the run (gameStatus -> "menu"), which is
+    // when the pending auto-reload into the new shell fires.
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: "Game Menu" })).toBeVisible();
     await page.getByRole("button", { name: "Go to Main Menu" }).click();
@@ -445,12 +383,9 @@ test.describe("PWA versioned cache and updates", () => {
     await waitForBootedVersion(page, "v2", 120_000);
   });
 
-  // The level configs are runtime-loaded (not referenced by index.html), so
-  // they only reach the offline cache through STATIC_ASSETS. If a level added
-  // later is missing from that list, the SW never precaches it and the level
-  // picker fails to load — the whole picker (a Promise.all over every level)
-  // errors out, leaving the player unable to start any level. This guards
-  // against a new level config being added to the app without the SW list.
+  // Level configs are runtime-loaded, so they only reach the offline cache
+  // through STATIC_ASSETS; a level missing from that list would make the
+  // whole picker (a Promise.all) fail. Guards new levels without the SW list.
   test("every playable level config is precached by the service worker", async ({
     page,
   }) => {
@@ -480,20 +415,17 @@ test.describe("PWA versioned cache and updates", () => {
   });
 
   // The SW's network fallback (serveAsset) must reach the network and cache
-  // the result for any runtime asset that is not precached. A broken fallback
-  // used to reject the response (net::ERR_FAILED / "Failed to fetch") for
-  // every such asset and never cache the miss — this guards that path. To
-  // guarantee a fresh fallback miss (not a cache hit from the app's own
-  // loads), it fetches a model URL *without* its version query: the app
-  // always requests it with ?v=N and the precache is keyed with that query,
-  // so the no-query URL is served only by the network fallback.
+  // the result for non-precached assets (a broken fallback used to reject and
+  // never cache the miss). Fetching the model URL *without* its version query
+  // guarantees a fresh fallback miss: the app always requests ?v=N and the
+  // precache is keyed with that query.
   test("the SW's network fallback loads and caches a non-precached asset", async ({
     page,
   }) => {
     test.setTimeout(150_000);
     await bootMenu(page);
 
-    const url = "/assets/models/troop.glb";
+    const url = "/assets/models/lod-high/troop.glb";
     const result = await page.evaluate(async (assetUrl) => {
       try {
         const response = await fetch(assetUrl);
@@ -508,8 +440,7 @@ test.describe("PWA versioned cache and updates", () => {
       ok: true,
       status: 200,
     });
-    // The miss must be cached by the fallback so the next load is
-    // fully offline-capable (this is the part that was broken).
+    // The miss must be cached so the next load is offline-capable.
     const cached = await page.evaluate(async (assetUrl) => {
       for (const name of await caches.keys()) {
         if (!name.startsWith("lc-")) continue;

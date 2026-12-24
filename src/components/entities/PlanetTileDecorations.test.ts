@@ -37,11 +37,9 @@ const makeOccupancy = (
 
 const GRID_SIZE = 20;
 const TILE_SIZE = 1;
-// The land slabs are flush with the sphere: the visible land surface is the
-// sphere surface itself (radius R), so the rubble seats at radius R.
+// The land slabs are flush with the sphere, so rubble seats at radius R.
 const PLANET_RADIUS = getPlanetRadius(GRID_SIZE, TILE_SIZE);
-// `flatFieldToSphereSurface` puts the flat field plane at y = 0.2 (the north
-// pole), so the planet center sits at (0, 0.2 - R, 0).
+// The planet center sits at (0, 0.2 - R, 0).
 const PLANET_CENTER = new Vector3(0, 0.2 - PLANET_RADIUS, 0);
 
 const positionOf = (matrix: Matrix4): Vector3 =>
@@ -81,7 +79,6 @@ describe("buildRubbleMatrices (deterministic rubble randomizer)", () => {
     expect(total).toBeGreaterThan(0);
     // Sparse: far fewer props than free tiles.
     expect(total).toBeLessThan(GRID_SIZE * GRID_SIZE * 0.5);
-    // The randomizer spreads props over every variant, not just a few.
     for (const list of perVariant) {
       expect(list.length).toBeGreaterThan(0);
     }
@@ -97,8 +94,7 @@ describe("buildRubbleMatrices (deterministic rubble randomizer)", () => {
       0
     );
 
-    // A prop on a marked tile would sit within 0.3 of the tile center (tile
-    // is 1 wide): nothing may fall inside the marked tiles' footprint.
+    // Nothing may fall inside the marked tiles' footprint.
     for (const tile of [...pathTiles, ...waterTiles]) {
       const centerX = -(GRID_SIZE * TILE_SIZE) / 2 + tile.gridX + TILE_SIZE / 2;
       const centerZ = -(GRID_SIZE * TILE_SIZE) / 2 + tile.gridZ + TILE_SIZE / 2;
@@ -124,17 +120,14 @@ describe("buildRubbleMatrices (deterministic rubble randomizer)", () => {
     );
     for (const list of perVariant) {
       for (const instance of list) {
-        // The model origin (its grounded bottom-center) rests on the land
-        // surface — radius R from the planet center (the slabs are flush with
-        // the sphere) — not buried in the slab or floating above it.
+        // The model origin rests on the land surface (radius R from center).
         expect(
           positionOf(instance.matrix).distanceTo(PLANET_CENTER)
         ).toBeCloseTo(PLANET_RADIUS, 3);
         const scale = scaleOf(instance.matrix);
         expect(scale).toBeGreaterThanOrEqual(0.3);
         expect(scale).toBeLessThanOrEqual(0.55);
-        // The color pitch is a small neutral tint around white, so repeated
-        // props read as varied stone instead of one cloned texture.
+        // The color pitch is a small neutral tint around white.
         const { r, g, b } = instance.color;
         expect(r).toBeCloseTo(g, 6);
         expect(r).toBeCloseTo(b, 6);
@@ -163,16 +156,13 @@ describe("applyRubbleMatrices (instance refresh)", () => {
     const versionBefore = mesh.instanceMatrix.version;
     applyRubbleMatrices(mesh, instances);
     expect(computeSpy).toHaveBeenCalledTimes(1);
-    // Writing instance data bumps the attribute version so the GPU is re-sent.
+    // Writing instance data bumps the attribute version.
     expect(mesh.instanceMatrix.version).toBeGreaterThan(versionBefore);
-    // The per-instance color is written and the sphere actually derived
-    // (non-null) after the refresh.
+    // Color written and the sphere derived after the refresh.
     expect(mesh.instanceColor).not.toBeNull();
     expect(mesh.boundingSphere).not.toBeNull();
 
-    // Writing again with the same count must refresh again — the renderer
-    // culls by this cached sphere, so it cannot go stale when only the
-    // matrices change.
+    // Writing again must refresh again — the sphere cannot go stale.
     applyRubbleMatrices(mesh, instances);
     expect(computeSpy).toHaveBeenCalledTimes(2);
   });

@@ -23,25 +23,10 @@ import {
 } from "./RadialBlurEffect";
 
 /**
- * Post-process chain for the 3D scenes: a Bloom pass (mipmap blur) that makes
- * every emissive element glow, plus a light radial blur that smears the view
- * while the player moves the camera.
- *
- * Bloom's threshold keeps only hot emissives (luminance above ~0.7 in linear
- * space); the rest of the scene renders untouched, and bloom runs at half
- * resolution to stay cheap.
- *
- * The radial blur is a view-side physical cue: it tracks the camera's per-frame
- * motion — panning (linear speed) as well as turning (angular velocity) — and
- * smears the frame along rays from the screen center, growing with the move
- * speed and easing back off as the camera settles, so the camera reads as
- * having momentum instead of teleporting. It is off under
- * `prefers-reduced-motion` or the "Motion blur (camera)" quality setting (the
- * strength is cleared to 0) and, like bloom, is auto-skipped on software (CPU)
- * WebGL renderers where a fullscreen pass would starve the main thread.
- *
- * When it doesn't render (software renderer) R3F falls back to the plain scene
- * render at zero cost.
+ * Post-process chain: a Bloom pass (threshold keeps only hot emissives; half
+ * resolution to stay cheap) plus a radial blur smearing the view with camera
+ * motion. The blur is off under reduced motion / the quality setting and
+ * auto-skipped on software renderers; R3F then falls back to the plain render.
  */
 export const PostFX: FC = () => {
   const bloomEnabled = useSettingsStore(bloomEnabledSelector);
@@ -49,7 +34,7 @@ export const PostFX: FC = () => {
   const reducedMotion = useReducedMotion();
   const { camera } = useThree();
 
-  // One-shot probe (memoised): the rasterizer never changes at runtime.
+  // One-shot probe: the rasterizer never changes at runtime.
   const softwareRenderer = useMemo(() => isSoftwareRenderer(), []);
 
   const radialBlurEffect = useMemo(
@@ -61,8 +46,7 @@ export const PostFX: FC = () => {
   const hasPrevCamera = useRef(false);
   const blurStrength = useRef(0);
 
-  // Runs before the composer (default priority 0 < the composer's 1), so the
-  // strength is fresh for this frame's render.
+  // Runs before the composer (priority 0 < 1), so the strength is fresh.
   useFrame((_, delta) => {
     const effect = radialBlurEffect;
     if (softwareRenderer) {
@@ -70,13 +54,9 @@ export const PostFX: FC = () => {
       return;
     }
 
-    // Per-frame camera motion in *view* time (real delta), so the blur
-    // follows a physical camera move even if the game world is paused. Two
-    // independent cues, both feeding the strength:
-    //   - linear speed (world units/s) from the position change — covers panning
-    //     with WASD / the touch D-pad;
-    //   - angular velocity (radians/s) from the orientation change — covers
-    //     rotating with a mouse-drag / the touch joystick.
+    // Real delta (view time), so the blur follows camera moves even when the
+    // world is paused. Two cues: linear speed (panning) and angular velocity
+    // (rotating).
     const hasPrev = hasPrevCamera.current;
     const linearVelocity =
       hasPrev && delta > 0
@@ -87,11 +67,8 @@ export const PostFX: FC = () => {
       : 0;
     const angularVelocity = delta > 0 ? angle / delta : 0;
 
-    // Reduced motion or the quality setting off: no smear at all, regardless
-    // of how fast the camera moves. Clear the stored strength immediately
-    // (release damping would otherwise keep the offset positive for a few
-    // frames after the preference flips), but keep sampling the camera so
-    // re-enabling motion does not spike on a stale orientation.
+    // Clear the strength immediately (damping would keep the offset positive),
+    // but keep sampling the camera so re-enabling doesn't spike.
     if (reducedMotion || !motionBlurEnabled) {
       blurStrength.current = 0;
       effect.offset = 0;
@@ -103,8 +80,7 @@ export const PostFX: FC = () => {
 
     const target = computeRadialBlurStrength(linearVelocity, angularVelocity);
 
-    // Ease in quickly on a yank, ease out a touch slower so the smear lingers
-    // ~1–2 frames before the view snaps crisp.
+    // Ease in fast, out slower so the smear lingers ~1–2 frames.
     const lambda =
       target > blurStrength.current
         ? RADIAL_BLUR_ATTACK_LAMBDA
@@ -112,10 +88,8 @@ export const PostFX: FC = () => {
     const next = MathUtils.damp(blurStrength.current, target, lambda, delta);
     blurStrength.current = next;
 
-    // Keep the damped strength accumulating while it builds — a per-frame
-    // epsilon reset would zero it at high frame rates before it ever ramps up.
-    // The epsilon only suppresses the *rendered* offset: below it the smear is
-    // invisible, and the shader early-outs at offset 0 so no ring is sampled.
+    // The epsilon only suppresses the *rendered* offset — the shader
+    // early-outs at offset 0 so no ring is sampled.
     effect.offset =
       next > RADIAL_BLUR_STRENGTH_EPSILON
         ? next * RADIAL_BLUR_MAX_OFFSET_UV

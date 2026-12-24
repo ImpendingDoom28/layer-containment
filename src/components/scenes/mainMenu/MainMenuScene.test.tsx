@@ -24,8 +24,7 @@ import { useGameStore } from "../../../core/stores/useGameStore";
 import { CometReveal, IsLevel, LevelRun } from "../../../core/ecs/traits/level";
 import { MainMenuScene } from "./MainMenuScene";
 
-// The scene's visual children are not under test; the test renderer cannot
-// render the full scene graph, so each is replaced with an empty node.
+// The scene's visual children are replaced with empty nodes.
 const entitiesSystemProps = vi.fn();
 const combatJuiceRendered = vi.fn();
 
@@ -50,8 +49,7 @@ vi.mock("../../entities/effects/CombatJuice", () => ({
     return null;
   },
 }));
-// The comet orchestrator is the scene's reveal driver; the spawn-gate test
-// arms the reveal directly in the level store instead.
+// The spawn-gate test arms the reveal directly in the level store.
 vi.mock("../../entities/effects/CometStrike", () => ({
   CometStrike: () => null,
 }));
@@ -93,19 +91,15 @@ describe("MainMenuScene shared scene wiring", () => {
       },
       configurable: true,
     });
-    // CSS color tokens (scene sky, health bars) resolve through
-    // getComputedStyle; return empty strings so the scene colors fall back.
+    // Return empty strings so the scene colors fall back.
     vi.stubGlobal(
       "getComputedStyle",
       vi.fn(() => ({ getPropertyValue: () => "" }))
     );
-    // The scene loads level/game configs through `fetch` on the dev server
-    // URL; serve the real files so the store initializes like in the app.
+    // Serve the real files so the store initializes like in the app.
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        // loadFile fetches configs as root-absolute paths over http; read
-        // the file by its path component.
         const relative = String(url).replace(/^\/+/, "");
         const raw = readFileSync(`public/${relative}`);
         return {
@@ -121,8 +115,7 @@ describe("MainMenuScene shared scene wiring", () => {
     vi.unstubAllGlobals();
   });
 
-  // The ambient spawns leave entities in the shared test world and the test
-  // arms a comet reveal on the level entity; keep both clean between tests.
+  // Keep the shared test world clean between tests.
   beforeEach(() => {
     enemyActions(testWorld).clearAllEnemies();
     testWorld.queryFirst(IsLevel)?.set(CometReveal, null);
@@ -140,8 +133,7 @@ describe("MainMenuScene shared scene wiring", () => {
         </EntityIdProvider>
       </WorldProvider>
     );
-    // The config loads in effects during `create`, so frames usually never
-    // run; wait for the load flag regardless of which one delivered it.
+    // Wait for the load flag regardless of which effect delivered it.
     for (
       let i = 0;
       i < 30 && !useLevelStore.getState().isLevelConfigLoaded;
@@ -150,16 +142,12 @@ describe("MainMenuScene shared scene wiring", () => {
       await advance(renderer);
     }
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(true);
-    // One explicit frame so the capture hook below registers the R3F clock.
     await advance(renderer);
     return renderer;
   };
 
-  // The test renderer's `advanceFrames` calls the `useFrame` callbacks with
-  // `(state, delta)` but does not advance `state.clock` (see
-  // `GameSessionSystem.test.tsx`, which sets `clock.elapsedTime` by hand);
-  // the scene's spawn timer reads the simulation clock derived from it, so
-  // each frame is run at an explicit clock time.
+  // `advanceFrames` does not advance `state.clock`, so each frame is run at
+  // an explicit clock time.
   const clockRef: { current: Clock | null } = { current: null };
   const ClockCapture: FC = () => {
     useFrame((state) => {
@@ -201,31 +189,23 @@ describe("MainMenuScene shared scene wiring", () => {
       clock.elapsedTime = 0;
       const run = testWorld.queryFirst(IsLevel)?.get(LevelRun)?.run ?? 0;
 
-      // The comet reveal is armed by the scene's `CometStrike` orchestrator
-      // (mocked here), so arm it directly: the comet is in flight and the
-      // spawn portals are not on the ground yet.
+      // Arm the reveal directly: the comet is in flight, portals not settled.
       testWorld.queryFirst(IsLevel)?.set(CometReveal, { run, phase: "armed" });
 
-      // Long past the 0.5-2s spawn interval: without the gate the menu would
-      // already be spawning.
+      // Without the gate the menu would already be spawning.
       await advanceTo(renderer, 1);
       expect(enemyActions(testWorld).getLivingEnemyCount()).toBe(0);
 
-      // The comet strikes at sim time 3.0: the reveal flips to `revealed`
-      // with the impact's simulation time (the same clock the scene's spawn
-      // timer reads). The portals rise out of the scorch for 1.0s plus a
-      // 0.3s settle buffer, so they settle at sim time 4.3.
+      // The portals settle at sim time 4.3 (1.0s rise + 0.3s buffer).
       testWorld.queryFirst(IsLevel)?.set(CometReveal, {
         run,
         phase: "revealed",
         revealedAt: 3.0,
       });
 
-      // Still rising (0.2s before the settle time): no spawns.
       await advanceTo(renderer, 4.2);
       expect(enemyActions(testWorld).getLivingEnemyCount()).toBe(0);
 
-      // Settled: the ambient spawns resume.
       await advanceTo(renderer, 5);
       expect(enemyActions(testWorld).getLivingEnemyCount()).toBeGreaterThan(0);
     } finally {

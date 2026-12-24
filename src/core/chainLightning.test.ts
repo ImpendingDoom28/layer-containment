@@ -109,8 +109,7 @@ describe("computeChainAdditionalHits", () => {
   });
 
   it("does not chain to an enemy hidden behind a building", () => {
-    // The building at (4, 0) sits on both the tower→enemy and first→enemy
-    // segments, so the hidden enemy must not be a hop candidate.
+    // The building blocks both hop segments.
     const tower = mkTower();
     const first = mkEnemy(1, 2, 0);
     const hidden = mkEnemy(2, 6, 0);
@@ -129,11 +128,7 @@ describe("computeChainAdditionalHits", () => {
   });
 
   it("does not chain to an enemy that is visible from the tower but blocked from the previous hit", () => {
-    // The bolt travels from the previous hit to the candidate, so the hop
-    // segment (not the tower→enemy line) must be the one that is gated:
-    // the building at (2, 2) is on the (2, 0) → (2, 4) segment but off the
-    // tower → (2, 4) segment, which runs straight up x = 2 past the
-    // building's far side (z ≥ 2.4).
+    // The hop segment (not the tower→enemy line) is gated.
     const tower = mkTower();
     const first = mkEnemy(1, 2, 0);
     const hidden = mkEnemy(2, 2, 4);
@@ -152,8 +147,7 @@ describe("computeChainAdditionalHits", () => {
   });
 
   it("still chains to visible enemies when an obstacle is off the chain line", () => {
-    // The building at (4, 5) is off every chain segment, so the chain is
-    // unaffected.
+    // The building is off every chain segment, so the chain is unaffected.
     const tower = mkTower();
     const first = mkEnemy(1, 2, 0);
     const second = mkEnemy(2, 4, 0);

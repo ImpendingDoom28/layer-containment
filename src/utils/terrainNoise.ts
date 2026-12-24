@@ -1,24 +1,9 @@
 /**
- * The one procedural noise field the planet's stone surfaces share: a value
- * noise with three FBM octaves and its analytic gradient, inlined verbatim
- * into the tile-regolith and ground-sphere fragment shaders. Keeping it a
- * single exported string (instead of each material carrying a private copy,
- * the way the water material does for its wave field) means the tile tops and
- * the planet's exposed ring sample the *same* field — a continuous surface
- * with no per-tile patchwork — and the JS port in the test can never drift
- * from the GLSL.
- *
- * All functions are pure and stateless; the field is sampled in world-space
- * XZ by the callers. `terrainFbm` stays roughly within [-0.5, 0.5]; the
- * gradient is the exact derivative of `terrainFbm` (each value-noise octave
- * differentiates as `a_i * 2.13^i * u'(f)` with `u' = 6f(1 - f)`), so bump
- * shading can tilt the normal against the real grain.
- *
- * The same field carries the planet's crack lines (`planetCrackField`): a
- * thresholded FBM whose zero-crossings are thin branching lines, shared by the
- * tile tops, the exposed ring and the vein pulses, so the cracks read as one
- * continuous network across the whole surface. Kept to a single FBM octave
- * stack (no domain warp) so the fragment shader stays cheap under software GL.
+ * The planet's shared procedural noise field (value noise, 3 FBM octaves, and
+ * its exact analytic gradient), inlined verbatim into the tile/ground shaders;
+ * one exported string keeps the JS test port from drifting from the GLSL.
+ * `planetCrackField` is a thresholded FBM whose zero-crossings are the crack
+ * lines (single octave stack — cheap under software GL).
  */
 export const TERRAIN_NOISE_GLSL = `
 float terrainHash( vec2 p ) {

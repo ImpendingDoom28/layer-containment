@@ -105,22 +105,17 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
   pathIndex,
 }) => {
   const t = useTranslationInCanvas();
-  // The wave system's derived view state lives on the world now (the wave
-  // system publishes it on the wave-state entity).
+  // Wave system's derived view state lives on the world.
   const waveStateEntity = useQueryFirst(IsWaveState);
   const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
   const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
   const revealSettled = waveReadiness?.revealSettled ?? true;
-  // The level's statics live on the world's `IsLevel` entity now (the
-  // simulation and the view read the same source): the paths, the wave plan
-  // and the boss all come off the level entity.
+  // Paths, wave plan and boss come off the level entity.
   const levelEntity = useQueryFirst(IsLevel);
   const { pathWaypoints } = useLevelStatics();
   const levelWaves = useTrait(levelEntity, LevelWaves);
   const totalWaves = levelWaves?.totalWaves ?? 0;
   const waveConfigs = levelWaves?.waveConfigs ?? [];
-  // The run's wave counter lives on the `IsRun` entity now (the wave system
-  // and the wave actions read/write it from the world).
   const runEntity = useQueryFirst(IsRun);
   const waveCounter = useTrait(runEntity, WaveCounter);
   const currentWave = waveCounter?.currentWave ?? 0;
@@ -129,17 +124,11 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
   const enemyTypes = useGameStore(enemyTypesSelector);
   const enemyUpgrades = useGameStore(enemyUpgradesSelector);
 
-  // The run's upgrade pick stack lives on the `IsRun` entity now (the wave
-  // system reads it from the world); the preview reads it through `useTrait`.
   const levelEnemyUpgradeStack = useTrait(runEntity, UpgradeStack) ?? [];
 
   const discoveredEnemies = useAlmanacStore(discoveredEnemiesSelector);
 
-  // The next wave must be startable and one must exist. During the initial
-  // build phase (`currentWave === 0`, the first wave) it is withheld until the
-  // level's comet reveal has settled and the portals have dropped onto the
-  // ground — the same gate the HUD's "start next wave" button uses. Later
-  // build phases always show it (the reveal is long done by then).
+  // Withheld until the comet reveal settles (the HUD's start-button gate).
   const shouldShow = useMemo(() => {
     return (
       nextWaveReady &&
@@ -154,11 +143,8 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
     return waveConfigs[nextWaveIndex];
   }, [shouldShow, currentWave, waveConfigs]);
 
-  // Mirrors the spawn queue: Reinforcements scales the group counts *and* the
-  // spawn cap, then each group's enemies are resolved to a portal — an
-  // explicit `pathIndex`, or an even round-robin over all portals when the
-  // group names none. Only the enemies that actually come out of this portal
-  // are listed, so what the player sees is what spawns.
+  // Mirrors the spawn queue: Reinforcements scales the counts, then each group
+  // is resolved to a portal; only enemies from this portal are listed.
   const portalGroups = useMemo(() => {
     if (!nextWaveConfig) return [];
     const { groups } = applyEnemyUpgradeCounts(
@@ -172,13 +158,11 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
     for (const group of groups) {
       let countHere: number;
       if (group.pathIndex !== undefined) {
-        // A named portal: the whole group is only there (or nowhere).
+        // A named portal: the whole group is there or nowhere.
         if (group.pathIndex !== pathIndex) continue;
         countHere = group.count;
       } else if (portalCount > 1) {
-        // Even split, mirroring the spawn queue: the k-th enemy of the group
-        // takes portal `k % portalCount`, so the first `count % portalCount`
-        // portals get one extra.
+        // Even split mirroring the spawn queue.
         const base = Math.floor(group.count / portalCount);
         const remainder = group.count % portalCount;
         countHere = base + (pathIndex < remainder ? 1 : 0);
@@ -223,8 +207,7 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
 
   const nextWaveNumber = currentWave + 1;
   const isNextBossWave = isBossWave(boss, nextWaveNumber);
-  // The boss is spawned with the wave's upgrade stack, so the preview shows
-  // the same HP the boss will actually have.
+  // The boss spawns with the wave's upgrade stack.
   const nextBossHealth = bossHealthWithUpgrades(
     boss,
     nextWaveNumber,
@@ -233,8 +216,7 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
   );
 
   if (!shouldShow || !nextWaveConfig) return null;
-  // On a boss wave the boss enters from an unknown portal, so the warning
-  // shows even on a portal that has no regular enemies of its own.
+  // On a boss wave the warning shows even without regular enemies here.
   if (portalGroups.length === 0 && !isNextBossWave) return null;
 
   return (

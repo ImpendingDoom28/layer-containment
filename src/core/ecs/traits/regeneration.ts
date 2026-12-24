@@ -1,21 +1,12 @@
 import { trait, type TraitRecord } from "koota";
 
 /**
- * The regenerating enemy's runtime tick state. Present on an entity only while
- * it carries the behavior (an enemy whose config has no `regeneration` never
- * gets it); added at spawn and ticked by the EnemyRegenerationSystem.
+ * The heal rate (`EnemyState.regenFlat`, HP/sec) stays on the cold `EnemyState`.
  *
- * The heal rate — the flat HP/sec amount (`EnemyState.regenFlat`) — stays on
- * the cold `EnemyState` (the enemy's static config, like `EnemyState.phase`
- * for the Phantom); this trait holds only the baseline the system advances.
- *
- * `lastRegenTick` is the pause-adjusted simulation timestamp of the last
- * regeneration tick; `-1` means "no baseline yet" — the first system pass sets
- * it to the current simulation time without healing (a `0` baseline would
- * credit a mid-game spawn with healing for all time before it spawned). The
- * baseline must advance on every tick even at full health: gating the heal on
- * `health < maxHealth` alone would freeze the baseline, and the next injury
- * would heal for all the idle time in one burst.
+ * `lastRegenTick` is the pause-adjusted timestamp of the last tick; `-1` means "no
+ * baseline yet" (a `0` would credit a mid-game spawn with healing for all time before
+ * it spawned). It must advance every tick even at full health: freezing the baseline
+ * would heal all the idle time in one burst on the next injury.
  */
 export const EnemyRegeneration = trait({
   lastRegenTick: -1,

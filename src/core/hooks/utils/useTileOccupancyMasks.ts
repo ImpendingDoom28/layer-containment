@@ -17,14 +17,8 @@ export type TileOccupancyInputs = {
 };
 
 /**
- * Per-tile path/water/canyon occupancy masks, computed once per level load and
- * shared by `Grid` and `PlanetTileDecorations` through their parents.
- *
- * The inputs are level data only — none of them mutate during play — so the
- * memo rebuilds only when a level (re)loads. Passing a stable object keeps
- * the `memo`-ized children from re-rendering on unrelated state changes. The
- * caller supplies the values (GameScene reads the level store; the level
- * editor supplies its draft) so the same masks work in both scenes.
+ * Per-tile path/water/canyon occupancy masks; inputs are level data (never
+ * mutate during play), so the memo rebuilds only on (re)load.
  */
 export const useTileOccupancyMasks = (
   inputs: TileOccupancyInputs

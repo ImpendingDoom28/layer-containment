@@ -23,8 +23,7 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The tuning constants are mirrored here so the assertions stay exact (the
-// same pattern the TowerIdleAnimation test uses).
+// The tuning constants are mirrored here so the assertions stay exact.
 const BREATH_AMPLITUDE = 0.15;
 const BREATH_SPEED = 0.7;
 
@@ -115,8 +114,7 @@ describe("registerBuildingIdleAnimation", () => {
     const building = { id: 3, shape: "box" } as BuildingInstance;
     const unregister = registerBuildingIdleAnimation(building, group);
 
-    // The clone carries the slight per-building offset; the shared material is
-    // untouched (the offset is deterministic and tiny).
+    // The clone carries the slight per-building offset; the shared material is untouched.
     const clone = mesh.material as MeshStandardMaterial;
     expect(clone).not.toBe(shared);
     const delta = Math.abs(clone.color.r - shared.color.r);
@@ -187,10 +185,8 @@ describe("registerBuildingIdleAnimation", () => {
   });
 });
 
-// The test renderer runs in frameloop "never" mode and never advances the
-// THREE clock, so the test drives raw elapsed time by writing to the scene
-// clock directly before each frame (with the clock unpaused, the simulation
-// time equals the raw time).
+// RTTR never advances the THREE clock, so the test writes raw elapsed time
+// directly before each frame.
 let sceneClock: { elapsedTime: number };
 
 const ClockCapture = () => {
@@ -232,7 +228,7 @@ describe("BuildingIdleAnimation driver", () => {
       { id, shape: "box" } as BuildingInstance,
       group
     );
-    // The rig holds a clone of the material; reach it through the registry.
+    // The rig holds a clone of the material.
     return getBuildingIdleRigs().get(id)!.emissives[0].material;
   };
 
@@ -250,13 +246,11 @@ describe("BuildingIdleAnimation driver", () => {
       await advanceFrame(renderer, 1);
       const movedA = materialA.emissiveIntensity;
       const movedB = materialB.emissiveIntensity;
-      // Both breathe off their rest intensity (0.6) by some amount, and not
-      // in lockstep.
+      // Both breathe off their rest intensity, not in lockstep.
       expect(movedA).not.toBeCloseTo(0.6, 6);
       expect(movedA).not.toBeCloseTo(movedB, 6);
 
-      // Pause: the simulation clock freezes, so the breathing freezes
-      // mid-pose even though raw time keeps advancing.
+      // Pause: the breathing freezes mid-pose even though raw time advances.
       await ReactThreeTestRenderer.act(async () => {
         useGameStore.setState({ gameStatus: "paused" });
       });

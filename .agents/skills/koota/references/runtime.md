@@ -8,6 +8,7 @@ How and when to run logic in a Koota application.
 - [Frameloop](#frameloop)
 - [Event-driven systems](#event-driven-systems)
 - [Time management](#time-management)
+- [World reset](#world-reset)
 
 ## Systems
 
@@ -220,3 +221,18 @@ export function updateMovement(world: World) {
   })
 }
 ```
+
+## World reset
+
+`world.reset()` destroys all entities and clears world traits/queries in one call — handy for tearing down between test cases. **But it only knows about the world's entities.** Any module-level state keyed by entity (e.g. `const entityById = new Map<number, Entity>()` in an actions module) is *not* cleared: after reset the Map still holds references to destroyed entities, desynchronizing the action layer from the world.
+
+```typescript
+// ❌ After reset(), entityById.get(id) is a dead entity reference
+world.reset()
+
+// ✅ If you keep module-level entity Maps, clear them explicitly — or better,
+// route teardown through actions that clear both the world and the Map
+// (spawn/clear pairs stay in sync).
+```
+
+**Rule of thumb:** `world.reset()` is safe when all entity identity lives in the world. If actions cache entities in module-scope Maps (for id→entity lookup), either clear those Maps alongside reset or avoid reset and destroy entities through the actions instead.

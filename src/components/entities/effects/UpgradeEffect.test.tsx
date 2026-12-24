@@ -9,7 +9,7 @@ import type {
 } from "../../../core/types/game";
 import { UpgradeEffect } from "./UpgradeEffect";
 
-// IS_REACT_ACT_ENVIRONMENT is not typed on globalThis
+// Not typed on globalThis.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -101,14 +101,12 @@ const getMeshes = (renderer: Renderer): Mesh[] =>
     .findAll((node) => node.type === "Mesh")
     .map((node) => objectOf(node) as Mesh);
 
-// Count meshes by their three.js geometry `type` string. `instanceof` is
-// unreliable here: RTTR's inline `<circleGeometry />` resolves a separate
-// three module instance than the one the test imports.
+// Count by geometry `type`: `instanceof` is unreliable — RTTR resolves a
+// separate three module instance.
 const countGeometry = (renderer: Renderer, type: string): number =>
   getMeshes(renderer).filter((mesh) => mesh.geometry.type === type).length;
 
-// Count scene nodes by their three.js object `type` (e.g. "Points"), which is
-// how a `<points>` stream is detected (its geometry is a plain BufferGeometry).
+// A `<points>` stream is detected by object type.
 const countByType = (renderer: Renderer, type: string): number =>
   renderer.scene.findAll((node) => node.type === type).length;
 
@@ -141,9 +139,7 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-      // The shield plates are merged into one BufferGeometry mesh per enemy
-      // (the merged geometry is a plain BufferGeometry, so count by that).
-      expect(countGeometry(tier1, "BufferGeometry")).toBe(1);
+    expect(countGeometry(tier1, "BufferGeometry")).toBe(1);
       expect(countGeometry(tier3, "BufferGeometry")).toBe(1);
     } finally {
       tier1.unmount();
@@ -163,7 +159,6 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-      // The glow shell is the only SphereGeometry in an Unstoppable stack.
       expect(countGeometry(renderer, "SphereGeometry")).toBe(1);
       expect(countGeometry(renderer, "ExtrudeGeometry")).toBe(0);
       expect(countGeometry(renderer, "PlaneGeometry")).toBe(0);
@@ -193,13 +188,9 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-      // The ghost veil is a single closed shell per enemy (a
-      // CylinderGeometry) wrapping the body, its face fixed to the enemy's
-      // heading, shared across every tier — tiers differ by the per-frame
-      // mesh scale and the shader's tier uniform, not the scene graph. It is
-      // the only mesh in a missing-out stack: no glow shell, no shield, no
-      // ring.
-      expect(getMeshes(tier1)).toHaveLength(1);
+    // The veil is the only mesh in a missing-out stack; tiers differ by mesh
+    // scale, not the scene graph.
+    expect(getMeshes(tier1)).toHaveLength(1);
       expect(getMeshes(tier3)).toHaveLength(1);
       expect(countGeometry(tier1, "CylinderGeometry")).toBe(1);
       expect(countGeometry(tier3, "CylinderGeometry")).toBe(1);
@@ -233,26 +224,20 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-      // 1 ground ring per stack; the rising stream is a single `Points` object
-      // per enemy (one draw call) whose visible count is tier-driven via
-      // drawRange, so tiers differ only by how many points that object draws.
-      expect(countGeometry(tier1, "RingGeometry")).toBe(1);
+    // The stream is one `Points` per enemy; tiers differ only by drawRange.
+    expect(countGeometry(tier1, "RingGeometry")).toBe(1);
       expect(countGeometry(tier3, "RingGeometry")).toBe(1);
       expect(countByType(tier1, "Points")).toBe(1);
       expect(countByType(tier3, "Points")).toBe(1);
       expect(countGeometry(tier1, "SphereGeometry")).toBe(0);
       expect(countGeometry(tier3, "SphereGeometry")).toBe(0);
-      // Each enemy owns its stream buffer (positions/progress are mutated per
-      // frame), so the two `Points` objects must not share a geometry.
+      // Per-frame mutation: the two `Points` must not share a geometry.
       expect(pointsObject(tier1)?.geometry).not.toBe(
         pointsObject(tier3)?.geometry
       );
 
-      // The animated wave band (the range-circle's traveling swell) is the
-      // single plain-BufferGeometry mesh in a regen-only scene (the stream is
-      // a `Points`, the ground ring a `RingGeometry`), standing on the ring
-      // line with an indexed quad band and a 4-item per-vertex alpha colour
-      // carrying the crest fade.
+      // The wave band is the single plain-BufferGeometry mesh in a regen-only
+      // scene, with a 4-item alpha colour.
       const waveA = getMeshes(tier1).find(
         (mesh) => mesh.geometry.type === "BufferGeometry"
       );
@@ -261,11 +246,10 @@ describe("UpgradeEffect", () => {
       );
       expect(waveA).toBeTruthy();
       expect(waveB).toBeTruthy();
-      expect((waveA.geometry.getAttribute("color") as { itemSize: number }).itemSize).toBe(4);
-      expect(waveA.geometry.index).toBeTruthy();
-      // Each enemy owns its wave buffer (the crest is mutated per frame), so
-      // the two bands must not share a geometry.
-      expect(waveA.geometry).not.toBe(waveB.geometry);
+      expect(waveA?.geometry.getAttribute("color") && (waveA.geometry.getAttribute("color") as { itemSize: number }).itemSize).toBe(4);
+      expect(waveA?.geometry.index).toBeTruthy();
+      // Per-frame mutation: the two bands must not share a geometry.
+      expect(waveA?.geometry).not.toBe(waveB?.geometry);
     } finally {
       tier1.unmount();
       tier3.unmount();
@@ -292,8 +276,6 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-      // The swift straps are merged into one BufferGeometry mesh per enemy
-      // regardless of tier (the merged geometry is a plain BufferGeometry).
       expect(countGeometry(tier1, "BufferGeometry")).toBe(1);
       expect(countGeometry(tier3, "BufferGeometry")).toBe(1);
     } finally {

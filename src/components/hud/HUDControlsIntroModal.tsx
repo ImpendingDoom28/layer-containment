@@ -19,19 +19,13 @@ type HUDControlsIntroModalProps = {
 type ControlRow = {
   labelKey: string;
   keys: string[];
-  // "keys" renders each entry as a keyboard chip; "prose" renders the entries
-  // as descriptive text (mouse / gesture descriptions). Stated explicitly so a
-  // rebound `Space` / `Escape` / arrow key still renders as a chip instead of
-  // being mistaken for prose by a string-shape guess.
+  // Explicit so a rebound `Space` / `Escape` / arrow key still renders as a
+  // chip instead of being mistaken for prose.
   kind: "keys" | "prose";
 };
 
-/**
- * A first-run modal that explains the game controls so a new player knows
- * what to press. Shown once per level (on the first run of a level) and
- * remembers itself via localStorage; the keys listed here reflect the
- * player's current (possibly rebound) keybindings.
- */
+/** First-run modal explaining the controls; the keys reflect the player's
+ * current (possibly rebound) keybindings. */
 export const HUDControlsIntroModal: FC<HUDControlsIntroModalProps> = memo(
   ({ open, onClose }) => {
     const { t } = useTranslation();
@@ -103,8 +97,7 @@ export const HUDControlsIntroModal: FC<HUDControlsIntroModalProps> = memo(
                 {formatKeyCode(key)}
               </UITypography>
             ) : (
-              // Descriptive text (wheel / edge gestures) reads as prose, not
-              // a key chip.
+              // Descriptive text reads as prose, not a key chip.
               <UITypography
                 key={key}
                 variant="buttons1"

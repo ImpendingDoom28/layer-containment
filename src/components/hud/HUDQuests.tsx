@@ -15,21 +15,17 @@ import type {
 type QuestRowProps = {
   quest: QuestConfig;
   progress: QuestProgress;
-  /** Side quests are de-emphasised: muted text and a neutral check. */
+  /** Side quests are de-emphasised (muted, neutral check). */
   additional: boolean;
 };
 
 const QuestRow: FC<QuestRowProps> = ({ quest, progress, additional }) => {
   const { t } = useTranslation();
-  // A per-enemy-type quest ("defeat N <type>") is written once per level with
-  // the type's i18n name interpolated in the component, so the same quest JSON
-  // stays portable across languages and the label never goes stale.
+  // The type's i18n name is interpolated here, so the quest JSON stays portable.
   const killsByType = quest.counters.killsByType;
   const typeEntry = Object.entries(killsByType ?? {})[0] as
     [EnemyType, number] | undefined;
-  // `labelKey` is data-driven (from the level JSON) and `labelParams` is an
-  // open record, so the generic i18next key/option typing doesn't fit it; a
-  // permissive call keeps the keys type-checked where they are literals.
+  // Data-driven key/params: a permissive call keeps literal keys type-checked.
   const tFree = t as unknown as (
     key: string,
     params?: Record<string, string | number>
@@ -44,9 +40,7 @@ const QuestRow: FC<QuestRowProps> = ({ quest, progress, additional }) => {
 
   const failed = progress.failed;
   const complete = progress.complete;
-  // The row's state (open / complete / failed) is only visual, so it is
-  // appended as localized text to the accessible name — a failed quest must
-  // be distinguishable from an open one by assistive technology.
+  // Appended to the accessible name so assistive tech can tell the states apart.
   const stateKey = failed
     ? "quests.stateFailed"
     : complete
@@ -107,11 +101,8 @@ type QuestListProps = {
 };
 
 /**
- * The level's objectives as a fully transparent list: main quests first, a
- * divider, then the additional (bonus) quests de-emphasised. One checkbox per
- * quest — checked and struck through when complete, a red X when failed —
- * plus a `current/target` count. Shared by the in-game card (`HUDQuests`)
- * and the game-over modal so the same rows read identically in both.
+ * Main quests first, then bonus quests de-emphasised. Shared by the in-game
+ * card and the game-over modal so the rows read identically in both.
  */
 export const QuestList: FC<QuestListProps> = ({ quests, counters }) => {
   const { t } = useTranslation();
@@ -170,10 +161,7 @@ export const QuestList: FC<QuestListProps> = ({ quests, counters }) => {
 };
 
 /**
- * The in-game objectives card, rendered right below the game stats card
- * (`HUDGameStats`). Reads the quest configs from the level entity and the
- * run's live counters from the world (folded each frame by the quest
- * system). Returns `null` for levels without quests.
+ * Reads quest configs from the level entity and live counters from the world.
  */
 export const HUDQuests: FC = () => {
   const { quests, counters } = useQuests();

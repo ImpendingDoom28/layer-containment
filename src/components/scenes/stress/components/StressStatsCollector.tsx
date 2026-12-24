@@ -3,11 +3,9 @@ import { FrameStats } from "../types/frameStats";
 import { METRICS_WINDOW_SECONDS } from "../constants/metrics";
 
 /**
- * Collects per-frame renderer stats into a plain mutable ref so the DOM
- * overlay can read them without triggering React re-reads. While the scene is
- * actually rendering (`readyRef`), the models have settled, and the run is
- * valid, it also accumulates averages over a fixed METRICS_WINDOW_SECONDS
- * window for baseline metrics.
+ * Collects per-frame renderer stats into a plain mutable ref (no React
+ * re-reads); once the scene is ready, the models have settled, and the run is
+ * valid, accumulates averages over a fixed window for baseline metrics.
  */
 export const StressStatsCollector = ({
   statsRef,
@@ -32,10 +30,7 @@ export const StressStatsCollector = ({
     s.triangles = state.gl.info.render.triangles;
     s.programs = state.gl.info.programs?.length ?? 0;
 
-    // The average window opens only once the models have settled (the scene is
-    // mounted) and the run is valid; a run on placeholder fallbacks is not a
-    // valid baseline, and a run whose models are still loading is not a
-    // settled workload, so neither is measured.
+    // The window opens only once the models have settled and the run is valid.
     if (
       statsRef.current.modelsSettled &&
       runValidRef.current &&

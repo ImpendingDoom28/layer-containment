@@ -116,7 +116,6 @@ export const en = {
   },
   towerShop: {
     title: "Tower Shop",
-    cancelSelection: "Cancel Selection",
   },
   gameStats: {
     wave: "Wave",

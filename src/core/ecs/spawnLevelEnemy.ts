@@ -23,11 +23,7 @@ import { enemyActions } from "./actions/enemyActions";
 import { IsBoss } from "./traits/enemy";
 import { PathSwap } from "./traits/pathSwap";
 
-/**
- * Base-stat overrides for a spawn. Lets a caller (the boss) keep an enemy
- * type's model/behavior but start from its own base stats — the upgrade stack
- * is still applied additively on top, exactly like a regular enemy.
- */
+/** Base-stat overrides for a spawn; the upgrade stack is still applied on top. */
 export type SpawnLevelEnemyOverrides = Partial<
   Pick<
     EnemyConfig,
@@ -44,14 +40,9 @@ export type SpawnLevelEnemyOverrides = Partial<
   | "hitFlash"
   >
 > & {
-  /** Tags the spawned entity with `IsBoss` (the HUD boss bar watches for it). */
+  /** Tags the spawned entity with `IsBoss`. */
   isBoss?: boolean;
-  /**
-   * Grants the spawned enemy the generic `PathSwap` ability: one-shot rules
-   * re-assigning it onto `targetPathIndex` (keeping its `pathProgress`) as its
-   * `pathProgress` crosses each rule's `atProgress`. Absent = no path-swap.
-   * The Sector 2 "Ferryman" boss uses this to cross the front.
-   */
+  /** Grants the `PathSwap` ability; absent = no path-swap. */
   pathSwap?: {
     swaps: { atProgress: number; targetPathIndex: number }[];
   };
@@ -65,9 +56,7 @@ export const spawnLevelEnemy = (
   forcedPathIndex?: number,
   overrides?: SpawnLevelEnemyOverrides
 ): Enemy | null => {
-  // The level's paths come from the `IsLevel` entity; the enemy type/upgrade
-  // config is the game config, published on the world (the simulation reads
-  // it from there instead of the game store).
+  // The level's paths and enemy config come from the world.
   const enemyTypes = world.get(GameConfigEnemyTypes) ?? null;
   const enemyUpgrades = world.get(GameConfigEnemyUpgrades) ?? null;
   const level = getLevel(world);
@@ -88,10 +77,7 @@ export const spawnLevelEnemy = (
     0
   );
 
-  // Base stats: the enemy type's, overridden by `overrides` (the boss keeps an
-  // enemy type's model/behavior but starts from its own base stats). The
-  // upgrade stack below is applied additively on top, exactly like a regular
-  // enemy of that wave.
+  // Base stats: the enemy type's, overridden by `overrides`.
   const baseHealth = overrides?.health ?? enemyConfig.health;
   const baseSpeed = overrides?.speed ?? enemyConfig.speed;
   const baseReward = overrides?.reward ?? enemyConfig.reward;
@@ -154,18 +140,13 @@ export const spawnLevelEnemy = (
     regenFlat,
     slowResistance,
     dodgeChance,
-    // A boss can carry its own phase cycle (e.g. the Salt Colossus) even when
-    // the base type does not define one; the type's config is the default.
+    // A boss can carry its own phase cycle even when the base type does not.
     phase: overrides?.phase ?? enemyConfig.phase,
-    // Same for the speed ramp: the boss (or any caller) can grant one the
-    // base type does not define (the Sector 3 "Coil Runner" boss).
+    // Same for the speed ramp.
     speedRamp: overrides?.speedRamp ?? enemyConfig.speedRamp,
-    // And the same for the body model: the level boss carries its own GLB
-    // (the Sector 3 "Coil Runner"); absent = the type's default model.
+    // Same for the body model.
     model: overrides?.model ?? enemyConfig.model,
-    // And the same for the hit-flash tuning: the level boss can carry its own
-    // (the full-body white overlay reads as a solid block on a large hull);
-    // absent = the type's default (the shared defaults).
+    // Same for the hit-flash tuning.
     hitFlash: overrides?.hitFlash ?? enemyConfig.hitFlash,
   };
 

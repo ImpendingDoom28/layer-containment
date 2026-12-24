@@ -145,7 +145,7 @@ describe("applyWaveEnemyCountMultiplier", () => {
 
   it("rounds up (ceil), not toward zero", () => {
     const scaled = applyWaveEnemyCountMultiplier(groups, 1.2);
-    expect(scaled.map((g) => g.count)).toEqual([6, 4]); // 5*1.2=6, 3*1.2=3.6->4
+    expect(scaled.map((g) => g.count)).toEqual([6, 4]); // ceil: 3.6->4
   });
 
   it("returns fresh group objects so the original config is not mutated", () => {
@@ -176,7 +176,7 @@ describe("applyEnemyUpgradeCounts (cap scaling)", () => {
   });
 
   it("scales the cap with the tier so a cap-bound wave grows", () => {
-    // Tier 1: cap 4 -> 5, groups 2/2 -> 3/3, capped at 5.
+    // Tier 1: cap 4 -> 5, groups 3/3 capped at 5.
     const t1 = applyEnemyUpgradeCounts(
       capGroups,
       ["reinforcements"],
@@ -186,7 +186,7 @@ describe("applyEnemyUpgradeCounts (cap scaling)", () => {
     expect(t1.groups.map((x) => x.count)).toEqual([3, 2]);
     expect(t1.total).toBe(5);
 
-    // Tier 2: cap 4 -> 6, groups 3/3, capped at 6.
+    // Tier 2: cap 4 -> 6, groups 3/3.
     const t2 = applyEnemyUpgradeCounts(
       capGroups,
       ["reinforcements", "reinforcements"],
@@ -198,8 +198,7 @@ describe("applyEnemyUpgradeCounts (cap scaling)", () => {
   });
 
   it("is cap-limited even when the scaled group sum is larger", () => {
-    // Groups total 4; with tier 1 they become 3/3 (6) but the cap only grows
-    // to 5, so 5 spawn.
+    // Groups become 3/3 (6) but the cap only grows to 5.
     expect(
       applyEnemyUpgradeCounts(capGroups, ["reinforcements"], allUpgrades, 4)
         .total
@@ -207,7 +206,6 @@ describe("applyEnemyUpgradeCounts (cap scaling)", () => {
   });
 
   it("clamps to the group sum when the cap is larger than the groups", () => {
-    // No upgrade: cap 10, groups total 4 -> only 4 spawn.
     expect(applyEnemyUpgradeCounts(capGroups, [], allUpgrades, 10).total).toBe(
       4
     );
@@ -268,7 +266,7 @@ describe("applyWaveSpawnIntervalReduction", () => {
 
 describe("buildWaveSpawnQueue", () => {
   it("queues exactly sum(count) enemies — the old loop halved this", () => {
-    // basic 10 + fast 3 + medic 1 (level 1 wave 2, no upgrade): 14, not 7.
+    // basic 10 + fast 3 + medic 1: 14, not 7 (the old loop halved this).
     const g: WaveEnemyGroup[] = [
       { type: "basic", count: 10, spawnInterval: 1 },
       { type: "fast", count: 3, spawnInterval: 1 },
@@ -282,8 +280,7 @@ describe("buildWaveSpawnQueue", () => {
   });
 
   it("keeps the per-type distribution exact with a weighted random draw", () => {
-    // Deterministic draws: always pick the first non-exhausted group, so the
-    // queue is 5 basic, then 3 tank — order is group order, not a coin flip.
+    // Deterministic draws: always pick the first non-exhausted group.
     const alwaysFirst = () => 0;
     const g: WaveEnemyGroup[] = [
       { type: "basic", count: 5, spawnInterval: 1 },
@@ -323,8 +320,7 @@ describe("buildWaveSpawnQueue", () => {
 
 describe("buildWaveSpawnQueue (portal assignment)", () => {
   // The per-portal split of an unassigned group is the k-th emitted enemy ->
-  // portal `k % pathCount`, so it is fixed per group and does not depend on
-  // the (random) draw order. These tests use a fixed draw for determinism.
+  // portal `k % pathCount`, independent of the (random) draw order.
   it("omits pathIndex for single-portal levels (legacy shape)", () => {
     const q = buildWaveSpawnQueue(
       [{ type: "basic", count: 4, spawnInterval: 1 }],
@@ -365,7 +361,6 @@ describe("buildWaveSpawnQueue (portal assignment)", () => {
   });
 
   it("splits each unassigned group evenly, independently of the others", () => {
-    // Two 5-count groups, 2 portals: each group is 3/2, so the totals are 6/4.
     const q = buildWaveSpawnQueue(
       [
         { type: "basic", count: 5, spawnInterval: 1 },
@@ -395,16 +390,13 @@ describe("buildWaveSpawnQueue (portal assignment)", () => {
     const tank = q.filter((i) => i.type === "tank").every((i) => i.pathIndex === 1);
     expect(basic).toBe(true);
     expect(tank).toBe(true);
-    // fast splits 2/2, so portal 0 gets 4 basic + 2 fast = 6,
-    // and portal 1 gets 4 tank + 2 fast = 6.
+    // fast splits 2/2: portal 0 gets 4 basic + 2 fast, portal 1 gets 4 tank + 2 fast.
     expect(q.filter((i) => i.pathIndex === 0)).toHaveLength(6);
     expect(q.filter((i) => i.pathIndex === 1)).toHaveLength(6);
   });
 
   it("spawns the same type from different portals in different amounts", () => {
-    // The intended multi-portal shape: a type may be split across portals by
-    // authoring one group per portal with its own amount and spawn interval.
-    // Portal 1: 5 basic + 1 fast; portal 2: 3 basic + 4 fast.
+    // A type may be split across portals by authoring one group per portal.
     const q = buildWaveSpawnQueue(
       [
         { type: "basic", count: 5, spawnInterval: 1, pathIndex: 0 },
@@ -450,7 +442,6 @@ describe("buildWaveQueue (boss)", () => {
     expect(q).not.toBeNull();
     const bossItem = q![0];
     expect(bossItem.boss?.model).toEqual(boss.model);
-    // The boss is unshifted to the front (order 0, delay 0).
     expect(bossItem.type).toBe("tank");
     expect(bossItem.delaySeconds).toBe(0);
   });
@@ -476,8 +467,7 @@ describe("buildWaveQueue (boss)", () => {
     const stack: EnemyUpgradeId[] = ["reinforcements"];
     const q = buildWaveQueue(1, stack, waveConfigs, 8, 1, null, allUpgrades);
     expect(q).not.toBeNull();
-    // Tier 1 shaves 0.1s off the group's 0.5s interval: the boss joins at 0
-    // and the regular enemy follows at 0.4s instead of 0.5s.
+    // Tier 1 shaves 0.1s off the 0.5s interval: the regular enemy follows at 0.4s.
     expect(q!.map((i) => i.delaySeconds)).toEqual([0, 0.4]);
   });
 });

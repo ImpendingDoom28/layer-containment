@@ -18,20 +18,15 @@ import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 
 type TowerDischargeFXProps = {
-  /** The tower's base radius (the discharge arcs sprout from its circumference). */
+  /** The tower's base radius. */
   baseRadius: number;
-  /** The tower's height (the arcs sprout from roughly its mid-body). */
+  /** The tower's height. */
   height: number;
 };
 
-// A disabled tower (inside a corrupter's field) discharges: short blue
-// lightning arcs jump from around its body down to the ground, crackling and
-// re-jumping on the simulation clock. Three arcs around the base keep the
-// "electric field around the tower" read without a light per tower.
-
 const ARC_COUNT = 3;
 const ARC_SEGMENTS = 6;
-// A seeded re-roll every flicker tick (crackle, not per-frame noise).
+// A seeded re-roll every flicker tick.
 const ARC_FLICKER_HZ = 24;
 // Wobble around each arc's centerline, tapering to the anchored ends.
 const ARC_WOBBLE = 0.09;
@@ -39,9 +34,9 @@ const CORE_WIDTH = 0.03;
 const GLOW_WIDTH = 0.08;
 const CORE_OPACITY = 0.9;
 const GLOW_OPACITY = 0.2;
-// The discharge color (a bright, bluish white for the "electric" read).
+// The discharge color.
 const DISCHARGE_COLOR = "#7cc0ff";
-// A faint blue glow disc at the base so the field reads from a distance.
+// A faint glow disc so the field reads from a distance.
 const GLOW_DISC_OPACITY = 0.1;
 const GLOW_DISC_RADIUS_FACTOR = 1.15;
 
@@ -53,11 +48,7 @@ const createArcGeometry = (
   const geometry = new LineSegmentsGeometry();
   geometry.setPositions(new Float32Array(segments * 6));
   geometry.setColors(new Float32Array(segments * 6));
-  // Finite bounds sized to the arc extent (strike radius + wobble + the glow
-  // half-width) instead of a sentinel: the arcs are small and the group's
-  // `computeBoundingRadius` (frustumCulling) unions the subtree's bounds, so a
-  // ±1e5 box would make the whole tower uncullable. The lines still keep
-  // `frustumCulled = false` (three's per-object cull stays off).
+  // A sentinel bound would make the whole tower uncullable.
   const bound =
     baseRadius * GLOW_DISC_RADIUS_FACTOR + ARC_WOBBLE + GLOW_WIDTH / 2 + 0.05;
   geometry.boundingSphere = new Sphere(new Vector3(0, height / 2, 0), bound);
@@ -68,8 +59,7 @@ const createArcGeometry = (
   return geometry;
 };
 
-// One jagged arc from `start` down to `end` (both in local tower space),
-// wobbled by `salt`-seeded jitter. Writes into the geometry's instance buffers.
+// One jagged arc from `start` down to `end` (local tower space).
 const rollArc = (
   geometry: LineSegmentsGeometry,
   startX: number, startY: number, startZ: number,
@@ -106,7 +96,7 @@ const rollArc = (
   vx[legCount] = endX; vy[legCount] = endY; vz[legCount] = endZ; // anchored at the ground
 
   for (let i = 0; i < legCount; i += 1) {
-    // The arc brightens toward the ground strike (the discharge tip).
+    // The arc brightens toward the ground strike.
     const fade = 0.4 + 0.6 * (i / legCount);
     const o = i * 6;
     posArr[o] = vx[i]; posArr[o + 1] = vy[i]; posArr[o + 2] = vz[i];
@@ -120,20 +110,13 @@ const rollArc = (
   cStart.needsUpdate = true;
 };
 
-/**
- * Blue lightning arcing around a disabled tower (inside a corrupter's field):
- * three short jagged arcs jump from around the body down to the ground,
- * re-rolled on the simulation clock. Driven on the sim clock so it freezes with
- * the world (the frozen-clock showcase renders one static pose).
- */
+/** Re-rolled on the simulation clock, so it freezes with the world. */
 export const TowerDischargeFX: FC<TowerDischargeFXProps> = memo(
   ({ baseRadius, height }) => {
     const reducedMotion = useReducedMotion();
     const { getSimulationTime } = useSimulationClock();
 
-    // Each arc owns a core + glow geometry (a pair of small instanced buffers)
-    // and they cannot be shared: `LineSegments2` draws every instance of a
-    // geometry, so a shared one would render all arcs identically.
+    // A shared geometry would render all arcs identically.
     const coreGeoms = useMemo(
       () =>
         Array.from(
@@ -201,9 +184,7 @@ export const TowerDischargeFX: FC<TowerDischargeFXProps> = memo(
       return geometry;
     }, [baseRadius]);
 
-    // `LineSegments2` is a three class (no R3F JSX type), so each arc's core
-    // and glow passes are constructed imperatively and mounted through
-    // `<primitive>` (the same pattern the chain bolt pool uses).
+    // `LineSegments2` has no R3F JSX type.
     const coreLines = useMemo(
       () =>
         coreGeoms.map((geom) => {
@@ -250,7 +231,7 @@ export const TowerDischargeFX: FC<TowerDischargeFXProps> = memo(
 
       const topY = height * 0.55; // sprout from roughly the mid-body
       const groundY = 0.03;
-      const outR = baseRadius * 1.15; // the strike lands just outside the base
+      const outR = baseRadius * 1.15; // just outside the base
 
       for (let i = 0; i < ARC_COUNT; i += 1) {
         const angle = (i / ARC_COUNT) * Math.PI * 2 + 0.6;
@@ -260,8 +241,7 @@ export const TowerDischargeFX: FC<TowerDischargeFXProps> = memo(
         const endX = Math.cos(endAngle) * outR;
         const endZ = Math.sin(endAngle) * outR;
 
-        // The glow re-rolls with the core's exact salt, so it wobbles the
-        // core's centerline (a halo), not a parallel line beside it.
+        // The glow re-rolls with the core's salt, so it wobbles the core's centerline.
         const salt = i * 2 + 1;
         rollArc(
           coreGeoms[i],
@@ -282,7 +262,7 @@ export const TowerDischargeFX: FC<TowerDischargeFXProps> = memo(
 
     return (
       <group>
-        {/* The faint blue glow disc at the base. */}
+        {/* Faint glow disc at the base. */}
         <mesh
           position={[0, 0.02, 0]}
           geometry={discGeometry}

@@ -8,16 +8,9 @@ import {
   updateBuildingIdleRig,
 } from "./buildingIdleRig";
 
-/**
- * The one shared frame loop for every placed building's idle animation: a
- * gentle breathing of its emissive accents, each with a per-building phase
- * offset. Buildings register their rigs from `Building` on model load; this
- * driver just iterates the registry, so a building costs a few property
- * writes per frame instead of its own `useFrame` subscription. Everything
- * runs on the pause-aware simulation clock, so the motion freezes with the
- * world on pause (and eases with time dilation), and is skipped under
- * `prefers-reduced-motion`.
- */
+// The one shared frame loop for every placed building's idle animation, run
+// on the pause-aware simulation clock. Buildings register their rigs from
+// `Building` on model load; this driver just iterates the registry.
 export const BuildingIdleAnimation: FC = () => {
   const { getSimulationTime } = useSimulationClock();
   const reducedMotion = useReducedMotion();

@@ -1,12 +1,8 @@
 import { trait, type TraitRecord } from "koota";
 
 /**
- * Generic hot world position (SoA), reusable by any entity that moves.
- *
- * Kept separate from per-system traits (e.g. EnemyMotion) so movement
- * systems, render components and spatial queries can share one position
- * record. Written per frame by movement systems; no React hook should
- * subscribe to it (reads are imperative via entity.get inside useFrame).
+ * Generic hot world position (SoA), shared by movement systems, render
+ * components and spatial queries. Written per frame; no React hook subscribes.
  */
 export const Position = trait({ x: 0, y: 0, z: 0 });
 

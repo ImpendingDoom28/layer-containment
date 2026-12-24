@@ -1,17 +1,4 @@
-/**
- * React Three Fiber Hook for Instanced Projectile Rendering
- *
- * Renderer-only view of the projectile entities: the simulation lives in the
- * projectile system (`runProjectiles`), and this hook reads the projectile
- * entities' state every frame and drives the instanced pools (sphere, beam,
- * rocket, trail) and the chain bolt's lightning arc channel and carried light.
- *
- * A pool slot is bound to the projectile entity by its domain id: a newly
- * spawned entity grabs a slot (a full pool degrades gracefully — the entity
- * still flies, just without that visual), and an entity the sim removed has
- * its slot released. The visual slots themselves are view-side state and are
- * never part of the simulation.
- */
+/** Renderer-only view: reads projectile entity state each frame and drives the instanced pools + arc/light pools. */
 
 import { useFrame } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef } from "react";
@@ -37,16 +24,9 @@ import { type ProjectileStateData } from "../ecs/traits/projectile";
 import { useInstancedEntity } from "./useInstancedEntity";
 import { useReducedMotion } from "./useReducedMotion";
 
-// The arc-lightning channel: a jagged, branching lightning leader (like a
-// real bolt) drawn as a fat line — a bright core plus a wide additive glow —
-// that stretches from the muzzle (or, on a chain hop, the previously struck
-// enemy) to the bolt's head. The channel's jitter is re-rolled every
-// simulation frame, so the lightning crackles and re-jumps as it creeps, and
-// each chain hop re-anchors the tail on the struck enemy, reading as a jump.
-// The arc channel is a chain of *legs*: one per struck enemy (tower → e1,
-// e1 → e2, …), each a jagged segment that grows as the bolt's head propagates
-// from enemy to enemy. The legs are drawn with per-leg vertex counts, so the
-// pool's per-arc buffers are sized for the worst case (tower + every hop).
+// Arc lightning: a chain of legs (tower → e1, e1 → e2, …), each a jagged fat
+// line with per-frame jitter; the pool's per-arc buffers are sized for the
+// worst case (tower + every hop).
 const ARC_LEG_SEGMENTS = 8;
 const ARC_MAX_LEGS = 4; // tower → primary + up to 3 hops
 const ARC_BRANCH_SEGMENTS = 3;
@@ -55,47 +35,27 @@ const ARC_MAIN_SEGMENTS = ARC_LEG_SEGMENTS * ARC_MAX_LEGS;
 const ARC_BRANCH_COUNT = ARC_BRANCHES_PER_LEG * ARC_MAX_LEGS; // 1 fork per leg
 const ARC_BRANCH_SEGMENT_TOTAL = ARC_BRANCH_COUNT * ARC_BRANCH_SEGMENTS;
 const ARC_TOTAL_SEGMENTS = ARC_MAIN_SEGMENTS + ARC_BRANCH_SEGMENT_TOTAL;
-// The fixed arc pool is sized for a heavy chain volley: each in-flight bolt
-// holds one arc, and the fire rate (2s) keeps the concurrent count well under
-// this even when several chain towers volley together.
+// Sized for a heavy chain volley; 2s fire rate keeps concurrent count well under.
 const CHAIN_ARC_POOL_SIZE = 8;
-// The end flash: when the head reaches the last enemy in the chain, the whole
-// channel holds one bright flash (the "final crack") before the bolt vanishes.
+// End flash: bright flash when the head reaches the last enemy.
 const ARC_FINAL_FLASH_FRAMES = 8;
-// The carried light rides a small lead ahead of the bolt head along the travel
-// direction (the glow leads the strike point and washes over the enemy the
-// arc is about to hit).
 const CHAIN_LIGHT_HEAD_LEAD = 0.25;
-// The small light the bolt carries with it: it rides the bolt's head and
-// projects the tower's color onto nearby enemies (a real PointLight that
-// washes over the models it passes). The falloff is tuned so the glow reaches
-// roughly 1.5 world units from the bolt.
+// The carried PointLight projects the tower color onto nearby enemies; the
+// falloff is tuned to reach roughly 1.5 world units from the bolt.
 const CHAIN_LIGHT_INTENSITY = 1.6;
 const CHAIN_LIGHT_DISTANCE = 3.2;
 const CHAIN_LIGHT_DECAY = 2;
-// The carried light's rest pose: a small offset ahead of the bolt head along
-// the travel direction (so the glow leads the strike point and washes over
-// the enemy the bolt is about to hit), plus a fixed lift off the ground.
 const CHAIN_LIGHT_Y_OFFSET = 0.08;
-// A fixed, small pool of the carried lights: the concurrent count of chain
-// bolts is well below this (fire rate 2s, ~0.5s flight), and keeping the pool
-// a constant size in the scene (idle lights at zero intensity, moved off-board)
-// means the scene's light count — and therefore the compiled shader programs —
-// never change when the first bolt fires or the last one lands. The size is
-// deliberately small because every *mounted* PointLight (even an idle one at
-// zero intensity) adds to every material's per-fragment light cost; a larger
-// pool noticeably slows software-rendered (SwiftShader) CI e2e. A full pool
-// degrades gracefully to an unlit bolt.
+// Constant-size pool: the scene's light count (and compiled shader programs)
+// never change as bolts fire/land. Deliberately small — every mounted
+// PointLight adds per-fragment light cost, and a larger pool slows
+// SwiftShader-rendered CI e2e. A full pool degrades to an unlit bolt.
 const CHAIN_LIGHT_POOL_SIZE = 2;
 
 /**
- * The BRL rocket: a short body with a conical nose and two small fins, built
- * once from primitives so every rocket in flight shares a single geometry
- * (and material). The model is authored along the local +Y axis with its base
- * at the origin, so pointing +Y at the velocity orients the nose along the
- * flight path. One instance matrix carries position, the velocity-aligned
- * rotation, and a uniform length scale, so the pool's `setTransform` drives it
- * with the same call a sphere uses.
+ * BRL rocket built once from primitives along local +Y (base at origin), so
+ * pointing +Y at the velocity orients the nose along the flight path; every
+ * rocket shares this one geometry.
  */
 const ROCKET_BODY_RADIUS = 0.05;
 const ROCKET_BODY_LENGTH = 0.18;
@@ -137,12 +97,9 @@ const buildRocketGeometry = (): THREE.BufferGeometry => {
 };
 
 /**
- * Trails for the travelling single/AoE spheres: a short fading streak behind
- * each in-flight projectile makes shots read faster and fills the field with
- * motion. One pooled instanced slot per projectile (a stretched, motion-
- * oriented sphere) carries it — the per-instance color tints the streak with
- * the tower color and `patchInstancedTrailFade` fades it from the head to a
- * transparent tail along the travel direction.
+ * Trail streaks: one pooled slot per projectile (stretched, motion-oriented
+ * sphere); per-instance color tints it with the tower color and
+ * `patchInstancedTrailFade` fades head → transparent tail.
  */
 const TRAIL_LENGTH_FACTOR = 0.22;
 const TRAIL_MAX_LENGTH = 0.8;
@@ -169,27 +126,15 @@ const resolveVisualPool = (
   return "sphere";
 };
 
-/**
- * A fixed pool of the small lights the chain bolts carry (real
- * `THREE.PointLight`s — drei's `<Instances>` can only instance meshes, so the
- * light is a real light object that is created once, moved per frame, and
- * toggled on/off rather than mounted/unmounted). Keeping the pool a constant
- * size in the scene (idle lights at zero intensity, parked off-board) means
- * the scene's light count — and therefore the compiled shader programs —
- * never change when the first bolt fires or the last one lands: no shader
- * recompile hitch. The lights are rendered by the hook's returned element via
- * `<primitive>`, so they live in the same scene as the game.
- */
+/** Fixed pool of real `THREE.PointLight`s (drei can't instance lights). Constant size keeps the shader-program count stable. */
 export type ChainLightPool = {
-  /** The pool's light objects (rendered into the scene by the hook). */
+  /** Light objects (rendered by the hook). */
   lights: THREE.PointLight[];
-  /** Grab a free light, tinted with the bolt's color; returns its index or -1 when the pool is full (the bolt then flies unlit). */
+  /** Grab a free light; returns -1 when full (bolt flies unlit). */
   acquire: (color: string) => number;
-  /** Park a light off-board at zero intensity and return it to the pool. */
   release: (index: number) => void;
-  /** Park every in-use light (a run ended mid-flight) and return them to the pool. */
+  /** Park every in-use light and return them to the pool. */
   releaseAll: () => void;
-  /** Move an in-use light to the bolt head plus a small lead offset. */
   setLightPose: (
     index: number,
     x: number,
@@ -263,9 +208,6 @@ const createChainLightPool = (size: number): ChainLightPool => {
   };
 };
 
-// One segment of the arc channel: a pair of endpoints in interleaved form —
-// the exact layout LineSegmentsGeometry stores — so the per-frame update can
-// write straight into the geometry's instance buffers without reallocation.
 type ChainArcSegment = {
   x1: number;
   y1: number;
@@ -282,7 +224,7 @@ type ChainArcLeg = {
   endX: number;
   endY: number;
   endZ: number;
-  /** True once the leg's head has reached its end (the struck enemy). */
+  /** True once the leg's head has reached its end. */
   completed: boolean;
 };
 
@@ -291,26 +233,17 @@ type ChainArcPoolItem = {
   core: ChainArcSegment[];
   glow: ChainArcSegment[];
   color: THREE.Color;
-  /** The chain's legs, in order: the first leg starts at the muzzle; every
-   *  subsequent leg starts where the previous one ended (the struck enemy). */
+  /** The chain's legs; each starts where the previous one ended. */
   legs: ChainArcLeg[];
-  /** Number of legs written into `legs` so far (grows per hop). */
+  /** Number of legs written so far (grows per hop). */
   legCount: number;
-  /** Index of the leg the bolt's head is currently propagating along. */
+  /** Index of the leg the bolt's head is propagating along. */
   legIndex: number;
-  /** Frames remaining of the end flash; 0 while the bolt is propagating. */
+  /** Frames remaining of the end flash; 0 while propagating. */
   finalFlash: number;
 };
 
-/**
- * A fixed pool of the jagged lightning arcs the chain bolts ride. Each arc is
- * a pair of fat `LineSegments2` passes (a bright core plus a wide additive
- * glow) whose segment endpoints are re-rolled every simulation frame, so the
- * channel crackles like a live bolt. The tail re-anchors to the previously
- * struck enemy on every chain hop — the arc visibly re-jumps from one enemy
- * to the next. A constant-size pool (idle arcs parked off-board at zero
- * scale) keeps the scene's object and shader-program count stable.
- */
+/** Fixed pool of lightning arcs (core + glow) with per-frame jitter; constant size keeps shader-program count stable. */
 type ChainArcPool = {
   items: ChainArcPoolItem[];
   coreGeometries: LineSegmentsGeometry[];
@@ -326,11 +259,9 @@ const ARC_CORE_WIDTH = 0.045;
 const ARC_GLOW_WIDTH = 0.11;
 const ARC_CORE_OPACITY = 0.95;
 const ARC_GLOW_OPACITY = 0.2;
-// How often (in sim frames) the channel's jitter is re-rolled: high enough to
-// read as live crackle, low enough that it is not pure noise at 60 fps.
+// Jitter re-roll rate: crackle but not pure noise at 60 fps.
 const ARC_FLICKER_HZ = 24;
-// The per-leg wobble amplitude (world units) around each leg's straight
-// centerline, scaled down toward the leg's ends.
+// Per-leg wobble amplitude (world units), tapered toward the leg's ends.
 const ARC_WOBBLE = 0.07;
 const ARC_TAIL_LIFT = 0.04;
 const ARC_BRANCH_STEP_MIN = 0.06;
@@ -342,17 +273,15 @@ const createChainArcPool = (
   defaultColor: string
 ): ChainArcPool => {
   const emptyGeometry = (segments: number): LineSegmentsGeometry => {
-    // `setPositions`/`setColors` wrap a passed Float32Array without copying,
-    // so the two must be distinct arrays — otherwise the position and color
-    // buffers are the same memory and every color write clobbers the
-    // endpoints (the whole arc collapses to a point near the origin).
+    // `setPositions`/`setColors` wrap the array without copying, so the two
+    // must be distinct arrays — shared memory would make color writes clobber
+    // the endpoints (the arc collapses to a point near the origin).
     const positions = new Float32Array(segments * 6);
     const colors = new Float32Array(segments * 6);
     const geometry = new LineSegmentsGeometry();
     geometry.setPositions(positions);
     geometry.setColors(colors);
-    // The arcs wander everywhere on the board, so keep them out of the
-    // frustum culling entirely.
+    // Arcs wander everywhere; keep them out of frustum culling.
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
     geometry.boundingBox = new THREE.Box3(
       new THREE.Vector3(-1e5, -1e5, -1e5),
@@ -382,15 +311,9 @@ const createChainArcPool = (
     blending: THREE.AdditiveBlending,
     toneMapped: false,
   });
-  // LineMaterial samples the world space, so no resolution uniform is needed.
-  // (worldUnits: true is the default; set explicitly for clarity.)
-  // Each arc owns its own core + glow geometry (a pair of small
-  // instanced-interleaved buffers). They cannot be shared: `LineSegments2`
-  // draws every instance of a geometry, so a shared geometry would render all
-  // arcs as the same 34 segments (whichever was written last) and a fresh,
-  // still-zero-length arc would collapse the whole shared line to nothing —
-  // while the independent `PointLight` kept following. Per-arc geometries also
-  // carry each arc's own per-vertex color.
+  // Each arc owns its geometry (cannot be shared: `LineSegments2` draws every
+  // instance of a geometry, so a shared geometry renders all arcs identically
+  // and a zero-length arc collapses the whole line).
   const coreGeometries: LineSegmentsGeometry[] = [];
   const glowGeometries: LineSegmentsGeometry[] = [];
 
@@ -453,10 +376,8 @@ const createChainArcPool = (
   const free: number[] = items.map((_, index) => index);
   const used = new Set<number>();
 
-  // `visible = false` fully skips the object in the render pass (no draw
-  // call), which scale-0 alone would not — so idle arcs cost nothing even
-  // though the pool is always mounted (it also renders on the main menu,
-  // which mounts the projectile scene).
+  // `visible = false` skips the draw call entirely (scale-0 alone would not);
+  // idle arcs cost nothing even though the pool is always mounted.
   const hideItem = (index: number): void => {
     const item = items[index];
     item.root.visible = false;
@@ -500,15 +421,7 @@ const createChainArcPool = (
   };
 };
 
-/**
- * Re-rolls the arc's endpoints: the channel is a chain of legs (tower → e1,
- * e1 → e2, …). Completed legs run their full length; the active leg grows
- * from its start to the bolt's live head. Each leg gets its own per-frame
- * jitter (seeded by leg index, so a completed leg crackles independently),
- * and one side branch per leg peels off its middle and wanders outward — the
- * "tree" silhouette of a real bolt. Both the core and the glow pass receive
- * the same endpoints (the glow is drawn wider and dimmer).
- */
+/** Re-roll arc endpoints; per-leg jitter (seeded by leg index) plus one side branch per leg. */
 const writeArcSegments = (
   item: ChainArcPoolItem,
   headX: number,
@@ -534,9 +447,7 @@ const writeArcSegments = (
     const dirY = dy / length;
     const dirZ = dz / length;
 
-    // Two orthonormal vectors perpendicular to the travel direction for the
-    // wobble: the cross product with the up axis (a horizontal perpendicular)
-    // and its cross with the travel direction, falling back to a fixed axis
+    // Two perpendicular vectors for the wobble; falls back to a fixed axis
     // when the leg runs vertically.
     let px = -dirZ;
     let py = 0;
@@ -555,9 +466,8 @@ const writeArcSegments = (
     const qy = dirZ * px - dirX * pz;
     const qz = dirX * py - dirY * px;
 
-    // Per-leg jitter: the base seed keeps the leg's crackle stable across
-    // frames at a given flicker tick, and the salt keeps each leg's wobble
-    // independent of the others.
+    // Per-leg jitter: base seed keeps crackle stable per flicker tick; the
+    // salt keeps each leg's wobble independent.
     let seed =
       (Math.floor(time * ARC_FLICKER_HZ) * 2654435761 + seedSalt * 40503) >>> 0;
     if (seed === 0) seed = 0x9e3779b9;
@@ -572,8 +482,7 @@ const writeArcSegments = (
     const vz = new Array<number>(vertexCount);
     for (let i = 0; i < vertexCount; i += 1) {
       const t = i / ARC_LEG_SEGMENTS;
-      // The wobble tapers to zero at both ends, so the leg stays anchored to
-      // its struck enemies no matter how it crackles.
+      // Wobble tapers to zero at both ends so the leg stays anchored.
       const taper = Math.sin(t * Math.PI);
       const wobble = ARC_WOBBLE * taper;
       const ox = (rand() - 0.5) * 2 * wobble;
@@ -584,8 +493,7 @@ const writeArcSegments = (
         leg.startY + dy * t + py * oy + qy * oz + (i === 0 ? ARC_TAIL_LIFT : 0);
       vz[i] = leg.startZ + dz * t + pz * ox + qz * oz;
     }
-    // The leg's end is snapped exactly (the struck enemy, or the bolt head),
-    // so the strike point is always the channel's tip.
+    // Snap the leg's end exactly so the strike point is always the tip.
     vx[vertexCount - 1] = endX;
     vy[vertexCount - 1] = endY;
     vz[vertexCount - 1] = endZ;
@@ -608,9 +516,8 @@ const writeArcSegments = (
     }
     mainSegOffset += ARC_LEG_SEGMENTS;
 
-    // One side branch: peel off a mid-leg vertex and step outward along a
-    // mostly-perpendicular (and slightly upward) direction that re-jitters
-    // per frame, so the little forks flicker like real lightning.
+    // One side branch: peel off a mid-leg vertex and step outward,
+    // re-jittering per frame.
     if (branchSlot < ARC_BRANCH_COUNT) {
       const base = 2 + Math.floor(rand() * (ARC_LEG_SEGMENTS - 3));
       let bdx = px * (rand() - 0.5) * 2 + qx * (rand() - 0.5) * 2 + dirX * 0.1;
@@ -627,9 +534,8 @@ const writeArcSegments = (
       let bx = vx[base];
       let by = vy[base];
       let bz = vz[base];
-      // The branch slots sit right after this leg's main slots (one
-      // contiguous block per leg: 8 main + 3 branch), so `written` below is
-      // the exact slot extent of the current chain of legs.
+      // Branch slots sit right after this leg's main slots (contiguous
+      // block per leg: 8 main + 3 branch).
       const branchBase = mainSegOffset;
       for (let s = 0; s < ARC_BRANCH_SEGMENTS; s += 1) {
         const nx = bx + bdx * stepLen * (1 - s * 0.15);
@@ -661,19 +567,14 @@ const writeArcSegments = (
   for (let i = 0; i < item.legCount; i += 1) {
     const leg = item.legs[i];
     if (i < item.legIndex) {
-      // Completed legs run their full length, to the enemy they struck.
       writeLeg(leg, leg.endX, leg.endY, leg.endZ, i * 131 + 7);
     } else {
-      // The active leg grows from its start to the bolt's live head.
       writeLeg(leg, headX, headY, headZ, i * 131 + 7);
     }
   }
 
-  // The slots form one contiguous run (each leg: 8 main + 3 branch), so
-  // `mainSegOffset` is the exact extent written this frame. A chain of
-  // fewer legs leaves the rest of the buffer — zero it so no slot can leak
-  // the previous occupant's geometry (a ghost leg drawn at the old arc's
-  // positions), and return the extent for the geometry's instanceCount.
+  // Zero the unused tail so no slot leaks the previous occupant's geometry
+  // (ghost legs); return the extent for instanceCount.
   const written = mainSegOffset;
   for (let i = written; i < ARC_TOTAL_SEGMENTS; i += 1) {
     const c = item.core[i];
@@ -694,13 +595,7 @@ const writeArcSegments = (
   return written;
 };
 
-/**
- * Pushes an arc's segments into the LineSegmentsGeometries' instance buffers
- * (positions and per-segment colors), marking them for upload. Each leg
- * fades from a dim root (the struck enemy) to the full bolt color at its end
- * (the next enemy / head), so the chain reads as a string of bright strike
- * points; side branches are the dimmest.
- */
+/** Push arc segments into the geometry instance buffers; each leg fades dim root → full color at the end. */
 const syncArcBuffers = (
   item: ChainArcPoolItem,
   coreGeometry: THREE.InstancedBufferGeometry | null,
@@ -770,10 +665,7 @@ const syncArcBuffers = (
   write(glowGeometry, item.glow);
 };
 
-/**
- * Per-frame arc update: re-roll the jittered endpoints for every leg up to the
- * bolt's live head and upload them into the geometry buffers.
- */
+/** Per-frame arc update: re-roll jittered endpoints and upload them. */
 const updateChainArc = (
   pool: ChainArcPool | null,
   index: number,
@@ -785,9 +677,8 @@ const updateChainArc = (
 ): void => {
   if (!pool || index < 0 || !pool.used.has(index)) return;
   const item = pool.items[index];
-  // Under reduced motion the channel still tracks the bolt's head (it is the
-  // projectile's body, not decoration), but the per-frame jitter is held to a
-  // fixed, per-arc seed so the bolt reads as a still line instead of crackling.
+  // Reduced motion: the channel still tracks the head, but jitter is held to
+  // a fixed per-arc seed (still line, no crackle).
   const jitterTime = reducedMotion ? index * 7.13 + 1.7 : time;
   const written = writeArcSegments(item, headX, headY, headZ, jitterTime);
   syncArcBuffers(
@@ -798,12 +689,7 @@ const updateChainArc = (
   );
 };
 
-/**
- * Extend the chain by one leg: the new leg starts where the bolt sits (the
- * enemy just struck) and will run to the next target. Capped at the pool's
- * leg budget; a chain longer than the budget simply stops adding legs (the
- * last struck enemy stays the channel's end).
- */
+/** Extend the chain by one leg; capped at ARC_MAX_LEGS. */
 const advanceChainArcLeg = (
   pool: ChainArcPool | null,
   index: number,
@@ -814,9 +700,8 @@ const advanceChainArcLeg = (
   if (!pool || index < 0 || !pool.used.has(index)) return;
   const item = pool.items[index];
   if (item.legCount >= ARC_MAX_LEGS) return;
-  // The hop destination (the enemy just struck) finalizes the current leg:
-  // it keeps rendering at full length from its start to that enemy from
-  // now on (a completed leg drawn to its zero end would vanish).
+  // Finalize the current leg at full length (a zero-end completed leg would
+  // vanish).
   const current = item.legs[item.legIndex];
   current.endX = x;
   current.endY = y;
@@ -834,20 +719,14 @@ const advanceChainArcLeg = (
   item.legIndex = item.legCount - 1;
 };
 
-/** Final flash: the head reached the last enemy; the whole channel brightens. */
+/** Arm the end flash: the whole channel brightens. */
 const beginArcFinalFlash = (pool: ChainArcPool | null, index: number): void => {
   if (!pool || index < 0 || !pool.used.has(index)) return;
   const item = pool.items[index];
   item.finalFlash = ARC_FINAL_FLASH_FRAMES;
 };
 
-/**
- * Per-frame arc update used while the bolt is held at its final strike (the
- * end flash): the whole channel is written with a decaying brightness boost.
- * The head is passed explicitly (the final struck enemy's world position)
- * because the active leg's stored `end` still points at its start — the leg
- * only ever grows toward a *live* head while propagating.
- */
+/** End-flash update: decaying brightness boost. Head passed explicitly (the leg's stored `end` still points at its start). */
 const updateChainArcFinalFlash = (
   pool: ChainArcPool | null,
   index: number,
@@ -863,9 +742,8 @@ const updateChainArcFinalFlash = (
   if (item.finalFlash > 0) item.finalFlash -= 1;
   const jitterTime = reducedMotion ? index * 7.13 + 1.7 : time;
   const written = writeArcSegments(item, headX, headY, headZ, jitterTime);
-  // The end flash brightens the whole channel (a brightness boost on the
-  // per-vertex colors) without making it wiggle harder: the wobble amplitude
-  // stays constant, so the flash is visible even with reduced motion on.
+  // Flash boosts brightness without increasing wobble, so it stays visible
+  // under reduced motion.
   syncArcBuffers(
     item,
     pool.coreGeometries[index],
@@ -875,40 +753,28 @@ const updateChainArcFinalFlash = (
   );
 };
 
-/**
- * The view-side slot binding for one projectile entity: the pool slots its
- * visual occupies (mesh, trail, carried light, arc channel). The simulation
- * state lives on the entity; this map only mirrors it so the pose can be
- * driven from the entity's state every frame.
- */
+/** View-side slot binding: the pool slots this projectile's visual occupies. */
 type PooledProjectile = {
-  /** The entity handle this binding belongs to (the map is keyed by it). */
   entity: Entity;
   id: number;
   instanceIndex: number;
-  /**
-   * Slot of the trail streak in the trail pool; -1 when there is none (beams,
-   * and trails disabled by reduced motion).
-   */
+  /** Trail pool slot; -1 when none (beams, reduced motion). */
   trailInstanceIndex: number;
-  /** Slot of the bolt's carried point light in the light pool; -1 for non-bolts. */
+  /** Carried light slot; -1 for non-bolts. */
   lightIndex: number;
-  /** Slot of the bolt's lightning arc in the arc pool; -1 for non-bolts. */
+  /** Arc slot; -1 for non-bolts. */
   arcIndex: number;
   visualPool: VisualPoolKind;
   /**
-   * Chain bolts only: the bolt's `start` position as the sim last saw it.
-   * The sim re-anchors `start` to the struck enemy on every chain hop, so a
-   * changed `start` means the bolt hopped and the arc channel must extend
-   * with a new leg from the just-struck enemy. (The head's own jump is not a
-   * reliable hop signal — a hop can move the head backwards along the
-   * chain.)
+   * Chain bolts only: the bolt's `start` as the sim last saw it. A changed
+   * `start` means a hop (the sim re-anchors it to the struck enemy), so the
+   * arc must extend a new leg. The head's own jump is not a reliable hop
+   * signal (a hop can move the head backwards).
    */
   lastStartX?: number;
   lastStartY?: number;
   lastStartZ?: number;
-  /** Chain bolts only: the end flash has already been armed (the flash's
-   *  brightness decay runs from the armed moment, not every frame). */
+  /** Chain bolts only: the end flash has been armed (decay runs from there). */
   flashStarted?: boolean;
 };
 
@@ -919,9 +785,9 @@ type DrivePoseContext = {
   rocketPool: InstancedPoolRef | null;
   trailPool: InstancedPoolRef | null;
   projectileSize: number;
-  /** The R3F clock's elapsed time: the arc channel's jitter clock. */
+  /** R3F clock elapsed time: the arc's jitter clock. */
   time: number;
-  /** Honors `prefers-reduced-motion`: the arc's flicker is frozen to a still line. */
+  /** Reduced motion: the arc's flicker freezes to a still line. */
   reducedMotion: boolean;
 };
 
@@ -947,13 +813,7 @@ export type TrailPose = {
   width: number;
 };
 
-/**
- * Pose for a projectile's trail streak: a capsule stretched along the travel
- * direction whose +Y head sits at the projectile position (the -Y tail trails
- * behind it). Returns null for standing-still projectiles, which have no
- * streak. Reuses the module's scratch vectors, so the pose must be consumed
- * before the next call.
- */
+/** Trail streak pose: +Y head at the projectile, -Y tail behind. Returns null when stationary. Reuses scratch vectors — consume before the next call. */
 export const computeTrailPose = (
   x: number,
   y: number,
@@ -990,12 +850,7 @@ export const computeTrailPose = (
   };
 };
 
-/**
- * Drive one bound projectile's visual from its simulation state: the mesh
- * (or arc head + carried light) pose, the trail streak, and — for chain bolts
- * — the arc channel's legs and end flash. The sim steps the projectile; this
- * only reads its state and writes the view.
- */
+/** Drive one projectile's visual from its simulation state. */
 const driveProjectilePose = (
   state: ProjectileStateData,
   pooled: PooledProjectile,
@@ -1047,11 +902,6 @@ const driveProjectilePose = (
       return;
     }
 
-    // The head propagates along the active leg. The sim re-anchors the
-    // bolt's `start` on the struck enemy on every hop, so a changed `start`
-    // means a new leg must start from the just-struck enemy. (The head's own
-    // jump is not a reliable hop signal — a hop can move the head backwards
-    // along the chain.)
     const headX = state.currentX;
     const headY = state.currentY;
     const headZ = state.currentZ;
@@ -1169,8 +1019,7 @@ export const useInstancedProjectiles = (
     beamEmissiveIntensity = 1.5,
   } = config;
 
-  // The trail is decorative motion; honor `prefers-reduced-motion` and skip
-  // it entirely (no trail pool, no per-frame streak work).
+  // Reduced motion: skip the decorative trail entirely.
   const reducedMotion = useReducedMotion();
 
   const sphereInstancesContent = useMemo(
@@ -1207,9 +1056,8 @@ export const useInstancedProjectiles = (
     [beamEmissiveIntensity, defaultColor]
   );
 
-  // Solid projectiles cast shadows onto the ground/path below them. Beams are
-  // instant light effects (no travel to shadow) and trails are additive glow,
-  // so neither gets castShadow.
+  // Solid projectiles cast shadows; beams (instant light) and trails
+  // (additive glow) do not.
   const { pool: spherePool, InstancedEntity: InstancedSphereInstances } =
     useInstancedEntity({
       limit: maxProjectiles,
@@ -1227,13 +1075,8 @@ export const useInstancedProjectiles = (
       instancesContent: beamInstancesContent,
     });
 
-  // The jagged lightning arcs the chain bolts ride: a fixed pool of paired
-  // fat-line objects (bright core + wide additive glow) whose endpoints are
-  // re-rolled every frame. Each arc owns its small core + glow geometry (they
-  // cannot be shared — a shared geometry renders all arcs identically); the
-  // two LineMaterials are shared. Geometries and materials live until unmount;
-  // idle arcs are hidden (visible=false) so they cost no draw calls and the
-  // pool's shader-program count stays constant.
+  // Arc pool: per-arc geometries (not shared), shared materials; idle arcs
+  // hidden so the pool's shader-program count stays constant.
   const chainArcPool = useMemo(
     () => createChainArcPool(CHAIN_ARC_POOL_SIZE, defaultColor),
     [defaultColor]
@@ -1260,9 +1103,6 @@ export const useInstancedProjectiles = (
     [chainArcPool]
   );
 
-  // One shared rocket body (body + nose + fins merged) for every in-flight
-  // BRL rocket; the material tints each instance with the tower color, like
-  // the other solid projectiles.
   const rocketGeometry = useMemo(() => buildRocketGeometry(), []);
   useEffect(() => () => rocketGeometry.dispose(), [rocketGeometry]);
 
@@ -1314,11 +1154,8 @@ export const useInstancedProjectiles = (
     [defaultColor]
   );
 
-  // The pool is created once at its first limit, so it is always full
-  // capacity: if reduced motion is on at mount, the slots stay reserved and
-  // the `wantTrail` guard keeps them from being acquired (and the instances
-  // stay unrendered) until the preference is switched off — no remount
-  // needed.
+  // The pool is always full capacity; the `wantTrail` guard keeps slots
+  // unacquired under reduced motion — no remount needed when toggled.
   const { pool: trailPool, InstancedEntity: InstancedTrailInstances } =
     useInstancedEntity({
       limit: maxProjectiles,
@@ -1327,22 +1164,15 @@ export const useInstancedProjectiles = (
       instancesContent: trailInstancesContent,
     });
 
-  // The small light each chain bolt carries: a real THREE.PointLight (drei
-  // can't instance lights, so these are plain light objects in a fixed pool —
-  // created once, moved per frame, intensity-toggled on acquire/release). The
-  // fixed size keeps the scene's light count constant, so no shader program
-  // is (re)compiled while bolts come and go.
+  // Fixed-size light pool: the scene's light count stays constant, so no
+  // shader program is recompiled as bolts come and go.
   const chainLightPool = useMemo(
     () => createChainLightPool(CHAIN_LIGHT_POOL_SIZE),
     []
   );
 
-  // The view-side slot binding: projectile entity → the pool slots its visual
-  // occupies. The simulation owns the projectile entities; this map only
-  // mirrors them so each entity's pose can drive its instanced mesh, trail,
-  // carried light, and arc channel. Keyed by the entity handle (not the
-  // projectile id): a run restart re-uses ids, and an id-reusing replacement
-  // must release the predecessor's visual rather than inherit its binding.
+  // Keyed by entity handle (not projectile id): a run restart re-uses ids,
+  // and an id-reusing replacement must release the predecessor's visual.
   const projectilesRef = useRef<Map<Entity, PooledProjectile>>(new Map());
 
   const world = useWorld();
@@ -1367,8 +1197,7 @@ export const useInstancedProjectiles = (
 
   const releaseSlots = useCallback(
     (projectile: PooledProjectile): void => {
-      // Chain bolts no longer occupy an instanced mesh slot (their visual is
-      // the pooled lightning arc), so only the other pool kinds release here.
+      // Chain bolts have no mesh slot; only other pool kinds release here.
       if (projectile.visualPool !== "bolt") {
         pools[projectile.visualPool]?.release(projectile.instanceIndex);
       }
@@ -1388,12 +1217,9 @@ export const useInstancedProjectiles = (
     [chainArcPool, chainLightPool, pools]
   );
 
-  // Bind a newly spawned projectile entity to its visual slots: grab a mesh
-  // slot, a trail slot (spheres and rockets only), and — for chain bolts — the
-  // carried light and the lightning arc. A full pool degrades gracefully (the
-  // entity still flies, just without that visual). The initial pose is set
-  // here so the first rendered frame already shows the projectile at its
-  // launch point.
+  // Bind a new projectile to its visual slots; a full pool degrades
+  // gracefully. The initial pose is set here so the first frame shows the
+  // projectile at its launch point.
   const bindProjectile = useCallback(
     (entity: Entity, state: ProjectileStateData): void => {
       const visualPool = resolveVisualPool(state.projectileType);
@@ -1403,29 +1229,22 @@ export const useInstancedProjectiles = (
       const dz = state.targetZ - state.startZ;
       const length = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-      // Chain bolts have no instanced mesh slot — their body is the pooled
-      // lightning arc (plus the carried light) — so they skip the pool
-      // acquire/release below.
+      // Chain bolts skip the mesh pool (their body is the arc + light).
       const pool = visualPool === "bolt" ? null : pools[visualPool];
       const index = pool ? pool.acquire() : -1;
 
-      // The single/AoE spheres and the BRL rockets get a pooled trail slot; a
-      // full trail pool (or reduced motion) degrades gracefully to the plain
-      // body. Chain bolts get no streak — their jagged, flickering arc is the
-      // motion.
+      // Spheres and rockets get a trail slot; bolts get none (the arc is the
+      // motion).
       const wantTrail =
         (visualPool === "sphere" || visualPool === "rocket") && !reducedMotion;
       const trailPool = wantTrail ? pools.trail : null;
       const trailIndex = trailPool ? trailPool.acquire() : -1;
 
-      // A chain bolt grabs its carried light slot; a full light pool (rare —
-      // only under a heavy chain volley) degrades gracefully to an unlit bolt.
+      // A full light pool degrades to an unlit bolt.
       const lightIndex =
         visualPool === "bolt" ? chainLightPool.acquire(color) : -1;
 
-      // …and its lightning arc: the visible bolt. A full arc pool (only under
-      // a very heavy chain volley) degrades gracefully to a headless bolt —
-      // it still flies, homes, and hits, just without the visible channel.
+      // A full arc pool degrades to a headless bolt (still flies and hits).
       const arcIndex = visualPool === "bolt" ? chainArcPool.acquire(color) : -1;
 
       const pooledProjectile: PooledProjectile = {
@@ -1454,9 +1273,7 @@ export const useInstancedProjectiles = (
 
         pool?.setTransform(index, tempPosition, tempQuaternion, tempScale);
       } else if (visualPool === "bolt") {
-        // The arc channel starts as a single leg from the muzzle; the head is
-        // the bolt itself, and each struck enemy extends the chain by one
-        // more leg (the channel visibly propagates enemy to enemy).
+        // The arc starts as a single leg from the muzzle.
         if (arcIndex >= 0) {
           const item = chainArcPool.items[arcIndex];
           const leg = item.legs[0];
@@ -1468,10 +1285,8 @@ export const useInstancedProjectiles = (
           leg.endZ = state.startZ;
           item.legCount = 1;
           item.legIndex = 0;
-          // Write the new bolt's pose into the arc's geometry in the bind
-          // frame: a reused slot otherwise still holds the previous bolt's
-          // legs and `instanceCount`, so the first rendered frame would draw
-          // the old channel (ghost legs) until the next sync overwrote it.
+          // Write the pose in the bind frame: a reused slot would otherwise
+          // draw the previous bolt's legs (ghost legs).
           const written = writeArcSegments(
             item,
             state.startX,
@@ -1508,7 +1323,7 @@ export const useInstancedProjectiles = (
           tempDirection
         );
       } else if (visualPool === "rocket") {
-        // Point the nose at the launch velocity (strongly upward at first).
+        // Point the nose at the launch velocity.
         const speed0 = Math.hypot(
           state.velocityX,
           state.velocityY,
@@ -1565,20 +1380,13 @@ export const useInstancedProjectiles = (
     ]
   );
 
-  // Sync the view to the projectile entities: release the slots of entities
-  // the simulation removed, bind the entities that are new, and drive every
-  // bound projectile's pose from its simulation state. The sim steps
-  // projectiles in the pipeline; this hook only reads their state, so a
-  // projectile that is already gone by the time the view runs simply never
-  // gets bound.
+  // Sync: release removed entities' slots, bind new ones, drive poses.
   const syncProjectiles = useCallback(
     (time: number): void => {
       const projectiles = projectilesRef.current;
 
-      // Collect the live entities first, then sweep the bindings the world no
-      // longer holds BEFORE binding the new ones: a projectile that spawned
-      // into a slot an expired projectile just vacated (a full pool) must be
-      // able to acquire that freed slot in this same sync.
+      // Sweep expired bindings before binding new ones so a freed slot can
+      // be acquired in this same sync.
       const liveEntities = new Set<Entity>();
       world.query(projectileQuery).readEach((_, entity) => {
         liveEntities.add(entity);

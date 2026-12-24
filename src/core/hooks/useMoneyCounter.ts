@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Tween duration: ~250ms, matching the request. Short enough to feel instant,
- * long enough that a big swing (a wave of kills) visibly rolls up instead of
- * snapping.
+ * Tween duration in ms; short enough to feel instant, long enough that a big
+ * swing visibly rolls up.
  */
 export const MONEY_TWEEN_DURATION_MS = 250;
 
@@ -11,16 +10,8 @@ const prefersReducedMotion = (): boolean =>
   window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
 
 /**
- * Eases an integer (the money counter) toward `target` over
- * `MONEY_TWEEN_DURATION_MS` with an ease-out curve. Pure DOM work: one rAF
- * loop mutating a local state value, no 3D cost.
- *
- * - Interrupted mid-flight, a new target retargets from the value currently
- *   on screen, so rapid gains (several kills in a row) blend instead of
- *   jumping.
- * - Tiny deltas (a few coins) take the fast path: they arrive in a single
- *   step instead of spending a full 250ms tween on ~3 units.
- * - Under `prefers-reduced-motion` the value snaps instantly.
+ * Eases the money counter toward `target` (ease-out, ~250ms). Retargets from
+ * the on-screen value when interrupted; tiny deltas and reduced motion snap.
  */
 export const useMoneyCounter = (target: number): number => {
   const [displayed, setDisplayed] = useState(target);
@@ -40,8 +31,7 @@ export const useMoneyCounter = (target: number): number => {
       return;
     }
 
-    // Fast path: a delta smaller than this renders in one frame's step
-    // anyway, so tweening it would just stretch nothing.
+    // Fast path: a delta this small renders in one frame's step anyway.
     if (Math.abs(to - from) < 4) {
       displayedRef.current = to;
       setDisplayed(to);

@@ -12,8 +12,7 @@ const GRID = 20;
 const TILE = 1;
 const RADIUS = getPlanetRadius(GRID, TILE);
 
-// One canyon per cell in a 4×4 block: grid cells 8–11 on both axes, so
-// the world bbox is x/z ∈ [-1.5, 2.5] (the cells straddle the field center).
+// One canyon per cell in a 4×4 block.
 const CANYONS = Array.from({ length: 16 }, (_, i) => {
   const gridX = 8 + (i % 4);
   const gridZ = 8 + Math.floor(i / 4);
@@ -32,14 +31,11 @@ const tileBBox = (gridX: number, gridZ: number): CanyonWorldBBox => ({
   maxZ: tileToWorldCoordinate(gridZ, GRID, TILE) + TILE / 2,
 });
 
-// A pointer ray aimed straight down at the flat-field point (the usual
-// board view: camera on the axis above the board, ray nearly vertical).
+// A pointer ray aimed straight down at the flat-field point.
 const verticalRay = (flatX: number, flatZ: number): Ray =>
   new Ray(new Vector3(flatX, 100, flatZ), new Vector3(0, -1, 0));
 
-// A camera above the board, aimed at `target` on the board plane — an
-// oblique ray, the case where the bowl hit and the board hit project to
-// different flat-field coordinates.
+// A camera above the board, aimed at `target` — an oblique ray.
 const obliqueRay = (
   origin: [number, number, number],
   target: [number, number, number]
@@ -134,7 +130,7 @@ describe("resolveBoardPickCell", () => {
   });
 
   it("keeps the surface cell for a vertical ray just outside the canyon rectangle", () => {
-    // world z = 2.6 is in tile z 12, one tile past the canyon's edge (z 11)
+    // world z = 2.6 is in tile z 12, one tile past the canyon's edge.
     const cell = resolveBoardPickCell(
       verticalRay(0, 2.6),
       RADIUS,
@@ -146,9 +142,8 @@ describe("resolveBoardPickCell", () => {
   });
 
   it("resolves an oblique ray over the canyon to the bowl cell", () => {
-    // Camera above the board, aimed into the canyon. The board sphere's hit
-    // projects to cell (10, 10), but the bowl hit — the point under the
-    // cursor on the basin floor — lands in cell (10, 11).
+    // The board sphere's hit projects to cell (10, 10), but the bowl hit lands
+    // in cell (10, 11).
     const cell = resolveBoardPickCell(
       obliqueRay([0, 300, -100], [0, 0.2, 0.5]),
       RADIUS,
@@ -168,10 +163,7 @@ describe("resolveBoardPickCell", () => {
   });
 
   it("keeps the surface cell when the surface hit is outside the canyon rectangle", () => {
-    // An oblique ray aimed just up (north) of the canyon: the bowl hit lands
-    // inside the rectangle (cell (10, 8)), but the surface hit is outside it
-    // — the cursor is over the land rim, where the bowl is not visible. The
-    // surface cell (10, 7) wins.
+    // The surface cell (10, 7) wins.
     const cell = resolveBoardPickCell(
       obliqueRay([0, 300, -100], [0, 0.2, -2.5]),
       RADIUS,
@@ -183,9 +175,7 @@ describe("resolveBoardPickCell", () => {
   });
 
   it("keeps the surface cell when the bowl hit lands outside the canyon rectangle", () => {
-    // A single-cell canyon at (10, 10). An oblique ray aimed near its south
-    // rim: the bowl hit projects past the rectangle (cell (10, 12) — under
-    // the terrain there), so the visible surface point's cell (10, 11) wins.
+    // The bowl hit projects past the rectangle, so the surface cell wins.
     const bbox = tileBBox(10, 10);
     const ray = obliqueRay([0, 500, -150], [0, 0.2, 1.9]);
     const cell = resolveBoardPickCell(ray, RADIUS, GRID, TILE, bbox);

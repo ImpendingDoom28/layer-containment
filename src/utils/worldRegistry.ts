@@ -1,42 +1,23 @@
 import type { World } from "koota";
 
 /**
- * Generic per-world record registry (object pooling): one record per key is
- * created on first appearance and re-copied in place on every refresh, so
- * hot per-frame consumers (tower targeting, projectile homing) allocate
- * nothing in steady state.
- *
- * One registry per `World` (held in a `WeakMap` so a destroyed world's
- * registry is garbage-collected with it): refreshing a world only mutates
- * that world's registry, so two worlds sharing keys cannot clobber each
- * other (e.g. `world` / `testWorld`).
- *
- * Callers only supply the shape: which query to refresh from, how to extract
- * the key from a row, how to create a record, and how to re-copy it. Records
- * hold live references, not frozen snapshots — consume them within a single
- * system pass.
+ * Per-world record registry (object pooling): records are re-copied in place
+ * so hot consumers allocate nothing in steady state. One registry per `World`
+ * (WeakMap). Records hold live references — consume within a single pass.
  */
 export const createWorldRegistry = <Key, Entry, Row>(options: {
-  /** Query to refresh the registry from; its `readEach` row is `Row`. */
+  /** Query to refresh from. */
   query: (world: World) => { readEach: (fn: (row: Row) => void) => void };
-  /** Stable key identifying a record across refreshes (e.g. entity id). */
+  /** Stable key (e.g. entity id). */
   key: (row: Row) => Key;
-  /** Builds a record from a row (called once per key, on first appearance). */
+  /** Called once per key, on first appearance. */
   create: (row: Row) => Entry;
-  /** Re-copies a record from a row in place (called on every refresh). */
+  /** Re-copies a record in place on every refresh. */
   update: (entry: Entry, row: Row) => void;
 }): {
-  /**
-   * Rebuilds the world's registry from the query: records for new keys are
-   * created, existing ones are re-copied in place, and gone keys are deleted.
-   * Returns the registry; consume it within your own system pass.
-   */
+  /** Rebuilds the registry; consume within your own system pass. */
   refresh: (world: World) => Map<Key, Entry>;
-  /**
-   * Refreshes and returns the records (optionally filtered) in a list that is
-   * reused across calls, so the steady state allocates no list. Consume the
-   * list within your own system pass.
-   */
+  /** Returns records in a reused list (no steady-state allocation). */
   collect: (world: World, filter?: (entry: Entry) => boolean) => Entry[];
 } => {
   const registries = new WeakMap<World, Map<Key, Entry>>();

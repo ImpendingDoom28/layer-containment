@@ -7,64 +7,39 @@ import type { SimClock } from "./simClock";
 
 export type SimulationFrame = {
   deltaSeconds: number;
-  /**
-   * The session's own simulation clock. Normally identical to the scene's
-   * (view) clock; under the e2e fast-forward (`SIM_SPEED` > 1) it advances
-   * faster than wall time so simulation-time-bound tests finish quickly.
-   */
+  /** Under the e2e fast-forward (`SIM_SPEED` > 1) this advances faster than wall time. */
   simulationTimeSeconds: number;
-  /**
-   * The scene's view (wall) clock, in seconds — for gates whose timestamps
-   * are stamped on the view clock rather than the simulation clock. The
-   * comet reveal's `revealedAt` (see `CometStrikeFX`) is the one such value:
-   * under fast-forward the simulation clock outruns it, so the wave-1
-   * "reveal has settled" gate must compare against the view clock or it
-   * would open while the comet is still in flight. Absent means the two
-   * clocks coincide (production), so callers fall back to
-   * `simulationTimeSeconds`.
-   */
+  /** For gates stamped on the view clock (e.g. the comet's `revealedAt`), which
+   *  under fast-forward outruns the simulation clock. Absent in production
+   *  (the clocks coincide) — callers fall back to `simulationTimeSeconds`. */
   viewTimeSeconds?: number;
   canResolveGameplay: boolean;
 };
 
 export type GameSession = {
-  /**
-   * The session's own simulation clock (pure TS): the sim owns its time and
-   * is never scheduled by React's frame loop. `GameSessionSystem` drives it
-   * from the R3F frame loop and the background-tick worker drives it directly
-   * when the tab is hidden; DOM consumers (the HUD boss bar) read `clock.now`.
-   */
+  /** The sim owns its time; driven by GameSessionSystem, or by the background
+   *  worker when the tab is hidden. */
   clock: SimClock;
-  /**
-   * Starts a run on the given level. Resolves `true` only when the run was
-   * actually applied (level loaded, base spawned); `false` when the load was
-   * invalidated mid-flight (session disposed, or superseded by a newer start)
-   * so callers can skip run-specific follow-up such as re-spawning the base
-   * with custom health.
-   */
+  /** Resolves `false` when the load was invalidated mid-flight (disposed or
+   *  superseded), so callers skip run-specific follow-up. */
   startRun: (levelId: AnyPlayableLevelId) => Promise<boolean>;
-  /** Restarts the current run. Resolves `false` when there is no run to
-   *  restart or the start was invalidated mid-flight. */
+  /** Resolves `false` when there is no run to restart or it was invalidated. */
   restartRun: () => Promise<boolean>;
   endRun: () => void;
   tick: (frame: SimulationFrame) => void;
   startWave: () => void;
   getRemainingEnemiesInWave: () => number;
-  /** True while a run start (including its level load) is in flight. */
   isRunStarting: boolean;
-  /** Invalidates every in-flight run start. */
   dispose: () => void;
 };
 
 export type GameSessionController = GameSession & {
   /** The render layer registers each turret's model node so the sim can mirror
-   *  the logical aim onto it and read the muzzle from its world matrix. */
+   *  the logical aim onto it. */
   registerTurretNode: (towerId: number, node: Object3D | null) => void;
-  /** True while the tower has a live target (the sim is driving its turret
-   *  node's yaw), so idle-animation passes leave the yaw alone. */
+  /** True while the sim is driving the turret's yaw. */
   hasTowerTarget: (towerId: number) => boolean;
-  /** Marks a tower while its placement drop is still in flight (the sim keeps
-   *  it from firing mid-deploy); `deploying` false clears it when settled. */
+  /** While deploying, the sim keeps the tower from firing mid-deploy. */
   markTowerDeploying: (towerId: number, deploying: boolean) => void;
 };
 

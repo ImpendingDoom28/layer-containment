@@ -39,9 +39,8 @@ const frame = {
 
 const config = { hitThreshold: 20, beamDuration: 0.15 };
 
-// The projectile system reads the level's static data (the planet radius,
-// the path waypoints) from the `IsLevel` entity. A zero-sized level maps
-// every flat point to the same pole, which is all these tests need.
+// A zero-sized level maps every flat point to the same pole, which is all these
+// tests need.
 const spawnLevel = (targetWorld = world) => {
   levelActions(targetWorld).spawnLevelEntity({
     run: 1,
@@ -106,9 +105,7 @@ describe("runProjectiles receipts", () => {
       aoeRadius: 2,
     });
 
-    // The rocket's ballistic arc takes ~1.24s of flight time (0.35 + the
-    // distance's lobe, scaled by the reference speed); step enough frames to
-    // land it.
+    // The ballistic arc takes ~1.24s; step enough frames to land it.
     for (let i = 0; i < 120; i += 1) {
       runProjectiles(world, frame, config);
     }
@@ -182,9 +179,7 @@ describe("runProjectiles receipts", () => {
   });
 
   it("raises the receipts on the passed world, not the singleton", () => {
-    // A session can run on an alternate world (e.g. `testWorld` in tests),
-    // and the sink drains that world's receipts — so the system must spawn
-    // them on the world it was given.
+    // The system must spawn the receipts on the world it was given.
     enemyActions(testWorld).spawnEnemy(baseEnemy(1, 2, 1));
     projectileActions(testWorld).spawnProjectile({
       id: 1,
@@ -205,8 +200,7 @@ describe("runProjectiles receipts", () => {
       aoeRadius: 2,
     });
 
-    // The rocket's ballistic arc takes ~1.24s of flight time; step enough
-    // frames to land it.
+    // The ballistic arc takes ~1.24s.
     for (let i = 0; i < 120; i += 1) {
       runProjectiles(testWorld, frame, config);
     }

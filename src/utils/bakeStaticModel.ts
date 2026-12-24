@@ -8,18 +8,30 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// Merging is the expensive part, so the result is cached per source node.
-// useGLTF hands the same cached node to every instance of a model, so each
-// instance receives a cheap clone that shares the merged geometry instead of
-// re-merging. Keyed by the source node (WeakMap) so the entry is released
-// automatically when the parsed GLTF is collected.
-const bakedCache = new WeakMap<Object3D, Object3D>();
+// A `LOD`'s levels must not be merged across each other (the merge would weld
+// the full-detail and the decimated levels into one buffer and collapse the
+// LOD into a single mesh), and its full-detail level is already baked by
+// `buildLodTemplate` — so an `LOD` source is returned as a plain clone.
+const isLod = (object: Object3D): boolean =>
+  (object as Partial<{ isLOD: boolean }>).isLOD === true;
 
-// Merges a group of same-material geometries into one. All members must
-// otherwise share an attribute set: if any is non-indexed, convert them all,
-// and zero-fill any attribute a member lacks (a missing attribute samples as
-// (0, 0) in the shader anyway, so this is visually inert and only needed so
-// mergeGeometries does not bail out).
+// Merging is the expensive part, so the result is cached per source node *and
+// exclusion policy*: useGLTF hands the same cached node to every instance of a
+// model, so each instance receives a cheap clone that shares the merged
+// geometry instead of re-merging. The bake depends on `exclude` (which meshes
+// stay untouched), so the policy is part of the key — a caller that excludes a
+// node's runtime-critical pivots must not receive the first caller's
+// fully-merged result for the same node, and vice versa. Keyed by the source
+// node, then by the predicate (both WeakMaps) so entries are released when the
+// parsed GLTF or the predicate is collected. The predicates are module-level
+// stable functions, so every caller of one policy shares the entry.
+const bakedCache = new WeakMap<
+  Object3D,
+  WeakMap<(object: Object3D) => boolean, Object3D>
+>();
+
+// Zero-filling a missing attribute is visually inert and only needed so
+// mergeGeometries does not bail out.
 const mergeGroup = (geometries: BufferGeometry[]): BufferGeometry | null => {
   if (geometries.some((geometry) => geometry.index === null)) {
     for (let i = 0; i < geometries.length; i++) {
@@ -55,31 +67,24 @@ const mergeGroup = (geometries: BufferGeometry[]): BufferGeometry | null => {
 };
 
 /**
- * Bakes a model's static meshes so that every mesh sharing a material collapses
- * into a single merged mesh, cutting the per-instance draw calls. The original
- * named nodes are kept (the walk rig and other lookups still resolve by name);
- * only the leaf meshes within a same-material group are replaced. A merged mesh
- * is a direct child of the root with an identity transform, its vertices baked
- * into the root's local space. Original geometries and materials are shared and
- * never disposed — only the throwaway per-member clones used to build the merge
- * are. Repeated calls for the same source node are a cheap clone of the cached
- * result. `exclude` reports a mesh to leave entirely untouched (e.g. the leg
- * pivots the walk rig animates).
+ * Named nodes are kept; only leaf meshes within a group are replaced. Original
+ * geometries/materials are shared and never disposed. `exclude` leaves a mesh
+ * untouched (e.g. the animated leg pivots).
  */
 export const bakeStaticModel = (
   source: Object3D,
   exclude: (object: Object3D) => boolean
 ): Object3D => {
-  const cached = bakedCache.get(source);
+  if (isLod(source)) return source.clone(true);
+
+  const cached = bakedCache.get(source)?.get(exclude);
   if (cached !== undefined) return cached.clone(true);
 
   const baked = source.clone(true);
   baked.updateWorldMatrix(true, true);
   const rootInv = new Matrix4().copy(baked.matrixWorld).invert();
 
-  // Group mergeable meshes by material identity and record, for each, the
-  // transform that bakes it into the root's local space. All world matrices are
-  // read before any mutation, so removing/reparenting meshes later is safe.
+  // All world matrices are read before any mutation.
   const groups = new Map<Material, Mesh[]>();
   const rootSpace = new Map<Mesh, Matrix4>();
   baked.traverse((object) => {
@@ -125,6 +130,18 @@ export const bakeStaticModel = (
     baked.add(mergedMesh);
   }
 
-  bakedCache.set(source, baked);
+  let byPolicy = bakedCache.get(source);
+  if (!byPolicy) {
+    byPolicy = new WeakMap();
+    bakedCache.set(source, byPolicy);
+  }
+  byPolicy.set(exclude, baked);
   return baked.clone(true);
 };
+
+// A stable no-exclusion predicate for the callers that bake everything (the
+// static buildings and the player base). The bake cache is keyed by the
+// predicate's identity, so passing a fresh `() => false` inline would miss the
+// entry on every preparation and re-run the merge; a module-level reference
+// keeps equivalent calls sharing their cache entry.
+export const NEVER_EXCLUDE = (): boolean => false;

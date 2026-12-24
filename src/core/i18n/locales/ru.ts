@@ -126,7 +126,6 @@ const ruValues = {
   },
   towerShop: {
     title: "Магазин башен",
-    cancelSelection: "Отменить выбор",
   },
   gameStats: {
     wave: "Волна",

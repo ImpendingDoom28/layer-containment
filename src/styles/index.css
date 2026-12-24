@@ -96,6 +96,12 @@
   --editor-default-building: #8b7355;
 
   --z-overlay: 50;
+  /* The tower shop sits one step above the generic HUD overlay so the tower
+   * info panel (which slides out from behind it) can read over the other HUD
+   * elements while still staying below the shop itself. */
+  --z-tower-shop: 52;
+  /* The tower info panel: above the generic HUD overlay, below the shop. */
+  --z-info-panel: 51;
   --z-toast: 60;
   --z-modal: 100;
 }
@@ -184,6 +190,53 @@
   }
 }
 
+/* The tower info panel emerges from behind the tower shop and then scales
+ * toward the viewer, like a block building into a chain / a fish scale: the
+ * panel first slides out from under the shop's right edge (hidden-x travel),
+ * then — only after that travel finishes — grows from a smaller scale so it
+ * reads as coming closer to the user. The two phases run on nested elements
+ * (outer: move, inner: scale) so their transforms never fight over one
+ * property; the component listens for animationend on each. */
+@keyframes ui-info-panel-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ui-info-panel-scale-in {
+  from {
+    transform: scale(0.86);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes ui-info-panel-slide-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)));
+  }
+}
+
+@keyframes ui-info-panel-scale-out {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(0.86);
+  }
+}
+
 @utility ui-panel-slide-in {
   animation: ui-panel-slide-in var(--ui-panel-slide-duration, 250ms)
     var(--ui-panel-slide-easing, ease-out) var(--ui-panel-slide-delay, 0ms) both;
@@ -194,6 +247,37 @@
     var(--ui-panel-slide-easing, ease-in) var(--ui-panel-slide-delay, 0ms) both;
 }
 
+/* Phase 1 (move): the outer wrapper travels out from behind the shop, flat. */
+@utility ui-info-panel-slide-in {
+  animation: ui-info-panel-slide-in var(--ui-panel-slide-in-duration, 260ms)
+    var(--ui-panel-slide-in-easing, ease-out) 0ms both;
+}
+
+/* Phase 2 (approach): the inner wrapper grows, starting only after the move
+ * finished, so the two motions never overlap. transform-origin stays left
+ * center so the growth reads as the panel pushing toward the viewer from the
+ * shop's edge. */
+@utility ui-info-panel-scale-in {
+  animation: ui-info-panel-scale-in var(--ui-panel-scale-duration, 220ms)
+    var(--ui-panel-scale-easing, ease-out) var(--ui-panel-slide-in-duration, 260ms)
+    both;
+  transform-origin: left center;
+}
+
+/* Exit: phase 1 shrinks the panel back (inner), phase 2 slides it away behind
+ * the shop (outer), each starting after the previous finished. */
+@utility ui-info-panel-scale-out {
+  animation: ui-info-panel-scale-out var(--ui-panel-scale-duration, 160ms)
+    var(--ui-panel-scale-easing, ease-in) 0ms both;
+  transform-origin: left center;
+}
+
+@utility ui-info-panel-slide-out {
+  animation: ui-info-panel-slide-out var(--ui-panel-slide-out-duration, 200ms)
+    var(--ui-panel-slide-out-easing, ease-in) var(--ui-panel-scale-duration, 160ms)
+    both;
+}
+
 @utility ui-panel-slide-left {
   --ui-panel-slide-from-x: -2.5rem;
 }
@@ -202,10 +286,7 @@
   --ui-panel-slide-from-x: 2.5rem;
 }
 
-/*
- * Loading screen text: slides in from the left and out to the right,
- * passing through the corner it lives in.
- */
+/* Loading screen text: slides in from the left and out to the right. */
 @keyframes ui-loading-slide-in {
   from {
     opacity: 0;
@@ -238,10 +319,7 @@
     ease-in both;
 }
 
-/*
- * Indeterminate loading bar (the SYSTEMS ONLINE badge line, animated):
- * a sweep grows from the left, then the trailing edge drains to the right.
- */
+/* Indeterminate loading bar: a sweep grows from the left, then drains right. */
 @keyframes ui-loading-bar-sweep {
   0% {
     transform: translateX(-100%);
@@ -271,17 +349,9 @@
   }
 }
 
-/*
- * 3D tilt for menu panels: the canvas-side edge recedes into the scene,
- * so menus read as angled surfaces standing over the canvas instead of
- * flat overlays. Left-anchored menus tilt away from the left edge,
- * right-anchored ones from the right edge. The shadow utilities are
- * separate so transparent panels (e.g. the main menu) can tilt without
- * casting a shadow over an invisible surface.
- *
- * The .ui-menu-parallax-on rules below add a subtle mouse parallax and a
- * canvas-side edge lift, gated by a root class set by useMenuParallax.
- */
+/* 3D tilt for menu panels: the canvas-side edge recedes into the scene. The
+ * shadow utilities are separate so transparent panels can tilt without
+ * casting a shadow over an invisible surface. */
 @utility ui-menu-tilt {
   transform-style: preserve-3d;
   will-change: transform;
@@ -348,14 +418,27 @@
     animation: none;
   }
 
-  /* Show the boss banner statically (no slide/scale) for its full life; the
-     component unmounts it after the duration, so it still disappears. */
+  /* Show the boss banner statically; the component unmounts it after. */
   .animate-boss-wave-banner {
     animation: none;
   }
 
-  /* The money flash is a motion effect: under reduced motion the number
-     still updates (the hook snaps) but the money's color does not change. */
+  /* The info panel appears/disappears instantly; the component unmounts it
+   * via its exit timeout fallback. Disabling the animation also drops its
+   * opacity change, so the exit state sets opacity 0 explicitly — otherwise
+   * the panel stays fully visible until the unmount timeout fires. */
+  .ui-info-panel-slide-in,
+  .ui-info-panel-scale-in,
+  .ui-info-panel-slide-out,
+  .ui-info-panel-scale-out {
+    animation: none;
+  }
+
+  .ui-info-panel-slide-out {
+    opacity: 0;
+  }
+
+  /* The money flash is a motion effect: the number still updates. */
   .money-flash.is-flashing {
     animation: none;
   }
@@ -366,15 +449,8 @@
   }
 }
 
-/*
- * Mobile: menu panels are full-width below the `md` breakpoint, so the 3D
- * tilt has no canvas to lean toward — it only skews the surface and visually
- * pins the content to the hinged (left) edge. Without the transform the
- * full-width panel reads as centered: equal padding on both sides and a flat,
- * symmetric surface. Text alignment stays as-is; only the panel's position
- * changes. `!important` beats the parallax transforms above (the origin
- * utilities become moot without a transform).
- */
+/* Mobile: menu panels are full-width below the `md` breakpoint, so the 3D
+ * tilt has no canvas to lean toward. `!important` beats the parallax above. */
 @media (max-width: 767px) {
   .ui-menu-tilt {
     transform: none !important;
@@ -396,18 +472,14 @@
  */
 
 @theme {
-  /* Denied-action feedback: shake the tower shop row. Tailwind v4 reads
-     animations from CSS (not tailwind.config.js), so the keyframes live here. */
+  /* Tailwind v4 reads animations from CSS (not tailwind.config.js). */
   --animate-hud-denied-shake: hud-denied-shake 0.22s ease-out;
 
-  /* Boss-wave announcement: a one-shot "BOSS WAVE" flash that eases in,
-     holds, then fades out. Runs once per boss wave (the element remounts via
-     a key); the component unmounts it after the animation completes. */
+  /* Boss-wave announcement: a one-shot flash. Runs once per boss wave. */
   --animate-boss-wave-banner: boss-wave-banner 2.6s ease-out forwards;
 
-  /* Toast pill entrance: a short fade + slide up. The positioning (and the
-     mobile centering) lives on a wrapper, so this transform never clobbers
-     the pill's own layout. See UIPillToast. */
+  /* Toast pill entrance: the positioning lives on a wrapper, so this
+     transform never clobbers the pill's own layout. See UIPillToast. */
   --animate-ui-pill-toast: ui-pill-toast 0.25s ease-out;
 
   @keyframes ui-pill-toast {
@@ -460,12 +532,7 @@
   }
 }
 
-/*
- * Base-damage feedback: the red-tinted half of the base-damage camera punch
- * (see HUDBaseDamageFlash). A screen-edge vignette — the center of the field
- * stays readable while the edges bleed red. The component spikes its
- * opacity; the gradient shape is static.
- */
+/* Base-damage vignette (see HUDBaseDamageFlash): the edges bleed red. */
 .base-damage-flash {
   background: radial-gradient(
     ellipse at center,
@@ -474,18 +541,9 @@
   );
 }
 
-/*
- * Money flash (see HUDMoneyCard): the money's own color (icon + number,
- * both green-400) briefly changes on every change — gold when money
- * increases, red when it is spent — and eases back over 600 ms. The color
- * change is a `filter` on the money wrapper (hue-rotate + saturate +
- * brightness) solved to map the single source green (74, 222, 128) onto the
- * target color, so the digits and the pre-rasterized icon both recolor
- * together and anti-aliased glyph edges land on darker tones of the target
- * color; at rest there is no filter. The wrapper carries `data-money-flash`
- * (which color) and `is-flashing` (the running animation). Pure DOM — no 3D
- * cost.
- */
+/* Money flash (see HUDMoneyCard): the money's color briefly changes via a
+ * `filter` on the wrapper. The wrapper carries `data-money-flash` (which color)
+ * and `is-flashing` (the running animation). */
 .money-flash[data-money-flash="increase"].is-flashing {
   animation: money-flash-gold 600ms ease-out;
 }

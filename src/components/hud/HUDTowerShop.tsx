@@ -1,7 +1,6 @@
-import { FC, useMemo } from "react";
+import { FC, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Icon } from "../ui/Icon";
 import { UIButton } from "@/components/ui/buttons/UIButton";
 import { useIsMobile } from "../../core/hooks/useIsMobile";
 import {
@@ -11,13 +10,7 @@ import {
   useGameStore,
 } from "../../core/stores/useGameStore";
 import { HUDWrapper } from "./HUDWrapper";
-import {
-  UICard,
-  UICardAction,
-  UICardContent,
-  UICardHeader,
-  UICardTitle,
-} from "../ui/UICard";
+import { UICard, UICardContent, UICardHeader, UICardTitle } from "../ui/UICard";
 import { UITypography } from "../ui/UITypography";
 import { UIMoney } from "../ui/UIMoney";
 import { cn } from "@/components/ui/lib/twUtils";
@@ -34,6 +27,7 @@ import {
   useSettingsStore,
 } from "../../core/stores/useSettingsStore";
 import { TowerModelPreview } from "./TowerModelPreview";
+import { HUDTowerInfoPanel } from "./HUDTowerInfoPanel";
 
 const TOWER_SELECT_BINDING_KEYS: KeybindingKey[] = [
   "selectTower1",
@@ -48,14 +42,14 @@ type HUDTowerShopProps = {
   money: number;
 };
 
-// The 3D preview box: a small rounded square the model is fitted into, shared
-// by the desktop grid and the mobile bottom bar (smaller there).
+// The 3D preview box, shared by the desktop grid and the mobile bottom bar.
 const PREVIEW_BOX_CLASSES =
   "relative shrink-0 overflow-hidden rounded-lg bg-black/40";
 
 export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
+  const shopRef = useRef<HTMLDivElement>(null);
   const setSelectedTowerType = useGameStore(
     setSelectedTowerTypeToPlaceSelector
   );
@@ -66,9 +60,8 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
     return Object.values(towerTypes ?? {}).sort((a, b) => a.cost - b.cost);
   }, [towerTypes]);
 
-  // The hotkey badge for each shop row: the binding of the slot the row maps
-  // to (shop order, ascending cost), resolved through the same helper the
-  // keyboard system uses so badge and hotkey never disagree.
+  // Resolved through the same helper the keyboard system uses so badge and
+  // hotkey never disagree.
   const hotkeySlotByTowerId = useMemo(() => {
     const slots = getTowerShopSlots(towerTypes);
     return new Map(
@@ -80,9 +73,7 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
     setSelectedTowerType(null);
   };
 
-  // The tower's 3D model in a small rounded box, with a bottom-to-top
-  // black→transparent gradient over it so the price, pinned at the box's
-  // bottom, stays readable against any model.
+  // The gradient over the model keeps the pinned price readable.
   const renderPreview = (tower: (typeof towerTypesValues)[number]) => (
     <div
       className={cn(PREVIEW_BOX_CLASSES, isMobile ? "h-14 w-14" : "h-20 w-20")}
@@ -103,8 +94,8 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   const renderTowerButton = (tower: (typeof towerTypesValues)[number]) => {
     const canAfford = money >= tower.cost;
     const isSelected = selectedTowerType === tower.id;
-    // The selected row stays clickable even when unaffordable, so its hotkey
-    // toggle (deselect) is never blocked by a funds drop after a purchase.
+    // The selected row stays clickable when unaffordable so its hotkey
+    // toggle (deselect) is never blocked by a funds drop.
     const isDisabled = !canAfford && !isSelected;
     const deniedData = canAfford
       ? undefined
@@ -178,58 +169,47 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
     );
   };
 
-  const selectedCancel = selectedTowerType && (
-    <UIButton
-      data-testid="tower-cancel-selection"
-      onClick={onCancelSelection}
-      variant="destructive"
-      aria-label={t("towerShop.cancelSelection")}
-      className={cn(isMobile ? "h-16 w-14 shrink-0" : "h-8")}
-    >
-      {isMobile ? (
-        <Icon name="X" color="destructive" />
-      ) : (
-        t("towerShop.cancelSelection")
-      )}
-    </UIButton>
-  );
-
   if (isMobile) {
     return (
-      <HUDWrapper className="inset-x-0 bottom-0 top-auto p-2">
-        <div
-          data-testid="tower-shop"
-          className="ui-menu-tilt ui-menu-tilt-right flex min-w-0 flex-1 items-end justify-between gap-2"
-        >
-          <div className="scroll-hide flex min-w-0 flex-1 items-end gap-2 overflow-x-auto pb-1">
-            {towerTypesValues.map((tower) => renderTowerButton(tower))}
+      <>
+        <HUDWrapper className="z-(--z-tower-shop) inset-x-0 bottom-0 top-auto p-2">
+          <div
+            data-testid="tower-shop"
+            className="ui-menu-tilt ui-menu-tilt-right flex min-w-0 flex-1 items-end justify-between gap-2"
+          >
+            <div className="scroll-hide flex min-w-0 flex-1 items-end gap-2 overflow-x-auto pb-1">
+              {towerTypesValues.map((tower) => renderTowerButton(tower))}
+            </div>
           </div>
-          {selectedCancel}
-        </div>
-      </HUDWrapper>
+        </HUDWrapper>
+        <HUDTowerInfoPanel shopRef={shopRef} />
+      </>
     );
   }
 
   return (
-    <HUDWrapper className="bottom-2 left-2 right-auto top-auto">
-      <div
-        data-testid="tower-shop"
-        className="ui-menu-tilt ui-menu-tilt-left ui-menu-tilt-shadow-left"
-      >
-        <UICard className="flex flex-col gap-2 p-3">
-          <UICardHeader className="px-0">
-            <UICardTitle>
-              <UITypography variant="h4">{t("towerShop.title")}</UITypography>
-            </UICardTitle>
-            {selectedCancel && <UICardAction>{selectedCancel}</UICardAction>}
-          </UICardHeader>
-          <UICardContent className="gap-2 px-0">
-            <div className="grid grid-cols-3 gap-2">
-              {towerTypesValues.map((tower) => renderTowerButton(tower))}
-            </div>
-          </UICardContent>
-        </UICard>
-      </div>
-    </HUDWrapper>
+    <>
+      <HUDWrapper className="z-(--z-tower-shop) bottom-2 left-2 right-auto top-auto">
+        <div
+          ref={shopRef}
+          data-testid="tower-shop"
+          className="ui-menu-tilt ui-menu-tilt-left ui-menu-tilt-shadow-left"
+        >
+          <UICard className="flex flex-col gap-2 p-3">
+            <UICardHeader className="px-0">
+              <UICardTitle>
+                <UITypography variant="h4">{t("towerShop.title")}</UITypography>
+              </UICardTitle>
+            </UICardHeader>
+            <UICardContent className="gap-2 px-0">
+              <div className="grid grid-cols-3 gap-2">
+                {towerTypesValues.map((tower) => renderTowerButton(tower))}
+              </div>
+            </UICardContent>
+          </UICard>
+        </div>
+      </HUDWrapper>
+      <HUDTowerInfoPanel shopRef={shopRef} />
+    </>
   );
 };

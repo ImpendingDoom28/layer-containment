@@ -23,9 +23,7 @@ import { freezeSubtree } from "../../utils/freezeSubtree";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import type { CanyonConfig } from "../../core/types/game";
 
-// The perimeter cliff wall at the canyon's edge: the visible side of the
-// carved bowl. Exported so the test can assert its geometry without a
-// renderer.
+// Exported so the test can assert its geometry without a renderer.
 export const buildSkirt = (
   bbox: CanyonWorldBBox,
   radius: number
@@ -33,30 +31,19 @@ export const buildSkirt = (
   buildBasinSkirt(bbox, (x, z) => sampleBasinFloorY(x, z, bbox, radius), radius);
 
 /**
- * The carved basin bowl filling the hole cut in the ground sphere (see
- * `Ground`). Two meshes: the **bowl** (a fine grid over the canyon rectangle
- * plus its bank width, every vertex on `sampleBasinFloorY` — the planet
- * surface lowered to a flat bottom inside the canyon and eased back to the
- * surface over the bank) in a dark bedrock color, and the **cliff** (a
- * vertical wall at the perimeter dropping from the floor to the surface) in a
- * lighter rock color so the lit wall contrasts with the dark floor and reads
- * as depth from the shallow game camera. The bowl's sloped bank sits under the
- * neighboring land tiles (which sit flush over it), so the cap's rim and the
- * tiles share no coplanar band and the seam shows no gap and no z-fighting.
+ * The carved basin bowl filling the hole in the ground sphere: a dark **bowl**
+ * and a lighter **cliff** so the lit wall contrasts with the dark floor.
  */
 export type CanyonBasinProps = {
-  /** The canyon cells; defaults to the published level. The editor passes its
-      draft canyons so the bowl follows the level being built. */
+  /** Defaults to the published level; the editor passes its draft canyons. */
   canyons?: CanyonConfig[];
-  /** The board size; defaults to the published level. */
+  /** Defaults to the published level. */
   gridSize?: number;
 };
 
 export const CanyonBasin: FC<CanyonBasinProps> = memo(
   ({ canyons: canyonsProp, gridSize: gridSizeProp }: CanyonBasinProps) => {
-    // The level's statics live on the world's `IsLevel` entity now (the
-    // simulation and the view read the same source); the props still win for
-    // the editor, which passes its draft level.
+    // The props still win for the editor.
     const { gridSize: storeGridSize, canyons: storeCanyons } =
       useLevelStatics();
     const canyons = canyonsProp ?? storeCanyons;

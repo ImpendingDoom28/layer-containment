@@ -8,14 +8,11 @@ import { useGameStore } from "../../../core/stores/useGameStore";
 import { useSettingsStore } from "../../../core/stores/useSettingsStore";
 import { DustBurstFX, DustBurstPrewarm } from "./DustBurstFX";
 
-// IS_REACT_ACT_ENVIRONMENT is not typed on globalThis
+// IS_REACT_ACT_ENVIRONMENT is not typed on globalThis.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The test renderer runs in frameloop "never" mode and never advances the
-// THREE clock, so the test drives raw elapsed time by writing to the scene
-// clock directly before each frame (with the clock unpaused, the simulation
-// time equals the raw time and the time scale is 1).
+// RTTR never advances the THREE clock, so the test writes raw elapsed time directly before each frame.
 let sceneClock: { elapsedTime: number };
 
 const ClockCapture = () => {
@@ -26,9 +23,7 @@ const ClockCapture = () => {
 
 type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
-// The scene graph objects come from RTTR's own three instance (a different
-// module copy than this file's), so `instanceof` against this file's `three`
-// never matches — match by the `.type` string instead.
+// RTTR's three is a different module copy, so `instanceof` never matches — match by `.type` instead.
 type SceneObject = {
   type: string;
   position: { x: number; y: number; z: number };
@@ -85,7 +80,7 @@ const advanceFrame = async (renderer: Renderer, rawTime: number) => {
   });
 };
 
-// The burst group is the only visible group; the prewarm stand-in is hidden.
+// The burst group is the only visible group.
 const findGroup = (renderer: Renderer): SceneObject => {
   const scene = renderer.scene.instance as unknown as SceneObject;
   const found = scene.children.find((c) => c.type === "Group" && c.visible);
@@ -93,10 +88,7 @@ const findGroup = (renderer: Renderer): SceneObject => {
   return found!;
 };
 
-// Scope to the burst group so the prewarm's hidden stand-in meshes (same
-// geometries, same material programs) are never picked up: the settling ring
-// is the group's additive mesh (THREE.AdditiveBlending === 2) and the debris
-// shards are its lit meshes (THREE.NormalBlending === 1).
+// Scoped to the burst group: the ring is additive (blending 2), the shards lit (blending 1).
 const findRing = (renderer: Renderer): SceneObject => {
   const found: SceneObject[] = [];
   findGroup(renderer).traverse?.((o) => {
@@ -143,8 +135,6 @@ describe("DustBurstFX", () => {
       const ring = findRing(renderer);
       const shards = findShards(renderer);
 
-      // Establish the burst's start time, then a frame still inside the delay
-      // (before the drop has impacted): the dust has not started yet.
       await advanceFrame(renderer, 0.05);
       await advanceFrame(renderer, 0.2);
       expect(ring.scale.x).toBeLessThanOrEqual(1e-3);
@@ -162,8 +152,7 @@ describe("DustBurstFX", () => {
       const ring = findRing(renderer);
       const shards = findShards(renderer);
 
-      // Past the delay, partway through the burst: the ring has swollen toward
-      // its radius and the shards are visible and moving out.
+      // Past the delay, partway through the burst.
       await advanceFrame(renderer, 0.05);
       await advanceFrame(renderer, 0.5);
       expect(ring.scale.x).toBeGreaterThan(0.2);
@@ -175,13 +164,11 @@ describe("DustBurstFX", () => {
           Math.hypot(shard.position.x, shard.position.z)
         ).toBeGreaterThan(0);
       }
-      // The ring is rendered additively and faintly (see-through).
+      // The ring is rendered additively and faintly.
       expect(ring.material.blending).toBe(2); // THREE.AdditiveBlending
       expect(ring.material.transparent).toBe(true);
       expect(ring.material.opacity).toBeGreaterThan(0);
       expect(ring.material.opacity).toBeLessThan(0.5);
-      // The debris shards are lit (they pick up the scene lights) and start
-      // opaque (solid chunks of ground), not flat unlit sprites.
       for (const shard of shards) {
         expect(shard.material.type).toBe("MeshStandardMaterial");
         expect(shard.material.opacity).toBe(1);
@@ -199,13 +186,10 @@ describe("DustBurstFX", () => {
 
       const BASE_RADIUS = 0.3; // the default `baseRadius`
       const RING_INNER_FRACTION = 0.92; // matches the shared thin-band ring
-      // The largest shard's bounding radius (the geodesic sphere's radius, 1,
-      // scaled to the shard's max size and grown by the kick).
+      // Largest shard's bounding radius (radius 1 scaled by max size and kick).
       const SHARD_MAX_RADIUS = 0.09 * (0.5 + 0.8) * 1.3;
 
-      // Sample the whole burst (from impact through completion) and verify the
-      // dust never overlaps the model: the ring's inner edge sits on the base
-      // radius and each shard's bounding radius stays outside it.
+      // Sample the whole burst: the dust never overlaps the model.
       const sample = async (rawTime: number) => {
         await advanceFrame(renderer, rawTime);
         if (ring.scale.x > 1e-3) {
@@ -238,7 +222,7 @@ describe("DustBurstFX", () => {
       const shards = findShards(renderer);
 
       await advanceFrame(renderer, 0.05);
-      // Run well past the delay + duration: the burst has fully dissipated.
+      // Run well past the delay + duration.
       await advanceFrame(renderer, 0.05 + DELAY + DURATION + 0.5);
       expect(ring.scale.x).toBeLessThanOrEqual(1e-3);
       expect(ring.material.opacity).toBe(0);
@@ -258,16 +242,14 @@ describe("DustBurstFX", () => {
       },
     });
     try {
-      // Before the delay elapses nothing has completed.
       await advanceFrame(renderer, 0.05);
       await advanceFrame(renderer, 0.2);
       expect(completed).toBe(0);
 
-      // After the delay + duration the burst has finished.
       await advanceFrame(renderer, 0.05 + DELAY + DURATION + 0.2);
       expect(completed).toBe(1);
 
-      // No further completions after it has already fired.
+      // No further completions after it has fired.
       await advanceFrame(renderer, 5);
       expect(completed).toBe(1);
     } finally {
@@ -283,15 +265,12 @@ describe("DustBurstFX", () => {
     );
     try {
       const scene = renderer.scene.instance as unknown as SceneObject;
-      // The stand-in is a hidden group, so nothing is drawn for it — but its
-      // meshes are in the graph for the scene's ShaderReadyGate to compile.
+      // Hidden group: nothing drawn, but its meshes compile via ShaderReadyGate.
       const group = scene.children.find((c) => c.type === "Group");
       expect(group).toBeDefined();
       expect(group!.visible).toBe(false);
 
-      // One additive ring program and one lit shard program, both compiled at
-      // load (the prewarm's job) — the first placement then renders without a
-      // shader-compile stall.
+      // One additive ring and one lit shard program, compiled at load (no first-placement stall).
       let additiveMeshes = 0;
       let litMeshes = 0;
       scene.traverse?.((o) => {

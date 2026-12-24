@@ -1,7 +1,5 @@
 /**
- * CPU profiler for the stress scene while the camera is moving (mouse drag +
- * WASD), to isolate the per-frame cost that only appears during camera motion
- * (i.e. the culling work). Mirrors moving-camera.mjs's input pattern.
+ * CPU profiler for the stress scene while the camera is moving.
  *
  * Usage: node stress/scripts/cpu-profile-moving.mjs [--metal]
  */
@@ -51,9 +49,6 @@ if (!ready) {
 
 console.log(`[cpu-mv] starting camera motion + profiling ${DURATION_S}s...`);
 
-// Start the same continuous camera motion as moving-camera.mjs: the cursor
-// sweeps back and forth within the viewport so every iteration produces real
-// displacement (sustained drag rotation), not repeated moves to the same spot.
 await page.mouse.move(640, 360);
 await page.mouse.down();
 await page.keyboard.down("w");
@@ -62,15 +57,11 @@ const SWEEP_MIN_X = 100;
 const SWEEP_MAX_X = 1180;
 let x = 640;
 let dir = 1;
-// Start the profiler before the motion timer is created, so the DURATION_S
-// window is measured from the first profiled frame instead of losing its
-// opening to the (unsampled) profiler setup.
+// Start the profiler before the motion timer so DURATION_S is measured from the
+// first profiled frame.
 await client.send("Profiler.enable");
 await client.send("Profiler.setSamplingInterval", { interval: 500 });
 await client.send("Profiler.start");
-// Same continuous camera motion as moving-camera.mjs: the cursor sweeps back
-// and forth within the viewport so every iteration produces real displacement
-// (sustained drag rotation), not repeated moves to the same spot.
 const motion = (async () => {
   const start = Date.now();
   while (Date.now() - start < DURATION_S * 1000) {
@@ -87,7 +78,6 @@ const motion = (async () => {
     await page.waitForTimeout(8);
   }
 })();
-// Run the full motion window before stopping the profiler.
 await motion;
 const { profile } = await client.send("Profiler.stop");
 await page.keyboard.up("w");
@@ -102,9 +92,8 @@ console.log(`[cpu-mv] profile written to ${file}`);
 
 const nodes = profile.nodes;
 const byId = new Map(nodes.map((n) => [n.id, n]));
-// `hitCount` is optional per the CDP `ProfileNode` schema; fall back to the
-// node's share of the raw sample stack so a missing count can never turn the
-// totals into NaN.
+// `hitCount` is optional per the CDP `ProfileNode` schema; the sample-stack fallback
+// keeps a missing count from turning the totals into NaN.
 const hitsById = new Map();
 for (const id of profile.samples ?? []) {
   hitsById.set(id, (hitsById.get(id) ?? 0) + 1);

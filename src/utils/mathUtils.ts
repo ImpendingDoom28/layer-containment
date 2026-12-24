@@ -1,12 +1,6 @@
 import type { Enemy } from "../core/types/game";
 
-/**
- * A flat (ground-plane) rectangular obstacle that blocks tower line of
- * sight, e.g. a building or the base. `halfWidth`/`halfDepth` are the
- * footprint half-extends around the center; a cylinder footprint is
- * approximated by its circumscribing square, which is conservative for
- * line-of-sight (blocks at least as much as the circle does).
- */
+/** A flat rectangular obstacle; a cylinder footprint uses its circumscribing square. */
 export type LineOfSightObstacle = {
   x: number;
   z: number;
@@ -14,9 +8,7 @@ export type LineOfSightObstacle = {
   halfDepth: number;
 };
 
-/**
- * Calculate distance between two 2D points (ignoring Y)
- */
+/** Distance between two 2D points (ignoring Y). */
 export function distance2D(
   x1: number,
   z1: number,
@@ -28,9 +20,7 @@ export function distance2D(
   return Math.hypot(dx, dz);
 }
 
-/**
- * Find nearest enemy to a point
- */
+/** Nearest living enemy to a point. */
 export function findNearestEnemy(
   enemies: Enemy[],
   x: number,
@@ -53,9 +43,7 @@ export function findNearestEnemy(
   return nearest;
 }
 
-/**
- * Find furthest enemy to a point
- */
+/** Furthest living enemy to a point. */
 export function findFurthestEnemy(
   enemies: Enemy[],
   x: number,
@@ -78,9 +66,7 @@ export function findFurthestEnemy(
   return furthest;
 }
 
-/**
- * Find all enemies in range (for AOE)
- */
+/** All living enemies within `range`. */
 export function findEnemiesInRange(
   enemies: Enemy[],
   x: number,
@@ -93,10 +79,7 @@ export function findEnemiesInRange(
   });
 }
 
-/**
- * Find all enemies in a line from start point through target point
- * Returns enemies sorted by distance from start point (closest first)
- */
+/** Enemies along the line, sorted by distance from start, capped at `maxPierce`. */
 export function findEnemiesInLine(
   enemies: Enemy[],
   startX: number,
@@ -127,7 +110,7 @@ export function findEnemiesInLine(
 
     const projectionLength = enemyDx * lineDirX + enemyDz * lineDirZ;
 
-    // Extend the line slightly beyond the target to catch enemies near the end
+    // Extends slightly beyond the target to catch enemies near the end.
     if (projectionLength < -0.1 || projectionLength > lineLength + 0.1) return;
 
     const projectionX = startX + lineDirX * projectionLength;
@@ -135,7 +118,7 @@ export function findEnemiesInLine(
 
     const distToLine = distance2D(enemy.x, enemy.z, projectionX, projectionZ);
 
-    // Use enemy size in threshold calculation - beam should hit if it's within enemy radius
+    // The beam hits if it's within the enemy's radius.
     const effectiveThreshold = Math.max(threshold, enemy.size * 0.8);
 
     if (distToLine <= effectiveThreshold) {
@@ -149,12 +132,7 @@ export function findEnemiesInLine(
   return enemiesInLine.slice(0, maxPierce).map((item) => item.enemy);
 }
 
-/**
- * Whether the straight line from (x1, z1) to (x2, z2) crosses the interior
- * of any obstacle (per-obstacle slab test). A single obstacle failing to
- * cross never clears the line — the check continues with the next one.
- * Degenerate segments never block.
- */
+/** Whether the segment crosses any obstacle's interior; degenerate segments never block. */
 export function segmentCrossesObstacles(
   x1: number,
   z1: number,
@@ -172,13 +150,10 @@ export function segmentCrossesObstacles(
     const oz1 = o.z - o.halfDepth;
     const oz2 = o.z + o.halfDepth;
 
-    // t-interval of the segment portion inside this obstacle: [0, 1].
-    // Only interior crossings count: a line that merely grazes a corner or
-    // runs along an edge is not blocked.
+    // Only interior crossings count: grazing a corner or running along an edge is not blocked.
     let tMin = 0;
     let tMax = 1;
 
-    // X slab
     if (Math.abs(dx) < 1e-9) {
       // Parallel to the slab: the constant x must be strictly inside it.
       if (x1 <= ox1 || x1 >= ox2) continue;
@@ -190,7 +165,6 @@ export function segmentCrossesObstacles(
       tMax = Math.min(tMax, t1);
     }
 
-    // Z slab
     if (Math.abs(dz) < 1e-9) {
       if (z1 <= oz1 || z1 >= oz2) continue;
     } else {
@@ -207,10 +181,7 @@ export function segmentCrossesObstacles(
   return false;
 }
 
-/**
- * Distance along the (unit) ray from (originX, originZ) where it first
- * enters any obstacle's footprint; `Infinity` when the ray misses them all.
- */
+/** Distance along the (unit) ray where it first enters any obstacle; `Infinity` if it misses. */
 export function getRayObstacleClipDistance(
   originX: number,
   originZ: number,
@@ -224,7 +195,7 @@ export function getRayObstacleClipDistance(
     let tMin = 0;
     let tMax = Infinity;
 
-    // X slab
+    // X slab.
     if (Math.abs(dirX) < 1e-9) {
       if (originX < o.x - o.halfWidth || originX > o.x + o.halfWidth) continue;
     } else {
@@ -236,7 +207,7 @@ export function getRayObstacleClipDistance(
       if (tMin > tMax) continue;
     }
 
-    // Z slab
+    // Z slab.
     if (Math.abs(dirZ) < 1e-9) {
       if (originZ < o.z - o.halfDepth || originZ > o.z + o.halfDepth) continue;
     } else {

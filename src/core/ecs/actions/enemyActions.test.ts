@@ -38,9 +38,7 @@ import {
 import { EnemyPhase } from "../traits/phase";
 import { runPhaseSystem } from "../systems/phaseSystem";
 
-// The event receipts are destroyed by the event sink (which these isolated
-// action tests never run), so clear them between tests to keep the shared
-// `testWorld` free of stray kill / dodge / leak receipts.
+// The event sink never runs in these tests, so clear receipts between tests.
 const clearEventReceipts = (): void => {
   for (const receipt of [
     enemyKilledReceipt,
@@ -99,10 +97,7 @@ describe("enemyActions", () => {
 
   afterEach(() => {
     worldBaseActions(testWorld).removeBase();
-    // Clear any stats entity / receipts and the run entity so the new stats
-    // tests don't leak into other tests: the run's live status (the almanac
-    // gate's source) lives on the world now, so a leaked run would change the
-    // gate for the next test.
+    // Clear stats/run so a leaked run does not change the almanac gate.
     for (const entity of [...testWorld.query(IsStats)]) {
       entity.destroy();
     }
@@ -110,8 +105,7 @@ describe("enemyActions", () => {
     sweepStatsReceipts(testWorld);
     vi.restoreAllMocks();
     useGameStore.setState({ gameStatus: "menu" });
-    // The facing tests publish a level entity on the shared `testWorld`; drop
-    // it so later tests start without one.
+    // Drop the level entity the facing tests publish.
     levelActions(testWorld).removeLevelEntity();
   });
 
@@ -154,7 +148,6 @@ describe("enemyActions", () => {
   });
 
   it("falls back to +x facing when the path is missing", () => {
-    // No level entity (a fresh world): the facing falls back to +X.
     const entity = enemyActions(testWorld).spawnEnemy(baseEnemy(1, 100));
 
     const facing = entity.get(FacingDirection)!;
@@ -195,8 +188,6 @@ describe("enemyActions", () => {
     runEnemyDeathSystem(testWorld, SPLITTER_DEATH_PREBURST_SECONDS);
     runEnemySplitSystem(testWorld, () => nextChildId++);
 
-    // The parent is gone; every remaining enemy is a split child, and all of
-    // them faced down their (straight +X) path at spawn.
     const children = getEnemySnapshots(testWorld);
     expect(children.length).toBeGreaterThan(0);
     for (const child of children) {
@@ -224,15 +215,12 @@ describe("enemyActions", () => {
     const original = actions.spawnEnemy(baseEnemy(5, 100));
     original.add(EnemySlow({ multiplier: 0.5, until: 3 }));
 
-    // Re-spawn with the same id while a slow is still active.
     const replacement = actions.spawnEnemy(baseEnemy(5, 60));
     expect(replacement).not.toBe(original);
 
     const enemies = getEnemySnapshots(testWorld);
     expect(enemies).toHaveLength(1);
     expect(enemies[0]).toMatchObject({ id: 5, health: 60 });
-    // The replacement is a clean entity: the slow stays on the old (destroyed)
-    // entity and does not apply to the new one.
     expect(replacement.has(EnemySlow)).toBe(false);
   });
 
@@ -259,7 +247,6 @@ describe("enemyActions", () => {
     const wasLethal = enemyActions(testWorld).damageEnemy(1, 120);
 
     expect(wasLethal).toBe(true);
-    // The entity is not destroyed yet: the EnemyDeathSystem settles it.
     const snapshot = getEnemySnapshots(testWorld);
     expect(snapshot).toHaveLength(1);
     expect(snapshot[0]?.health).toBe(0);
@@ -277,12 +264,9 @@ describe("enemyActions", () => {
     expect(removed).toBe(true);
     expect(getEnemySnapshots(testWorld)).toHaveLength(0);
 
-    // The base damage is an ECS request on the base entity…
     const base = testWorld.queryFirst(isBase);
     expect(base).toBeDefined();
     expect(base!.get(damageRequest)).toEqual({ amount: 7 });
-    // …and the base's health is untouched by the action itself. The leak is
-    // reported as a receipt the event sink drains (not a direct bus emit).
     expect(base!.get(HealthInfo)).toEqual({ currentHealth: 20, maxHealth: 20 });
     expect(testWorld.queryFirst(enemyReachedEndReceipt)).toBeDefined();
   });
@@ -322,10 +306,8 @@ describe("enemyActions", () => {
     actions.slowEnemy(1, 0.4, 2, 0);
     actions.slowEnemy(2, 0.4, 2, 0);
 
-    // 1 - (1 - 0.4) * (1 - 0.5): half the slow strength, half the duration.
     expect(resisted.get(slowRequest)!.multiplier).toBeCloseTo(0.7);
     expect(resisted.get(slowRequest)!.expiresAt).toBe(1);
-    // A fully resistant enemy (tier 3 Unstoppable) takes no slow at all.
     expect(immune.has(slowRequest)).toBe(false);
   });
 
@@ -333,7 +315,6 @@ describe("enemyActions", () => {
     statsActions(testWorld).startRunStats();
     enemyActions(testWorld).spawnEnemy(baseEnemy(1, 100));
 
-    // Non-lethal: effective damage equals the raw damage.
     enemyActions(testWorld).damageEnemy(1, 10, { towerType: "basic" });
     let receipts = testWorld.query(damageDealtRequest);
     expect(receipts).toHaveLength(1);
@@ -344,7 +325,6 @@ describe("enemyActions", () => {
       killed: false,
     });
 
-    // Lethal: effective damage is clamped to the remaining health.
     enemyActions(testWorld).damageEnemy(1, 999, { towerType: "laser" });
     receipts = testWorld.query(damageDealtRequest);
     expect(receipts).toHaveLength(2);
@@ -359,8 +339,6 @@ describe("enemyActions", () => {
     statsActions(testWorld).startRunStats();
     enemyActions(testWorld).spawnEnemy(baseEnemy(1, 100));
 
-    // First hit kills; the entity stays alive (health 0) until
-    // EnemyDeathSystem settles it, so more hits can land in that window.
     enemyActions(testWorld).damageEnemy(1, 150, { towerType: "basic" });
     enemyActions(testWorld).damageEnemy(1, 25, { towerType: "brl" });
     enemyActions(testWorld).damageEnemy(1, 10, { towerType: "laser" });
@@ -434,7 +412,6 @@ describe("enemyActions", () => {
     statsActions(testWorld).startRunStats();
     const entity = enemyActions(testWorld).spawnEnemy(phantomEnemy(1, 70));
 
-    // t=0 establishes the baseline (solid until t=3); t=3 flips it phased.
     runPhaseSystem(testWorld, 0);
     runPhaseSystem(testWorld, 3);
     expect(entity.get(EnemyPhase)).toEqual({
@@ -456,7 +433,6 @@ describe("enemyActions", () => {
     statsActions(testWorld).startRunStats();
     enemyActions(testWorld).spawnEnemy(phantomEnemy(2, 70));
 
-    // Baseline only: still solid at t=1.
     runPhaseSystem(testWorld, 0);
     runPhaseSystem(testWorld, 1);
 
@@ -482,7 +458,6 @@ describe("enemyActions", () => {
   });
 
   it("handleEnemyDeath raises no money receipt in the menu (no stats entity)", () => {
-    // No run started: the world's run status is the default "menu".
     const enemy = baseEnemy(2, 100);
     enemy.reward = 5;
     enemyActions(testWorld).spawnEnemy(enemy);
@@ -499,8 +474,7 @@ describe("enemyActions.getRemainingEnemyCount (wave-end clarity)", () => {
   let idCounter: number;
 
   beforeEach(() => {
-    // The run's live status (the almanac gate's source) lives on the world
-    // now: start a run so the spawned splitter counts as discovered.
+    // Start a run so the splitter counts as discovered.
     runActions(testWorld).startRun();
     useGameStore.setState({
       enemyTypes: {
@@ -532,33 +506,23 @@ describe("enemyActions.getRemainingEnemyCount (wave-end clarity)", () => {
     const actions = enemyActions(testWorld);
     actions.spawnEnemy(splitterEnemy(10, 90));
 
-    // The killing blow: health clamps to 0, so the health-based count sees
-    // an empty field one frame before the death is settled (the regression).
     actions.damageEnemy(10, 90);
     expect(actions.getLivingEnemyCount()).toBe(0);
     expect(actions.getRemainingEnemyCount()).toBe(1);
 
-    // The first pass stamps the pre-burst window: the dead splitter lingers
-    // (still counted) while the squash-stretch anticipation plays.
     runEnemyDeathSystem(testWorld, 0);
     expect(actions.getLivingEnemyCount()).toBe(0);
     expect(actions.getRemainingEnemyCount()).toBe(1);
 
-    // The window elapses; the death system settles the kill: parent
-    // destroyed, split pending.
     runEnemyDeathSystem(testWorld, SPLITTER_DEATH_PREBURST_SECONDS);
     expect(actions.getLivingEnemyCount()).toBe(0);
     expect(actions.getRemainingEnemyCount()).toBe(1);
 
-    // The split system spawns the children: the field has real enemies again.
     runEnemySplitSystem(testWorld, nextId);
     const children = getEnemySnapshots(testWorld);
     expect(children.length).toBeGreaterThanOrEqual(2);
     expect(actions.getRemainingEnemyCount()).toBe(children.length);
 
-    // Killing the children leaves pending deaths until they are settled. The
-    // children are splitters too, so their deaths also get the pre-burst
-    // window: the first pass stamps them, the second settles them.
     for (const child of children) {
       actions.damageEnemy(child.id, child.maxHealth + 1);
     }
@@ -568,7 +532,6 @@ describe("enemyActions.getRemainingEnemyCount (wave-end clarity)", () => {
     runEnemyDeathSystem(testWorld, 0);
     expect(actions.getRemainingEnemyCount()).toBe(children.length);
     runEnemyDeathSystem(testWorld, SPLITTER_DEATH_PREBURST_SECONDS + 0.05);
-    // Only now is the field actually cleared up.
     expect(actions.getRemainingEnemyCount()).toBe(0);
     expect(actions.getLivingEnemyCount()).toBe(0);
   });

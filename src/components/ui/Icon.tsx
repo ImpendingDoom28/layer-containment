@@ -2,8 +2,7 @@ import { type FC } from "react";
 
 import { cn } from "./lib/twUtils";
 
-// Static SVG icon assets, bundled by Vite (as data URLs or emitted files,
-// depending on size) and referenced by file name — see scripts/
+// Static SVG icon assets, referenced by file name — see scripts/
 // generate-icon-svgs.mjs for the icon list and regeneration.
 const iconAssets = import.meta.glob("./assets/icons/*.svg", {
   query: "?url",
@@ -22,17 +21,12 @@ const iconUrl = (name: string, color?: IconColor) => {
   return url;
 };
 
-/**
- * Icon names available in src/components/ui/assets/icons (see scripts/
- * generate-icon-svgs.mjs).
- */
+/** Icon names available in src/components/ui/assets/icons. */
 export type IconName = keyof typeof ICON_NAMES;
 
 /**
- * Colors an icon can be rendered in. The default (no color) is the foreground
- * (white) variant; any other value selects the matching pre-colored variant
- * file. <img>-loaded SVGs cannot inherit text color, so each color is a
- * separate asset.
+ * Colors an icon can be rendered in. <img>-loaded SVGs cannot inherit text
+ * color, so each color is a separate pre-colored asset.
  */
 export type IconColor =
   | "primary"
@@ -84,6 +78,7 @@ const ICON_NAMES = {
   Rocket: 1,
   Route: 1,
   Shield: 1,
+  Swords: 1,
   Skull: 1,
   Snowflake: 1,
   Trash2: 1,
@@ -99,33 +94,22 @@ const ICON_NAMES = {
 
 type IconProps = {
   name: IconName;
-  /**
-   * Color of the icon. Omit for the foreground (white) variant.
-   */
+  /** Color of the icon. Omit for the foreground (white) variant. */
   color?: IconColor;
-  /**
-   * Rendered size in px (width and height). Defaults to 24 — lucide's
-   * default icon size.
-   */
+  /** Rendered size in px. Defaults to 24. */
   size?: number;
   className?: string;
 };
 
 /**
  * Renders a static SVG icon through an <img> tag instead of a React SVG
- * component. The icon file is the single source of truth (see scripts/
- * generate-icon-svgs.mjs), so this only mounts an <img> — no per-icon React
- * component, no re-render cost on state changes, and small files are inlined
- * as data URLs by Vite (zero extra requests).
- *
- * @example
- *   <Icon name="Zap" color="yellow" size={16} />
+ * component: no per-icon React component, no re-render cost on state changes,
+ * and small files are inlined as data URLs by Vite.
  */
 export const Icon: FC<IconProps> = ({
   name,
   color,
-  // 24px — the size lucide's icon components defaulted to, matching the old
-  // bare <Icon /> usages.
+  // 24px — the size lucide's icon components defaulted to.
   size = 24,
   className,
 }) => (

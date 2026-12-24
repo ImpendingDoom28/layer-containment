@@ -1,16 +1,7 @@
 /**
- * Manual profiling harness for the stress test.
- *
- * Usage:
- *   node stress/scripts/profile-stress.mjs            # metrics only
- *   node stress/scripts/profile-stress.mjs --trace    # + CDP performance trace (4s, steady state)
- *
- * Waits until the 30s average window has frozen, prints the overlay metrics,
- * then samples a few live frames for steady-state numbers. With --trace it
- * captures a Chromium performance trace (CPU + GPU slices) through the CDP
- * `Tracing` domain (NOT Playwright's `context.tracing`, which records browser
- * operations, not performance data) and writes it as Chrome-trace JSON to
- * profiling/stress-trace-*.trace (open in chrome://tracing or Perfetto).
+ * Manual profiling harness: waits for the 30s average window, prints metrics,
+ * then samples live frames. With --trace it captures a CDP performance trace
+ * (NOT Playwright's `context.tracing`) to profiling/stress-trace-*.trace.
  */
 import { chromium } from "@playwright/test";
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -76,10 +67,7 @@ console.log(overlayText);
 console.log("=========================================\n");
 
 if (TRACE) {
-  // CDP `Tracing` domain: real Chromium performance trace (CPU + GPU slices),
-  // unlike Playwright's `context.tracing` which records browser operations.
-  // Events stream back as `Tracing.dataCollected` payloads; we collect them
-  // and reassemble the Chrome-trace JSON at the end.
+  // CDP `Tracing` domain: real Chromium performance trace (CPU + GPU slices).
   const cdp = await context.newCDPSession(page);
   const events = [];
   cdp.on("Tracing.dataCollected", (payload) => {
@@ -91,20 +79,15 @@ if (TRACE) {
   });
   console.log(`[profile] capturing CDP trace ${TRACE_SECONDS}s of steady state...`);
   await page.waitForTimeout(TRACE_SECONDS * 1000);
-  // Tracing.end stops collection, but CDP streams the remaining
-  // Tracing.dataCollected payloads before a separate Tracing.tracingComplete
-  // event; await that event so the file contains the full trace.
+  // Await Tracing.tracingComplete so the file contains the full trace.
   const tracingComplete = new Promise((resolve) =>
     cdp.on("Tracing.tracingComplete", resolve)
   );
   const final = await cdp.send("Tracing.end");
-  // Tracing.end may return the last batch in `value` or nothing (all events
-  // already streamed via dataCollected); handle both.
+  // Tracing.end may return the last batch in `value` or nothing; handle both.
   if (final.value) for (const e of final.value) events.push(e);
   await tracingComplete;
-  // Tracing.dataCollected delivers trace events as objects (this Playwright
-  // version), not pre-serialized text, so serialize them into a Chrome-trace
-  // JSON array; a pre-serialized fragment is kept verbatim.
+  // Serialize events into a Chrome-trace JSON array.
   const traceJson =
     "[" +
     events.map((e) => (typeof e === "string" ? e : JSON.stringify(e))).join(",") +

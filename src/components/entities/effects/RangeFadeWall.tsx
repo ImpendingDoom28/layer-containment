@@ -20,11 +20,8 @@ const TAU = Math.PI * 2;
 
 const stripAlpha = (value: number): number => value - Math.floor(value);
 
-// The band is one quad per segment of the ring circumference, sharing its
-// top corners with the neighbouring segments — a single connected surface
-// (the "wave") instead of separate stripes. The segment count tracks the
-// circumference so the wave's resolution stays roughly constant across ranges,
-// clamped to keep the buffer and the per-frame update cheap.
+// One quad per segment, sharing top corners with neighbours; the segment count
+// tracks the circumference (clamped) so resolution stays constant.
 const SEGMENT_ARC = 0.08;
 const MIN_SEGMENTS = 128;
 const MAX_SEGMENTS = 256;
@@ -35,11 +32,7 @@ const getSegmentCount = (range: number): number =>
     Math.max(MIN_SEGMENTS, Math.round((TAU * range) / SEGMENT_ARC))
   );
 
-// The traveling swell: the sum of two counter-rotating sine components (a
-// slow 3-crest swell plus a faster 7-crest ripple), sharpened to crest-like
-// peaks. Deterministic per range (the phases and the per-range rotation
-// scatter vary by range) — no RNG, so every wall of the same range looks
-// identical.
+// Two counter-rotating sines sharpened to crests; deterministic per range.
 const WAVE_BASE = 0.12;
 const WAVE_A1 = 0.45;
 const WAVE_K1 = 3;
@@ -78,8 +71,7 @@ const buildSegmentSpecs = (range: number): SegmentSpec[] => {
     specs.push({
       thetaA: rotation + i * delta,
       thetaB: rotation + (i + 1) * delta,
-      // A subtle per-segment shimmer in the base band (no two neighbours the
-      // same) so the water surface doesn't read as a flat stripe.
+      // Subtle per-segment shimmer so the base band doesn't read flat.
       baseAlpha: 0.38 + 0.18 * stripAlpha(i * 0.31416 + range * 0.5719),
     });
   }
@@ -87,14 +79,8 @@ const buildSegmentSpecs = (range: number): SegmentSpec[] => {
 };
 
 /**
- * One quad per segment (4 vertices, 2 triangles): the quad stands on the
- * ring line (y = 0 at the local origin, the ring's radius in the XZ plane)
- * and reaches up to the swell height at each edge angle — adjacent segments
- * share their top corner, so the top edge is a continuous wavy line. The
- * per-vertex colour carries white + the band's alpha, fading to 0 at the
- * top. The top vertices start at the t = 0 swell and are animated per frame
- * (the swell travels around the ring, see `useFrame` below); the base
- * vertices never move.
+ * One quad per segment on the ring line, reaching up to the swell height;
+ * per-vertex colour fades to alpha 0 at the animated top.
  */
 const buildRangeFadeWallGeometry = (
   range: number,
@@ -127,8 +113,7 @@ const buildRangeFadeWallGeometry = (
       hA,
       sa * range
     );
-    // RGBA vertex colours: solid white at the base (the water surface at the
-    // ring line), fully transparent at the top — the fade to the crest.
+    // Solid white at the base, transparent at the top.
     colors.push(
       1,
       1,
@@ -165,10 +150,7 @@ type WallEntry = {
   phase2: number;
 };
 
-// One entry per distinct range (a handful in practice: the tower ranges plus
-// relay-buffed variants) — shared by every wall of that range, so the per-
-// frame cost is a single additive draw plus one small buffer update for the
-// swell.
+// One entry per distinct range, shared by every wall of that range.
 const wallCache = new Map<number, WallEntry>();
 
 const getWallEntry = (range: number): WallEntry => {
@@ -189,8 +171,7 @@ const getWallEntry = (range: number): WallEntry => {
   return entry;
 };
 
-// All walls are white, so one shared additive material: the per-vertex alpha
-// carries the crest fade, the material stays static (no per-frame writes).
+// One shared additive material; the per-vertex alpha carries the crest fade.
 let wallMaterial: MeshBasicMaterial | null = null;
 const getWallMaterial = (): MeshBasicMaterial => {
   if (!wallMaterial) {
@@ -206,15 +187,8 @@ const getWallMaterial = (): MeshBasicMaterial => {
   return wallMaterial;
 };
 
-// A hidden stand-in quad (never drawn) that keeps the wall's material program
-// — additive MeshBasicMaterial with 4-component (alpha) vertex colours —
-// mounted for the whole session. A wall only appears on a selection or a
-// placement, so without this the first tower selection would pay a one-time
-// shader-compile stall on its impact frame. The scene's ShaderReadyGate
-// (gl.compileAsync walks the full graph, including hidden objects) compiles it
-// during the loading screen, so the first selection renders hitch-free (the
-// same pattern as DustBurstPrewarm). The quad is tiny; its 4-item colour
-// attribute is what selects the alpha-vertex-colour program variant.
+// A hidden stand-in quad keeping the wall's shader program mounted all
+// session, so the first selection never pays a compile stall.
 let prewarmGeometry: BufferGeometry | null = null;
 const getPrewarmGeometry = (): BufferGeometry => {
   if (!prewarmGeometry) {
@@ -237,8 +211,7 @@ const getPrewarmGeometry = (): BufferGeometry => {
 };
 
 /**
- * Keeps the range wall's shader program compiled during the loading screen
- * (see `getPrewarmGeometry`). Mount once per scene, next to the wall.
+ * Keeps the wall's shader program compiled during loading. Mount once per scene.
  */
 export const RangeFadeWallPrewarm: FC = () => {
   const geometry = useMemo(() => getPrewarmGeometry(), []);
@@ -257,20 +230,13 @@ type RangeFadeWallProps = {
   position?: [number, number, number];
   /** Absolute orientation (placement overlay); takes precedence over rotation. */
   quaternion?: Quaternion;
-  /** Local orientation (selected tower, inside an already-oriented group). */
+  /** Local orientation (inside an already-oriented group). */
   rotation?: [number, number, number];
 };
 
 /**
- * The animated light wall around the range ring: a continuous white band
- * following the ring line, whose top edge is a traveling swell — the sum of
- * two counter-rotating sine components (see the constants above), so the
- * crests read as a connected wave of water around the tower rather than
- * separate stripes. The band fades from a solid white base (at the ring
- * line) to transparent at the crest. The swell moves in `useFrame` on the
- * simulation clock (like the other tower FX): it freezes with the world on
- * pause and is frozen to a still crest under `prefers-reduced-motion`.
- * Shared by the selected tower's range indicator and the placement preview.
+ * The animated light wall around the range ring, on the simulation clock
+ * (freezes on pause). Shared by the selected tower and the placement preview.
  */
 export const RangeFadeWall: FC<RangeFadeWallProps> = memo(
   ({ range, position = DEFAULT_POSITION, quaternion, rotation }) => {
@@ -279,9 +245,7 @@ export const RangeFadeWall: FC<RangeFadeWallProps> = memo(
     const entry = useMemo(() => getWallEntry(range), [range]);
     const meshRef = useRef<Mesh>(null);
 
-    // The swell mutates the shared geometry's top-vertex Y in place (a few
-    // hundred floats per frame — no React state, no allocations). Two walls
-    // of the same range share the buffer and both write the same values.
+    // Mutates the shared geometry's top-vertex Y in place — no allocations.
     useFrame((state) => {
       const mesh = meshRef.current;
       if (!mesh) return;

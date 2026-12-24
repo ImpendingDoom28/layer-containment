@@ -21,17 +21,11 @@ import { useSetHoveredTile } from "../../core/hooks/useSetHoveredTile";
 type GridProps = {
   placeTower: (gridX: number, gridZ: number, towerType: TowerType) => void;
   occupancy: TileOccupancyMasks;
-  /** The canyon's world bbox (null when the level has no canyons); canyon
-      tiles sit at the basin floor derived from it. */
+  /** The canyon's world bbox (null when the level has no canyons). */
   canyonBBox: CanyonWorldBBox | null;
 };
 
-/**
- * The grid is static per level: the water/path occupancy masks arrive from
- * the parent (computed once per level load) and none of the remaining
- * subscriptions mutate per frame, so the grid re-renders solely on hover /
- * selection changes, never on tower shots or enemy kills.
- */
+/** Static per level: re-renders solely on hover/selection changes. */
 export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) => {
   const selectedTowerTypeToPlace = useGameStore(
     selectedTowerTypeToPlaceSelector
@@ -40,9 +34,6 @@ export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) 
   const selectedTower = useSelectedTower();
   const tileSize = useGameStore(tileSizeSelector);
   const { selectTower } = useActions(towerActions);
-  // Hover is world state now: the pick surface writes the `HoveredTile`
-  // trait on the world (the overlays and tile tints read it back through
-  // `useTrait`), so the grid no longer mirrors it through the level store.
   const setHoveredTile = useSetHoveredTile();
 
   const onTileClick = useCallback(
@@ -82,9 +73,7 @@ export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) 
 
   return (
     <group name="grid">
-      {/* The single pick surface: the board's only raycast target. Tiles no
-          longer carry pointer handlers; the surface resolves the hovered /
-          clicked cell analytically from the hit ray (see the component). */}
+      {/* The board's only raycast target. */}
       <BoardPickSurface
         gridSize={occupancy.gridSize}
         tileSize={tileSize}
@@ -98,7 +87,6 @@ export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) 
           const canPlace = canPlaceTower(false);
 
           if (occupancy.canyon[index] === 1) {
-            // A canyon cell implies canyons exist, so the bbox is non-null.
             return (
               <CanyonTile
                 key={`${gridX}-${gridZ}`}
@@ -112,9 +100,6 @@ export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) 
           }
 
           if (occupancy.water[index] === 1) {
-            // Water cells render the animated surface (full or a partial
-            // variant) through `WaterSurface`; everything else is land or
-            // path through `Tile`.
             return (
               <WaterSurface
                 key={`${gridX}-${gridZ}`}

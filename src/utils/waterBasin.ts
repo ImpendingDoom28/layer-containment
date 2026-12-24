@@ -2,31 +2,13 @@ import type { WaterBodyConfig } from "../core/types/game";
 import { tileToWorldCoordinate } from "./levelEditor";
 import { flatFieldToSphereSurface } from "./planetSurfaceMapping";
 
-/**
- * The depth of a water pool's basin: how far below the surrounding land (the
- * planet surface) its flat floor sits. Shallow by design — the pool reads as a
- * recess in the ground the water fills, not a lake carved into the planet.
- * The water's trough (its mid-swell top minus the swell) stays above the
- * floor, so the basin shows as a thin wet band around the shore.
- */
+/** Basin depth: how far below the planet surface the pool's flat floor sits. Shallow by design — the water's trough stays above the floor. */
 export const WATER_BASIN_DEPTH = 0.08;
 
-/**
- * The width of the basin's bank: the S-curve rise from the flat floor to the
- * surface, measured outward from the pool's edge. The bank sits under the
- * neighboring land tiles (sealing the cut in the ground sphere); the visible
- * rim is the tiles' own front faces.
- */
+/** Bank width: the S-curve rise from floor to surface, outward from the pool's edge. The bank sits under the neighboring land tiles (sealing the cut). */
 export const WATER_BASIN_RIM_FADE = 0.15;
 
-/**
- * The world-space XZ bounding box of one water pool, exactly (no margin): the
- * minimum and maximum world edges of the pool's cells. The basin floor is flat
- * inside this rectangle and eases to the surface over `WATER_BASIN_RIM_FADE`
- * outside it (`sampleWaterFloorY`); the ground sphere is cut by the rectangle
- * grown by that width (`getWaterBasinCapBBox`), so the cap's rim and the
- * hole's rim share one edge.
- */
+/** Exact world-space XZ bounding box of one water pool (no margin). */
 export type WaterPoolBBox = {
   minX: number;
   maxX: number;
@@ -34,12 +16,7 @@ export type WaterPoolBBox = {
   maxZ: number;
 };
 
-/**
- * The world XZ bounding boxes of every water pool (one per contiguous group
- * of water tiles). Pools that share an edge — or even only a corner — get one
- * combined box, so one pool always yields one basin, one cut, and one bowl.
- * Levels without water yield no boxes.
- */
+/** World XZ bounding boxes of every water pool. Contiguous groups (sharing an edge or corner) get one combined box — one basin, cut, and bowl per pool. */
 export const getWaterPoolBBoxes = (
   waters: WaterBodyConfig[],
   gridSize: number,
@@ -50,7 +27,7 @@ export const getWaterPoolBBoxes = (
   const inBounds = (x: number, z: number) =>
     x >= 0 && x < gridSize && z >= 0 && z < gridSize;
 
-  // The pool's cells by index, so the BFS membership test is O(1).
+  // Cells by index for an O(1) BFS membership test.
   const cellKeys = new Set<number>();
   const starts: Array<{ gridX: number; gridZ: number }> = [];
   for (const water of waters) {
@@ -110,15 +87,7 @@ const smoothstep = (edge0: number, edge1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/**
- * The world Y of a pool's basin floor at a world XZ point (the cap's height
- * there). Inside the pool rectangle the floor is flat at the full depth below
- * the planet surface; outward from the rectangle's edge it rises back to the
- * surface over `WATER_BASIN_RIM_FADE` with an S-curve (tangent to the land at
- * the edge, tangent to the floor at the bottom) — a flat-bottomed basin with
- * sloped banks, sealed under the neighboring land tiles. Outside the
- * rectangle plus the bank it equals the surface exactly (depth 0).
- */
+/** Basin floor Y at a world XZ point: flat at full depth inside the pool rectangle, easing to the surface over `WATER_BASIN_RIM_FADE` outside it. */
 export const sampleWaterFloorY = (
   x: number,
   z: number,
@@ -140,11 +109,7 @@ export const sampleWaterFloorY = (
   return surfacePoint.y - depth;
 };
 
-/**
- * The world XZ rectangle (expanded by the bank width) over which the basin
- * cap is built, so the cap's rim lands exactly where the S-curve has eased to
- * the surface — the hole cut in the ground sphere has to match it.
- */
+/** The cap's XZ rectangle (expanded by the bank width) so its rim matches the hole cut in the ground sphere. */
 export const getWaterBasinCapBBox = (bbox: WaterPoolBBox): WaterPoolBBox => ({
   minX: bbox.minX - WATER_BASIN_RIM_FADE,
   maxX: bbox.maxX + WATER_BASIN_RIM_FADE,

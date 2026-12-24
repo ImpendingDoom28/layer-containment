@@ -111,285 +111,143 @@ A 3D tower defense game built with React, Tailwind CSS, and React Three Fiber.
 
 ```bash
 npm install
-```
-
-### Development
-
-```bash
 npm run dev
 ```
 
-The game will be available at `http://localhost:5173`
+Open http://localhost:5173 in your browser.
 
-### Desktop (Electron)
+## Features
 
-The game also runs as a desktop application via Electron.
+### Core Gameplay
+- **Tile-based tower placement** - Click tiles to place towers; range rings show reach
+- **Six tower types** - Basic, Slow, BRL (rocket), Laser, Relay (support), Chain Lightning
+- **Seven enemy types** - Troop, Wraith, Tankee, Medic, Splitter, Phantom, Corrupter
+- **Enemy wave system** - 7 waves of increasing difficulty with configurable compositions
+- **Economy system** - Earn money by killing enemies, spend it on towers
+- **Enemy upgrade system** - Pick upgrades after each wave (Armored, Swift, Unstoppable, etc.)
+- **Level creator** - Dedicated `/editor` route for designing custom levels
 
-```bash
-# Dev: Vite dev server + Electron window (hot reload)
-npm run dev:desktop
+### Visual Effects
+- **Tower placement effects** - Drop animation, dust burst, landing compression
+- **Comet portal reveal** - Comets strike the planet to reveal spawn portals
+- **Combat juice** - Gold rewards, hit flashes, death bursts, muzzle flashes
+- **Projectile trails** - Fading streaks behind projectiles
+- **Chain Lightning** - Real jagged lightning arcs that jump between enemies
+- **Tower idle animation** - Slow scanning, bobbing, emissive breathing
+- **Animated water** - Real geometric swell with reflections
+- **Canyons and bridges** - Carved basins with bridge mechanics
+- **Planet-surface regolith** - Procedural terrain texture with cracks
+- **Enemy locomotion** - Animated walking, hovering, breathing
+- **Upgrade visuals** - Shield plates, glow shells, speed straps, ghost veils
 
-# Package for the current platform (produces an unpacked app in release/)
-npm run build:desktop
+### Technical Features
+- **ECS-backed effects** - Koota ECS for visual effects and enemy behavior
+- **Pause-aware simulation clock** - All animations freeze with the game
+- **Reduced motion support** - Respects `prefers-reduced-motion`
+- **Level config validation** - Zod schemas for game and level configs
+- **Visual verification harness** - Capture stills and GIFs for visual effects
+- **Smoke test script** - Quick Playwright flow verification
 
-# Build installers for the current platform / a specific platform
-npm run dist        # current platform
-npm run dist:win    # Windows NSIS installer + portable
-npm run dist:mac    # macOS dmg + app (must run on macOS)
-npm run dist:linux  # Linux AppImage + deb
+## Development
 
-# Test the packaged build without installing it
-npm run run:desktop             # build (if missing) + launch the packaged
-                                # binary in a window
-npm run run:desktop -- --rebuild
-npm run smoke:desktop           # boots the app (repo build, `electron .`)
-                                # and plays through menu -> tower -> first
-                                # wave, exits 0/1
-npm run smoke:desktop -- --unpacked --no-sandbox
-                                # smoke the *packaged* executable from
-                                # release/ (built if missing). On headless
-                                # machines add chromium flags, e.g.
-                                # `--disable-gpu --use-angle=swiftshader`
-                                # (software WebGL) — CI does exactly that.
-```
-
-Notes:
-
-- The packaged app serves the built `dist/` from a local loopback HTTP server (`http://127.0.0.1`, random port) rather than `file://`. This gives the renderer a real origin, which is required for Web Workers (the background game loop mounts on the main menu) — under `file://` they cannot start and the game is stuck on the "Preparing graphics" loading screen. The server is loopback-only, nothing outside the machine can reach it, and no `webSecurity` relaxation is needed.
-- `npm run dev:desktop` starts the Vite dev server itself if one is not already running at `http://localhost:5173` (reusing an existing one, e.g. from another terminal), so the game hot-reloads while you develop.
-- F12 toggles the DevTools in the desktop app.
-- **Crash diagnostics**: every renderer console message, failed load, and uncaught error is appended to `game.log` in the app's user-data folder — macOS: `~/Library/Application Support/Layer Containment/game.log`, Windows: `%APPDATA%/Layer Containment/game.log`, Linux: `~/.config/Layer Containment/game.log` (the folder is named after the product; with `dev:desktop` it is `containment-layer`). Uncaught renderer errors and renderer-process crashes (usually a GPU failure) also pop up a dialog with the error and the log path. If the app ever fails to start, that log is where the cause lives.
-- The desktop app icon is `public/logo.svg` (the same SVG used as the web favicon) — electron-builder converts it into the per-platform app icons at build time: macOS `.icns` and Windows `.ico` are rasterized from the SVG, and on Linux it is placed in the freedesktop `scalable/` hierarchy. No separate icon asset to maintain.
-- CI (`.github/workflows/desktop.yml`) builds the web app and typechecks the Electron main process on every PR; the full installer packaging for Windows, macOS, and Linux (plus `smoke:desktop` against the packaged app) runs on pushes to `master` and manual dispatches, so what ships is always verified before distribution.
-- Distributing through Steam: publish the per-platform installer/artifact builds (NSIS exe, dmg, AppImage) as a Steam app via the Steamworks SDK. No signing/notarization is configured yet — add your code-signing certificates to CI before publishing to the Mac App Store or Steam's notarized macOS builds.
-
-### Playwright E2E
+### Scripts
 
 ```bash
-npm run test:e2e
+# Development
+npm run dev              # Start dev server
+npm run build            # Build for production
+npm run preview          # Preview production build
+
+# Testing
+npm run test:unit        # Run unit tests (Vitest)
+npm run test:e2e         # Run e2e tests (Playwright)
+npm run test             # Run all tests
+npm run smoke            # Quick smoke test (reuses known flow)
+npm run visual:check     # Visual verification harness
+
+# Quality
+npm run typecheck        # TypeScript type checking
+npm run lint             # ESLint
+npm run lint:configs     # Validate level/game configs
+npm run format           # Format code with Prettier
+npm run format:check     # Check formatting
+
+# Verification
+npm run verify           # Full verification (build + test)
+npm run cleanup:worktrees # Clean up stale worktrees
+
+# Desktop (Electron)
+npm run dev:desktop      # Run Electron in dev mode
+npm run build:desktop    # Build Electron app
+npm run dist             # Distribute Electron app
 ```
 
-The Playwright config targets `http://localhost:5173`, reuses an existing local dev server when one is already running, and otherwise starts `npm run dev` automatically. In CI it instead serves the built `dist/` (produced once by the parallel `build` job and downloaded as an artifact) with `vite preview` — no dev-server transforms on the slow CI runners, and no second build for the PWA suite. CI runs a single worker with one retry: two Chromium instances on the GPU-less runner (SwiftShader) starve each other, so parallelism buys nothing there (and locally, the default 50%-worker setting is kept). Canvas interactions use a fixed `1280x720` viewport with shared coordinate fixtures from `tests/e2e/fixtures/canvasPoints.ts`.
+### Testing
 
-In CI the suite is split across a 4-way matrix (`--shard i/4`): each shard is its own single-worker job, so the ~45-minute serial run drops to roughly a quarter of the wall time while every test still runs exactly once. Each shard emits a Playwright **blob** report (`--reporter blob`) — a versioned zip of the raw test events — because the HTML reporter inlines a single run's results into its own `index.html` and cannot be merged across shards; a separate `e2e-report` job then runs `playwright merge-reports --reporter html` over the shard blobs to produce one combined HTML report artifact.
-
-Every spec imports `test`/`expect` from `tests/e2e/test.ts`, which injects `window.__SIM_SPEED__ = 20` before page scripts run: the session then advances simulation time 20× per wall second (sub-ticked in `GameSessionSystem` so nothing tunnels), which is what keeps the wave-completion tests — bound by *simulation* time on the GPU-less SwiftShader runner — fast. The production single-tick path is untouched when the flag is absent (`SIM_SPEED = 1`). The navigation fixture (`tests/e2e/fixtures/navigation.ts`) also waits for the real "menu is ready" state (loading overlay gone, Play button visible, 30s timeouts — the same budget the old fixed 2s sleep effectively left) instead of a fixed 2-second sleep, so page loads are neither under- nor over-waited.
-
-A separate PWA suite verifies the web app manifest, icon delivery, service worker registration, and the versioned offline cache + background update flow:
-
-```bash
-npm run test:e2e:pwa
-```
-
-It runs against a production build (`vite preview` on port 5198, built and started automatically) because the service worker only registers in production builds on secure origins — the dev-server suite excludes `pwa.spec.ts` for the same reason.
-
-The update tests simulate a deploy by swapping the served `index.html` (via a Playwright route) for one with a new asset URL, so its version differs from the installed shell. They then assert the real behavior: a navigation still boots the fully-cached old shell; a background update precaches the new version and auto-reloads into it in the menu; a slow update (the fresh index fetch delayed past the service worker's 30s budget) aborts and shows a dismissible "couldn't update" toast that re-appears on the next launch; and an update that completes mid-run shows a "new version ready" toast and only reloads once the player returns to the menu.
-
-### Vitest + RTTR Unit Tests
-
+#### Unit Tests
 ```bash
 npm run test:unit
 ```
+Runs 1144+ tests across 141 files using Vitest. Includes R3F test-renderer tests for visual components.
 
-Vitest runs React Three Fiber unit tests with `@react-three/test-renderer` without a real browser or WebGL context. Use these tests for focused scene-graph and `useFrame` behavior; keep Playwright for full app, routing, HUD, and canvas interaction flows.
-
-### Build
-
+#### E2E Tests
 ```bash
-npm run build
+npm run test:e2e
 ```
+Runs Playwright e2e tests. Note: Some tests have known failures in headless environments (see `tests/e2e/known-failures.json`).
 
-### Commit Conventions
-
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/) — `type(scope): subject`, e.g. `feat(towers): add slow tower` or `fix(levels): stop wave counter drifting`.
-
-- **Type**: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
-- **Scope** (optional): the affected area, kebab-case — `levels`, `towers`, `hud`, `ecs`, `stats`, `main-menu`, …
-- **Subject**: imperative mood, no trailing period, ~72 chars (the hook enforces a 100-char header limit).
-
-Enforcement is two-tiered:
-
-1. **Local** — a [`husky`](https://typicode.github.io/husky/) `commit-msg` hook runs [commitlint](https://commitlint.js.org/) (`npm run lint:commit`) on every commit, so a non-conforming message is rejected before it lands. The rules live in [`commitlint.config.mjs`](commitlint.config.mjs).
-2. **CI** — a [GitHub Actions](.github/workflows/ci.yml) job re-checks every PR's commit messages with commitlint as a backstop, since local hooks can be bypassed.
-
-To lint a single commit by hand: `npx commitlint --last` (checks the most recent commit), or pipe a message: `echo "feat: x" | npx commitlint`.
-
-### Branch Naming
-
-All branches must start with `feature/`, `bugfix/`, `ci/`, `refactor/` or
-`chore/` — e.g. `feature/slow-tower`. Note the prefix is `feature/`, not
-`feat/`. The mainline `master` is the only exception.
-
-Enforced locally by the [`husky`](https://typicode.github.io/husky/)
-`pre-push` hook: a push containing any other branch name is rejected with a
-list of the offending branches. Ref deletions, tags, and pushes to `master`
-are not affected.
-
-### Pre-push Verification (husky)
-
-The `pre-push` hook first validates the branch names being pushed (see
-[Branch Naming](#branch-naming)) and then runs `npm run verify` (build +
-unit + e2e) before a push, but only when the push could affect the app. It diffs the refs you push
-against their previous remote state (for a new branch, against the merge base
-with `master`) and skips verify when every changed file is non-code: all
-`*.md` files, `docs/`, `package-lock.json` (alone), and other generated/log
-files. Any change to source or app config (`.ts`, `.tsx`, `.js`, `.css`,
-`.html`, …) runs the full verify. Ref deletions change no app code, so they
-skip too. When the hook cannot determine the changed files, it verifies.
-
+#### Smoke Test
 ```bash
-# docs-only push: verify is skipped
-git commit -am "docs: update README" && git push   # → skip message
+npm run smoke
 ```
+Quick verification using the known Playwright flow from `.agents/smoke-test-handoff.md`. Requires dev server running.
 
-### Live Browser Checks (for AI agents)
+#### Visual Verification
+```bash
+npm run visual:check -- --level testing
+npm run visual:check -- --level game --duration 5
+npm run visual:check -- --level testing --gif --frames 30
+```
+Captures stills and GIFs for visual effects verification. Uses SwiftShader for headless rendering.
 
-Agents can verify the app in a browser (any browser MCP works, or Playwright for scripted checks):
+### Configuration
 
-1. Assume the dev server is already started
-2. Open `http://localhost:5173`
-3. Wait for the main menu or game HUD to render
-4. Perform smoke checks (e.g. click Play, place a tower, start a wave)
+#### Game Config
+`public/configs/game.json` - Defines enemy types, tower types, upgrades, and game balance. Validated by Zod schemas.
 
-The dev server uses a fixed port (`5173`) and `strictPort: true`, so the URL is always predictable.
+#### Level Configs
+`public/configs/levels/*.json` - Level definitions with buildings, paths, waves, and terrain. Validated by Zod schemas.
 
-## How to Play
+Run `npm run lint:configs` to validate all configs.
 
-1. **Start the game**: Click "Play" on the main menu to enter the game
-2. **View the almanac**: Click "Almanac" to see the reference panel — the Enemies tab shows discovered enemies (undiscovered show as silhouettes), and the Towers and Upgrades tabs list every tower and upgrade with their stats
-3. **Select a tower**: Click on a tower in the shop (bottom-left panel; each button shows the tower's 3D model with its price) to select it
-4. **Place towers**: Click on a tile in the grid to place the selected tower (cannot place on paths or occupied tiles)
-5. **Manage towers**: Click on a placed tower to view its stats and sell it if needed
-6. **Start the first wave**: Click "Start next wave" to begin the first wave (gives you time to place towers first)
-7. **Defend**: Towers automatically target and shoot at enemies based on their targeting mode
-8. **Continue waves**: After each wave is cleared, click "Start next wave" when you're ready to begin the next one
-9. **Survive**: Defend against 7 waves of enemies without losing all your health
-10. **Win**: Complete all waves to win the game
+### Architecture
 
-## Controls
+- **ECS (Entity Component System)** - Koota ECS for game state and effects
+- **Simulation Clock** - Pause-aware clock that drives all animations
+- **Store Architecture** - Zustand stores for UI state (game, level, settings)
+- **Event System** - Game events for view-side effects (no simulation coupling)
+- **React Three Fiber** - 3D rendering with performance optimizations
 
-- **Mouse**:
-  - Click tiles to place selected towers
-  - Click placed towers to select/view info
-  - Scroll wheel / trackpad pinch (macOS): zoom the camera in and out
-  - Move the cursor to a screen edge or corner: pan the camera in that direction (diagonals included)
-- **WASD** (and arrow keys): Move the camera
-- **ESC**: Deselect tower or open game menu
-- **Space**: Pause/Resume game
-- **1–6**: Select the corresponding tower from the shop (press the same key again to deselect). The mapping follows the shop's cost order, and each shop button shows its hotkey in a small badge in the corner. All six bindings are rebindable in **Settings → Controls**
-- All keyboard controls are rebindable in **Settings → Controls** (defaults listed above; changes persist across sessions)
-- **Control schemes**: **Settings → Controls** has a scheme switcher — **Keyboard** (WASD) and **Touch (mobile)** (numpad-style number row: 8/2 = forward/backward, 4/6 = left/right). On touch screens with the Touch scheme selected, a **D-pad** (bottom-right) drives the same camera moves — hold to move, release to stop — and a two-finger pinch on the board zooms the camera. Switching schemes resets the bindings to that preset; per-key rebinding still works afterwards
+See `docs/` for detailed design documents.
 
-## Game Mechanics
+## Documentation
 
-- **Money**: Start with $10,000, earn more by killing enemies (rewards vary by enemy type)
-- **Health**: Start with 20 health, lose health when enemies reach the end (amount varies by enemy type)
-- **Waves**: 7 waves with increasing difficulty, each containing multiple enemy types
-  - Every wave is started manually: the "Start next wave" button appears before the first wave and after each wave is fully cleared, giving you time to build and adjust before the next wave
-- **Tower Types**: Each tower has unique stats:
-  - **Basic Tower**: $50, 20 damage, 2.5 range, 1s fire rate
-  - **Slow Tower**: $80, 10 damage, 3 range, 0.8s fire rate, slows enemies by 60% for 2s
-  - **BRL (Ballistic Rocket Launcher)**: $125, 50 damage, 5 range (2.5–5, minimum effective range), 4s fire rate, 1.5 radius area damage
-  - **Laser Tower**: $150, 30 damage, 4.5 range, 2s fire rate, pierces up to 5 enemies
-- **Tower Selling**: Towers placed in the current build phase (no wave active when placed, and no wave started since) sell for their full purchase price; once a wave starts they — like towers placed during an active wave and level pre-placed towers — sell for the configured fraction of their cost (`towerSellPriceMultiplier`, 75%)
-- **Targeting**: Towers pick a target each shot. Each attacking tower has a targeting strategy — **Nearest** (closest enemy in range), **Furthest** (farthest in range), **Lowest HP** (weakest enemy in range), **Highest HP** (toughest enemy in range), or **Focused** (keeps firing its last target as long as that enemy stays in range and in line of sight, falling back to the nearest candidate otherwise). The default per tower comes from the game config; you can change any placed tower's strategy at any time from its info panel (select the tower, then use the Targeting carousel selector, which cycles the options with left/right arrows)
-- **Projectile Types**: Single-target, area-of-effect, and piercing beam projectiles
-- **Audio**: Adjustable volume controls for master, SFX, music, and ambient sounds
-- **Almanac**:
-  - Accessed from the main menu, with a tab selector for the three sections
-  - **Enemies** tab: undiscovered enemies appear as silhouettes with "???" names, revealed when you encounter them in battle; discovery progress persists across browser sessions via localStorage
-  - **Towers** tab: lists every tower with cost, damage, range, fire rate, targeting, and type-specific traits (slow, area, pierce, neighbor buff, chain)
-  - **Upgrades** tab: lists every enemy upgrade with its effect and gold bonus
-- **Enemy Upgrades** (Risk/Reward System):
-  - Between waves (starting from wave 4), you can optionally "empower" the next wave
-  - Select upgrades to make enemies stronger in exchange for bonus gold rewards
-  - Upgrades unlock progressively:
-    - Waves 4-6: Tier 1 upgrades (Armored, Swift), max 1 upgrade
-    - Waves 7-10: Tier 1-2 upgrades (adds Unstoppable, Regenerating), max 2 upgrades
-    - Waves 11+: All tiers, max 3 upgrades
-  - Upgrade effects are absolute per tier (defined in `public/configs/game.json`): a higher tier replaces the previous tier's value instead of adding to it. Gold rewards still multiply per pick
-  - Upgraded enemies show a physical effect per pick (1 pick = 1, 3 picks = 3): shield plates in front (Armored), purple glow shell (Unstoppable), ground ring hugging the body (range-circle style, with the same animated wavy light wall as the range circle) that grows per tier with rising green glow energy (Regenerating), white speed straps trailing behind (Swift), an animated ghost veil gently lying over the body — a soft, billboarded ethereal mist that envelops the enemy, drifting, swaying and shimmering while its opacity breathes (Missing Out)
-  - Unstoppable enemies resist slows: 25% / 65% / 100% slow resistance per tier, fully negating Slow Tower effects at tier 3
-  - Regenerating enemies heal over time — a percent of their max health every few seconds (can be countered with burst damage)
-  - Missing Out enemies roll their dodge chance on every tower hit (7.5% / 15% / 25% per tier): a dodged hit deals no damage (the slow still applies, since a slow is a status, not damage) and floats a "MISS" over the enemy
-- **Enemy Facing**: every enemy spawns facing along the path (the direction of travel at its spawn point) and its facing refreshes each frame with a smooth turn, so all enemy types — including splitter children — always face down the path, around corners, and from any spawn point
-- **Boss waves**: every `4`th wave (4, 8, 12, ...) a **boss** joins the wave *alongside* the regular units — the regular wave is unchanged (same enemies, same counts). The boss is a normal enemy spawned with the rest of the wave, so it **inherits the player's full current upgrade stack** (Armored, Swift, Regenerating, Reinforcements, Missing Out, …) exactly like any other enemy of that wave. Each level defines its own boss in the level config (`boss`: name, `everyNthWave`, base stats, and `hpGrowthPerAppearance`) — Sector 1's is the **Colossus** (1000 HP, slow, large, 5 health on leak, high reward), and each later appearance is stronger (×1.5 HP per appearance) so it stays big without a new mechanic. Sector 2's **The Ferryman** additionally carries a front-crossing mechanic (below) and Sector 3's **The Coil Runner** a speed-ramp mechanic and its own body model (below); the other sectors' bosses (Gorge Tyrant, Salt Colossus) are plain.
-   - **Boss bar**: a **big boss bar** (name + wide health bar) appears at the top of the screen while the boss is on the field and hides the moment it dies
-   - **Boss-wave banner**: when a boss wave *starts*, a centered **"BOSS WAVE"** flash plays once (fade-in → hold → fade-out) and then fades away, so the player knows the field is about to be dominated
-   - **Boss in the next-wave preview**: the in-game next-wave preview shows the boss as a **distinct red row** (skull icon, boss name, and its upgrade-scaled HP for that appearance) above the per-portal enemy list, whenever the upcoming wave is a boss wave — so you see the threat before you commit to the wave
-   - **Front-crossing bosses** (Sector 2 **The Ferryman**): a boss can carry a `pathSwap` rule list — when its `pathProgress` crosses a rule's `atProgress`, the cross is **telegraphed**: the boss stands still for ~1s while a **wind-up plays around its own body** (a pulsing double ring plus rising particles, rendered as a child of the enemy `<group>` like the upgrade effects — anchored to the enemy, above ground, and scaled with the enemy size, so a large boss shows a proportionally large wind-up that the model never clips), then it is re-assigned to the rule's `targetPathIndex` **while keeping its current `pathProgress`** and a short **arrival burst** (an expanding dual-ring) plays at the new position, so the player sees the jump coming and knows when it will happen. Both visuals run on the pause-aware simulation clock (the wind-up freezes with the game) and are driven imperatively in `useFrame` (no per-frame React state). The generic `PathSwap` trait + `PathSwapSystem` (in `src/core/ecs/`) power this for *any* enemy, not just bosses: each rule fires at most once, invalid/no-op targets (a path index out of range, or the current path — e.g. post-merge) are consumed without moving, and the trait is dropped once the last rule is consumed and the arrival burst has played (or the enemy reaches the end of its path). On Sector 2's two mirror-symmetric approach fronts, keeping the same progress fraction lands the boss on the other front's corresponding row, so the cross always stays on a valid path. Sector 2's Ferryman spawns on the left front and crosses to the right front once on wave 4 (teaching that both approaches matter); from wave 8 (`minAppearance: 2`) it crosses twice per walk (left → right → left), so a wall on one front is not enough
-  - **Boss body models**: a boss can carry its own `model` (`{ url, node }`) — the GLB its body renders instead of the tank type's default tankee. The override flows through the same spawn pipeline as the boss's other stats (`BossSpawnStats` → `PendingSpawn` → `spawnLevelEnemy` overrides → `EnemyState` → the `EnemyModel` render component, which picks `model ?? ENEMY_MODELS[type]`), so a boss keeps its type's behavior and stats while wearing a distinct silhouette. Sector 3's **The Coil Runner** is the first: a coiled spring-runner machine — a helical steel coil wound around a horizontal amber energy axle (the "coil" — stored momentum, the visual the speed-ramp ability reads as), on a low graphite chassis with steel skids, a tapered nose prong forward, and a rear exhaust cap where the speed-ramp straps dock. Sector 2's **The Ferryman** is the second: a machine ferryman that punts across the front — a proper ferry boat (a wide shallow hull with vertical gunwale walls, a raised pointed prow with a stem-post figurehead light, and a squared stern transom — deliberately not a tapered runner slab, so it never reads as the Coil Runner's chassis), a steel deck trimmed with indigo rails (the top-down identity), twin side pontoons with indigo energy float strips (the two mirror-symmetric approaches; the path-swap cross lands the boss on the mirrored pontoon side), a hooded cabin crouched on the stern deck with an indigo visor (the hooded ferryman silhouette), a punt-pole leaning back mid-stroke with its lantern overhanging the stern (the pole is the mechanism that pushes the boat across the front — the visual the path-swap ability reads as), and a hover glow keel under the hull. The showcase ("Coil Runner" and "Ferryman" in the 3D asset showcase level) renders both next to the tankee they override, so all three are visible in one frame. Generated by `scripts/generate-coil-runner-model.py` and `scripts/generate-ferryman-model.py` (the same pure-Python GLB pipeline as the corrupter/phantom models).
-  - **Speed-ramp bosses** (Sector 3 **The Coil Runner**): a boss can carry a `speedRamp` config (`tilesPerStep`, `baseMultiplier`, `multiplierGrowth`, `maxMultiplier`) — every `tilesPerStep` tiles of path distance it covers (a tile = the level's `tileSize` world units, so the mechanic reads the same on any grid), its speed tier rises **permanently**: the movement system multiplies its speed by the current tier's factor for the rest of the round (the increase never decays and never ends), and each step compounds (`baseMultiplier × multiplierGrowth^(steps−1)`, clamped at `maxMultiplier`), so the boss keeps moving faster the more of its path it covers — a defense tuned to its walk-in pace stops matching it mid-path. On the Coil's 124-tile single spiral the steps keep firing all the way to the cap (×2.5) and the boss then keeps the capped speed for the rest of the walk. The step count is tracked from the enemy's covered path distance (`EnemyMotion.speedRampDistance`, accumulated by the movement system), so nothing advances while its progress is frozen (a path-swap telegraph) and a long frame can never double-fire a step. The visual is a one-shot expanding dual ring on each step plus flat white speed straps trailing behind the body for as long as the ramp is active — the same additive ribbon look as the Swift upgrade straps (a shared white material with a tail-fade map, `getStrapMaterial` in `src/components/entities/effects/primitives/sharedEffectAssets.ts`) — and **every step adds one more strap at a random spot** (a random tail distance, ground height, and lateral offset behind/beside the body, up to 24), so the trail visibly grows line by line the deeper the enemy gets into its path (rendered as a child of the enemy `<group>`, `src/components/entities/effects/SpeedRampFX.tsx`), driven in `useFrame` on the pause-aware simulation clock with no per-frame React state. The generic `SpeedRamp` trait + `SpeedRampSystem` (in `src/core/ecs/`) power this for *any* enemy, not just bosses — any level enemy with a `speedRamp` field (see the "Sprinter" in the 3D asset showcase) gets it — and the trait is dropped only when the enemy dies or reaches the path end (the same consumption pattern as `PathSwap`), so re-spawned or split enemies never inherit it
+- **`docs/features.md`** - Detailed feature documentation (394 lines, comprehensive)
+- `.agents/smoke-test-handoff.md` - E2E test flow and known failures
+- `.agents/rules/react-three-fiber.md` - R3F performance guidelines
+- `.agents/rules/effects-and-assets.md` - Visual verification rules
+- `docs/difficulty-design.md` - Difficulty system design
+- `docs/level-2-boss-design.md` - Boss enemy design
 
-## Levels
+## Contributing
 
-Level data lives in `public/configs/levels/` as JSON files and is validated by the `levelConfigSchema` (zod). `PLAYABLE_LEVEL_IDS` (`src/constants/playableLevels.ts`) drives the level picker — only those ids are listed in the menu; `level_main` is the menu background scene, `level_testing` is the non-playable 3D asset showcase (the `/testing-level` route, described in the Features list above), and `stress` is wired only through the dedicated stress-test entry. A unit test (`src/core/configs/levelFiles.test.ts`) validates every playable level file against the schema and geometry (no building on the path — water is allowed, the path bridges over it — and cells in bounds), and `level_testing.json` is separately checked for schema validity and a full asset roster.
+1. Create a feature branch: `git checkout -b feature/your-feature`
+2. Make changes and run tests: `npm run test:unit && npm run typecheck`
+3. Commit with conventional commits: `feat(scope): description`
+4. Push and create a PR
 
-- **Sector 1** (`level_1.json`) — the opening sector: a single containment line. One serpentine front of 7 waves across a 20×20 grid.
-- **Sector 2: The Convergence** (`level_2.json`) — the breach fractures into **two gates** (top-left and top-right). Each snakes down and **converges into a shared final corridor** leading to a single core at the bottom-center. This is a deliberate progression from Sector 1's single front:
-  - **Two simultaneous fronts** force you to split your economy and towers across both gates instead of walling off one corridor.
-  - **Enemies are split across the two gates** — each wave's enemy groups are assigned to a portal (top-left or top-right), and the next-wave preview above each gate shows exactly who will come out of it (see [Per-portal enemy assignment](#features)).
-  - The **shared final approach** is a chokepoint where both fronts merge — AOE, laser and chain lightning shine here, while the core becomes a "kitchen-sink" target.
-  - **Ruins** (buildings) in the mid-field and **contamination pools** (water) in the bottom corners are unbuildable, splitting the map so the core can't be cheaply walled off.
-  - 8 waves, 20×20 grid, $200 starting funds (a bit more than Sector 1 to cover two fronts).
-  - **The Ferryman boss** (every 4th wave) is the first front-crossing boss: it walks down one approach and re-enters the other at the mid-field row, so both gates must be covered (see [Front-crossing bosses](#game-mechanics)).
-  - Hand-authored in `public/configs/levels/` (JSON) and checked by `src/core/configs/levelFiles.test.ts` in CI.
-- **Sector 3: The Coil** (`level_3.json`) — the vein is a spiral, not a corridor: a **single channel** enters at top-left and winds inward in concentric loops — outer ring, mid ring, inner ring — around a **central lake**, ending at a core in the **map's center** (grid (10,11)). It changes the shape of the problem instead of adding fronts:
-  - **Concentric coverage**: the loops are 2 tiles apart, so a tower placed between two rings reaches **multiple path segments at once** — one tower can cover the outer, mid and inner rings together, which no corridor level allows.
-  - **Bridges over the lake**: the spiral's mid ring and inner ring run straight across the lake (columns 6, 10, and 12), so the path **crosses the water three times on flush bridges** (the water-bridge mechanic — the deck stays level with the path over the pool, with struts dropping to the water at each span's ends). The lake is the largest open water body of any sector, and the three crossings are the "kitchen sink" — the last stops before the core where the spiral narrows and everything converges.
-  - The **124-tile single gauntlet** is the longest path of any sector (Sector 1: 26, Sector 2: 33/34): enemies spend a long time in range, and the nested loops leave far fewer dead zones than the far corners of multi-front maps.
-  - The **lake** (8×2, the map's center) is unbuildable and pins the spiral's inner rings so the core can't be walled off; the rocks around the loops are cooled mineral crust.
-  - **The Coil Runner boss** (every 4th wave) is the first speed-ramp boss: it starts at its base pace and permanently speeds up (×1.5, compounding ×1.15 per step up to ×2.5) every 5 path tiles it covers — the long spiral is exactly what feeds it, so it accelerates the deeper it gets (see [Speed-ramp bosses](#game-mechanics)).
-  - 9 waves, 20×20 grid, $250 starting funds.
-  - Hand-authored in `public/configs/levels/` (JSON) and checked by `src/core/configs/levelFiles.test.ts` in CI.
-- **Sector 4: The Gorge** (`level_4.json`) — a **canyon** is the level's centerpiece: a deep rocky gorge (an 8×4 basin across the grid's middle) with a **river** running through its floor. The single path enters top-left, runs down, and **crosses the gorge once on a bridge** (the span over the canyon is elevated, with the river visible beneath it), then continues to the core at bottom-right. It showcases the canyon/bridge feature and the canyon–water interaction:
-  - **Bridge over the canyon**: the path's segment over the gorge sits at the bridge height (with a one-tile ramp each side); the `Bridge` component adds the rail, posts, and anchor piers at the span's ends. The path strip itself is the elevated deck in-game.
-  - **River in the gorge**: water occupies the canyon tiles along the gorge's long axis, so the basin floor shows the animated water surface under the bridge (the water-on-path rule is relaxed for canyon tiles — the bridge runs over the river). Two small pools sit in the far corners as unbuildable cover.
-  - The **8×4 basin** is the largest unbuildable region of any sector, carving the map into three bands (north of the gorge, the gorge, and south of it) so tower placement is forced to concentrate around the single bridge crossing.
-  - **Corrupter**: from wave 5, **corrupters** (the EM disruptor that projects a radius-`2` tower-disabling field) join the single front — 2, 3, then 4 per wave (waves 5, 6, 7). Their field covers the bridge crossing while they pass, so the concentrated defensive towers there go dark for a stretch and the player must keep fire coverage beyond the field's reach.
-  - 8 waves, 20×20 grid, $250 starting funds.
-  - Hand-authored in `public/configs/levels/` (JSON) and checked by `src/core/configs/levelFiles.test.ts` in CI.
-- **Sector 5: The Salt Wastes** (`level_5.json`) — a **basin of brine** is the centerpiece — the same 8×4 canyon shape as Sector 4, now holding a **river along its whole length** (the basin's tiles are water), with the map framed by **four brine pools** in the corners and **spring pools** flanking the gorge. Two fronts (top-left and top-right) each **cross the salt river once on their own bridge** (columns 7 and 12) before converging on a shared base at the bottom-center — a two-front, two-crossing map:
-  - **New theme**: brine pools in deep teal (`#155e75` river `#164e63`, distinct from the cyan `#0e7490` of the earlier sectors) and **pale mineral outcrops** as buildings (stone/slate `#a8a294` / `#94a3b8`, a mix of box and cylinder shapes) — visually distinct from the brown/gray ruins of the other sectors.
-  - **Pre-placed starter towers**: the level begins with ten starter towers (basics, slows, and relays) seeded around both bridge mouths and the shared approach — a relay-buffed opening push the player must extend (and the relays buff their adjacent combat towers from wave one).
-  - **Harder**: 10 waves, ~435 total enemies (Sector 4: 8 waves / ~295), **lower base health (16 vs 20)**, **more starting funds ($300)** to cover two fronts plus the pre-placed push, splitter and fast units throughout, per-portal assignments on every group, and a bigger, faster **The Salt Colossus** boss (2000 HP, ×1.7 growth, 8 health on leak) every 4th wave.
-  - Hand-authored in `public/configs/levels/` (JSON) and checked by `src/core/configs/levelFiles.test.ts` in CI.
-- **Sector 6: The Nexus** (`level_6.json`) — the final sector, and the hardest of the six: **three corridors converge on a single base**. A center lane drops straight from the top (grid 10), and the left and right lanes run down the far columns (grids 0 and 19) before turning east/west into the same base at bottom-center (grid (10,17)). Every corridor crosses the **same three full-width obstacles** stacked across the grid — a northern water shallows band (row 4), a mid **canyon trench** (row 7), and a southern water deeps band (row 10) — so the map is a symmetric **nine-bridge lattice** (three bridges per front):
-  - **Three simultaneous fronts**: no other level has three paths. Each wave's groups are assigned to the center, left, or right portal (and the next-wave preview shows each gate's queue), so the player can't focus a single corridor — a tower must be placed on every front.
-  - **Nine flush bridges**: each lane crosses the shallows, the trench, and the deeps exactly once on flush bridges (the water/canyon bridge mechanic), concentrating the action on the nine spans where the corridors meet the obstacles.
-  - **Phantom raiders**: from wave 5, **phantoms** (the periodic-invisibility enemy used by no other level) press all three fronts, pairing with fasts, tanks, medics, and splitters.
-  - **The Nexus Warden boss** (every 4th wave) is a two-crossing front-crossing boss: it spawns on the center lane, **swaps to the left lane at 30% progress, then to the right lane at 55%** from its second appearance — so no single wall on one corridor stops it (see [Front-crossing bosses](#game-mechanics)).
-  - **Harder than Sector 5**: 12 waves, ~1,080 total enemies (Sector 5: 10 waves / ~435), **lower base health (14 vs 16)**, **more starting funds ($320)** to cover three fronts, a thin pre-placed starter push (5 towers) the player must extend, and a bigger, faster **Warden** boss (2600 HP, ×1.8 growth, 10 health on leak).
-  - Hand-authored in `public/configs/levels/` (JSON) and checked by `src/core/configs/levelFiles.test.ts` in CI.
+See `AGENTS.md` for detailed coding conventions and workflow.
 
-### Adding a level
+## License
 
-Levels are hand-authored JSON files in `public/configs/levels/` (`LevelConfigData` from `src/core/configs/levelConfig.ts`): `pathWaypoints` in world coordinates (grid cell `(gX, gZ)` maps to `(-gridSize/2 + gX + tileSize/2, 0, -gridSize/2 + gZ + tileSize/2)` with the game's `tileSize`), `buildings`/`waters`/`canyons` in `gridX`/`gridZ` (their world `x`/`z` are recomputed from the grid at load; `canyons` are the non-buildable gorge tiles a path bridges over), `waveConfigs` with `totalEnemies` as the per-wave spawn cap. Register the id in **one place** — the level registry in `src/constants/playableLevels.ts` (`PLAYABLE_LEVEL_IDS` for a menu-reachable sector, `NON_PLAYABLE_LEVEL_IDS` for the menu scene / showcase / stress level). Everything else inherits from it: the `LevelConfigFiles` union in `src/core/configs/levelConfig.ts` is derived from the registry, and the service worker's level precache list is generated from it at build time (the `vite:inject-sw-level-ids` plugin rewrites the `__LEVEL_CONFIG_FILE_IDS__` marker in the emitted `public/sw.js`), so `sw.js` never needs a manual edit.
-
-Each level also carries **display metadata** and its own **base health**:
-
-- `label` — a short human-facing name shown as the card title in the level picker (falls back to `name`, then the level id). Defaults to `""`.
-- `description` — a one-line blurb shown under the label in the level picker. Defaults to `""`.
-- `startingHealth` — the player base's max health for that level (each level can have its own). Defaults to `20`. Previously a single `startingHealth` lived in `game.json`; it is now per-level, so the base spawned at run start uses the selected level's value.
-- `boss` — an optional per-level boss definition (see [Boss waves](#game-mechanics)): `name`, `everyNthWave` (default `4`), `baseStats` (`health`, `speed`, `size`, `healthLoss`, `reward`), `hpGrowthPerAppearance` (per-later-appearance HP multiplier), an optional `pathSwap` array of front-crossing rules (`atProgress`, `targetPathIndex`, and an optional 1-based `minAppearance` gate that only enables the rule from that boss appearance on — Sector 2's Ferryman uses one rule on appearance 1 and a second from appearance 2), and an optional `speedRamp` object (`tilesPerStep`, `baseMultiplier`, `multiplierGrowth`, `maxMultiplier` — the speed-ramp ability, see [Speed-ramp bosses](#game-mechanics); Sector 3's Coil Runner is 5/1.5/1.15/2.5), and an optional `model` (`{ url, node }` — the GLB the boss body renders, absent = the tankee model; see [Boss body models](#game-mechanics)). Absent `boss` = the level has no boss waves; absent `pathSwap` = the boss walks one front like a plain boss; absent `speedRamp` = the boss walks at its base speed; absent `model` = the boss renders the tank type's tankee model.
-
-All three are editable in the Level Creator (`/editor`, Level panel). The level picker shows `label` as the title and `description` (with the wave count) as the subtitle; the menu scene (`level_main`), the 3D showcase (`level_testing`) and the stress entry still validate against the same schema but do not spawn a base from these values.
-
-Every playable level is checked in CI by `src/core/configs/levelFiles.test.ts`, which enforces: schema validity, at least one path (≥2 waypoints) and one wave (≥1 enemy per wave), no building on the path (water on the path is allowed — the path bridges over it), no building on a canyon tile, no duplicate canyon tiles, no two paths crossing the same bridgeable tile (canyon or water; overlapping bridges), everything within grid bounds, path segments axis-aligned (the editor's path tool is orthogonal), and no duplicate or overlapping building/water tiles. Run `npm run test:unit` before committing. (The stress level is generated separately by `scripts/generate-stress-level.py`.)
-
-## UI & HUD Architecture
-
-- **UI primitives**: Reusable components under `src/components/ui` (`UIButton`, `UICard`, `UISlider`, `UITypography`, `UIMoney`, `UIModal`, `UIConfirmModal`) provide a consistent design system (variants, sizes, spacing) and are used across all HUD screens for buttons, cards, text, sliders, money display, and modals. `UIModal` is the shared centered dialog (Radix `Dialog` + `UICard`) that `UIConfirmModal` builds on.
-- **HUD layout**: HUD screens use structured wrappers in `src/components/hud`:
-  - `HUDWrapper` as the root HUD overlay container on top of the 3D canvas.
-  - `HUDOverlay` for centered modal-style overlays (game menu, game over).
-  - `HUDSidePanel` for right-side panels (main menu, almanac) with responsive widths and scrollable content.
-- **Best practices**: Prefer these primitives and layout components when adding new HUD elements to keep visuals consistent, responsive, and easy to extend.
-
-## Other
-
-Here are documentation links:
-
-- [threejs](https://threejs.org/docs/)
-- [react-three-fiber](https://r3f.docs.pmnd.rs/)
-- [react-three-drei](https://drei.docs.pmnd.rs/)
+Proprietary - All rights reserved

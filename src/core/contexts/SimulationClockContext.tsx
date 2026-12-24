@@ -19,18 +19,15 @@ import {
 export type SimulationClockValue = {
   /** Simulation time that freezes the moment movement stops. */
   getSimulationTime: GetSimulationTime;
-  /** Eases 1 → 0 over ~200ms while movement stops; scale per-frame deltas by it. */
+  /** Eases 1 → 0 over ~200ms; scale per-frame deltas by it. */
   getTimeScale: GetTimeScale;
-  /** True while the world is stopped (pause, game over, tab hidden). */
+  /** True while the world is stopped. */
   shouldStopMovement: boolean;
 };
 
 const SimulationClockContext = createContext<SimulationClockValue | null>(null);
 
-/**
- * Reads the scene's shared simulation clock. Must be used within a
- * `SimulationClockProvider` (mounted inside the `<Canvas>`).
- */
+/** Must be used within a `SimulationClockProvider` (inside the `<Canvas>`). */
 export const useSimulationClock = (): SimulationClockValue => {
   const value = useContext(SimulationClockContext);
   if (!value) {
@@ -42,18 +39,8 @@ export const useSimulationClock = (): SimulationClockValue => {
 };
 
 /**
- * Owns the one pause-aware simulation clock for a scene and shares it with
- * every consumer (portals, floating text, enemy effects, movement, tower
- * fire, projectiles) via `useSimulationClock`. Mount it inside the
- * `<Canvas>`.
- *
- * The live clock derives `shouldStopMovement` from the game stores — the same
- * derivation `useGameSystem` uses — so the whole world slows into stillness on
- * pause as a single unit instead of each component easing its own clock. The
- * clock callbacks are stable, so the value only changes identity when
- * `shouldStopMovement` toggles: consumers re-render on pause/resume (rare)
- * and never per frame; the dilation itself is maintained imperatively in
- * `useFrame` inside `usePauseClock`.
+ * The callbacks are stable, so the value only changes identity when
+ * `shouldStopMovement` toggles: consumers re-render on pause/resume, never per frame.
  */
 export const SimulationClockProvider: FC<{ children: ReactNode }> = ({
   children,

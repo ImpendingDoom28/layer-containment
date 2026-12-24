@@ -2,9 +2,7 @@ import { MONEY_AFTER_FIRST_BASIC_TOWER, onPlaceBasicTower } from "./fixtures/tow
 import { onOpenGame } from "./fixtures/navigation";
 import { expect, test } from "./test";
 
-// Heavy WebGL flow (open game, place a tower on canvas, start a wave); under
-// parallel workers the scene render can be slow, so give it headroom like the
-// other long-running canvas tests (passes in ~10s in isolation).
+// Heavy WebGL flow; headroom for slow parallel workers.
 test.setTimeout(90_000);
 
 test("a short camera nudge over a tile does not place the selected tower", async ({
@@ -12,11 +10,8 @@ test("a short camera nudge over a tile does not place the selected tower", async
 }) => {
   await onOpenGame(page, { waitForTowerShop: true });
 
-  // A 4px horizontal nudge is past R3F's 2px click threshold but too small to
-  // move the cursor off the tile, so the trailing `click` of the drag lands
-  // back on the same tile R3F hit at pointerdown. Without a guard R3F
-  // dispatches `onClick` to it and a tower is placed; the guard swallows the
-  // click instead.
+  // A 4px nudge is past R3F's 2px click threshold but stays on the tile, so
+  // the guard swallows the trailing click.
   await page.getByRole("button", { name: /Basic Tower/i }).click();
 
   const canvas = page.getByTestId("game-canvas");
@@ -25,23 +20,17 @@ test("a short camera nudge over a tile does not place the selected tower", async
   await page.mouse.move(724, 260, { steps: 2 });
   await page.mouse.up();
 
-  // Money is unchanged and placement mode stays active: the nudge's click was
-  // swallowed instead of placing a tower.
+  // Money is unchanged and placement mode stays active.
   await expect(
     page.getByRole("heading", { name: "150" })
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Cancel Selection" })
-  ).toBeVisible();
+  await expect(page.getByTestId("tower-info-panel")).toBeVisible();
 });
 
 test("places a basic tower and starts the first wave", async ({ page }) => {
   await onOpenGame(page, { waitForTowerShop: true });
 
-  // Building the tower spends money, so the money card flashes red on the
-  // MONEY_CHANGED decrease. The flash lasts ~600ms and the placement helper
-  // can outlast it on a slow worker, so record the transition with an
-  // observer attached before placement and verify the log afterwards.
+  // Record the flash transition with an observer attached before placement.
   await page.evaluate(() => {
     const el = document.querySelector(
       '[data-testid="money-card-flash"]'
@@ -63,11 +52,8 @@ test("places a basic tower and starts the first wave", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: String(MONEY_AFTER_FIRST_BASIC_TOWER) })
   ).toBeVisible();
-  // Sticky placement selection: the shop selection stays active after a
-  // successful placement, so the Cancel Selection button is still visible.
-  await expect(
-    page.getByRole("button", { name: "Cancel Selection" })
-  ).toBeVisible();
+  // Sticky placement selection.
+  await expect(page.getByTestId("tower-info-panel")).toBeVisible();
 
   await expect(
     page.getByTestId("money-card-flash")

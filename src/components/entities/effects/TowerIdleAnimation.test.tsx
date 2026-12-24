@@ -26,8 +26,7 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The tuning constants are mirrored here so the assertions stay exact (the
-// same pattern the TowerFireFX test uses for the recoil constants).
+// Tuning constants mirrored here so assertions stay exact.
 const SCAN_AMPLITUDE = 0.28;
 const SCAN_SPEED = 0.35;
 const SCAN_FADE_IN = 1.2;
@@ -61,6 +60,7 @@ const makeRig = (towerId: number): RigFixture => {
     phase: phaseForTower(towerId),
     heldYaw: 0.3,
     idleSince: null,
+    mirroredTopNodes: null,
   };
   return { rig, top, material };
 };
@@ -87,11 +87,9 @@ describe("updateTowerIdleRig", () => {
   it("starts the scan from the middle of its range when a tower goes idle", () => {
     const { rig, top } = makeRig(1);
     rig.heldYaw = 0.9;
-    // A tower that just went idle (idleSince = simTime) sweeps at zero
-    // offset — the middle of its range — not from an end of the swing.
+    // A tower that just went idle sweeps at zero offset.
     updateTowerIdleRig(rig, 5, false, false);
     expect(top.rotation.y).toBeCloseTo(0.9, 6);
-    // And it eases out from there as the sweep progresses.
     updateTowerIdleRig(rig, 5 + 0.5, false, false);
     expect(top.rotation.y).not.toBeCloseTo(0.9, 6);
   });
@@ -122,12 +120,10 @@ describe("updateTowerIdleRig", () => {
 
   it("scans the yaw around the held aim, fading in after going idle", () => {
     const { rig, top } = makeRig(1);
-    // First idle frame: the fade-in starts, so the yaw holds the last aim.
+    // First idle frame: the yaw holds the last aim.
     updateTowerIdleRig(rig, 10, false, false);
     expect(top.rotation.y).toBeCloseTo(0.3, 6);
-    // After the fade-in the scan sweeps at full amplitude around the held yaw,
-    // timed from the moment the tower went idle (t − idleSince), so the sweep
-    // starts from the middle (zero offset) of its range.
+    // After the fade-in the scan sweeps at full amplitude.
     const idleFor = SCAN_FADE_IN + 1;
     updateTowerIdleRig(rig, 10 + idleFor, false, false);
     expect(top.rotation.y).toBeCloseTo(
@@ -138,23 +134,18 @@ describe("updateTowerIdleRig", () => {
 
   it("leaves the yaw to the sim while aiming and adopts the sim's aim as the held yaw", () => {
     const { rig, top } = makeRig(1);
-    // The sim's aim pass has written a new yaw this frame.
     top.rotation.y = 0.8;
     updateTowerIdleRig(rig, 5, true, false);
     expect(top.rotation.y).toBe(0.8);
     expect(rig.heldYaw).toBe(0.8);
     expect(rig.idleSince).toBeNull();
-    // The bob and breathing still run while aiming.
     expect(top.position.y).toBeCloseTo(
       0.5 + BOB_AMPLITUDE * Math.sin(BOB_SPEED * 5 + rig.phase),
       6
     );
-    // Once the target is lost, the first idle frame starts the fade-in at
-    // the adopted aim (zero sweep amplitude)…
+    // First idle frame after the target is lost: fade-in at the adopted aim.
     updateTowerIdleRig(rig, 7, false, false);
     expect(top.rotation.y).toBeCloseTo(0.8, 6);
-    // …and after the fade-in the scan sweeps at full amplitude around it,
-    // measured from the idle start (t − idleSince).
     const idleFor = SCAN_FADE_IN + 0.5;
     updateTowerIdleRig(rig, 7 + idleFor, false, false);
     expect(top.rotation.y).toBeCloseTo(
@@ -226,14 +217,12 @@ describe("registerTowerIdleAnimation", () => {
     const { group, emissiveMaterial, emissiveMesh, plainMesh } = makeModel();
     const unregister = registerTowerIdleAnimation(tower(7), group);
 
-    // The mesh now points at a per-tower clone; the shared original is intact.
+    // The mesh points at a per-tower clone; the shared original is intact.
     const clone = emissiveMesh.material as MeshStandardMaterial;
     expect(clone).not.toBe(emissiveMaterial);
     expect(clone.emissive.getHex()).toBe(emissiveMaterial.emissive.getHex());
-    // Non-emissive materials are not cloned.
     expect(plainMesh.material).toBeInstanceOf(MeshStandardMaterial);
 
-    // Breathing writes only the clone, never the shared original.
     const rig = getTowerIdleRigs().get(7)!;
     updateTowerIdleRig(rig, 1, false, false);
     expect(clone.emissiveIntensity).not.toBe(emissiveMaterial.emissiveIntensity);
@@ -245,7 +234,6 @@ describe("registerTowerIdleAnimation", () => {
     const { group, turret: top, emissiveMesh } = makeModel();
     const unregister = registerTowerIdleAnimation(tower(7), group);
     const rig = getTowerIdleRigs().get(7)!;
-    // Drive the rig to a mid-animation pose (bob + breathing).
     updateTowerIdleRig(rig, 1, false, false);
     const clone = emissiveMesh.material as MeshStandardMaterial;
     expect(top.position.y).not.toBe(1);
@@ -255,8 +243,7 @@ describe("registerTowerIdleAnimation", () => {
     expect(top.position.y).toBe(1);
     expect(clone.emissiveIntensity).toBe(1);
 
-    // Re-registering after the restore captures the model's true rest pose
-    // again, not the mid-animation pose.
+    // Re-registering captures the true rest pose.
     const unregister2 = registerTowerIdleAnimation(tower(7), group);
     expect(getTowerIdleRigs().get(7)!.restY).toBe(1);
     expect(
@@ -288,10 +275,8 @@ describe("registerTowerIdleAnimation", () => {
   });
 });
 
-// The test renderer runs in frameloop "never" mode and never advances the
-// THREE clock, so the test drives raw elapsed time by writing to the scene
-// clock directly before each frame (with the clock unpaused, the simulation
-// time equals the raw time).
+// The renderer never advances the THREE clock: raw elapsed time is written
+// to the scene clock directly before each frame.
 let sceneClock: { elapsedTime: number };
 
 const ClockCapture = () => {
@@ -349,11 +334,8 @@ describe("TowerIdleAnimation driver", () => {
       const movedA = topA.position.y;
       const movedB = topB.position.y;
       expect(movedA).not.toBe(0);
-      // Per-tower phase offsets: the two towers sit at different heights.
       expect(movedA).not.toBeCloseTo(movedB, 6);
 
-      // Pause: the simulation clock freezes, so the idle motion freezes
-      // mid-pose even though raw time keeps advancing.
       await ReactThreeTestRenderer.act(async () => {
         useGameStore.setState({ gameStatus: "paused" });
       });
@@ -381,8 +363,7 @@ describe("TowerIdleAnimation driver", () => {
       top.rotation.y = 0.6;
       await advanceFrame(renderer, 0);
       await advanceFrame(renderer, 1);
-      // The driver never writes the yaw while the sim's aim pass owns it,
-      // but the bob still runs.
+      // The driver never writes the yaw while the sim owns it.
       expect(top.rotation.y).toBe(0.6);
       expect(top.position.y).not.toBe(0);
     } finally {

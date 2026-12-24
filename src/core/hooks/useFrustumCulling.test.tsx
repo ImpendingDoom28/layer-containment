@@ -6,12 +6,11 @@ import type { Group, Mesh, PerspectiveCamera } from "three";
 
 import { useFrustumCulling } from "./useFrustumCulling";
 
-// IS_REACT_ACT_ENVIRONMENT is not typed on globalThis
+// IS_REACT_ACT_ENVIRONMENT is not typed on globalThis.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The test renderer's default camera sits at (0, 0, 5) looking down -Z, so
-// the view contains -Z in front and +Z behind the camera.
+// The default camera sits at (0, 0, 5) looking down -Z.
 let testCamera: PerspectiveCamera | null = null;
 
 const CameraProbe = () => {
@@ -44,8 +43,7 @@ const render = async (position: [number, number, number]) => {
 };
 
 // A culled group whose child mesh scale is driven from outside, standing in
-// for an effect that grows over its lifetime (e.g. a heal ring scaling up)
-// without adding a child to the group.
+// for an effect that grows without adding a child.
 const ScaledCulledGroup = ({
   position,
   meshRef,
@@ -124,7 +122,6 @@ describe("useFrustumCulling", () => {
       await frame(renderer);
 
       expect(group.visible).toBe(false);
-      // Only `visible` is toggled; the child mesh stays mounted.
       expect(group.children).toHaveLength(1);
     } finally {
       await renderer.unmount();
@@ -132,10 +129,7 @@ describe("useFrustumCulling", () => {
   });
 
   it("culls every group, not just the first hook to run each frame", async () => {
-    // Regression: only the first hook rebuilt its margin-expanded hide
-    // frustum on a camera change; the rest kept the default `new Frustum()`
-    // and their grace band never matched the real view, so they were never
-    // hidden. Both groups must be culled independently.
+    // Regression: only the first hook rebuilt its frustum on a camera change.
     const { renderer, first, second } = await renderTwo(
       [0, 0, -10],
       [0, 0, 20]
@@ -182,7 +176,6 @@ describe("useFrustumCulling", () => {
       await frame(renderer);
       expect(group.visible).toBe(false);
 
-      // Idle frames must not touch visibility or re-run the matrix math.
       await frame(renderer, 5);
       expect(group.visible).toBe(false);
     } finally {
@@ -191,10 +184,8 @@ describe("useFrustumCulling", () => {
   });
 
   it("re-measures the radius when a descendant scales up (heal-ring case)", async () => {
-    // Regression: the radius was only re-measured when the child *set*
-    // changed. A heal ring scales from 1x up to its configured radius
-    // without adding a child, so a stale undersized sphere let the group
-    // hide while the expanded effect was still in view.
+    // Regression: a stale undersized sphere let the group hide while the
+    // expanded effect was still in view.
     const meshRef = { current: null as Mesh | null };
     const { renderer, group } = await renderScaled([0, 0, 20], meshRef);
 
@@ -202,9 +193,7 @@ describe("useFrustumCulling", () => {
       await frame(renderer);
       expect(group.visible).toBe(false);
 
-      // Scale the effect up by 20x: the sphere grows to ~17.3 units, far
-      // past the 15 units back to the camera's near plane, so the group must
-      // reappear instead of staying hidden on a stale 0.866 radius.
+      // Scale up 20x: the group must reappear on a stale radius.
       meshRef.current!.scale.set(20, 20, 20);
       await frame(renderer, 2);
       expect(group.visible).toBe(true);

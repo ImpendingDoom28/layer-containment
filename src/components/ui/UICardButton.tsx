@@ -18,11 +18,13 @@ export type UICardButtonProps = {
   /** Staggered entrance delay in ms (matches the level picker's cascade). */
   animationDelayMs?: number;
   /**
-   * Horizontally centers the title/description block in the row (e.g. empty
-   * profile slots). Consumers with a trailing icon (a plus, a delete button)
-   * position it absolutely so it cannot anchor the centered text.
+   * Keeps a single-line title (no descriptions) at the same row height as a
+   * filled row — title + gap + description line — and lets the row's
+   * `items-center` place the title at the true vertical middle. Used by the
+   * profile screen's empty slots, which must not grow an invisible second
+   * line that would push the title above center.
    */
-  centerContent?: boolean;
+  centeredTitle?: boolean;
   /** Renders the card dimmed and non-interactive (locked / unavailable). */
   disabled?: boolean;
   /** Accessible label override when disabled (e.g. a "locked" hint). */
@@ -50,7 +52,7 @@ export const UICardButton: FC<UICardButtonProps> = ({
   title,
   descriptions = [],
   animationDelayMs = 0,
-  centerContent = false,
+  centeredTitle = false,
   disabled = false,
   disabledLabel,
   selected,
@@ -87,19 +89,13 @@ export const UICardButton: FC<UICardButtonProps> = ({
         <UICardContent
           className={cn(
             "flex flex-row items-center gap-3 p-3",
-            // Center the block when the row has no leading icon to balance
-            // against (empty profile slots); the level picker keeps the
-            // default left-aligned flow.
-            centerContent && "justify-center"
+            // 41.5px = title (20) + gap (2) + one description line (19.5),
+            // the height a filled slot's content block occupies.
+            centeredTitle && "min-h-[41.5px]"
           )}
         >
           {icon}
-          <div
-            className={cn(
-              "flex min-w-0 flex-1 flex-col gap-0.5",
-              centerContent && "items-center text-center"
-            )}
-          >
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <UICardTitle className="flex items-center gap-2 p-0">
               {title}
             </UICardTitle>

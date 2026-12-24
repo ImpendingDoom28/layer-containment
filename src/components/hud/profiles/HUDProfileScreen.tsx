@@ -175,7 +175,7 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                 testId={`profile-slot-${index}`}
                 animationDelayMs={index * 70}
                 onClick={() => onSlotPress(index)}
-                centerContent={!filled}
+                centeredTitle={!filled}
                 title={
                   <>
                     <UITypography variant="medium" className="tracking-wide">
@@ -196,9 +196,7 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                           count: slot.beatenLevelIndex + 1,
                         }),
                       ]
-                    : // An invisible line keeps empty slots the same height as
-                      // filled ones (which always show the beaten count).
-                      ["\u00A0"]
+                    : []
                 }
               />
               {!filled && (

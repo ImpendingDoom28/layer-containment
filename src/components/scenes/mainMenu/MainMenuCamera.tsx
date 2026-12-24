@@ -34,7 +34,7 @@ const smootherstep = (value: number): number => {
 };
 
 export const MainMenuCamera: FC = () => {
-  const { camera } = useThree();
+  const { camera, viewport } = useThree();
   const reducedMotion = useReducedMotion();
   // The planet's radius drives the title pose (the whole-sphere framing): the
   // board is 1/20 of the planet radius, so the pose scales with the level.
@@ -83,9 +83,13 @@ export const MainMenuCamera: FC = () => {
   // landing.
   useEffect(() => {
     const startRadius = getMenuTitleRadius(planetRadius);
-    camera.position.set(startRadius, getMenuTitleHeight(planetRadius), 0);
+    camera.position.set(
+      startRadius,
+      getMenuTitleHeight(planetRadius, viewport.aspect),
+      0
+    );
     camera.lookAt(0, 0, 0);
-  }, [camera, planetRadius]);
+  }, [camera, planetRadius, viewport.aspect]);
 
   // Reduced motion skips the whole title sequence: no drift, no flight. As
   // soon as the game is ready, snap the camera to the orbit pose and finish
@@ -153,7 +157,7 @@ export const MainMenuCamera: FC = () => {
     }
 
     const titleRadius = getMenuTitleRadius(planetRadius);
-    const titleHeight = getMenuTitleHeight(planetRadius);
+    const titleHeight = getMenuTitleHeight(planetRadius, viewport.aspect);
 
     // The title screen is still up: the camera holds its high title pose,
     // completely still — the stars and space stay static. The planet itself

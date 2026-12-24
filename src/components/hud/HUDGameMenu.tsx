@@ -39,7 +39,7 @@ export const HUDGameMenu: FC<HUDGameMenuProps> = ({
   const { t } = useTranslation();
   const { closing, startClose, startCloseImmediate, finishClose, cancelClose } =
     close;
-  const { menuRef, handleMenuRef, blurDimensions } = useBlurBackdrop();
+  const { handleMenuRef, blurDimensions } = useBlurBackdrop();
   const setShowSettings = useGameStore(setShowSettingsSelector);
   const showSettings = useGameStore(showSettingsSelector);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
@@ -66,7 +66,6 @@ export const HUDGameMenu: FC<HUDGameMenuProps> = ({
       <BlurBackdrop
         isMenu={false}
         blurDimensions={blurDimensions}
-        menuRef={menuRef}
         hasInteracted
         fading={closing}
         onFaded={handleBackdropFaded}

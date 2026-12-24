@@ -1,5 +1,7 @@
 import { FC, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
+import { GAME_NAME } from "../../../constants/game";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import {
   introFinishedSelector,
@@ -28,6 +30,7 @@ type HUDMainMenuIntroProps = {
 export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
   onExited,
 }) => {
+  const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
   const introFinished = useMainMenuIntroStore(introFinishedSelector);
   const startIntroFlight = useMainMenuIntroStore(
@@ -109,12 +112,14 @@ export const HUDMainMenuIntro: FC<HUDMainMenuIntroProps> = ({
     <HUDWrapper
       // The 3D title text carries the visuals; the overlay is only an invisible
       // input catcher, so it stays fully transparent and never swallows the
-      // scene's pointer events.
+      // scene's pointer events. The title and the start instruction exist only
+      // in the canvas texture, so they are mirrored here as visually hidden
+      // text for screen readers (the overlay is no longer `aria-hidden`).
       className="pointer-events-none items-center justify-center"
-      aria-hidden
       data-testid="main-menu-intro"
     >
-      {null}
+      <h1 className="sr-only">{GAME_NAME}</h1>
+      <p className="sr-only">{t("menu.pressAnyKey")}</p>
     </HUDWrapper>
   );
 };

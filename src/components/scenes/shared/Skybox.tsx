@@ -100,6 +100,12 @@ void main() {
   vAlpha = aIntensity * twinkle;
   gl_PointSize = aSize * uPixelRatio;
   gl_Position = projectionMatrix * mvPosition;
+  // Background depth: the star sphere is centred on the origin and scales with
+  // the camera's distance, so during the intro flight its stars can land in
+  // front of the planet along the view ray. Pinning the depth to the far plane
+  // (z = w) keeps every star behind all scene geometry — the depth test still
+  // hides stars behind the terrain, but no star can draw over the planet.
+  gl_Position.z = gl_Position.w;
 }
 `;
 

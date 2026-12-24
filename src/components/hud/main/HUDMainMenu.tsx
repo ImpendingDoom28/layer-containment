@@ -44,7 +44,7 @@ type MenuAction = Omit<UIButtonProps, "children" | "onClick"> & {
 export const HUDMainMenu: FC<HUDMainMenuProps> = memo(
   ({ onStartGameWithLevel, onOpenLevelEditor, onOpenTestingLevel, onOpenStressLevel }) => {
     const { t } = useTranslation();
-    const { menuRef, handleMenuRef, blurDimensions } = useBlurBackdrop();
+    const { handleMenuRef, blurDimensions } = useBlurBackdrop();
 
     const {
       hasInteracted,
@@ -225,7 +225,6 @@ export const HUDMainMenu: FC<HUDMainMenuProps> = memo(
           hasInteracted={hasInteracted}
           isMenu={isMenu}
           blurDimensions={blurDimensions}
-          menuRef={menuRef}
         />
         {(isMenu || closing) && menuPart}
         {panelPart}

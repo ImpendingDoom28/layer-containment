@@ -1,4 +1,4 @@
-import { FC, useEffect, useState } from "react";
+import { FC, useEffect, useMemo, useState } from "react";
 import { cn, twTranslateXPercentFromViewportWidth } from "../../ui/lib/twUtils";
 import {
   UI_BLUR_COLLAPSE_DURATION_MS,
@@ -8,7 +8,6 @@ import {
 type BlurBackdropProps = {
   isMenu: boolean;
   blurDimensions: { width: string; height: string };
-  menuRef: React.RefObject<HTMLDivElement | null>;
   hasInteracted: boolean;
   fading?: boolean;
   onFaded?: () => void;
@@ -17,28 +16,23 @@ type BlurBackdropProps = {
 export const BlurBackdrop: FC<BlurBackdropProps> = ({
   isMenu,
   blurDimensions,
-  menuRef,
   hasInteracted,
   fading = false,
   onFaded,
 }) => {
   const [viewportWidthPx, setViewportWidthPx] = useState(0);
-  const [blurTranslateReferenceWidthPx, setBlurTranslateReferenceWidthPx] =
-    useState(0);
 
   useEffect(() => {
     // The menu's dimensions are measured by the `useBlurBackdrop` hook (its
     // callback ref + ResizeObserver); this component only tracks the viewport
-    // width that drives the blur layer's translate reference.
+    // width that drives the blur layer's translate.
     const onResize = () => {
       setViewportWidthPx(window.innerWidth);
-      const menu = menuRef.current;
-      if (menu) setBlurTranslateReferenceWidthPx(menu.clientHeight);
     };
     onResize();
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, [menuRef]);
+  }, []);
 
   const handleTransitionEnd = (
     event: React.TransitionEvent<HTMLDivElement>
@@ -50,6 +44,15 @@ export const BlurBackdrop: FC<BlurBackdropProps> = ({
       onFaded?.();
     }
   };
+
+  // The translate reference is the menu's measured width (the same value the
+  // `useBlurBackdrop` ResizeObserver keeps in `blurDimensions`), so the two
+  // can never diverge: a window resize that changes the menu's height updates
+  // both together.
+  const blurTranslateReferenceWidthPx = useMemo(() => {
+    const parsed = parseFloat(blurDimensions.width);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }, [blurDimensions.width]);
 
   const blurTwTranslateX = (() => {
     if (isMenu && viewportWidthPx > 0 && blurTranslateReferenceWidthPx > 0) {

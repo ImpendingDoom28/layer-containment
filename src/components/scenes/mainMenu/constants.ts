@@ -30,15 +30,24 @@ export const MAIN_MENU_INTRO_CAMERA_CONFIG = {
 
 /**
  * The title pose's camera height: the distance from the sphere's centre that
- * frames the whole planet at `MENU_CAMERA_FOV` (the sphere subtends the fov's
- * half-angle cone: distance = radius / sin(fov/2)), times the framing margin,
- * measured from the sphere's centre (the pole sits slightly below the origin,
- * see `GROUND_POLE_EPSILON`).
+ * frames the whole planet, times the framing margin, measured from the sphere's
+ * centre (the pole sits slightly below the origin, see
+ * `GROUND_POLE_EPSILON`).
+ *
+ * The framing uses the NARROWER of the vertical and horizontal fov, so the
+ * sphere fits on portrait viewports too: a 9:16 screen's horizontal half-fov
+ * (~23°) is narrower than the vertical one (~37.5°), and framing against the
+ * vertical fov alone would clip both sides of the planet. `aspect` is the
+ * viewport's width/height ratio; the horizontal fov is derived from it
+ * (`2 * atan(tan(vFov/2) * aspect)`).
  */
-export const getMenuTitleHeight = (radius: number): number => {
+export const getMenuTitleHeight = (radius: number, aspect: number): number => {
+  const vFovRad = (MENU_CAMERA_FOV * Math.PI) / 180;
+  const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * aspect);
+  const fovRad = Math.min(vFovRad, hFovRad);
   const centreY = getPlanetSphereMeshPositionY(radius);
   return (
-    (radius / Math.sin(((MENU_CAMERA_FOV * Math.PI) / 180) / 2)) *
+    (radius / Math.sin(fovRad / 2)) *
       MAIN_MENU_INTRO_CAMERA_CONFIG.framingMargin +
     centreY
   );

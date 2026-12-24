@@ -225,7 +225,7 @@ export const PlanetTitleText: FC = memo(() => {
   const t = useTranslationInCanvas();
   const introStarted = useMainMenuIntroStore(introStartedSelector);
   const introFinished = useMainMenuIntroStore(introFinishedSelector);
-  const { camera } = useThree();
+  const { camera, viewport } = useThree();
 
   const groupRef = useRef<Group>(null);
   const [font, setFont] = useState<Font | null>(null);
@@ -234,8 +234,8 @@ export const PlanetTitleText: FC = memo(() => {
   // reads them in front of the planet, low enough that the descent passes
   // through them before landing on the orbit rig.
   const textHeight = useMemo(
-    () => getMenuTitleHeight(planetRadius) * 0.45,
-    [planetRadius]
+    () => getMenuTitleHeight(planetRadius, viewport.aspect) * 0.45,
+    [planetRadius, viewport.aspect]
   );
 
   useEffect(() => {
@@ -254,7 +254,7 @@ export const PlanetTitleText: FC = memo(() => {
   const rows = useMemo(() => {
     if (!font) return null;
     const size = planetRadius * LOGO_LINE_SIZE;
-    const [firstLine, secondLine] = GAME_NAME.split(" ");
+    const [firstLine = "", secondLine = ""] = GAME_NAME.split(" ");
     return {
       first: buildRow(font, firstLine, size, LOGO_TRACKING),
       second: buildRow(font, secondLine, size, LOGO_TRACKING),

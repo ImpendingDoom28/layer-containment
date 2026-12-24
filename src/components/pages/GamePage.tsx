@@ -55,6 +55,7 @@ import { SimulationClockProvider } from "../../core/contexts/SimulationClockCont
 import {
   showAlmanacSelector,
   showLevelPickerSelector,
+  showProfilesSelector,
   showSettingsSelector,
   towerTypesSelector,
   useGameStore,
@@ -126,6 +127,7 @@ export const GamePage: FC<GamePageProps> = ({
   const showSettings = useGameStore(showSettingsSelector);
   const showAlmanac = useGameStore(showAlmanacSelector);
   const showLevelPicker = useGameStore(showLevelPickerSelector);
+  const showProfiles = useGameStore(showProfilesSelector);
 
   const baseHealth = useBaseHealth();
   const world = useWorld();
@@ -144,6 +146,7 @@ export const GamePage: FC<GamePageProps> = ({
       !showSettings &&
       !showAlmanac &&
       !showLevelPicker &&
+      !showProfiles &&
       !session.isRunStarting;
     if (updateStatus === "ready" && inPlainMenu) {
       window.location.reload();
@@ -154,6 +157,7 @@ export const GamePage: FC<GamePageProps> = ({
     showSettings,
     showAlmanac,
     showLevelPicker,
+    showProfiles,
     session,
   ]);
 

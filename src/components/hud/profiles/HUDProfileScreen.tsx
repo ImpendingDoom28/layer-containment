@@ -83,7 +83,7 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
 
   const onCreateContinue = () => {
     if (pendingSlot === null) return;
-    const created = createProfile(newDifficulty);
+    const created = createProfile(newDifficulty, pendingSlot);
     setPendingSlot(null);
     if (created !== -1) onContinue();
   };

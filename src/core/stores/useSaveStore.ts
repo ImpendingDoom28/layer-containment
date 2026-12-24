@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 import {
   DEFAULT_DIFFICULTY,
@@ -10,6 +10,36 @@ import { GAME_NAME_ID } from "../../constants/game";
 import type { EnemyType } from "../types/game";
 
 import { PLAYABLE_LEVEL_IDS } from "../../constants/playableLevels";
+
+/**
+ * A `localStorage`-backed storage that swallows write failures (quota limits,
+ * private-mode blocks). The in-memory state is the source of truth during a
+ * session; a failed persist write must not throw out of the store actions and
+ * break profile navigation. Reads pass through unchanged.
+ */
+const safeLocalStorage = {
+  getItem: (name: string) => {
+    try {
+      return globalThis.localStorage?.getItem(name) ?? null;
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name: string, value: string) => {
+    try {
+      globalThis.localStorage?.setItem(name, value);
+    } catch {
+      // Best-effort: the session keeps working from memory.
+    }
+  },
+  removeItem: (name: string) => {
+    try {
+      globalThis.localStorage?.removeItem(name);
+    } catch {
+      // Best-effort.
+    }
+  },
+};
 
 /** Number of profile slots the save file offers. */
 export const SAVE_SLOT_COUNT = 4;
@@ -39,9 +69,10 @@ type SaveStoreState = {
 };
 
 type SaveStoreActions = {
-  /** Creates a fresh profile in the first empty slot and activates it. Returns
-   * the slot index, or `-1` when every slot is full. */
-  createProfile: (difficulty: DifficultyId) => number;
+  /** Creates a fresh profile in the given slot and activates it. When the
+   * slot is already occupied (or out of range) it falls back to the first
+   * empty slot. Returns the slot index, or `-1` when every slot is full. */
+  createProfile: (difficulty: DifficultyId, slotIndex?: number) => number;
   /** Activates an existing (non-empty) slot. No-op for empty slots. */
   selectSlot: (index: number) => void;
   /** Wipes a slot back to empty. No-op for empty slots. */
@@ -118,14 +149,22 @@ export const useSaveStore = create<SaveStore>()(
     (set, get) => ({
       ...DEFAULT_STATE,
 
-      createProfile: (difficulty: DifficultyId) => {
+      createProfile: (difficulty: DifficultyId, slotIndex?: number) => {
         const { slots } = get();
-        const index = slots.findIndex((slot) => slot === null);
-        if (index === -1) return -1;
+        // Prefer the slot the player pressed; fall back to the first empty
+        // one when it is occupied or out of range.
+        const preferred =
+          slotIndex !== undefined &&
+          slotIndex >= 0 &&
+          slotIndex < slots.length &&
+          slots[slotIndex] === null
+            ? slotIndex
+            : slots.findIndex((slot) => slot === null);
+        if (preferred === -1) return -1;
         const next = [...slots];
-        next[index] = { ...emptySlot(), difficulty };
-        set({ slots: next, activeSlot: index });
-        return index;
+        next[preferred] = { ...emptySlot(), difficulty };
+        set({ slots: next, activeSlot: preferred });
+        return preferred;
       },
 
       selectSlot: (index: number) => {
@@ -184,6 +223,7 @@ export const useSaveStore = create<SaveStore>()(
     }),
     {
       name: `${GAME_NAME_ID}-save-v1`,
+      storage: createJSONStorage(() => safeLocalStorage),
       merge: (persisted, current) => {
         const persistedState = (persisted ?? {}) as Partial<SaveStoreState>;
         const slots = normalizeSlots(persistedState.slots);

@@ -68,6 +68,23 @@ describe("useSaveStore", () => {
     expect(state.slots[1]).toBeNull();
   });
 
+  it("creates a profile in the requested slot when it is empty", () => {
+    const index = useSaveStore.getState().createProfile("easy", 2);
+    expect(index).toBe(2);
+    const state = useSaveStore.getState();
+    expect(state.activeSlot).toBe(2);
+    expect(state.slots[2]?.difficulty).toBe("easy");
+    expect(state.slots[0]).toBeNull();
+    expect(state.slots[1]).toBeNull();
+  });
+
+  it("falls back to the first empty slot when the requested one is taken", () => {
+    useSaveStore.getState().createProfile("normal", 1);
+    const index = useSaveStore.getState().createProfile("hard", 1);
+    expect(index).toBe(0);
+    expect(useSaveStore.getState().activeSlot).toBe(0);
+  });
+
   it("fills slots in order and reports -1 when full", () => {
     const { createProfile } = useSaveStore.getState();
     expect(createProfile("easy")).toBe(0);

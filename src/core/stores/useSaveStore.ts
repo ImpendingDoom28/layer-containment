@@ -213,10 +213,12 @@ const LEGACY_SETTINGS_KEY = `${GAME_NAME_ID}-settings-v1`;
  * the progress. Exported for tests; the module runs it once at import.
  */
 export const migrateLegacySaves = (): void => {
-  const storage = globalThis.localStorage;
-  if (storage === undefined || storage === null) return;
-
   try {
+    // Read the storage inside the try: on some privacy-mode browsers the
+    // `localStorage` getter itself throws, and this runs at module load.
+    const storage = globalThis.localStorage;
+    if (storage === undefined || storage === null) return;
+
     const rawBeaten = storage.getItem(LEGACY_LEVELS_UNLOCKED_KEY);
     const rawAlmanac = storage.getItem(LEGACY_ALMANAC_KEY);
     const rawSettings = storage.getItem(LEGACY_SETTINGS_KEY);

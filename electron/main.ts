@@ -381,6 +381,18 @@ const runSmoke = (window: BrowserWindow, bootOnly: boolean) => {
         }
         log("main-menu", { pass: true });
         if (!tryClick(findByTestId("main-menu-play"))) return;
+        // Play opens the profile (save slot) screen first; press the first
+        // empty slot and continue past the difficulty chooser.
+        if (!await poll(() => !!findByTestId("profile-screen"), 15000)) {
+          log("profiles", { fail: "profile screen never appeared" });
+          return;
+        }
+        if (!tryClick(findByTestId("profile-slot-0"))) return;
+        if (!await poll(() => !!findByTestId("profile-create-form"), 15000)) {
+          log("profiles", { fail: "profile create form never appeared" });
+          return;
+        }
+        if (!tryClick(findByTestId("profile-create-continue"))) return;
         if (!await poll(() => !!findByTestId("level-picker-level_1"), 15000)) {
           log("level-picker", { fail: "level picker never appeared" });
           return;

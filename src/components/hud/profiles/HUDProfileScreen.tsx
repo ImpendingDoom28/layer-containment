@@ -203,7 +203,9 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                           count: slot.beatenLevelIndex + 1,
                         }),
                       ]
-                    : []
+                    : // An invisible line keeps empty slots the same height as
+                      // filled ones (which always show the beaten count).
+                      ["\u00A0"]
                 }
               />
               {filled && (
@@ -215,7 +217,7 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                   }}
                   variant="ghost"
                   size="icon-xs"
-                  className="absolute right-2 top-1/2 -translate-y-1/2"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 z-10"
                   aria-label={t("menu.profileDelete")}
                 >
                   <Icon name="Trash2" color="destructive" size={14} />
@@ -245,7 +247,6 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
           <UICard className="relative z-10 w-full max-w-3xl max-h-[90vh] overflow-y-auto animate-in fade-in slide-in-from-bottom-10 zoom-in-95 duration-300 ease-out">
             <UICardHeader>
               <UICardTitle className="flex flex-row items-center gap-2">
-                <Icon name="Skull" color="destructive" size={20} className="shrink-0" />
                 <UITypography variant="medium" className="tracking-wide">
                   {t("menu.profileDifficultyTitle")}
                 </UITypography>
@@ -274,7 +275,7 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                     onClick={() => setNewDifficulty(id)}
                     onKeyDown={(event) => onDifficultyKeyDown(event, index)}
                     className={cn(
-                      "flex flex-col rounded-lg border p-3 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+                      "flex flex-col rounded-lg border p-3 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 [&>ul]:flex-1",
                       active
                         ? cn(accent.border, "bg-card/80")
                         : "border-border/40 bg-card/40 hover:border-border/70"
@@ -308,7 +309,7 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                         </li>
                       ))}
                     </ul>
-                    <div className="mt-3 flex justify-center">
+                    <div className="mt-3 flex justify-end">
                       <Icon
                         name={active ? "CheckCircle2" : "Circle"}
                         color={active ? "emerald" : "muted"}
@@ -319,20 +320,20 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                 );
               })}
               </div>
-              <div className="flex gap-3">
+              <div className="flex items-center justify-end gap-3">
                 <UIButton
                   data-testid="profile-create-cancel"
                   onClick={() => setPendingSlot(null)}
                   variant="ghost"
-                  className="flex-1 justify-center"
+                  size="icon"
+                  aria-label={t("menu.profileBack")}
                 >
-                  {t("menu.profileBack")}
+                  <Icon name="ArrowLeft" />
                 </UIButton>
                 <UIButton
                   data-testid="profile-create-continue"
                   onClick={onCreateContinue}
                   variant="default"
-                  className="flex-1 justify-center"
                 >
                   {t("menu.difficultyContinue")}
                 </UIButton>

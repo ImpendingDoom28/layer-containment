@@ -28,6 +28,8 @@ export type UICardButtonProps = {
    */
   selected?: boolean;
   testId?: string;
+  /** Extra classes on the outer <button> (e.g. flex sizing in a row). */
+  className?: string;
   onClick?: () => void;
 };
 
@@ -46,6 +48,7 @@ export const UICardButton: FC<UICardButtonProps> = ({
   disabledLabel,
   selected,
   testId,
+  className,
   onClick,
 }) => {
   const isRadio = selected !== undefined;
@@ -62,7 +65,8 @@ export const UICardButton: FC<UICardButtonProps> = ({
       className={cn(
         "w-full text-left transition-all duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
         "rounded-xl",
-        disabled && "cursor-not-allowed opacity-60 grayscale"
+        disabled && "cursor-not-allowed opacity-60 grayscale",
+        className
       )}
       style={{ animationDelay: `${animationDelayMs}ms` }}
     >

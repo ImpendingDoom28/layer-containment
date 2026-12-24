@@ -84,7 +84,7 @@ export const en = {
     difficultyNormalBullet4: "Standard economy and leak cap",
     difficultyHardBullet1: "Enemies are ultra beefy and ultra punishing",
     difficultyHardBullet2: "Lots of enemies with powerful enchantments",
-    difficultyHardBullet3: "Rewards are ultra good",
+    difficultyHardBullet3: "Rewards are leaner — every gold counts",
     difficultyHardBullet4: "Tighter economy and a stricter leak cap",
     selectProfile: "Select Profile",
     profileEmpty: "Empty slot",

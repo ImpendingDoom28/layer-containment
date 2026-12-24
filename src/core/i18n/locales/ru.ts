@@ -94,7 +94,7 @@ const ruValues = {
     difficultyNormalBullet4: "Стандартная экономика и лимит прорывов",
     difficultyHardBullet1: "Враги супер-крепкие и супер-жестокие",
     difficultyHardBullet2: "Много врагов с мощными чарами",
-    difficultyHardBullet3: "Награды супер-хорошие",
+    difficultyHardBullet3: "Награды скуднее — каждое золото на счету",
     difficultyHardBullet4: "Жёсткая экономика и строгий лимит прорывов",
     selectProfile: "Выбор профиля",
     profileEmpty: "Пустой слот",

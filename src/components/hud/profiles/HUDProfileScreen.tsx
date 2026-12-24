@@ -1,4 +1,4 @@
-import { type FC, useState } from "react";
+import { type FC, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../ui/Icon";
@@ -97,6 +97,28 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
   const [confirmDeleteSlot, setConfirmDeleteSlot] = useState<number | null>(
     null
   );
+  // Roving-tabindex refs for the difficulty radios: only the selected option
+  // is a Tab stop, and Arrow keys move the selection (and focus) across it.
+  const difficultyRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const onDifficultyKeyDown = (event: React.KeyboardEvent, index: number) => {
+    const last = DIFFICULTY_IDS.length - 1;
+    let next: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      next = index === last ? 0 : index + 1;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      next = index === 0 ? last : index - 1;
+    } else if (event.key === "Home") {
+      next = 0;
+    } else if (event.key === "End") {
+      next = last;
+    }
+    if (next === null) return;
+    event.preventDefault();
+    const id = DIFFICULTY_IDS[next];
+    setNewDifficulty(id);
+    difficultyRefs.current[next]?.focus();
+  };
 
   const onSlotPress = (index: number) => {
     if (pendingSlot !== null) return;
@@ -222,10 +244,15 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                   <button
                     key={id}
                     type="button"
+                    ref={(el) => {
+                      difficultyRefs.current[index] = el;
+                    }}
                     data-testid={`profile-difficulty-option-${id}`}
                     role="radio"
                     aria-checked={active}
+                    tabIndex={active ? 0 : -1}
                     onClick={() => setNewDifficulty(id)}
+                    onKeyDown={(event) => onDifficultyKeyDown(event, index)}
                     className={cn(
                       "flex flex-col rounded-lg border p-3 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
                       active

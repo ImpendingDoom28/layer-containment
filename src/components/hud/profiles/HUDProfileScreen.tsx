@@ -12,6 +12,7 @@ import {
 import { UICardButton } from "../../ui/UICardButton";
 import { UIConfirmModal } from "../../ui/UIConfirmModal";
 import { UITypography } from "../../ui/UITypography";
+import { cn } from "../../ui/lib/twUtils";
 import {
   DIFFICULTY_IDS,
   type DifficultyId,
@@ -31,11 +32,40 @@ const DIFFICULTY_LABEL_KEYS = {
   hard: "menu.difficultyHard",
 } as const satisfies Record<DifficultyId, string>;
 
-const DIFFICULTY_DESCRIPTION_KEYS = {
-  easy: "menu.difficultyEasyDescription",
-  normal: "menu.difficultyNormalDescription",
-  hard: "menu.difficultyHardDescription",
-} as const satisfies Record<DifficultyId, string>;
+/** Per-tier bullet lines shown on the difficulty panel (reference-style). */
+const DIFFICULTY_BULLET_KEYS = {
+  easy: [
+    "menu.difficultyEasyBullet1",
+    "menu.difficultyEasyBullet2",
+    "menu.difficultyEasyBullet3",
+  ],
+  normal: [
+    "menu.difficultyNormalBullet1",
+    "menu.difficultyNormalBullet2",
+    "menu.difficultyNormalBullet3",
+    "menu.difficultyNormalBullet4",
+  ],
+  hard: [
+    "menu.difficultyHardBullet1",
+    "menu.difficultyHardBullet2",
+    "menu.difficultyHardBullet3",
+    "menu.difficultyHardBullet4",
+  ],
+} as const satisfies Record<DifficultyId, readonly string[]>;
+
+/** Per-tier accent color and icon for the difficulty panel. */
+const DIFFICULTY_ACCENT = {
+  easy: { icon: "Shield", color: "emerald", border: "border-emerald-500/50" },
+  normal: { icon: "Swords", color: "primary", border: "border-primary/50" },
+  hard: { icon: "Skull", color: "destructive", border: "border-destructive/50" },
+} as const satisfies Record<
+  DifficultyId,
+  {
+    icon: "Shield" | "Swords" | "Skull";
+    color: "emerald" | "primary" | "destructive";
+    border: string;
+  }
+>;
 
 type HUDProfileScreenProps = {
   onBack: () => void;
@@ -178,32 +208,62 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
             <div
               role="radiogroup"
               aria-label={t("menu.difficulty")}
-              className="flex flex-col gap-2"
+              className="grid grid-cols-1 gap-2 sm:grid-cols-3"
             >
               {DIFFICULTY_IDS.map((id, index) => {
                 const active = id === newDifficulty;
+                const accent = DIFFICULTY_ACCENT[id];
                 return (
-                  <UICardButton
+                  <button
                     key={id}
-                    testId={`profile-difficulty-option-${id}`}
-                    animationDelayMs={index * 70}
+                    type="button"
+                    data-testid={`profile-difficulty-option-${id}`}
+                    role="radio"
+                    aria-checked={active}
                     onClick={() => setNewDifficulty(id)}
-                    selected={active}
-                    icon={
+                    className={cn(
+                      "flex flex-col rounded-lg border p-3 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+                      active
+                        ? cn(accent.border, "bg-card/80")
+                        : "border-border/40 bg-card/40 hover:border-border/70"
+                    )}
+                    style={{ animationDelay: `${index * 70}ms` }}
+                  >
+                    <div className="flex flex-col items-center gap-2">
                       <Icon
-                        name={active ? "Check" : "ChevronRight"}
-                        color={active ? "primary" : "muted"}
-                        size={16}
-                        className="shrink-0"
+                        name={accent.icon}
+                        color={active ? accent.color : "muted"}
+                        size={28}
                       />
-                    }
-                    title={
-                      <UITypography variant="medium" className="tracking-wide">
+                      <UITypography
+                        variant="medium"
+                        className={cn(
+                          "tracking-widest uppercase",
+                          active ? "text-foreground" : "text-muted-foreground"
+                        )}
+                      >
                         {t(DIFFICULTY_LABEL_KEYS[id])}
                       </UITypography>
-                    }
-                    descriptions={[t(DIFFICULTY_DESCRIPTION_KEYS[id])]}
-                  />
+                    </div>
+                    <ul className="mt-3 flex flex-col gap-1.5">
+                      {DIFFICULTY_BULLET_KEYS[id].map((key) => (
+                        <li
+                          key={key}
+                          className="flex items-start gap-1.5 text-xs/relaxed text-muted-foreground"
+                        >
+                          <span className="mt-1 size-1 shrink-0 rounded-full bg-primary/70" />
+                          <span>{t(key)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-3 flex justify-center">
+                      <Icon
+                        name={active ? "CheckCircle2" : "Circle"}
+                        color={active ? "emerald" : "muted"}
+                        size={18}
+                      />
+                    </div>
+                  </button>
                 );
               })}
             </div>

@@ -60,7 +60,7 @@ export const UICardButton: FC<UICardButtonProps> = ({
       aria-checked={isRadio ? selected : undefined}
       onClick={onClick}
       className={cn(
-        "text-left transition-all duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+        "w-full text-left transition-all duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
         "rounded-xl",
         disabled && "cursor-not-allowed opacity-60 grayscale"
       )}

@@ -195,7 +195,7 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   if (isMobile) {
     return (
       <>
-        <HUDWrapper className="inset-x-0 bottom-0 top-auto p-2">
+        <HUDWrapper className="z-(--z-tower-shop) inset-x-0 bottom-0 top-auto p-2">
           <div
             data-testid="tower-shop"
             className="ui-menu-tilt ui-menu-tilt-right flex min-w-0 flex-1 items-end justify-between gap-2"
@@ -213,7 +213,7 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
 
   return (
     <>
-      <HUDWrapper className="bottom-2 left-2 right-auto top-auto">
+      <HUDWrapper className="z-(--z-tower-shop) bottom-2 left-2 right-auto top-auto">
         <div
           ref={shopRef}
           data-testid="tower-shop"

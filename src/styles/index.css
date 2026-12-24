@@ -96,6 +96,12 @@
   --editor-default-building: #8b7355;
 
   --z-overlay: 50;
+  /* The tower shop sits one step above the generic HUD overlay so the tower
+   * info panel (which slides out from behind it) can read over the other HUD
+   * elements while still staying below the shop itself. */
+  --z-tower-shop: 52;
+  /* The tower info panel: above the generic HUD overlay, below the shop. */
+  --z-info-panel: 51;
   --z-toast: 60;
   --z-modal: 100;
 }
@@ -184,28 +190,41 @@
   }
 }
 
-/* The tower info panel slides out from behind the tower shop, so its travel
- * starts at the shop's right edge and is much longer than the side-panel
- * slide. */
+/* The tower info panel emerges from behind the tower shop and then scales
+ * toward the viewer, like a block building into a chain / a fish scale: the
+ * panel first slides out from under the shop's right edge (hidden-x travel),
+ * then grows from a smaller scale so it reads as coming closer to the user.
+ * The two phases run in one keyframe sequence so the whole motion stays a
+ * single animation the component can listen for via animationend. */
 @keyframes ui-info-panel-slide-in {
-  from {
+  0% {
     opacity: 0;
-    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)));
+    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)))
+      scale(0.82);
   }
-  to {
+  55% {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateX(0) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
   }
 }
 
 @keyframes ui-info-panel-slide-out {
-  from {
+  0% {
     opacity: 1;
-    transform: translateX(0);
+    transform: translateX(0) scale(1);
   }
-  to {
+  45% {
+    opacity: 1;
+    transform: translateX(0) scale(0.9);
+  }
+  100% {
     opacity: 0;
-    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)));
+    transform: translateX(calc(-1 * var(--ui-info-panel-hidden-x, 16rem)))
+      scale(0.82);
   }
 }
 
@@ -220,13 +239,15 @@
 }
 
 @utility ui-info-panel-slide-in {
-  animation: ui-info-panel-slide-in var(--ui-panel-slide-in-duration, 250ms)
+  animation: ui-info-panel-slide-in var(--ui-panel-slide-in-duration, 320ms)
     var(--ui-panel-slide-in-easing, ease-out) 0ms both;
+  transform-origin: left center;
 }
 
 @utility ui-info-panel-slide-out {
-  animation: ui-info-panel-slide-out var(--ui-panel-slide-out-duration, 150ms)
+  animation: ui-info-panel-slide-out var(--ui-panel-slide-out-duration, 200ms)
     var(--ui-panel-slide-out-easing, ease-in) 0ms both;
+  transform-origin: left center;
 }
 
 @utility ui-panel-slide-left {
@@ -371,6 +392,13 @@
 
   /* Show the boss banner statically; the component unmounts it after. */
   .animate-boss-wave-banner {
+    animation: none;
+  }
+
+  /* The info panel appears/disappears instantly; the component unmounts it
+   * via its exit timeout fallback. */
+  .ui-info-panel-slide-in,
+  .ui-info-panel-slide-out {
     animation: none;
   }
 

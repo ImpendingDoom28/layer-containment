@@ -112,7 +112,9 @@ describe("HUDTowerInfoPanel", () => {
     const element = panel();
     expect(element).not.toBeNull();
     expect(element!.textContent).toContain("Basic Tower");
-    expect(element!.textContent).toContain("description of Basic Tower");
+    // The description comes from the towers.<id>.description i18n key, the
+    // same source the almanac tower cards use.
+    expect(element!.textContent).toContain("Fast firing single-target tower");
     expect(element!.className).toContain("ui-info-panel-slide-in");
   });
 
@@ -131,8 +133,26 @@ describe("HUDTowerInfoPanel", () => {
     // The same node stays mounted (the info swaps instead of re-sliding).
     expect(panel()).toBe(element);
     expect(element!.textContent).toContain("Slow Tower");
-    expect(element!.textContent).toContain("description of Slow Tower");
+    expect(element!.textContent).toContain("Slows enemies on hit");
     expect(element!.textContent).not.toContain("Basic Tower");
+  });
+
+  it("shows icon + value stat rows without the 3D preview or price", () => {
+    mount();
+    act(() => {
+      useGameStore.getState().setSelectedTowerTypeToPlace("basic");
+    });
+
+    const element = panel();
+    expect(element).not.toBeNull();
+    // The mock tower's stats: damage 5.0, range 4.0, fire rate 1.0s.
+    expect(element!.querySelectorAll("img")).not.toHaveLength(0);
+    expect(element!.textContent).toContain("5.0");
+    expect(element!.textContent).toContain("4.0");
+    expect(element!.textContent).toContain("1.0s");
+    // No 3D preview and no price inside the panel.
+    expect(element!.querySelector("canvas")).toBeNull();
+    expect(element!.textContent).not.toContain("10");
   });
 
   it("keeps the panel mounted but inert when the selection is cleared", () => {

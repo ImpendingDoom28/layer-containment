@@ -6,6 +6,7 @@ import {
   type AnimationEvent,
   type CSSProperties,
   type FC,
+  type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -15,27 +16,97 @@ import {
   useGameStore,
 } from "../../core/stores/useGameStore";
 import { useIsMobile } from "../../core/hooks/useIsMobile";
+import type { TowerConfig } from "../../core/types/game";
 import { cn } from "@/components/ui/lib/twUtils";
-import { TowerModelPreview } from "./TowerModelPreview";
+import { Icon, type IconName } from "../ui/Icon";
 import { UICard, UICardContent, UICardHeader, UICardTitle } from "../ui/UICard";
 import { UITypography } from "../ui/UITypography";
-import { UIMoney } from "../ui/UIMoney";
 
 type HUDTowerInfoPanelProps = {
-  /** The tower shop wrapper whose right edge and bottom the panel anchors to
-   * (desktop only; unused on mobile, where the panel floats above the shop
-   * bar). */
-  shopRef: React.RefObject<HTMLDivElement | null>;
+  /** The tower shop wrapper whose right edge the panel anchors to (desktop
+   * only; unused on mobile, where the panel floats above the shop bar). */
+  shopRef: RefObject<HTMLDivElement | null>;
 };
 
 const PANEL_WIDTH_PX = 224;
 const PANEL_RIGHT_GAP_PX = 8;
-const PANEL_BOTTOM_GAP_PX = 8;
 const MOBILE_PANEL_WIDTH_PX = 176;
 // Floats above the mobile bottom shop bar on the left: the D-pad sits at the
 // bottom-right, so the panel anchors to the left edge instead.
 const MOBILE_PANEL_BOTTOM_PX = 80;
 const MOBILE_PANEL_LEFT_GAP_PX = 8;
+// Fallback unmount delay: longer than the slide-out duration, so the
+// animation normally finishes first. If animationend never fires (software
+// renderers can stall frames entirely), the panel still leaves cleanly.
+const EXIT_UNMOUNT_DELAY_MS = 400;
+
+// Icon per stat, mirroring the almanac's tower stat rows (icon + value, no
+// label text).
+const STAT_ICONS = {
+  damage: "Swords",
+  range: "Route",
+  fireRate: "Gauge",
+  slow: "Snowflake",
+  aoe: "Waves",
+  pierce: "ArrowRight",
+  relay: "Radio",
+  chain: "Zap",
+} as const satisfies Record<string, IconName>;
+
+type StatEntry = { icon: IconName; value: string };
+
+// The same stat set the almanac tower cards show, condensed to icon + value.
+const getTowerStatEntries = (towerConfig: TowerConfig): StatEntry[] => {
+  const entries: StatEntry[] = [];
+  const attacks = towerConfig.damage > 0;
+  if (attacks) {
+    entries.push({
+      icon: STAT_ICONS.damage,
+      value: towerConfig.damage.toFixed(1),
+    });
+    entries.push({
+      icon: STAT_ICONS.range,
+      value: towerConfig.range.toFixed(1),
+    });
+    entries.push({
+      icon: STAT_ICONS.fireRate,
+      value: `${towerConfig.fireRate.toFixed(1)}s`,
+    });
+  }
+  if (towerConfig.slowAmount !== undefined) {
+    entries.push({
+      icon: STAT_ICONS.slow,
+      value: `${Math.round(towerConfig.slowAmount * 100)}%`,
+    });
+  }
+  if (towerConfig.aoeRadius !== undefined) {
+    entries.push({
+      icon: STAT_ICONS.aoe,
+      value: towerConfig.aoeRadius.toFixed(1),
+    });
+  }
+  if (towerConfig.maxPierce !== undefined) {
+    entries.push({
+      icon: STAT_ICONS.pierce,
+      value: String(towerConfig.maxPierce),
+    });
+  }
+  if (towerConfig.relayNeighborDamageBonusFraction !== undefined) {
+    entries.push({
+      icon: STAT_ICONS.relay,
+      value: `+${Math.round(
+        towerConfig.relayNeighborDamageBonusFraction * 100
+      )}%`,
+    });
+  }
+  if (towerConfig.maxChainHops !== undefined) {
+    entries.push({
+      icon: STAT_ICONS.chain,
+      value: String(towerConfig.maxChainHops),
+    });
+  }
+  return entries;
+};
 
 export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
   shopRef,
@@ -60,14 +131,20 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
     return id ? towerTypes?.[id] ?? null : null;
   }, [frozenTowerType, selectedTowerType, towerTypes]);
 
-  // Keep the panel mounted through its slide-out, then unmount so the 3D
-  // preview releases its WebGL context (same pattern as HUDUpgradePanel).
+  // Keep the panel mounted through its slide-out, then unmount so it leaves
+  // no DOM behind (same pattern as HUDUpgradePanel). The timeout fallback
+  // covers two cases where animationend never fires: reduced motion (the
+  // animation is disabled) and software-rendered frames stalling on GPU-less
+  // machines, where the event can be dropped entirely.
   const [hasExited, setHasExited] = useState(false);
 
   useEffect(() => {
     if (selectedTowerType) {
       setHasExited(false);
+      return;
     }
+    const timer = setTimeout(() => setHasExited(true), EXIT_UNMOUNT_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [selectedTowerType]);
 
   const onPanelAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
@@ -86,6 +163,7 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
   const [shopBox, setShopBox] = useState<{
     left: number;
     right: number;
+    top: number;
     bottom: number;
   } | null>(null);
 
@@ -104,6 +182,7 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
       setShopBox({
         left: rect.left,
         right: rect.right,
+        top: rect.top,
         bottom: rect.bottom,
       });
     };
@@ -123,27 +202,26 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
     if (isMobile || !shopBox) {
       return {
         width,
-        bottom: isMobile
-          ? `${MOBILE_PANEL_BOTTOM_PX}px`
-          : `${PANEL_BOTTOM_GAP_PX}px`,
-        right: isMobile ? "auto" : `${PANEL_RIGHT_GAP_PX}px`,
+        bottom: isMobile ? `${MOBILE_PANEL_BOTTOM_PX}px` : undefined,
         left: isMobile ? `${MOBILE_PANEL_LEFT_GAP_PX}px` : "auto",
+        right: isMobile ? "auto" : `${PANEL_RIGHT_GAP_PX}px`,
         // Slide in from the screen edge on mobile (no shop card to hide
         // behind).
         "--ui-info-panel-hidden-x": `${MOBILE_PANEL_WIDTH_PX}px`,
       } as CSSProperties;
     }
-    // Anchor to the shop's right edge with the same bottom edge, so the panel
-    // reads as an extension of the shop card. The hidden travel distance is
-    // the shop's own width, so the panel starts fully behind it.
-    const shopWidth = shopBox.right - shopBox.left;
+    // Match the shop's height exactly and align its bottom with the shop's.
+    const shopHeight = shopBox.bottom - shopBox.top;
     return {
       width,
+      height: `${shopHeight}px`,
       bottom: `${window.innerHeight - shopBox.bottom}px`,
       right: `${
         window.innerWidth - shopBox.right - PANEL_RIGHT_GAP_PX - width
       }px`,
-      "--ui-info-panel-hidden-x": `${shopWidth + PANEL_RIGHT_GAP_PX}px`,
+      "--ui-info-panel-hidden-x": `${
+        shopBox.right - shopBox.left + PANEL_RIGHT_GAP_PX
+      }px`,
     } as CSSProperties;
   }, [isMobile, shopBox]);
 
@@ -152,15 +230,17 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
   }
 
   const isOpen = selectedTowerType !== null;
+  const statEntries = getTowerStatEntries(tower);
 
   return (
     <div
       data-testid="tower-info-panel"
       data-game-camera-block
       className={cn(
-        // Below the shop's overlay z-index so the panel slides out from
-        // *behind* the shop card instead of over it.
-        "fixed z-40",
+        // Above the HUD overlay z-index so the panel reads over the stats and
+        // quest cards, but still below the shop's own card (the shop sits at
+        // --z-tower-shop, one step above the generic overlay).
+        "fixed z-(--z-info-panel)",
         isOpen
           ? "ui-info-panel-slide-in"
           : "pointer-events-none ui-info-panel-slide-out"
@@ -168,7 +248,7 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
       style={style}
       onAnimationEnd={onPanelAnimationEnd}
     >
-      <UICard className="ui-menu-tilt ui-menu-tilt-right ui-menu-tilt-shadow-right">
+      <UICard className="ui-menu-tilt ui-menu-tilt-right ui-menu-tilt-shadow-right h-full">
         <UICardHeader className="px-3">
           <UICardTitle>
             <UITypography variant="h4">
@@ -177,25 +257,23 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
           </UICardTitle>
         </UICardHeader>
         <UICardContent className="gap-2 px-3">
-          <div
-            className={cn(
-              "relative shrink-0 overflow-hidden rounded-lg bg-black/40",
-              isMobile ? "h-14 w-14" : "h-20 w-20"
-            )}
-          >
-            <TowerModelPreview model={tower.model} />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black to-transparent" />
-            <div className="absolute inset-x-0 bottom-1 flex justify-center">
-              <UIMoney
-                money={tower.cost}
-                variant="small"
-                className="text-white drop-shadow"
-              />
-            </div>
-          </div>
           <UITypography variant="small" className="text-muted-foreground">
-            {tower.description}
+            {t(`towers.${tower.id}.description`)}
           </UITypography>
+          <div className="grid grid-cols-3 gap-x-2 gap-y-1">
+            {statEntries.map((entry, index) => (
+              <div
+                key={index}
+                className="flex items-center gap-1"
+                title={entry.value}
+              >
+                <Icon name={entry.icon} color="primary70" size={12} />
+                <UITypography variant="verySmall" whiteSpace="nowrap">
+                  {entry.value}
+                </UITypography>
+              </div>
+            ))}
+          </div>
         </UICardContent>
       </UICard>
     </div>

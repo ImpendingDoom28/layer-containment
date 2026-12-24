@@ -396,10 +396,16 @@
   }
 
   /* The info panel appears/disappears instantly; the component unmounts it
-   * via its exit timeout fallback. */
+   * via its exit timeout fallback. Disabling the animation also drops its
+   * opacity change, so the exit state sets opacity 0 explicitly — otherwise
+   * the panel stays fully visible until the unmount timeout fires. */
   .ui-info-panel-slide-in,
   .ui-info-panel-slide-out {
     animation: none;
+  }
+
+  .ui-info-panel-slide-out {
+    opacity: 0;
   }
 
   /* The money flash is a motion effect: the number still updates. */

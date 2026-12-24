@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
+import type { ParseKeys } from "i18next";
 
 import {
   selectedTowerTypeToPlaceSelector,
@@ -53,7 +54,13 @@ const STAT_ICONS = {
   chain: "Zap",
 } as const satisfies Record<string, IconName>;
 
-type StatEntry = { icon: IconName; value: string };
+type StatEntry = {
+  icon: IconName;
+  value: string;
+  // The typed i18n key union (from the reference locale), so `t(labelKey)`
+  // stays type-checked the same way as every other `t()` call.
+  labelKey: ParseKeys<"translation">;
+};
 
 // The same stat set the almanac tower cards show, condensed to icon + value.
 const getTowerStatEntries = (towerConfig: TowerConfig): StatEntry[] => {
@@ -63,32 +70,38 @@ const getTowerStatEntries = (towerConfig: TowerConfig): StatEntry[] => {
     entries.push({
       icon: STAT_ICONS.damage,
       value: towerConfig.damage.toFixed(1),
+      labelKey: "almanac.tower.damage",
     });
     entries.push({
       icon: STAT_ICONS.range,
       value: towerConfig.range.toFixed(1),
+      labelKey: "almanac.tower.range",
     });
     entries.push({
       icon: STAT_ICONS.fireRate,
       value: `${towerConfig.fireRate.toFixed(1)}s`,
+      labelKey: "almanac.tower.fireRate",
     });
   }
   if (towerConfig.slowAmount !== undefined) {
     entries.push({
       icon: STAT_ICONS.slow,
       value: `${Math.round(towerConfig.slowAmount * 100)}%`,
+      labelKey: "almanac.tower.slow",
     });
   }
   if (towerConfig.aoeRadius !== undefined) {
     entries.push({
       icon: STAT_ICONS.aoe,
       value: towerConfig.aoeRadius.toFixed(1),
+      labelKey: "almanac.tower.aoe",
     });
   }
   if (towerConfig.maxPierce !== undefined) {
     entries.push({
       icon: STAT_ICONS.pierce,
       value: String(towerConfig.maxPierce),
+      labelKey: "almanac.tower.pierce",
     });
   }
   if (towerConfig.relayNeighborDamageBonusFraction !== undefined) {
@@ -97,12 +110,14 @@ const getTowerStatEntries = (towerConfig: TowerConfig): StatEntry[] => {
       value: `+${Math.round(
         towerConfig.relayNeighborDamageBonusFraction * 100
       )}%`,
+      labelKey: "almanac.tower.neighborBuff",
     });
   }
   if (towerConfig.maxChainHops !== undefined) {
     entries.push({
       icon: STAT_ICONS.chain,
       value: String(towerConfig.maxChainHops),
+      labelKey: "almanac.tower.chain",
     });
   }
   return entries;
@@ -261,13 +276,14 @@ export const HUDTowerInfoPanel: FC<HUDTowerInfoPanelProps> = ({
             {t(`towers.${tower.id}.description`)}
           </UITypography>
           <div className="grid grid-cols-3 gap-x-2 gap-y-1">
-            {statEntries.map((entry, index) => (
+            {statEntries.map((entry) => (
               <div
-                key={index}
+                key={entry.labelKey}
                 className="flex items-center gap-1"
-                title={entry.value}
+                title={`${t(entry.labelKey)}: ${entry.value}`}
               >
                 <Icon name={entry.icon} color="primary70" size={12} />
+                <span className="sr-only">{t(entry.labelKey)}</span>
                 <UITypography variant="verySmall" whiteSpace="nowrap">
                   {entry.value}
                 </UITypography>

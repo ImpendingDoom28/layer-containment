@@ -19,10 +19,11 @@ export type UICardButtonProps = {
   animationDelayMs?: number;
   /**
    * Keeps a single-line title (no descriptions) at the same row height as a
-   * filled row — title + gap + description line — and lets the row's
-   * `items-center` place the title at the true vertical middle. Used by the
-   * profile screen's empty slots, which must not grow an invisible second
-   * line that would push the title above center.
+   * filled row — title + gap + description line, border-box including the
+   * content padding — and lets the row's `items-center` place the title at
+   * the true vertical middle. Used by the profile screen's empty slots,
+   * which must not grow an invisible second line that would push the title
+   * above center.
    */
   centeredTitle?: boolean;
   /** Renders the card dimmed and non-interactive (locked / unavailable). */
@@ -89,9 +90,9 @@ export const UICardButton: FC<UICardButtonProps> = ({
         <UICardContent
           className={cn(
             "flex flex-row items-center gap-3 p-3",
-            // 41.5px = title (20) + gap (2) + one description line (19.5),
-            // the height a filled slot's content block occupies.
-            centeredTitle && "min-h-[41.5px]"
+            // 62px = a filled slot's content block (padding 24 + title 20 +
+            // gap 2 + one description line 16), border-box.
+            centeredTitle && "min-h-[62px]"
           )}
         >
           {icon}

@@ -246,10 +246,10 @@ describe("UpgradeEffect", () => {
       );
       expect(waveA).toBeTruthy();
       expect(waveB).toBeTruthy();
-      expect((waveA.geometry.getAttribute("color") as { itemSize: number }).itemSize).toBe(4);
-      expect(waveA.geometry.index).toBeTruthy();
+      expect(waveA?.geometry.getAttribute("color") && (waveA.geometry.getAttribute("color") as { itemSize: number }).itemSize).toBe(4);
+      expect(waveA?.geometry.index).toBeTruthy();
       // Per-frame mutation: the two bands must not share a geometry.
-      expect(waveA.geometry).not.toBe(waveB.geometry);
+      expect(waveA?.geometry).not.toBe(waveB?.geometry);
     } finally {
       tier1.unmount();
       tier3.unmount();

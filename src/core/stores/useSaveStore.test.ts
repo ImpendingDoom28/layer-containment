@@ -209,6 +209,19 @@ describe("migrateLegacySaves", () => {
     expect(parsed.state["bloomEnabled"]).toBe(false);
   });
 
+  it("does not reset a saved difficulty when the legacy field is absent on a later boot", () => {
+    useSaveStore.getState().createProfile("easy");
+    // The settings key survives the first migration (minus the difficulty
+    // field); a later boot must not read the absent field as a default and
+    // overwrite the saved "easy".
+    globalThis.localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ state: { language: "ru" } })
+    );
+    migrateLegacySaves();
+    expect(useSaveStore.getState().slots[0]?.difficulty).toBe("easy");
+  });
+
   it("merges legacy discoveries with slot 0 discoveries", () => {
     useSaveStore.getState().createProfile("normal");
     useSaveStore.getState().discoverEnemy("phantom");

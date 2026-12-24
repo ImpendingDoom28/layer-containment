@@ -256,14 +256,15 @@ export const migrateLegacySaves = (): void => {
       const parsed = JSON.parse(rawSettings) as {
         state?: { difficulty?: unknown };
       };
-      const migrated = normalizeDifficulty(parsed.state?.difficulty);
-      if (migrated !== slot.difficulty) {
-        patch.difficulty = migrated;
-      }
-      // Copy the difficulty out without removing the whole settings key: the
-      // settings store keeps keybindings, language, and the quality toggles
-      // there, so only the difficulty field is stripped (rewritten in place).
+      // Only migrate when the legacy field is actually present: after the
+      // first migration strips it, the settings key remains (it also holds
+      // keybindings, language, and the quality toggles), and re-reading an
+      // absent field would otherwise reset a saved non-default difficulty.
       if (parsed.state && typeof parsed.state.difficulty !== "undefined") {
+        const migrated = normalizeDifficulty(parsed.state.difficulty);
+        if (migrated !== slot.difficulty) {
+          patch.difficulty = migrated;
+        }
         delete parsed.state.difficulty;
         storage.setItem(LEGACY_SETTINGS_KEY, JSON.stringify(parsed));
       }

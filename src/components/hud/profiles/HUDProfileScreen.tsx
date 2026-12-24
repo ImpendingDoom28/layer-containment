@@ -1,4 +1,5 @@
 import { type FC, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Icon } from "../../ui/Icon";
@@ -224,19 +225,38 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
           );
         })}
 
-        {pendingSlot !== null && (
+      </UICardContent>
+
+      {/* Portalled to <body>: the profile screen lives inside the menu's
+          3D-tilt wrapper, whose transform would otherwise turn `fixed` into a
+          position relative to that wrapper instead of the viewport. */}
+      {pendingSlot !== null &&
+        createPortal(
           <div
             data-testid="profile-create-form"
-            className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/5 p-3"
+            className="fixed inset-0 z-(--z-modal) flex items-center justify-center p-4"
           >
-            <UITypography variant="medium" className="tracking-wide">
-              {t("menu.profileDifficultyTitle")}
-            </UITypography>
-            <div
-              role="radiogroup"
-              aria-label={t("menu.difficulty")}
-              className="grid grid-cols-1 gap-2 sm:grid-cols-3"
-            >
+          {/* Backdrop mirrors the upgrade panel's treatment. */}
+          <div aria-hidden className="absolute inset-0 animate-in fade-in duration-300 ease-out">
+            <div className="absolute inset-0 bg-black/70 backdrop-blur-xl" />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/50" />
+          </div>
+
+          <UICard className="relative z-10 w-full max-w-3xl max-h-[90vh] overflow-y-auto animate-in fade-in slide-in-from-bottom-10 zoom-in-95 duration-300 ease-out">
+            <UICardHeader>
+              <UICardTitle className="flex flex-row items-center gap-2">
+                <Icon name="Skull" color="destructive" size={20} className="shrink-0" />
+                <UITypography variant="medium" className="tracking-wide">
+                  {t("menu.profileDifficultyTitle")}
+                </UITypography>
+              </UICardTitle>
+            </UICardHeader>
+            <UICardContent className="flex flex-col gap-4">
+              <div
+                role="radiogroup"
+                aria-label={t("menu.difficulty")}
+                className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+              >
               {DIFFICULTY_IDS.map((id, index) => {
                 const active = id === newDifficulty;
                 const accent = DIFFICULTY_ACCENT[id];
@@ -298,28 +318,30 @@ export const HUDProfileScreen: FC<HUDProfileScreenProps> = ({
                   </button>
                 );
               })}
-            </div>
-            <div className="flex gap-2">
-              <UIButton
-                data-testid="profile-create-cancel"
-                onClick={() => setPendingSlot(null)}
-                variant="ghost"
-                className="flex-1 justify-center"
-              >
-                {t("menu.profileBack")}
-              </UIButton>
-              <UIButton
-                data-testid="profile-create-continue"
-                onClick={onCreateContinue}
-                variant="default"
-                className="flex-1 justify-center"
-              >
-                {t("menu.difficultyContinue")}
-              </UIButton>
-            </div>
-          </div>
+              </div>
+              <div className="flex gap-3">
+                <UIButton
+                  data-testid="profile-create-cancel"
+                  onClick={() => setPendingSlot(null)}
+                  variant="ghost"
+                  className="flex-1 justify-center"
+                >
+                  {t("menu.profileBack")}
+                </UIButton>
+                <UIButton
+                  data-testid="profile-create-continue"
+                  onClick={onCreateContinue}
+                  variant="default"
+                  className="flex-1 justify-center"
+                >
+                  {t("menu.difficultyContinue")}
+                </UIButton>
+              </div>
+            </UICardContent>
+          </UICard>
+        </div>,
+          document.body
         )}
-      </UICardContent>
 
       <UIConfirmModal
         open={confirmDeleteSlot !== null}

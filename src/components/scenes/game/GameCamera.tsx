@@ -49,6 +49,7 @@ import {
   CAMERA_FIXED_PITCH_RAD,
   CAMERA_FIXED_YAW_RAD,
   CAMERA_FOV,
+  CAMERA_PAN_EDGE_MARGIN,
   CAMERA_START_HEIGHT,
   CAMERA_ZOOM_DAMP_LAMBDA,
   CAMERA_ZOOM_MAX_HEIGHT,
@@ -678,12 +679,13 @@ export const GameCamera = ({
         );
     zoomHeightRef.current = nextHeight;
 
-    // Clamp the pan target a little past the board edge so the rim is visible.
+    // Clamp the pan target a hair past the board edge so the rim stays visible
+    // without letting the camera drift far enough to lose the grid.
     const fieldSize = gridSize * tileSize;
-    const fieldMinX = gridOffset - 10;
-    const fieldMaxX = gridOffset + fieldSize + 10;
-    const fieldMinZ = gridOffset - 10;
-    const fieldMaxZ = gridOffset + fieldSize + 10;
+    const fieldMinX = gridOffset - CAMERA_PAN_EDGE_MARGIN;
+    const fieldMaxX = gridOffset + fieldSize + CAMERA_PAN_EDGE_MARGIN;
+    const fieldMinZ = gridOffset - CAMERA_PAN_EDGE_MARGIN;
+    const fieldMaxZ = gridOffset + fieldSize + CAMERA_PAN_EDGE_MARGIN;
 
     panTargetRef.current.x = Math.max(
       fieldMinX,

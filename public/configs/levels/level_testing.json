@@ -679,7 +679,7 @@
       "towerId": 6,
       "towerType": "chain",
       "projectileType": "chain",
-      "startX": -0.5,
+      "startX": -1.5,
       "startY": 0.6,
       "startZ": 5.5,
       "targetX": 1.5,

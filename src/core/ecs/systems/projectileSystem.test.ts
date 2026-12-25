@@ -11,7 +11,7 @@ import {
 import { testWorld, world } from "../world";
 import { getPlanetRadius } from "../../../utils/planetSurfaceMapping";
 import type { Enemy } from "../../types/game";
-import { runProjectiles } from "./projectileSystem";
+import { projectileQuery, runProjectiles } from "./projectileSystem";
 
 const baseEnemy = (id: number, x: number, z: number): Enemy => ({
   id,
@@ -235,5 +235,41 @@ describe("runProjectiles receipts", () => {
     runProjectiles(world, frame, config);
 
     expect(world.query(projectileExplosionReceipt).length).toBe(0);
+  });
+
+  it("settles a fast linear shot that would otherwise tunnel past the target", () => {
+    // The sniper's 25 u/s shot covers 0.83 world units per 30 FPS frame — more
+    // than twice the 0.3 hit threshold — so an endpoint-only hit test lets the
+    // shot step clean over a stationary target on the launch line and expire
+    // without damage. The system must subdivide the step and still land the hit.
+    enemyActions(world).spawnEnemy(baseEnemy(1, 7, 0));
+    projectileActions(world).spawnProjectile({
+      id: 1,
+      towerId: 7,
+      towerType: "sniper",
+      projectileType: "single",
+      startX: 0,
+      startY: 0,
+      startZ: 0,
+      targetX: 7,
+      targetY: 0,
+      targetZ: 0,
+      targetId: 1,
+      damage: 120,
+      speed: 25,
+      range: 7,
+      color: "#f97316",
+    });
+
+    // 30 FPS frames: the shot needs ~0.28s to cross 7 units.
+    const slowFrame = { ...frame, deltaSeconds: 1 / 30 };
+    for (let i = 0; i < 20; i += 1) {
+      runProjectiles(world, slowFrame, { ...config, hitThreshold: 0.3 });
+    }
+
+    expect(world.query(projectileHitReceipt).length).toBe(1);
+    expect(getEnemySnapshots(world)[0]!.health).toBe(0);
+    // The projectile is removed once its hit settles.
+    expect(world.query(projectileQuery).length).toBe(0);
   });
 });

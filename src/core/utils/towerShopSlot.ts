@@ -1,6 +1,6 @@
 import type { TowerConfig, TowerType } from "../types/game";
 
-export const MAX_TOWER_SHOP_SLOTS = 6;
+export const MAX_TOWER_SHOP_SLOTS = 7;
 
 const compareByCost = (a: TowerConfig, b: TowerConfig): number =>
   a.cost - b.cost;

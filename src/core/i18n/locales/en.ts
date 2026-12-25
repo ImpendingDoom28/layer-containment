@@ -50,6 +50,7 @@ export const en = {
     selectTower4: "Select tower 4",
     selectTower5: "Select tower 5",
     selectTower6: "Select tower 6",
+    selectTower7: "Select tower 7",
   },
   menu: {
     play: "Play",
@@ -398,6 +399,11 @@ export const en = {
       name: "Chain Lightning",
       description:
         "Fires a slow, branching lightning bolt that crackles toward its target and lights up the enemies around it; it jumps to nearby enemies (-30% damage per hop, up to 3 hops).",
+    },
+    sniper: {
+      name: "Sniper",
+      description:
+        "Extreme-range single-target rifle: deletes one enemy every few seconds, but cannot engage anything inside its 4-unit dead zone.",
     },
   },
   enemies: {

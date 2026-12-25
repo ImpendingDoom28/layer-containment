@@ -28,6 +28,7 @@ const towerTypeSchema = z.enum([
   "laser",
   "relay",
   "chain",
+  "sniper",
 ]);
 const enemyTypeSchema = z.enum([
   "basic",

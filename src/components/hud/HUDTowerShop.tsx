@@ -36,6 +36,7 @@ const TOWER_SELECT_BINDING_KEYS: KeybindingKey[] = [
   "selectTower4",
   "selectTower5",
   "selectTower6",
+  "selectTower7",
 ];
 
 type HUDTowerShopProps = {

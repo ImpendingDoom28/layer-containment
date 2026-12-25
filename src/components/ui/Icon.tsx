@@ -81,6 +81,7 @@ const ICON_NAMES = {
   Swords: 1,
   Skull: 1,
   Snowflake: 1,
+  Target: 1,
   Trash2: 1,
   Users: 1,
   Volume2: 1,

@@ -229,6 +229,7 @@ const ALMANAC_TOWER_ICONS: Record<TowerType, IconName> = {
   laser: "Radar",
   relay: "Radio",
   chain: "Zap",
+  sniper: "Target",
 };
 
 type TowerStatBuilder = (

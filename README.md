@@ -15,7 +15,7 @@ Open http://localhost:5173 in your browser.
 
 ### Core Gameplay
 - **Tile-based tower placement** - Click tiles to place towers; range rings show reach
-- **Six tower types** - Basic, Slow, BRL (rocket), Laser, Relay (support), Chain Lightning
+- **Seven tower types** - Basic, Slow, BRL (rocket), Laser, Relay (support), Chain Lightning, Sniper
 - **Seven enemy types** - Troop, Wraith, Tankee, Medic, Splitter, Phantom, Corrupter
 - **Enemy wave system** - 7 waves of increasing difficulty with configurable compositions
 - **Economy system** - Earn money by killing enemies, spend it on towers

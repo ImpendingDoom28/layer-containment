@@ -429,18 +429,18 @@
       "id": "sniper",
       "minRange": 4,
       "model": {
-        "node": "Tower_Basic_ROOT",
-        "url": "assets/models/lod-high/tower_basic.glb?v=1",
+        "node": "Tower_Sniper_ROOT",
+        "url": "assets/models/lod-high/tower_sniper.glb?v=1",
         "lod": {
-          "mid": "assets/models/lod-mid/tower_basic.glb?v=1",
-          "low": "assets/models/lod-low/tower_basic.glb?v=1"
+          "mid": "assets/models/lod-mid/tower_sniper.glb?v=1",
+          "low": "assets/models/lod-low/tower_sniper.glb?v=1"
         }
       },
       "muzzle": {
         "muzzle": {
           "x": 0,
-          "y": 0.3731,
-          "z": 1.071
+          "y": 0.56,
+          "z": 1.05
         },
         "barrelNode": "Elevation",
         "turretNode": "Azimuth"

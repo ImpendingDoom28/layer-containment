@@ -56,7 +56,18 @@ vi.mock("../../entities/effects/CometStrike", () => ({
 vi.mock("../../entities/effects/PlanetVeins", () => ({
   PlanetVeins: () => null,
 }));
+vi.mock("../../entities/effects/PlanetAtmosphere", () => ({
+  PlanetAtmosphere: () => null,
+}));
+vi.mock("../../entities/effects/PlanetTitleText", () => ({
+  PlanetTitleText: () => null,
+}));
 vi.mock("./MainMenuCamera", () => ({ MainMenuCamera: () => null }));
+// The planet-spin wrapper is a plain rotating group around the scene's
+// contents; the wiring test asserts the children render, not the spin.
+vi.mock("./PlanetSpin", () => ({
+  PlanetSpin: ({ children }: { children?: React.ReactNode }) => children,
+}));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;

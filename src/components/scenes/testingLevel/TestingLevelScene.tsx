@@ -13,6 +13,7 @@ import { Enemy } from "../../entities/Enemy";
 import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
 import { StaticProjectiles } from "../../entities/StaticProjectiles";
 import { PlanetVeins } from "../../entities/effects/PlanetVeins";
+import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
 import { TestingLevelCamera } from "./TestingLevelCamera";
 import { Ground } from "../shared/Ground";
 import { Skybox } from "../shared/Skybox";
@@ -89,6 +90,9 @@ export const TestingLevelScene: FC = () => {
       <Skybox />
       <Light />
       <Ground waters={waters} />
+      {/* The atmosphere shell: the showcase orbits the planet, so it gets the
+          same horizon haze the game and menu scenes carry. */}
+      <PlanetAtmosphere />
       {/* A visual effect (not a 3D asset), shown here; the live clock lets the
           veins crawl in place. */}
       <PlanetVeins />

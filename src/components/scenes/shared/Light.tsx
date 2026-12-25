@@ -1,7 +1,10 @@
 import { FC, useEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
-import { DirectionalLight, FogExp2, PCFSoftShadowMap } from "three";
+import {
+  DirectionalLight,
+  PCFSoftShadowMap,
+} from "three";
 
 import {
   shadowsEnabledSelector,
@@ -14,24 +17,32 @@ import {
 } from "../../../core/stores/useGameStore";
 import { isSoftwareRenderer } from "../../../core/utils/isSoftwareRenderer";
 
-// Fixed ortho box around the board: one 2048px map ≈ 2px/world unit. The margin
-// is generous because the angled light's projection is wider than the board.
+// The shadow camera's ortho box is a fixed margin around the level board, so
+// one 2048px shadow map covers it at ~2px per world unit — enough for the
+// soft, low-detail shadows a tower defense wants without per-tile cascades.
+// The margin is generous: the light sits at an angle, so the board's projection
+// along the light direction is wider than the board itself.
 const SHADOW_BOX_MARGIN = 8;
 const SHADOW_MAP_SIZE = 2048;
 
-// Sky cyan dimmed from `scene-water-emissive` to match the skybox horizon.
+// Sky cyan dimmed down from `scene-water-emissive`, so up-facing surfaces pick
+// up the same tint the skybox horizon carries; the ground bounce stays a
+// neutral mid-gray.
 const HEMISPHERE_SKY_COLOR = "#2b6f80";
 const HEMISPHERE_GROUND_COLOR = "#4a4a52";
 const RIM_LIGHT_COLOR = "#7fb4ff";
 
-// Exponential horizon haze: low density across the board (10–26 units barely
-// tints), softening the far rim (40+ units) into the sky.
-const FOG_COLOR = "#1d4e5c";
-const FOG_DENSITY = 0.012;
-
-// Virtual light stage for the kit's metallic materials (metal with no
-// environment renders as a flat black blob). Baked once (`frames={1}`): one
-// cube-camera render at mount, nothing per frame.
+// The kit's machinery materials are metallic (graphite 0.72 / machined edges
+// 0.78 / base gunmetal 0.82), and a metal with no environment to reflect
+// renders as a flat black blob — which is exactly how the towers and enemies
+// read against the planet. This virtual light stage gives them something to
+// reflect, tinted with the same palette the scene's own lighting already
+// carries: the cyan sky term above (matching the hemisphere sky and the
+// skybox horizon), a cool blue key from the key light's side, a dim gray
+// regolith bounce below, and the rim blue behind — so the models pick up the
+// world's light instead of sitting as black silhouettes on it. The stage is
+// virtual (never rendered as a background) and baked once (`frames={1}`), so
+// it costs one cube-camera render at mount and nothing per frame.
 const ENV_KEY_COLOR = "#7fb4ff";
 const ENV_SKY_COLOR = "#2b6f80";
 const ENV_GROUND_COLOR = "#4a4a52";
@@ -42,35 +53,48 @@ const ENV_GROUND_INTENSITY = 0.8;
 const ENV_RIM_INTENSITY = 1.1;
 
 /**
- * Scene lighting: hemisphere fill, key light (the only shadow caster — auto-
- * disabled on software WebGL renderers, where the shadow pass starves the main
- * thread), cool rim light, and a one-frame-baked virtual light stage so the
- * kit's metallic materials reflect the world's light instead of going black.
+ * Scene lighting: a hemisphere fill, the key light, and a cool rim light.
+ *
+ * The hemisphere light replaces a flat ambient: its cyan-tinted sky term
+ * shades up-facing surfaces toward the skybox horizon while the gray ground
+ * term keeps undersides neutral, so the fill has direction instead of
+ * flattening everything.
+ *
+ * The key light is the only shadow caster. Its shadow map is a fixed-size
+ * ortho box over the level board (sized from the level store's grid), so the
+ * whole board is lit from one map. Real-time shadows are on by default and
+ * toggleable in Settings → Quality; they are auto-disabled on software (CPU)
+ * WebGL renderers (SwiftShader / llvmpipe — headless CI), where the shadow
+ * pass would starve the main thread the same way a fullscreen bloom pass does.
+ *
+ * The rim light sits on the far side of the board from the default camera
+ * and casts no shadow: it grazes the back/top edges of towers and enemies
+ * with a dim cool blue, silhouetting them against the dark sky.
+ *
+ * The same palette is mirrored into a virtual light stage (`Environment` +
+ * `Lightformer`): a one-frame cube-camera bake of emissive planes placed
+ * around the board (cyan sky above, cool key from the key light's side, dim
+ * regolith bounce below, rim blue behind) that becomes the scene's
+ * environment map. The kit's metallic materials then reflect the world's
+ * light instead of rendering as black silhouettes, so the models read as
+ * machined machinery sitting on the planet rather than detached props.
  */
 export const Light: FC = () => {
   const shadowsEnabled = useSettingsStore(shadowsEnabledSelector);
   const { gridSize } = useLevelStatics();
   const tileSize = useGameStore(tileSizeSelector);
   const gl = useThree((state) => state.gl);
-  const scene = useThree((state) => state.scene);
 
-  // Memoised: the rasterizer never changes at runtime.
+  // One-shot probe (memoised): the rasterizer never changes at runtime.
   const softwareRenderer = useMemo(() => isSoftwareRenderer(), []);
 
-  // Explicit attach (not R3F's <fog>) keeps the fog's lifecycle tied to this
-  // component's mount/unmount across scene changes.
-  useEffect(() => {
-    const fog = new FogExp2(FOG_COLOR, FOG_DENSITY);
-    scene.fog = fog;
-    return () => {
-      scene.fog = null;
-    };
-  }, [scene]);
-
-  // gridSize 0 would give a degenerate, zero-size shadow camera.
+  // Off until the level store is populated (gridSize 0 would give a
+  // degenerate, zero-size shadow camera).
   const shadowsOn = shadowsEnabled && !softwareRenderer && gridSize > 0;
 
-  // R3F only applies gl.shadowMap on mount; keep it in sync on runtime flips.
+  // R3F only applies gl.shadowMap on mount, so keep the renderer's shadow map
+  // in sync when the setting flips at runtime (and bump needsUpdate so the
+  // shadow map re-renders on re-enable).
   useEffect(() => {
     gl.shadowMap.enabled = shadowsOn;
     gl.shadowMap.type = PCFSoftShadowMap;
@@ -79,8 +103,10 @@ export const Light: FC = () => {
 
   const halfExtent = (gridSize * tileSize) / 2 + SHADOW_BOX_MARGIN;
 
-  // three.js needs an explicit updateProjectionMatrix() to bake the changed
-  // shadow-camera bounds into the matrix.
+  // The ortho shadow camera's projection matrix is only recomputed when the
+  // camera is (re)attached, so nudge it when the board size changes — R3F
+  // applies the shadow-camera-* props onto the camera, but three.js needs an
+  // explicit updateProjectionMatrix() to bake them into the matrix.
   const shadowLightRef = useRef<DirectionalLight>(null);
   useEffect(() => {
     const camera = shadowLightRef.current?.shadow?.camera;
@@ -90,7 +116,8 @@ export const Light: FC = () => {
   return (
     <>
       <Environment frames={1} resolution={64}>
-        {/* Cyan sky term, matching the hemisphere sky. */}
+        {/* Cyan sky term: the same tint the hemisphere sky and the skybox
+            horizon carry, so up-facing metal picks up the world's sky. */}
         <Lightformer
           form="rect"
           position={[0, 12, 0]}
@@ -99,7 +126,8 @@ export const Light: FC = () => {
           color={ENV_SKY_COLOR}
           intensity={ENV_SKY_INTENSITY}
         />
-        {/* Cool key from the key light's side. */}
+        {/* Cool key from the key light's side, so the machinery's lit faces
+            catch the same blue the rim light uses. */}
         <Lightformer
           form="rect"
           position={[10, 8, 6]}
@@ -107,7 +135,8 @@ export const Light: FC = () => {
           color={ENV_KEY_COLOR}
           intensity={ENV_KEY_INTENSITY}
         />
-        {/* Dim regolith bounce from below, so undersides aren't pitch black. */}
+        {/* Dim regolith bounce from below, matching the hemisphere ground
+            term, so undersides are not pitch black. */}
         <Lightformer
           form="rect"
           position={[0, -10, 0]}
@@ -116,7 +145,8 @@ export const Light: FC = () => {
           color={ENV_GROUND_COLOR}
           intensity={ENV_GROUND_INTENSITY}
         />
-        {/* Rim blue from behind, matching the rim light's direction. */}
+        {/* Rim blue from behind the board, the same direction as the rim
+            light, so back-facing metal grazes cool instead of going black. */}
         <Lightformer
           form="rect"
           position={[-6, 6, -14]}

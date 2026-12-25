@@ -18,6 +18,7 @@ import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { FocusDim } from "../../entities/effects/FocusDim";
 import { PlanetVeins } from "../../entities/effects/PlanetVeins";
+import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import {
   pathWidthSelector,
@@ -92,6 +93,10 @@ export const GameScene: React.FC<GameSceneProps> = ({
       <Ground waters={waters} />
       {/* Purely view-side; mounted here and in the menu + showcase. */}
       <PlanetVeins />
+      {/* The atmosphere shell: the scene's green horizon aura, attached to the
+          planet instead of the camera — clear air in front, haze toward the
+          horizon (see PlanetAtmosphere). */}
+      <PlanetAtmosphere />
       <CanyonBasin />
       {/* The ground sphere is cut at each pool's cap and the bowl fills the hole. */}
       <WaterBasin />

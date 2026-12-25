@@ -9,6 +9,26 @@ import { CONTROLS_INTRO_SEEN_KEY } from "./fixtures/navigation";
 import { CI_EXPECT_TIMEOUT_MS } from "./ciOptions";
 import { expect, test } from "./test";
 
+// Dismisses the title screen (any key press fades it out and starts the camera
+// flight). The update-ready reload guard can re-mount the intro after a single
+// dismissal (the reload mounts a fresh document whose intro has not been
+// dismissed yet), so retry the press until the intro is actually hidden — the
+// wait is bounded by the overall timeout, and a re-mounted intro simply gets
+// another press.
+const dismissIntro = async (page: Page) => {
+  const intro = page.getByTestId("main-menu-intro");
+  await expect
+    .poll(
+      async () => {
+        if (!(await intro.isVisible().catch(() => false))) return true;
+        await page.keyboard.press("Space");
+        return false;
+      },
+      { timeout: 30_000 }
+    )
+    .toBe(true);
+};
+
 // Runs against `vite preview` (see pwa/playwright.config.ts), where the SW
 // registration guard (production + secure origin) holds.
 test.describe("PWA", () => {
@@ -124,10 +144,16 @@ const bootMenu = async (page: Page) => {
     { timeout: 30_000 }
   );
   await page.evaluate(() => navigator.serviceWorker.ready);
-  // The Play button is the app-ready marker (menu renders via WebGL).
-  await expect(page.getByRole("button", { name: "Play" })).toBeVisible({
-    timeout: 30_000,
-  });
+  // The menu renders through the WebGL scene; the Play button is the
+  // app-ready marker (same as the other suites). The title screen shows over
+  // the planet first — any key dismisses it and starts the camera flight.
+  const intro = page.getByTestId("main-menu-intro");
+  const play = page.getByRole("button", { name: "Play" });
+  await expect(intro.or(play)).toBeVisible({ timeout: 30_000 });
+  if (await intro.isVisible().catch(() => false)) {
+    await dismissIntro(page);
+  }
+  await expect(play).toBeVisible({ timeout: 30_000 });
 };
 
 // Simulates a new deploy. `slowFreshIndexMs` delays only the SW's fresh
@@ -295,6 +321,15 @@ test.describe("PWA versioned cache and updates", () => {
     await deployV2(context, { slowFreshIndexMs: 8_000 });
 
     await page.goto("/");
+
+    // Dismiss the title screen so the camera flight lands and the Play
+    // button becomes clickable (same as bootMenu).
+    const intro = page.getByTestId("main-menu-intro");
+    const play = page.getByRole("button", { name: "Play" });
+    await expect(intro.or(play)).toBeVisible({ timeout: 30_000 });
+    if (await intro.isVisible().catch(() => false)) {
+      await dismissIntro(page);
+    }
 
     // Three orderings are possible, distinguished by __pwaClickVersion
     // (captured on the click event):

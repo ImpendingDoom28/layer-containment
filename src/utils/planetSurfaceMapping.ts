@@ -1,4 +1,4 @@
-import { Matrix4, Quaternion, Vector3 } from "three";
+import { Matrix4, Object3D, Quaternion, Vector3 } from "three";
 
 import { tileToWorldCoordinate } from "./levelEditor";
 
@@ -97,11 +97,45 @@ export const flatCombatPointToWorldPosition = (
   return result.copy(surfacePoint).addScaledVector(normal, offsetAlongNormal);
 };
 
-// The faceted ground sphere sags below the true sphere the tiles are tangent
-// to; at the board rim that reads as a step. Segment count scales with
-// sqrt(radius) to keep the rim gap sub-pixel (~4mm) for every board size —
-// 100 segments left a ~32mm gap on 20x20 and ~100mm on the 64x64 stress board.
-// Shared with the vein carrier so it stays a constant lift above Ground.
+// Cancelling the menu planet-spin ancestor: the projectile/beam pools render
+// inside the same `PlanetSpin` group, so a combat-space point baked with the
+// group's rotation applied would receive it a second time in the view and the
+// shot would leave the barrel tip at a stale angle. The spin lives only on the
+// `planet-spin` group's rotation; everything below it (footing pose, aim yaw,
+// fit scale) belongs to the flat frame, so the local-matrix chain is composed
+// from the node up to — but not including — the spin group. The chain is built
+// from the nodes' local matrices rather than their `matrixWorld`: the menu
+// freezes the planet subtree and copies the spin onto the group's quaternion,
+// and the sim writes the aim yaw onto the turret node right before firing, so
+// the node's local matrix is recomposed here while the frozen ancestors'
+// matrices were re-baked by `freezeSubtree` this frame.
+export const flatCombatFrameToWorldPosition = (
+  local: Vector3,
+  node: Object3D,
+  out?: Vector3
+): Vector3 => {
+  const result = out ?? new Vector3();
+  node.updateMatrix();
+  result.copy(local);
+  let current: Object3D | null = node;
+  while (current && current.name !== "planet-spin") {
+    result.applyMatrix4(current.matrix);
+    current = current.parent;
+  }
+  return result;
+};
+
+// The board's tiles sit tangent to the analytic (true) sphere, but the ground
+// is a faceted SphereGeometry whose chord surface sags *below* the true
+// sphere. Right at the board's rim that sag reads as a raised-plate step and
+// the dark rim line (the tiles "floating" above the planet). The sag at the
+// board's farthest point (its corner) scales as ~radius / segments^2, so the
+// segment count scales with sqrt(radius) to keep the rim gap sub-pixel
+// (~4mm) for every board size — 100 segments (the old fixed value) leaves a
+// ~32mm gap on the 20x20 board and a ~100mm gap on the 64x64 stress board.
+// Shared by the ground and the vein carrier: a carrier built on the same grid
+// stays a constant lift above Ground on every facet instead of dipping below
+// it between the ground's denser facets.
 const MIN_GROUND_SEGMENTS = 100;
 const MAX_GROUND_SEGMENTS = 1024;
 const GROUND_RIM_TARGET_GAP = 0.004; // world units to keep at the board rim
@@ -175,8 +209,14 @@ export const getQuaternionForPathStrip = (
   return (out ?? new Quaternion()).setFromRotationMatrix(m);
 };
 
-// Same basis convention as `getQuaternionForPathStrip`, but allocation-free
-// for per-frame use (the Enemy render component orients each enemy this way).
+/**
+ * Orientation for a group whose local +x axis should point along the flat
+ * direction `flatDirX`/`flatDirZ` tangent to the planet surface at `normal`,
+ * with the local +y axis as that normal. Same basis convention as
+ * `getQuaternionForPathStrip`, but built from a precomputed normal and
+ * reusing a caller-provided matrix, so it is allocation-free for per-frame
+ * use (the Enemy render component orients each enemy this way).
+ */
 export const getFacingQuaternionOnSphere = (
   flatDirX: number,
   flatDirZ: number,
@@ -201,8 +241,12 @@ export const getFacingQuaternionOnSphere = (
   return out.setFromRotationMatrix(matrix);
 };
 
-// localQ = parentWorldQ^-1 * cameraWorldQ — allocation-free via caller-provided
-// `out` for per-frame use.
+/**
+ * Local quaternion for a child (e.g. the enemy health bar) that should face
+ * the camera: childWorldQ must equal cameraWorldQ, and childWorldQ =
+ * parentWorldQ * localQ, so localQ = parentWorldQ^-1 * cameraWorldQ.
+ * Allocation-free per-frame use via caller-provided `out`.
+ */
 export const getBillboardLocalQuaternion = (
   parentWorldQuat: Quaternion,
   cameraWorldQuat: Quaternion,

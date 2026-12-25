@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { createPlanetGroundMaterial } from "./planetGroundMaterial";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
-// The tests only need the three mutable fields the hook patches.
+// three r183 no longer exports the old `Shader` type; onBeforeCompile now
+// receives WebGLProgramParametersWithUniforms. The tests only need the three
+// mutable fields the hook patches.
 type ShaderStub = Pick<
   WebGLProgramParametersWithUniforms,
   "uniforms" | "vertexShader" | "fragmentShader"
@@ -35,7 +37,8 @@ describe("createPlanetGroundMaterial", () => {
     expect(mat.onBeforeCompile).toBeDefined();
     expect(mat.customProgramCacheKey).toBeDefined();
     expect(mat.customProgramCacheKey?.()).toBe("planet_ground");
-    // One program serves the whole sphere regardless of color.
+    // Tints ride uniforms, not program variants: one program serves the
+    // whole sphere regardless of the material's color.
     const otherMat = createPlanetGroundMaterial({
       ...sampleParams,
       baseColor: "#000000",
@@ -45,7 +48,7 @@ describe("createPlanetGroundMaterial", () => {
     );
   });
 
-  it("injects the shared regolith field sampled in world XZ", () => {
+  it("injects the shared regolith field sampled in the sphere's object XZ", () => {
     const mat = createPlanetGroundMaterial(sampleParams);
     const shader: ShaderStub = {
       uniforms: { ...minimalShaderForHook.uniforms },
@@ -62,27 +65,36 @@ describe("createPlanetGroundMaterial", () => {
       {} as WebGLRenderer
     );
 
-    // The same shared planet field as the tile material.
+    // The same shared planet field as the tile material (inlined verbatim),
+    // sampled in the sphere's own (object) XZ so the surface texture turns
+    // WITH the sphere when it rotates (the main menu spins the planet beneath
+    // a stationary camera) instead of staying pinned to the world.
     expect(shader.fragmentShader).toContain(TERRAIN_NOISE_GLSL);
-    expect(shader.vertexShader).toContain("vPlanetWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
+    expect(shader.vertexShader).toContain("vPlanetWorldPos = transformed;");
     expect(shader.fragmentShader).toContain("varying vec3 vPlanetWorldPos;");
     expect(shader.fragmentShader).toContain("vPlanetWorldPos.xz");
 
     expect(shader.uniforms["uRegolithHighlight"]).toBeDefined();
     expect(shader.uniforms["uRegolithShadow"]).toBeDefined();
 
-    // Same regolith treatment as the tile tops.
+    // Color terms: mottling, grain, tonal patches, specks, grit and seams —
+    // the same regolith treatment as the tile tops, so the exposed ring and
+    // the board are one color (no extra darkening).
     expect(shader.fragmentShader).toContain("terrainFbm( gp * 0.9 )");
     expect(shader.fragmentShader).toContain("terrainFbm( gp * 5.0 )");
     expect(shader.fragmentShader).toContain("uRegolithHighlight, speckle * 0.16");
     expect(shader.fragmentShader).toContain("uRegolithShadow, grit * 0.22");
     expect(shader.fragmentShader).toContain("diffuseColor.rgb = reg;");
 
+    // Roughness: a matte ground whose grain breathes the specular slightly.
     expect(shader.fragmentShader).toContain(
       "roughnessFactor *= 0.92 + 0.08 * ( 0.5 + rGrain * 0.5 );"
     );
 
-    // Two height fields tilt the normal.
+    // Bump: two height fields tilt the normal — the coarse relief (the
+    // low-frequency tone field as a height map) and the fine grain (the FBM's
+    // closed-form gradient), the tilt strength riding a uniform shared with
+    // the tile tops.
     expect(shader.uniforms["uReliefStrength"]).toBeDefined();
     expect(shader.fragmentShader).toContain(
       "reliefWorldGrad = terrainFbmGradient( bp * 0.35 + vec2( 4.7, 9.1 ) ) * 0.35"
@@ -115,19 +127,25 @@ describe("createPlanetGroundMaterial", () => {
       {} as WebGLRenderer
     );
 
+    // The crack tint/width/darkness ride uniforms (one program for the scene).
     expect(shader.uniforms["uCrackColor"]).toBeDefined();
     expect(shader.uniforms["uCrackWidth"]).toBeDefined();
     expect(shader.uniforms["uCrackDarkness"]).toBeDefined();
 
-    // The crack field is computed once at main() scope and reused.
+    // Color: the crack field carves a recessed dark line into the regolith.
+    // The field is computed once at main() scope and reused by the roughness
+    // chunk, so the expensive crack evaluation is not paid per chunk (a
+    // finite-difference normal tilt was too costly to keep under software GL).
     expect(shader.fragmentShader).toContain(
-      "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );"
+      "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.1 );"
     );
     expect(shader.fragmentShader).toContain("uCrackDarkness");
+    // Roughness: the recesses read rougher still.
     expect(shader.fragmentShader).toContain(
       "roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );"
     );
-    // No normal tilt (the costly part).
+    // The crack treatment is colour + roughness only: no normal tilt (that was
+    // the costly part), so the grain bump is the only normal perturbation.
     expect(shader.fragmentShader).not.toContain("crackViewGrad");
   });
 });

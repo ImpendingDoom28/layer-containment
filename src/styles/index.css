@@ -465,6 +465,12 @@
   box-shadow: -24px 0 48px -12px oklch(0 0 0 / 0.6);
 }
 
+/*
+ * The title screen's text is real 3D geometry inside the canvas (see
+ * `PlanetTitleText`); `HUDMainMenuIntro` is only an invisible input catcher,
+ * so there are no title-screen DOM animations left.
+ */
+
 @theme {
   /* Tailwind v4 reads animations from CSS (not tailwind.config.js). */
   --animate-hud-denied-shake: hud-denied-shake 0.22s ease-out;

@@ -11,12 +11,19 @@ type OnOpenGameOptions = {
 // Real readiness signal instead of a fixed sleep; 60s budget for GPU-less CI
 // (SwiftShader), where the shader-gate takes well over 2s.
 export const onWaitForMainMenuReady = async (page: Page) => {
-  await expect(page.getByText("Preparing graphics")).not.toBeVisible({
-    timeout: 60_000,
-  });
-  await expect(page.getByRole("button", { name: "Play" })).toBeVisible({
-    timeout: 60_000,
-  });
+  const intro = page.getByTestId("main-menu-intro");
+  const play = page.getByRole("button", { name: "Play" });
+  // The title screen mounts once the game is ready; a player who already
+  // finished the intro (e.g. returning from the editor) goes straight to the
+  // menu, so wait for either.
+  await expect(intro.or(play)).toBeVisible({ timeout: 60_000 });
+  // The title screen shows over the planet; any key dismisses it and starts
+  // the camera flight, after which the menu HUD appears.
+  if (await intro.isVisible().catch(() => false)) {
+    await page.keyboard.press("Space");
+    await expect(intro).toBeHidden({ timeout: 30_000 });
+  }
+  await expect(play).toBeVisible({ timeout: 60_000 });
 };
 
 export const onOpenMainMenu = async (page: Page) => {

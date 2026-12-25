@@ -45,7 +45,7 @@ type MenuAction = Omit<UIButtonProps, "children" | "onClick"> & {
 export const HUDMainMenu: FC<HUDMainMenuProps> = memo(
   ({ onStartGameWithLevel, onOpenLevelEditor, onOpenTestingLevel, onOpenStressLevel }) => {
     const { t } = useTranslation();
-    const { menuRef, blurDimensions, setBlurDimensions } = useBlurBackdrop();
+    const { handleMenuRef, blurDimensions } = useBlurBackdrop();
 
     const {
       hasInteracted,
@@ -139,7 +139,7 @@ export const HUDMainMenu: FC<HUDMainMenuProps> = memo(
         >
           <div
             className="ui-menu-tilt ui-menu-tilt-left relative flex h-full w-full max-w-xl flex-col justify-between p-4 sm:p-8 md:w-[45%] md:p-12"
-            ref={menuRef}
+            ref={handleMenuRef}
           >
             <UIBadge text={t("menu.systemsOnline")} />
 
@@ -239,8 +239,6 @@ export const HUDMainMenu: FC<HUDMainMenuProps> = memo(
           hasInteracted={hasInteracted}
           isMenu={isMenu}
           blurDimensions={blurDimensions}
-          setBlurDimensions={setBlurDimensions}
-          menuRef={menuRef}
         />
         {(isMenu || closing) && menuPart}
         {panelPart}

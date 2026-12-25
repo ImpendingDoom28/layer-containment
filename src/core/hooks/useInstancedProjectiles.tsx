@@ -19,6 +19,7 @@ import { patchEmissiveByInstanceColor } from "../../utils/instancedEmissivePatch
 import { patchInstancedTrailFade } from "../../utils/instancedTrailFadePatch";
 import { getCssColorValue } from "../../components/ui/lib/cssUtils";
 import { projectileQuery } from "../ecs/systems/projectileSystem";
+import { markDynamic } from "../../utils/freezeSubtree";
 import { type ProjectileStateData } from "../ecs/traits/projectile";
 import { useInstancedEntity } from "./useInstancedEntity";
 import { useReducedMotion } from "./useReducedMotion";
@@ -157,6 +158,10 @@ const createChainLightPool = (size: number): ChainLightPool => {
     );
     light.intensity = 0;
     light.position.set(0, -10000, 0);
+    // The carried light is driven every frame (its position follows the bolt):
+    // mark it dynamic so `freezeSubtree` skips it (the arc root above has the
+    // same problem — see `freezeSubtree`).
+    markDynamic(light);
     lights.push(light);
     free.push(i);
   }
@@ -321,6 +326,12 @@ const createChainArcPool = (
     const root = new THREE.Object3D();
     root.position.set(0, -10000, 0);
     root.scale.set(0, 0, 0);
+    // The arc root is driven every frame (its position/scale change on
+    // acquire/release): mark it dynamic so `freezeSubtree` (the menu's
+    // `PlanetSpin` re-bakes the whole spin group every frame) skips it and its
+    // children — a frozen root would strand its world matrix at the parked
+    // pose and the arc would render off-board.
+    markDynamic(root);
     const core = new LineSegments2(coreGeometry, coreMaterial);
     core.frustumCulled = false;
     core.renderOrder = 5;

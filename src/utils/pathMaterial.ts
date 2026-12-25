@@ -4,21 +4,37 @@ import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 type CreatePathMaterialParams = {
   color: string;
-  /** Lighter tone for the worn highlights. */
+  /** Lighter tone for the worn highlights (specks). */
   highlight: string;
   /** Darker tone for the grit pits. */
   shadow: string;
 };
 
-// The worn-stone field is the planet's shared regolith noise (`terrainNoise`),
-// inlined verbatim and ported to JS in the test so they can't drift apart.
+// The worn-stone field is the planet's shared regolith noise (see
+// `terrainNoise`) — the same hash/value-noise/FBM/analytic-gradient as the
+// tile and ground materials — so the path and the regolith sample one
+// continuous surface family. Inlined verbatim into the fragment shader and
+// ported to JS in the test, so the GLSL and the numerical test can never
+// drift apart.
 
 /**
- * Worn-stone path material: mottling, grain, and grit specks painted in world
- * XZ — one continuous surface across every baked strip chunk (no UV seams, no
- * texture asset). The fragment normal uses the closed-form FBM gradient (the
- * test checks it against finite differences); the bump stays small. One GLSL
- * program is shared by every path (`customProgramCacheKey`).
+ * A worn-stone `MeshStandardMaterial` for the path surface: low-frequency
+ * tonal mottling, fine grain, and sparse grit specks painted in the mesh's own
+ * (object) space, so every path strip and corner tile on the planet shares one
+ * continuous surface — no UV seams between the ~2,000 baked strip chunks, and
+ * no texture asset to load. The pattern turns WITH the mesh when the planet
+ * spins (the main menu turns the whole board), instead of sliding across it.
+ *
+ * The field modulates the base color, the roughness, and the fragment normal
+ * (the grain through the analytic gradient of the FBM, closed form: each
+ * value-noise octave differentiates as `a_i * 2.13^i * u'(f)` with
+ * `u' = 6 f (1 - f)` — the test checks it against finite differences), all
+ * sampled in the mesh's own XZ. The speck masks are band-limited
+ * (lattice-interpolated noise, not a thresholded raw hash, so they do not
+ * flicker when the camera pans), and the bump is kept small: at the game's
+ * camera distance the grain is a whisper of relief, not a relief map. One GLSL
+ * program is shared by every path in the scene (`customProgramCacheKey`), so
+ * the material is created once per level load.
  */
 export const createPathMaterial = (
   params: CreatePathMaterialParams
@@ -44,7 +60,12 @@ export const createPathMaterial = (
  ${TERRAIN_NOISE_GLSL}`
     );
 
-    // modelMatrix is the identity here, so this is the world position.
+    // `transformed` is the mesh's OWN (object) position. The pattern is sampled
+    // in object space, not world space: the surface texture then turns WITH the
+    // mesh when the planet spins (the main menu turns the whole board), instead
+    // of sliding across it. The strip geometry is baked in world space and the
+    // mesh carries no transform of its own, so its object space is the board's
+    // natural frame — every strip chunk still shares one continuous field.
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
       `#include <common>
@@ -53,10 +74,12 @@ export const createPathMaterial = (
     shader.vertexShader = shader.vertexShader.replace(
       "#include <project_vertex>",
       `#include <project_vertex>
- vPathWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`
+ vPathWorldPos = transformed;`
     );
 
-    // Color: mottling, grain, and specks sampled in world XZ.
+    // Color: low-frequency mottling (large tonal patches), fine grain, and
+    // sparse specks — all sampled in the mesh's own XZ so the pattern is
+    // continuous across every strip chunk AND turns with the planet.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>
@@ -72,7 +95,8 @@ export const createPathMaterial = (
  }`
     );
 
-    // Roughness: the grain breathes the specular slightly.
+    // Roughness: the ground is matte and the grain breathes the specular slightly,
+    // so the response is no longer a uniform gray.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <roughnessmap_fragment>",
       `#include <roughnessmap_fragment>
@@ -83,8 +107,9 @@ export const createPathMaterial = (
  }`
     );
 
-    // Bump: tilt the normal against the grain's slope (the minus makes light
-    // travel across the surface).
+    // Bump: tilt the fragment normal against the grain's slope (the minus,
+    // like the water ripple, is what makes light travel across the surface) along
+    // the closed-form FBM gradient.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
       `#include <normal_fragment_maps>
@@ -97,7 +122,8 @@ export const createPathMaterial = (
     );
   };
 
-  // Tints ride uniforms, not program variants: one compile for every path.
+  // Tints ride uniforms, not program variants: one compile for every path in
+  // the scene.
   mat.customProgramCacheKey = () => "path_stone";
 
   return mat;

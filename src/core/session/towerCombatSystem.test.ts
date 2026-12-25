@@ -424,6 +424,79 @@ describe("createTowerCombatSystem turret aim", () => {
     expect(node.rotation.y).toBeCloseTo(0, 5);
   });
 
+  it("bakes the muzzle through the turret node's world transform", () => {
+    // The node carries a rotated, translated world transform (the footing's
+    // surface pose plus the model's fit scale in the live scene). The shot
+    // must spawn at the tip the node's matrix maps the local muzzle to — the
+    // same point the fire flash is parented to.
+    const node = registerTurretNode();
+    node.position.set(3, 7, -2);
+    node.rotation.y = Math.PI / 3;
+    node.updateMatrixWorld(true);
+    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
+
+    // Let the barrel swing onto the target first (the fire gate holds off
+    // until the aim settles), then fire.
+    tick(0.5);
+    tick(1);
+    expect(shots()).toHaveLength(1);
+
+    const muzzle = basicConfig.muzzle.muzzle!;
+    const shot = shots()[0];
+    // The tip rotated by the node's yaw at fire time (the aim pass swung the
+    // barrel onto the target before firing) and lifted by its position: the
+    // exact world point `localToWorld` maps the local muzzle to.
+    const yaw = node.rotation.y;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const expected = {
+      x: cos * muzzle.x + sin * muzzle.z + 3,
+      y: muzzle.y + 7,
+      z: -sin * muzzle.x + cos * muzzle.z - 2,
+    };
+    expect(shot.startX).toBeCloseTo(expected.x, 5);
+    expect(shot.startY).toBeCloseTo(expected.y, 5);
+    expect(shot.startZ).toBeCloseTo(expected.z, 5);
+  });
+
+  it("cancels the menu planet-spin rotation when baking the muzzle tip", () => {
+    // The menu ticks combat with ambient towers inside the `PlanetSpin`
+    // group, whose spin is re-applied by the view when the pools render — a
+    // spin-baked muzzle would leave the barrel tip at a stale angle. The
+    // bake must strip the spin and stay in the flat planet frame.
+    const spin = new Object3D();
+    spin.name = "planet-spin";
+    spin.rotation.y = 0.7;
+    const node = registerTurretNode();
+    spin.add(node);
+    node.position.set(3, 7, -2);
+    node.rotation.y = Math.PI / 3;
+    spin.updateMatrixWorld(true);
+    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
+
+    // Let the barrel swing onto the target first (the fire gate holds off
+    // until the aim settles), then fire.
+    tick(0.5);
+    tick(1);
+    expect(shots()).toHaveLength(1);
+
+    const muzzle = basicConfig.muzzle.muzzle!;
+    const shot = shots()[0];
+    // Same tip as without the spin group: the footing pose and the mirrored
+    // aim yaw, with the spin cancelled out.
+    const yaw = node.rotation.y;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const expected = {
+      x: cos * muzzle.x + sin * muzzle.z + 3,
+      y: muzzle.y + 7,
+      z: -sin * muzzle.x + cos * muzzle.z - 2,
+    };
+    expect(shot.startX).toBeCloseTo(expected.x, 5);
+    expect(shot.startY).toBeCloseTo(expected.y, 5);
+    expect(shot.startZ).toBeCloseTo(expected.z, 5);
+  });
+
   it("falls back to the tower-centre emitter while the turret node is missing", () => {
     enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0)
 
@@ -486,8 +559,59 @@ describe("createTowerCombatSystem deploy gate", () => {
     expect(shots()).toHaveLength(0);
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
 
+    // The drop settles: the gate clears and the tower can fire again.
     towerActions(testWorld).markTowerDeploying(tower.id, false);
     tick(2);
     expect(shots()).toHaveLength(1);
+  });
+});
+
+describe("createTowerCombatSystem chain lightning", () => {
+  const chainConfig: TowerConfig = {
+    id: "chain",
+    name: "Chain Lightning",
+    cost: 200,
+    damage: 25,
+    range: 3.5,
+    fireRate: 2,
+    targeting: "nearest",
+    projectileType: "chain",
+    projectileSpeed: 7,
+    maxChainHops: 3,
+    chainDamageMultiplierPerHop: 0.7,
+    color: "#fbbf24",
+    description: "",
+    model: { url: "assets/models/tower_chain.glb", node: "Tower_Chain_ROOT" },
+    muzzle: { turretNode: "Field_Array", muzzle: { x: -0.0092, y: 0.764, z: 1.0387 } },
+  };
+
+  const spawnChainTower = () => {
+    useGameStore.setState({
+      towerTypes: { chain: chainConfig } as Record<Tower["type"], TowerConfig>,
+    });
+    publishGameConfigToWorld(testWorld, {
+      towerTypes: { chain: chainConfig } as Record<Tower["type"], TowerConfig>,
+      enemyTypes: null,
+      enemyUpgrades: null,
+      tileSize: 1,
+      towerSellPriceMultiplier: 1,
+      towerHeight: 1,
+      fullRefund: true,
+    });
+    towerActions(testWorld).spawnTower(5, "chain", 0, 0, 0, 0);
+  };
+
+  it("spawns a chain projectile when it fires", () => {
+    spawnChainTower();
+    enemyActions(testWorld).spawnEnemy(makeEnemy(1));
+
+    // The chain tower's fire rate is 2 s between shots; the basic tower's is
+    // 1 s, so a single 1 s tick would not be enough for a chain shot.
+    tick(2.5);
+    const chainShots = shots().filter(
+      (shot) => shot.projectileType === "chain"
+    );
+    expect(chainShots).toHaveLength(1);
+    expect(chainShots[0].chainQueue).toBeDefined();
   });
 });

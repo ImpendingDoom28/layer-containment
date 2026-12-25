@@ -20,9 +20,9 @@ import {
   UICardTitle,
 } from "../ui/UICard";
 import {
-  useAlmanacStore,
+  useSaveStore,
   discoveredEnemiesSelector,
-} from "../../core/stores/useAlmanacStore";
+} from "../../core/stores/useSaveStore";
 import {
   enemyTypesSelector,
   enemyUpgradesSelector,
@@ -409,7 +409,7 @@ export const HUDAlmanac: FC<HUDAlmanacProps> = ({ onBack }) => {
   const enemyTypes = useGameStore(enemyTypesSelector);
   const towerTypes = useGameStore(towerTypesSelector);
   const enemyUpgrades = useGameStore(enemyUpgradesSelector);
-  const discoveredEnemies = useAlmanacStore(discoveredEnemiesSelector);
+  const discoveredEnemies = useSaveStore(discoveredEnemiesSelector);
   const [activeTab, setActiveTab] = useState<AlmanacTab>("enemies");
   const tabRefs = useRef<Partial<Record<AlmanacTab, HTMLButtonElement | null>>>(
     {}

@@ -3,9 +3,11 @@ import { useCallback, useEffect, useState } from "react";
 import {
   setShowAlmanacSelector,
   setShowLevelPickerSelector,
+  setShowProfilesSelector,
   setShowSettingsSelector,
   showAlmanacSelector,
   showLevelPickerSelector,
+  showProfilesSelector,
   showSettingsSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
@@ -15,9 +17,11 @@ export const useMenuState = () => {
   const showSettings = useGameStore(showSettingsSelector);
   const showAlmanac = useGameStore(showAlmanacSelector);
   const showLevelPicker = useGameStore(showLevelPickerSelector);
+  const showProfiles = useGameStore(showProfilesSelector);
   const setShowSettings = useGameStore(setShowSettingsSelector);
   const setShowAlmanac = useGameStore(setShowAlmanacSelector);
   const setShowLevelPicker = useGameStore(setShowLevelPickerSelector);
+  const setShowProfiles = useGameStore(setShowProfilesSelector);
 
   useEffect(() => {
     const onInteraction = () => {
@@ -40,20 +44,24 @@ export const useMenuState = () => {
   const onOpenSettings = useCallback(() => {
     setShowAlmanac(false);
     setShowLevelPicker(false);
+    setShowProfiles(false);
     setShowSettings(true);
-  }, [setShowAlmanac, setShowLevelPicker, setShowSettings]);
+  }, [setShowAlmanac, setShowLevelPicker, setShowProfiles, setShowSettings]);
 
   const onOpenAlmanac = useCallback(() => {
     setShowSettings(false);
     setShowLevelPicker(false);
+    setShowProfiles(false);
     setShowAlmanac(true);
-  }, [setShowAlmanac, setShowLevelPicker, setShowSettings]);
+  }, [setShowSettings, setShowLevelPicker, setShowProfiles, setShowAlmanac]);
 
+  // Play opens the profile (save slot) screen first; the sector list follows
+  // from there (a new profile picks its difficulty during creation).
   const onOpenLevelPicker = useCallback(() => {
     setShowSettings(false);
     setShowAlmanac(false);
-    setShowLevelPicker(true);
-  }, [setShowAlmanac, setShowLevelPicker, setShowSettings]);
+    setShowProfiles(true);
+  }, [setShowSettings, setShowAlmanac, setShowProfiles]);
 
   const onCloseAlmanac = useCallback(() => {
     setShowAlmanac(false);
@@ -63,9 +71,14 @@ export const useMenuState = () => {
     setShowLevelPicker(false);
   }, [setShowLevelPicker]);
 
+  const onCloseProfiles = useCallback(() => {
+    setShowProfiles(false);
+  }, [setShowProfiles]);
+
   const getActiveView = () => {
     if (showSettings) return "settings" as const;
     if (showAlmanac) return "almanac" as const;
+    if (showProfiles) return "profiles" as const;
     if (showLevelPicker) return "levelPicker" as const;
     return "menu" as const;
   };
@@ -78,6 +91,8 @@ export const useMenuState = () => {
     setShowAlmanac,
     showLevelPicker,
     setShowLevelPicker,
+    showProfiles,
+    setShowProfiles,
     showSettings,
     setShowSettings,
     onOpenSettings,
@@ -85,6 +100,7 @@ export const useMenuState = () => {
     onOpenLevelPicker,
     onCloseAlmanac,
     onCloseLevelPicker,
+    onCloseProfiles,
     activeView,
   };
 };

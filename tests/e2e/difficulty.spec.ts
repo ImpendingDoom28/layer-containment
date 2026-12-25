@@ -3,11 +3,11 @@ import { type Page } from "@playwright/test";
 import { onOpenMainMenu } from "./fixtures/navigation";
 import { expect, test } from "./test";
 
-// The choice is global: it persists to the settings store and applies to the
-// next level load.
+// The difficulty is part of the profile: it is chosen when a new save slot is
+// created and persists to the save file, applying to the next level load.
 test.setTimeout(60_000);
 
-const SETTINGS_STORAGE_KEY = "containment-layer-settings-v1";
+const SAVE_STORAGE_KEY = "containment-layer-save-v1";
 
 const openSettings = async (page: Page) => {
   await onOpenMainMenu(page);
@@ -15,19 +15,42 @@ const openSettings = async (page: Page) => {
   await expect(page.getByText("General")).toBeVisible();
 };
 
-const readDifficulty = async (page: Page) => {
+// Reads the active slot's difficulty straight out of the save file.
+const readActiveDifficulty = async (page: Page) => {
   const raw = await page.evaluate(
     (key) => localStorage.getItem(key),
-    SETTINGS_STORAGE_KEY
+    SAVE_STORAGE_KEY
   );
-  return raw
-    ? (JSON.parse(raw).state as { difficulty?: string })?.difficulty
-    : null;
+  if (!raw) return null;
+  const state = JSON.parse(raw).state as {
+    activeSlot?: number;
+    slots?: ({ difficulty?: string } | null)[];
+  };
+  const active = state.activeSlot ?? -1;
+  return active >= 0 ? (state.slots?.[active]?.difficulty ?? null) : null;
+};
+
+const createProfile = async (page: Page, difficulty: string) => {
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.getByTestId("profile-screen")).toBeVisible();
+  await page.getByTestId("profile-slot-0").click();
+  await expect(page.getByTestId("profile-create-form")).toBeVisible();
+  await page.getByTestId(`profile-difficulty-option-${difficulty}`).click();
+  await page.getByTestId("profile-create-continue").click();
 };
 
 test("selects the difficulty in Settings and persists it", async ({
   page,
 }) => {
+  // The Settings difficulty select edits the active profile, so create one
+  // first (a fresh save has no active slot).
+  await onOpenMainMenu(page);
+  await createProfile(page, "normal");
+  await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
+  // Back out to the menu, then open Settings.
+  await page.locator('[data-slot="card-title"] button').first().click();
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+
   await openSettings(page);
 
   const select = page.getByTestId("difficulty-select");
@@ -37,7 +60,7 @@ test("selects the difficulty in Settings and persists it", async ({
   await select.selectOption("hard");
 
   await expect
-    .poll(() => readDifficulty(page), { timeout: 5_000 })
+    .poll(() => readActiveDifficulty(page), { timeout: 5_000 })
     .toBe("hard");
 
   await page.reload();
@@ -45,36 +68,60 @@ test("selects the difficulty in Settings and persists it", async ({
   await expect(page.getByTestId("difficulty-select")).toHaveValue("hard");
 });
 
-test("the level picker shows the difficulty selector and shares the store", async ({
+test("creating a profile picks the difficulty and continues to the level picker", async ({
   page,
 }) => {
   await onOpenMainMenu(page);
 
-  await page.getByRole("button", { name: "Settings" }).click();
-  await expect(page.getByText("General")).toBeVisible();
-  await page.getByTestId("difficulty-select").selectOption("hard");
-  await page.locator('[data-slot="card-title"] button').first().click();
-
   await page.getByRole("button", { name: "Play" }).click();
-  await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
+  const screen = page.getByTestId("profile-screen");
+  await expect(screen).toBeVisible();
 
-  const selector = page.getByTestId("difficulty-selector");
-  await expect(selector).toBeVisible();
-  await expect(page.getByTestId("difficulty-option-hard")).toHaveAttribute(
-    "aria-pressed",
+  // The first slot is empty; pressing it opens the difficulty chooser.
+  await page.getByTestId("profile-slot-0").click();
+  const form = page.getByTestId("profile-create-form");
+  await expect(form).toBeVisible();
+  await expect(page.getByTestId("profile-difficulty-option-normal")).toHaveAttribute(
+    "aria-checked",
     "true"
   );
-  await expect(page.getByTestId("difficulty-option-easy")).toHaveAttribute(
-    "aria-pressed",
+  await expect(page.getByTestId("profile-difficulty-option-easy")).toHaveAttribute(
+    "aria-checked",
     "false"
   );
 
-  await page.getByTestId("difficulty-option-easy").click();
-  await expect(page.getByTestId("difficulty-option-easy")).toHaveAttribute(
-    "aria-pressed",
+  await page.getByTestId("profile-difficulty-option-easy").click();
+  await expect(page.getByTestId("profile-difficulty-option-easy")).toHaveAttribute(
+    "aria-checked",
     "true"
   );
+
+  await page.getByTestId("profile-create-continue").click();
+  await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
+
+  // The chosen tier landed on the active profile's save file.
   await expect
-    .poll(() => readDifficulty(page), { timeout: 5_000 })
+    .poll(() => readActiveDifficulty(page), { timeout: 5_000 })
     .toBe("easy");
+});
+
+test("an existing profile can be selected and its difficulty persists", async ({
+  page,
+}) => {
+  await onOpenMainMenu(page);
+  await createProfile(page, "hard");
+  await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
+
+  // Back out to the menu, then reopen through Play: the profile is still
+  // there and selecting it continues to the sector list.
+  await page.locator('[data-slot="card-title"] button').first().click();
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.getByTestId("profile-screen")).toBeVisible();
+  await page.getByTestId("profile-slot-0").click();
+  await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
+
+  await expect
+    .poll(() => readActiveDifficulty(page), { timeout: 5_000 })
+    .toBe("hard");
 });

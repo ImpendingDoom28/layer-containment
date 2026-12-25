@@ -41,8 +41,8 @@ const HORIZON_TINT_MIX = 0.00625;
 const SKY_TINT_MIX = 0.00875;
 // The intro gate's fade: the horizon band ramps back in over the same seconds
 // the atmosphere's reveal uses (`MENU_ATMOSPHERE_FADE_SECONDS` in
-// `PlanetAtmosphere`), so the sky and the atmosphere appear together once the
-// intro flight has landed.
+// `PlanetAtmosphere`), so the two fades share their timing — the atmosphere
+// itself starts as the descent begins, while the band ramps in after landing.
 const SKY_HORIZON_FADE_SECONDS = 2.5;
 
 // Shared across every Skybox instance — the geometry never varies per mount.

@@ -294,7 +294,15 @@ describe("3D asset showcase level", () => {
         true
       );
     }
-    for (const type of ["basic", "slow", "brl", "laser", "relay", "chain"]) {
+    for (const type of [
+      "basic",
+      "slow",
+      "brl",
+      "laser",
+      "relay",
+      "chain",
+      "sniper",
+    ]) {
       expect(towerTypes.has(type as never), `tower type ${type} missing`).toBe(
         true
       );

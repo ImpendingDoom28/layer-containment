@@ -419,6 +419,40 @@
       "topScale": 1,
       "topShape": "cylinder"
     },
+    "sniper": {
+      "bodyWidthScale": 1,
+      "color": "#f97316",
+      "cost": 140,
+      "damage": 120,
+      "description": "Extreme-range single-target rifle: deletes one enemy every few seconds, but cannot engage anything inside its 4-unit dead zone.",
+      "fireRate": 5,
+      "id": "sniper",
+      "minRange": 4,
+      "model": {
+        "node": "Tower_Basic_ROOT",
+        "url": "assets/models/lod-high/tower_basic.glb?v=1",
+        "lod": {
+          "mid": "assets/models/lod-mid/tower_basic.glb?v=1",
+          "low": "assets/models/lod-low/tower_basic.glb?v=1"
+        }
+      },
+      "muzzle": {
+        "muzzle": {
+          "x": 0,
+          "y": 0.3731,
+          "z": 1.071
+        },
+        "barrelNode": "Elevation",
+        "turretNode": "Azimuth"
+      },
+      "name": "Sniper",
+      "projectileSpeed": 25,
+      "projectileType": "single",
+      "range": 7,
+      "targeting": "furthest",
+      "topScale": 1,
+      "topShape": "cone"
+    },
     "slow": {
       "bodyWidthScale": 0.9,
       "color": "#8b5cf6",

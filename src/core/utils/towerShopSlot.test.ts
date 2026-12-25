@@ -51,6 +51,7 @@ describe("getTowerShopSlots", () => {
       ["laser", 4],
       ["relay", 5],
       ["chain", 6],
+      ["sniper", 7],
     ]);
 
     expect(getTowerShopSlots(towerTypes)).toHaveLength(

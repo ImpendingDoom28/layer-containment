@@ -12,6 +12,7 @@ const KEYBINDING_KEYS = [
   "selectTower4",
   "selectTower5",
   "selectTower6",
+  "selectTower7",
 ] as const;
 
 export type KeybindingKey = (typeof KEYBINDING_KEYS)[number];
@@ -56,6 +57,7 @@ const KEYBINDING_ENTRIES: readonly KeybindingEntry[] = [
   { key: "selectTower4" },
   { key: "selectTower5" },
   { key: "selectTower6" },
+  { key: "selectTower7" },
 ];
 
 export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] =
@@ -90,6 +92,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingsConfig = {
   selectTower4: "Digit4",
   selectTower5: "Digit5",
   selectTower6: "Digit6",
+  selectTower7: "Digit7",
 };
 
 // A named control scheme: a preset of keybindings the player can switch between.
@@ -123,6 +126,7 @@ export const CONTROL_SCHEME_PRESETS: Record<
     selectTower4: "KeyR",
     selectTower5: "KeyF",
     selectTower6: "KeyG",
+    selectTower7: "KeyH",
   },
 };
 

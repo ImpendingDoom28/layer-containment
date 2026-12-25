@@ -2,7 +2,7 @@ import type { World } from "koota";
 
 import { GameEvent } from "../../types/enums/events";
 import { gameEvents } from "../../../utils/eventEmitter";
-import { useAlmanacStore } from "../../stores/useAlmanacStore";
+import { useSaveStore } from "../../stores/useSaveStore";
 import {
   baseDamageReceipt,
   enemyDodgedReceipt,
@@ -215,7 +215,7 @@ export const runEventSink = (world: World): void => {
   for (const entity of world.query(enemyDiscoveredReceipt)) {
     const d = entity.get(enemyDiscoveredReceipt);
     if (d) {
-      useAlmanacStore.getState().discoverEnemy(d.enemyType);
+      useSaveStore.getState().discoverEnemy(d.enemyType);
     }
     entity.destroy();
   }

@@ -324,6 +324,16 @@ test.describe("PWA versioned cache and updates", () => {
       return;
     }
 
+    // Play opens the profile (save slot) screen first; press the first empty
+    // slot (which picks its difficulty) to continue into the sector list.
+    await expect(page.getByTestId("profile-screen")).toBeVisible({
+      timeout: CI_EXPECT_TIMEOUT_MS,
+    });
+    await page.getByTestId("profile-slot-0").click();
+    await expect(page.getByTestId("profile-create-form")).toBeVisible({
+      timeout: CI_EXPECT_TIMEOUT_MS,
+    });
+    await page.getByTestId("profile-create-continue").click();
     // The picker mounts after the level configs load; under software GL that
     // exceeds the 5 s expect default (the flake this test had).
     await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible({

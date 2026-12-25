@@ -8,13 +8,7 @@ import {
   Vector3,
 } from "three";
 
-import { useFrame } from "@react-three/fiber";
-
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
-import {
-  introStartedSelector,
-  useMainMenuIntroStore,
-} from "../../../core/stores/useMainMenuIntroStore";
 import { tileSizeSelector, useGameStore } from "../../../core/stores/useGameStore";
 import {
   getPlanetRadius,
@@ -81,13 +75,6 @@ const LIMB_GLOW_FADE_END = 160.0;
 // over near the shell's silhouette, so the limb band's outer edge blends into
 // space instead of ending on a hard circle.
 const SHELL_EDGE_FADE = 0.18;
-
-// The menu reveal: the atmosphere stays hidden while the title screen holds,
-// then fades in over `MENU_ATMOSPHERE_FADE_SECONDS` as the descent begins —
-// the camera enters the shell a couple of seconds into the flight, so the veil
-// appears as it breaks through the haze, well before the camera locks in and
-// the main menu is revealed.
-const MENU_ATMOSPHERE_FADE_SECONDS = 2.5;
 
 const ATMOSPHERE_VERTEX_SHADER = /* glsl */ `
 varying vec3 vWorldPos;
@@ -239,20 +226,13 @@ void main() {
   * occludes the shell behind it, and only the air between the camera and the
   * horizon shows. Purely view-side — no simulation, raycast-disabled, frozen
   * like the other static planet shells, and covered by the `ShaderReadyGate`
- * pre-compile. The shell stays hidden while the title screen holds and fades
- * in as the descent begins, so the veil appears while the camera is still
- * entering the atmosphere instead of only after the menu is revealed.
+ * pre-compile. The atmosphere is always on — the veil wraps the planet's disc
+ * from the title screen onward, so the intro-to-veil transition happens as the
+ * camera descends through the haze instead of popping on after the flight.
  */
 export const PlanetAtmosphere: FC = memo(() => {
   const { gridSize } = useLevelStatics();
   const tileSize = useGameStore(tileSizeSelector);
-  // The circle shows once the player dismisses the title screen and the
-  // descent begins: the camera enters the shell a couple of seconds into the
-  // flight, and the fade-in below reveals the effect as it does — before the
-  // camera locks in and the main menu appears.
-  const introStarted = useMainMenuIntroStore(introStartedSelector);
-  // The reveal's progress, animated in the render loop (no re-renders).
-  const fadeRef = useRef(0);
 
   const planetRadius = getPlanetRadius(gridSize, tileSize);
 
@@ -271,7 +251,7 @@ export const PlanetAtmosphere: FC = memo(() => {
         uniforms: {
           uHazeColor: { value: new Color(HAZE_COLOR) },
           uVeilColor: { value: new Color(VEIL_COLOR) },
-          uOpacity: { value: 0 },
+          uOpacity: { value: 1 },
           uDensity: { value: HAZE_DENSITY },
           uMaxHaze: { value: HAZE_MAX_ALPHA },
           uHighBoost: { value: HIGH_AIR_DENSITY_BOOST },
@@ -326,25 +306,6 @@ export const PlanetAtmosphere: FC = memo(() => {
   useLayoutEffect(() => {
     if (meshRef.current) freezeSubtree(meshRef.current);
   }, [geometry]);
-
-  // The fade-in: the opacity ramps 0 -> 1 over `MENU_ATMOSPHERE_FADE_SECONDS`
-  // once the descent begins — the title screen stays clean, and the veil
-  // appears as the camera breaks through the haze — and the whole shell is
-  // hidden while the opacity is zero, so nothing renders (or costs) before the
-  // fade completes. The fade rides the shader's `uOpacity` (not the material's
-  // own opacity) so the `ShaderReadyGate`'s pre-compile still sees the
-  // material as visible.
-  useFrame((_state, delta) => {
-    const target = introStarted ? 1 : 0;
-    const step = delta / MENU_ATMOSPHERE_FADE_SECONDS;
-    fadeRef.current = Math.min(
-      Math.max(fadeRef.current + (target > fadeRef.current ? step : -step), 0),
-      1
-    );
-    material.uniforms["uOpacity"].value = fadeRef.current;
-    const group = meshRef.current?.parent;
-    if (group) group.visible = fadeRef.current > 0;
-  });
 
   if (!geometry) return null;
 

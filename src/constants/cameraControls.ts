@@ -40,3 +40,8 @@ export const CAMERA_EDGE_PAN_ZONE_PX = 40;
 
 /** Extra speed for the horizontal component of edge panning only (keyboard speed unchanged). */
 export const CAMERA_EDGE_PAN_HORIZONTAL_SPEED = 1.6;
+
+/** Pan clamp: the target may ride this many world units past the grid edge.
+ * Keeps the board in view at max zoom instead of letting the camera drift off
+ * the grid. */
+export const CAMERA_PAN_EDGE_MARGIN = 2;

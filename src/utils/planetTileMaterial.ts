@@ -132,7 +132,6 @@ export const createPlanetTileMaterial = (
       configureCloudShadowUniforms(params.planetRadius);
     }
     shader.uniforms["uCloudCoverage"] = cloudShadowUniforms.uCloudCoverage;
-    shader.uniforms["uCloudSharpness"] = cloudShadowUniforms.uCloudSharpness;
     shader.uniforms["uCloudNoiseScale"] = cloudShadowUniforms.uCloudNoiseScale;
     shader.uniforms["uCloudDrift"] = cloudShadowUniforms.uCloudDrift;
     shader.uniforms["uCloudShellRadius"] =

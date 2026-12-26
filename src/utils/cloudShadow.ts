@@ -34,15 +34,27 @@ export const CLOUD_NOISE_SCALE = 14.0;
 
 // Drift speed in noise-field units per second: the sample point slides along
 // the field's X axis, so the clouds crawl across the planet instead of moving
-// rigidly with it.
-export const CLOUD_DRIFT_SPEED = 0.05;
+// rigidly with it. At 0.5 the board (a couple of noise cells wide) sees a full
+// weather system sweep by in ~15s — the weather clearly reads as moving.
+export const CLOUD_DRIFT_SPEED = 0.5;
 
 // The shade's peak darkness: the fragment's diffuse color is scaled toward
-// black by `density × uCloudShadowStrength`, so a dense cloud body reads as a
-// distinct patch of shade while the wisps graze it. The uniform doubles as the
-// on/off gate (scenes without a cloud shell leave it at 0 — the projection
+// black by `density × uCloudShadowStrength`, so a dense cloud body drops a
+// cartoonishly dark, cloud-shaped patch on the board (deliberately bold — the
+// shade must read at a glance, not be a subtle wash). The uniform doubles as
+// the on/off gate (scenes without a cloud shell leave it at 0 — the projection
 // then multiplies by 1 and the surface is untouched).
-export const CLOUD_SHADOW_STRENGTH = 0.45;
+export const CLOUD_SHADOW_STRENGTH = 1.0;
+
+// The shade's own noise scale. The visible layer's scale (~14) puts ~20 weather
+// systems across the 20-unit board, so at the default camera the deck spans
+// well under one cell and the cast shade reads as a flat smear with no shape —
+// invisible as "cloud shadows". The projection samples at this higher scale
+// instead: one to two bold systems span the board, so the shade lands as
+// distinct dark patches in the CLOUD's shape. The two scales never share a
+// view (the visible layer fades out at the game camera), so the shells and the
+// board never visibly disagree; only the shared drift keeps them in phase.
+export const CLOUD_SHADOW_NOISE_SCALE = 4.5;
 
 // The rim fade: cloud alpha dissolves as the fragment's surface normal turns
 // edge-on to the camera (the shell's silhouette), so the limb reads as a soft
@@ -121,7 +133,6 @@ float cloudDensityAt( vec3 localDir ) {
 // consumer's `#include <common>` so the GLSL stays identical everywhere.
 export const CLOUD_SHADOW_DECL_GLSL = /* glsl */ `
 uniform float uCloudCoverage;
-uniform float uCloudSharpness;
 uniform float uCloudNoiseScale;
 uniform float uCloudDrift;
 uniform float uCloudShellRadius;
@@ -167,7 +178,10 @@ if ( uCloudShadowStrength > 0.0 ) {
 	float cloudDiscriminant = cloudQDotL * cloudQDotL + uCloudShellRadius * uCloudShellRadius - dot( cloudSurface, cloudSurface );
 	float cloudExitT = -cloudQDotL + sqrt( max( cloudDiscriminant, 0.0 ) );
 	vec3 cloudSampleDir = normalize( cloudSurface + cloudLightDir * cloudExitT );
-	float cloudDensity = smoothstep( uCloudCoverage, uCloudCoverage + uCloudSharpness * 0.5, cloudFbm3( cloudSampleDir * uCloudNoiseScale + vec3( uCloudDrift, 0.0, 0.0 ) ) );
+	// Crisp edges, not a soft gradient: the smoothstep window is a few
+	// percent of the field's range, so the shade reads as a bold black
+	// silhouette of the cloud body (cartoonish by design) instead of a haze.
+	float cloudDensity = smoothstep( uCloudCoverage, uCloudCoverage + 0.06, cloudFbm3( cloudSampleDir * uCloudNoiseScale + vec3( uCloudDrift, 0.0, 0.0 ) ) );
 	diffuseColor.rgb *= 1.0 - cloudDensity * uCloudShadowStrength;
 }
 `;
@@ -181,7 +195,6 @@ export type CloudShadowUniform = { value: number };
 
 export const cloudShadowUniforms = {
   uCloudCoverage: { value: CLOUD_COVERAGE } satisfies CloudShadowUniform,
-  uCloudSharpness: { value: CLOUD_SHARPNESS } satisfies CloudShadowUniform,
   uCloudNoiseScale: { value: CLOUD_NOISE_SCALE } satisfies CloudShadowUniform,
   uCloudDrift: { value: 0 } satisfies CloudShadowUniform,
   uCloudShellRadius: { value: 0 } satisfies CloudShadowUniform,

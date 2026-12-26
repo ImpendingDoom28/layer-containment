@@ -6,6 +6,7 @@ import {
   PerspectiveCamera as ThreePerspectiveCamera,
   Vector3,
 } from "three";
+import type { Camera } from "three";
 import { PerspectiveCamera } from "@react-three/drei";
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import {
@@ -32,6 +33,8 @@ import {
   UI_ACTION_DENIED_CAMERA_SHAKE_SCALE_Y,
 } from "../../../constants/uiActionDeniedFeedback";
 import {
+  CAMERA_PUNCH_REFERENCE_DISTANCE,
+  CAMERA_PUNCH_REFERENCE_FOV_DEG,
   CAMERA_PUNCH_BASE_DAMAGE_AMPLITUDE,
   CAMERA_PUNCH_BASE_DAMAGE_DURATION_MS,
   CAMERA_PUNCH_COMET_IMPACT_AMPLITUDE,
@@ -99,6 +102,21 @@ const createIdlePunch = (): PunchState => ({
   remainingMs: 0,
   direction: new Vector3(),
 });
+
+// The on-screen size of a world-unit camera offset shrinks with distance and
+// grows with a wider fov, so the punch amplitudes (tuned on the old ~25-unit
+// rig at 40°) scale by this factor to keep the same visible kick at any zoom.
+const punchScale = (camera: Camera, distance: number): number => {
+  const fov =
+    camera instanceof ThreePerspectiveCamera
+      ? camera.fov
+      : CAMERA_FOV;
+  return (
+    (distance / CAMERA_PUNCH_REFERENCE_DISTANCE) *
+    (Math.tan((fov * Math.PI) / 360) /
+      Math.tan((CAMERA_PUNCH_REFERENCE_FOV_DEG * Math.PI) / 360))
+  );
+};
 
 type GameCameraProps = {
   movementSpeed?: number;
@@ -209,7 +227,10 @@ export const GameCamera = ({
     const dz = target.z - current.z;
     const len = Math.hypot(dx, dy, dz);
     const punch = punchRef.current;
-    punch.amplitude = amplitude;
+    // Scale so the kick's on-screen size matches the old ~25-unit rig tuning
+    // at any zoom/fov.
+    const distance = camera.position.distanceTo(panTargetRef.current);
+    punch.amplitude = amplitude * punchScale(camera, distance);
     punch.durationMs = durationMs;
     punch.remainingMs = durationMs;
     if (len < 1e-6) {
@@ -712,7 +733,11 @@ export const GameCamera = ({
     if (shakeMs > 0) {
       shakeRemainingMsRef.current = Math.max(0, shakeMs - decMs);
       const fade = shakeMs / UI_ACTION_DENIED_CAMERA_SHAKE_DURATION_MS;
-      const amp = UI_ACTION_DENIED_CAMERA_SHAKE_AMPLITUDE * fade;
+      const distance = camera.position.distanceTo(panTargetRef.current);
+      const amp =
+        UI_ACTION_DENIED_CAMERA_SHAKE_AMPLITUDE *
+        fade *
+        punchScale(camera, distance);
       const t = state.clock.elapsedTime;
       shakeOffsetRef.current.set(
         Math.sin(t * UI_ACTION_DENIED_CAMERA_SHAKE_FREQ_X) *

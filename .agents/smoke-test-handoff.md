@@ -18,6 +18,13 @@
 
 ## Known baseline (updated 2026-11-17)
 
+> **CI e2e skips (2026-12-27):** `playwright.config.ts` excludes `gameplay`,
+> `controlSchemes`, `controlsIntro`, and `difficulty` specs when `CI=1` —
+> these are the canvas-gated tests that stall on the SwiftShader runners,
+> burn every CI retry, and red the shard job (20–30 min per shard). They
+> still run locally; re-enable them in the config once their stalls are
+> fixed. `known-failures.json` lists the individual tests in this class.
+
 - In this headless Chromium environment the WebGL game scene does not render, and the **main-menu tests fail too** — the page stalls at the final "Preparing graphics..." loading stage (`ShaderReadyGate` never resolves), so every test that waits for the menu (`smoke`, `controlsIntro`, `i18n`, `mobile`, `shaders`, `testingLevel`, `controlSchemes`) **fails on a clean `master` as well**. Re-verified against `master` on 2026-11-17 (retries=1: 8 failed, 1 flaky, 27 passed — the same failure class). The 2025-10-09 note that main-menu tests pass is stale.
 - Full-suite runs under 50% workers are flaky on top of that (GPU stalls from concurrent Chromium instances): the exact failure set churns between runs. To assess a branch, run the suite with `--retries=1` and re-run any branch-specific failures **in isolation** (`npx playwright test <file> -g "<name>"`); failures that pass in isolation are contention flakes, not regressions. Only flag a regression if a test fails in isolation on the branch but passes in isolation on `master`.
 - The base-health ECS refactor (`feature/ecs-health-component`) left this baseline unchanged: same 8 pre-existing failures on `master` and on the branch.

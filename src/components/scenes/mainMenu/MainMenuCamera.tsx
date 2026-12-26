@@ -1,6 +1,10 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { FC, useCallback, useEffect, useMemo, useRef } from "react";
-import { PerspectiveCamera as ThreePerspectiveCamera, Vector3 } from "three";
+import {
+  PerspectiveCamera as ThreePerspectiveCamera,
+  Quaternion,
+  Vector3,
+} from "three";
 
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
@@ -74,12 +78,14 @@ export const MainMenuCamera: FC = () => {
   // The flight's end pose (the orbit's start), recomputed every frame: the
   // board keeps turning during the flight, so the end pose moves with it.
   const flightEndPoseRef = useRef(new Vector3());
-  // The flight's blended view target and camera up: the title's look-at (the
-  // board's flat position, the origin) eases into the board's live position
-  // and the planet's live up, so the view never snaps when the flight starts
-  // and lands with the camera's up aligned to the planet's surface.
-  const flightTargetRef = useRef(new Vector3());
-  const flightUpRef = useRef(new Vector3(0, 1, 0));
+  // The flight's view rotation: the title pose's orientation, slerped to the
+  // landing orientation (look at the board's live position with the camera's
+  // up on the planet's live up) — the view rotates slowly and continuously
+  // instead of snapping at the flight's start.
+  const flightStartQuaternionRef = useRef<Quaternion | null>(null);
+  const flightEndQuaternionRef = useRef(new Quaternion());
+  // Scratch quaternion for the per-frame orientation blend.
+  const orientationScratch = useMemo(() => new Quaternion(), []);
 
   // The board's pose at phase `theta`: the base plus the planet's up times
   // the orbit height, plus the horizontal circle around the base.
@@ -240,10 +246,9 @@ export const MainMenuCamera: FC = () => {
     if (flightStartRef.current === null) {
       flightStartRef.current = performance.now();
       flightStartPoseRef.current = camera.position.clone();
-      // The title pose's look-at: the board's flat position (the origin) —
-      // the view target eases from here to the board's live position, so the
-      // view never snaps at the flight's start.
-      flightTargetRef.current.set(0, 0, 0);
+      // The title pose's orientation: the view slerps from here, so the
+      // rotation starts exactly where the title screen left it.
+      flightStartQuaternionRef.current = camera.quaternion.clone();
     }
     const elapsedSeconds =
       (performance.now() - flightStartRef.current) / 1000;
@@ -255,21 +260,23 @@ export const MainMenuCamera: FC = () => {
       camera.position.lerpVectors(startPose, flightEndPoseRef.current, progress);
     }
 
-    // The view target eases from the title's look-at (the origin) to the
-    // board's live position, and the camera's up eases from world Y to the
-    // planet's live up — the view glides instead of snapping, and lands with
-    // the camera's up aligned to the planet's surface (parallel to it).
-    flightTargetRef.current.lerp(base, progress);
-    flightUpRef.current
-      .set(0, 1, 0)
-      .lerp(upRef.current, progress)
-      .normalize();
-    camera.up.copy(flightUpRef.current);
-    camera.lookAt(
-      flightTargetRef.current.x,
-      flightTargetRef.current.y,
-      flightTargetRef.current.z
-    );
+    // The view rotates with the flight: slerp the title's orientation into
+    // the landing orientation (look at the board's live position, up on the
+    // planet's live up) — a slow, continuous rotation instead of a snap, and
+    // the camera lands parallel to the planet's surface.
+    const startQuaternion = flightStartQuaternionRef.current;
+    if (startQuaternion) {
+      // The landing orientation: look at the board's live position with the
+      // camera's up on the planet's live up.
+      orientationScratch.identity();
+      camera.up.copy(upRef.current);
+      camera.lookAt(base.x, base.y, base.z);
+      flightEndQuaternionRef.current.copy(camera.quaternion);
+
+      camera.quaternion
+        .copy(startQuaternion)
+        .slerp(flightEndQuaternionRef.current, progress);
+    }
 
     // Park the orbit phase exactly where the flight ends, so the hand-off
     // does not snap the camera around.

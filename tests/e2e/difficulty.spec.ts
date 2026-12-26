@@ -5,7 +5,10 @@ import { expect, test } from "./test";
 
 // The difficulty is part of the profile: it is chosen when a new save slot is
 // created and persists to the save file, applying to the next level load.
-test.setTimeout(60_000);
+// The test reloads the app and reopens the menu twice — under SwiftShader a
+// single menu load can take ~20 s, so the budget matches the Empower smoke
+// test's 180 s (the 60 s default timed out before the reload settled).
+test.setTimeout(180_000);
 
 const SAVE_STORAGE_KEY = "containment-layer-save-v1";
 

@@ -9,8 +9,16 @@
   "waveConfigs": [],
   "pathWaypoints": [
     [
-      { "x": -7.5, "y": 0, "z": 8.5 },
-      { "x": -1.5, "y": 0, "z": 8.5 }
+      {
+        "x": -7.5,
+        "y": 0,
+        "z": 8.5
+      },
+      {
+        "x": -1.5,
+        "y": 0,
+        "z": 8.5
+      }
     ]
   ],
   "enemies": [
@@ -89,7 +97,11 @@
       "x": -3.5,
       "z": -6.5,
       "upgrades": [],
-      "healPulse": { "radius": 2.5, "intervalSeconds": 2, "healAmount": 25 }
+      "healPulse": {
+        "radius": 2.5,
+        "intervalSeconds": 2,
+        "healAmount": 25
+      }
     },
     {
       "id": 5,
@@ -109,7 +121,10 @@
       "x": -2.5,
       "z": -6.5,
       "upgrades": [],
-      "split": { "minChildren": 2, "maxChildren": 4 }
+      "split": {
+        "minChildren": 2,
+        "maxChildren": 4
+      }
     },
     {
       "id": 21,
@@ -153,7 +168,9 @@
       "x": -1.5,
       "z": -1.5,
       "upgrades": [],
-      "corrupterAura": { "radius": 2.5 }
+      "corrupterAura": {
+        "radius": 2.5
+      }
     },
     {
       "id": 23,
@@ -168,9 +185,9 @@
       "maxHealth": 200,
       "pathProgress": 0.5,
       "pathIndex": 0,
-      "gridX": 17,
+      "gridX": 16,
       "gridZ": 3,
-      "x": 7.5,
+      "x": 6.0,
       "z": -6.5,
       "upgrades": [],
       "speedRamp": {
@@ -223,9 +240,9 @@
       "pathProgress": 0.5,
       "pathIndex": 0,
       "gridX": 18,
-      "gridZ": 15,
-      "x": 8.0,
-      "z": 5.5,
+      "gridZ": 12,
+      "x": 8.5,
+      "z": 2.5,
       "upgrades": [],
       "model": {
         "url": "assets/models/ferryman.glb?v=2",
@@ -247,7 +264,9 @@
       "pathIndex": 0,
       "x": 2.5,
       "z": -6.5,
-      "upgrades": ["armored"]
+      "upgrades": [
+        "armored"
+      ]
     },
     {
       "id": 7,
@@ -264,7 +283,10 @@
       "pathIndex": 0,
       "x": 3.5,
       "z": -6.5,
-      "upgrades": ["armored", "armored"]
+      "upgrades": [
+        "armored",
+        "armored"
+      ]
     },
     {
       "id": 8,
@@ -281,7 +303,11 @@
       "pathIndex": 0,
       "x": 4.5,
       "z": -6.5,
-      "upgrades": ["armored", "armored", "armored"]
+      "upgrades": [
+        "armored",
+        "armored",
+        "armored"
+      ]
     },
     {
       "id": 9,
@@ -298,7 +324,9 @@
       "pathIndex": 0,
       "x": 2.5,
       "z": -3.5,
-      "upgrades": ["swift"]
+      "upgrades": [
+        "swift"
+      ]
     },
     {
       "id": 10,
@@ -315,7 +343,10 @@
       "pathIndex": 0,
       "x": 3.5,
       "z": -3.5,
-      "upgrades": ["swift", "swift"]
+      "upgrades": [
+        "swift",
+        "swift"
+      ]
     },
     {
       "id": 11,
@@ -332,7 +363,11 @@
       "pathIndex": 0,
       "x": 4.5,
       "z": -3.5,
-      "upgrades": ["swift", "swift", "swift"]
+      "upgrades": [
+        "swift",
+        "swift",
+        "swift"
+      ]
     },
     {
       "id": 12,
@@ -349,7 +384,9 @@
       "pathIndex": 0,
       "x": 2.5,
       "z": -0.5,
-      "upgrades": ["slowResistance"]
+      "upgrades": [
+        "slowResistance"
+      ]
     },
     {
       "id": 13,
@@ -366,7 +403,10 @@
       "pathIndex": 0,
       "x": 3.5,
       "z": -0.5,
-      "upgrades": ["slowResistance", "slowResistance"]
+      "upgrades": [
+        "slowResistance",
+        "slowResistance"
+      ]
     },
     {
       "id": 14,
@@ -383,7 +423,11 @@
       "pathIndex": 0,
       "x": 4.5,
       "z": -0.5,
-      "upgrades": ["slowResistance", "slowResistance", "slowResistance"]
+      "upgrades": [
+        "slowResistance",
+        "slowResistance",
+        "slowResistance"
+      ]
     },
     {
       "id": 15,
@@ -400,7 +444,9 @@
       "pathIndex": 0,
       "x": 2.5,
       "z": 2.5,
-      "upgrades": ["regenerating"]
+      "upgrades": [
+        "regenerating"
+      ]
     },
     {
       "id": 16,
@@ -417,7 +463,10 @@
       "pathIndex": 0,
       "x": 3.5,
       "z": 2.5,
-      "upgrades": ["regenerating", "regenerating"]
+      "upgrades": [
+        "regenerating",
+        "regenerating"
+      ]
     },
     {
       "id": 17,
@@ -434,7 +483,11 @@
       "pathIndex": 0,
       "x": 4.5,
       "z": 2.5,
-      "upgrades": ["regenerating", "regenerating", "regenerating"]
+      "upgrades": [
+        "regenerating",
+        "regenerating",
+        "regenerating"
+      ]
     },
     {
       "id": 18,
@@ -450,8 +503,10 @@
       "pathProgress": 0.5,
       "pathIndex": 0,
       "x": 2.5,
-      "z": 5.5,
-      "upgrades": ["missingOut"]
+      "z": 8.5,
+      "upgrades": [
+        "missingOut"
+      ]
     },
     {
       "id": 19,
@@ -467,8 +522,11 @@
       "pathProgress": 0.5,
       "pathIndex": 0,
       "x": 3.5,
-      "z": 5.5,
-      "upgrades": ["missingOut", "missingOut"]
+      "z": 8.5,
+      "upgrades": [
+        "missingOut",
+        "missingOut"
+      ]
     },
     {
       "id": 20,
@@ -484,18 +542,71 @@
       "pathProgress": 0.5,
       "pathIndex": 0,
       "x": 4.5,
-      "z": 5.5,
-      "upgrades": ["missingOut", "missingOut", "missingOut"]
+      "z": 8.5,
+      "upgrades": [
+        "missingOut",
+        "missingOut",
+        "missingOut"
+      ]
     }
   ],
   "towers": [
-    { "id": 1, "type": "basic", "gridX": 3, "gridZ": 6, "x": -6.5, "z": -3.5 },
-    { "id": 2, "type": "slow", "gridX": 4, "gridZ": 6, "x": -5.5, "z": -3.5 },
-    { "id": 3, "type": "brl", "gridX": 5, "gridZ": 6, "x": -4.5, "z": -3.5 },
-    { "id": 4, "type": "laser", "gridX": 6, "gridZ": 6, "x": -3.5, "z": -3.5 },
-    { "id": 5, "type": "relay", "gridX": 7, "gridZ": 6, "x": -2.5, "z": -3.5 },
-    { "id": 6, "type": "chain", "gridX": 8, "gridZ": 6, "x": -1.5, "z": -3.5 },
-    { "id": 7, "type": "sniper", "gridX": 10, "gridZ": 6, "x": 0.5, "z": -3.5 }
+    {
+      "id": 1,
+      "type": "basic",
+      "gridX": 3,
+      "gridZ": 6,
+      "x": -6.5,
+      "z": -3.5
+    },
+    {
+      "id": 2,
+      "type": "slow",
+      "gridX": 4,
+      "gridZ": 6,
+      "x": -5.5,
+      "z": -3.5
+    },
+    {
+      "id": 3,
+      "type": "brl",
+      "gridX": 5,
+      "gridZ": 6,
+      "x": -4.5,
+      "z": -3.5
+    },
+    {
+      "id": 4,
+      "type": "laser",
+      "gridX": 6,
+      "gridZ": 6,
+      "x": -3.5,
+      "z": -3.5
+    },
+    {
+      "id": 5,
+      "type": "relay",
+      "gridX": 7,
+      "gridZ": 6,
+      "x": -2.5,
+      "z": -3.5
+    },
+    {
+      "id": 6,
+      "type": "chain",
+      "gridX": 8,
+      "gridZ": 6,
+      "x": -1.5,
+      "z": -3.5
+    },
+    {
+      "id": 7,
+      "type": "sniper",
+      "gridX": 10,
+      "gridZ": 6,
+      "x": 0.5,
+      "z": -3.5
+    }
   ],
   "buildings": [
     {
@@ -557,7 +668,7 @@
     {
       "id": 3,
       "gridX": 16,
-      "gridZ": 16,
+      "gridZ": 17,
       "shape": "box",
       "color": "#38bdf8",
       "variant": "corner-nw"
@@ -565,7 +676,7 @@
     {
       "id": 4,
       "gridX": 17,
-      "gridZ": 16,
+      "gridZ": 17,
       "shape": "box",
       "color": "#38bdf8",
       "variant": "half-n"
@@ -573,7 +684,7 @@
     {
       "id": 5,
       "gridX": 18,
-      "gridZ": 16,
+      "gridZ": 17,
       "shape": "box",
       "color": "#38bdf8",
       "variant": "corner-ne"
@@ -581,16 +692,22 @@
     {
       "id": 6,
       "gridX": 16,
-      "gridZ": 17,
+      "gridZ": 18,
       "shape": "box",
       "color": "#38bdf8",
       "variant": "half-w"
     },
-    { "id": 7, "gridX": 17, "gridZ": 17, "shape": "box", "color": "#38bdf8" },
+    {
+      "id": 7,
+      "gridX": 17,
+      "gridZ": 18,
+      "shape": "box",
+      "color": "#38bdf8"
+    },
     {
       "id": 8,
       "gridX": 18,
-      "gridZ": 17,
+      "gridZ": 18,
       "shape": "box",
       "color": "#38bdf8",
       "variant": "half-e"
@@ -598,7 +715,7 @@
     {
       "id": 9,
       "gridX": 16,
-      "gridZ": 18,
+      "gridZ": 19,
       "shape": "box",
       "color": "#38bdf8",
       "variant": "corner-sw"
@@ -606,7 +723,7 @@
     {
       "id": 10,
       "gridX": 17,
-      "gridZ": 18,
+      "gridZ": 19,
       "shape": "box",
       "color": "#38bdf8",
       "variant": "half-s"
@@ -614,7 +731,7 @@
     {
       "id": 11,
       "gridX": 18,
-      "gridZ": 18,
+      "gridZ": 19,
       "shape": "box",
       "color": "#38bdf8",
       "variant": "corner-se"
@@ -628,10 +745,10 @@
       "projectileType": "single",
       "startX": -6.5,
       "startY": 0.4,
-      "startZ": 8.5,
+      "startZ": 5.5,
       "targetX": -6.5,
       "targetY": 0.4,
-      "targetZ": 8.5,
+      "targetZ": 5.5,
       "targetId": 0,
       "damage": 20,
       "speed": 15,
@@ -645,10 +762,10 @@
       "projectileType": "rocket",
       "startX": -4.5,
       "startY": 0.4,
-      "startZ": 8.5,
+      "startZ": 5.5,
       "targetX": -4.5,
       "targetY": 0.4,
-      "targetZ": 8.5,
+      "targetZ": 5.5,
       "targetId": 0,
       "damage": 30,
       "speed": 10,
@@ -663,10 +780,10 @@
       "projectileType": "beam",
       "startX": -3.5,
       "startY": 0.6,
-      "startZ": 8.5,
+      "startZ": 5.5,
       "targetX": -1.5,
       "targetY": 0.6,
-      "targetZ": 8.5,
+      "targetZ": 5.5,
       "targetId": 0,
       "damage": 15,
       "speed": 0,
@@ -681,10 +798,10 @@
       "projectileType": "chain",
       "startX": -1.5,
       "startY": 0.6,
-      "startZ": 8.5,
+      "startZ": 5.5,
       "targetX": 1.5,
       "targetY": 0.6,
-      "targetZ": 8.5,
+      "targetZ": 5.5,
       "targetId": 0,
       "damage": 28,
       "speed": 14,
@@ -698,10 +815,10 @@
       "projectileType": "single",
       "startX": 0.5,
       "startY": 0.4,
-      "startZ": 8.5,
-      "targetX": 2.5,
+      "startZ": 5.5,
+      "targetX": 1.5,
       "targetY": 0.4,
-      "targetZ": 8.5,
+      "targetZ": 5.5,
       "targetId": 0,
       "damage": 120,
       "speed": 25,

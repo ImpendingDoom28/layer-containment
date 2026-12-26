@@ -86,7 +86,7 @@ describe("PlanetSpin", () => {
     expect(group.position.distanceTo(expectedPosition)).toBeLessThan(1e-9);
   });
 
-  it("eases the tilt back out once the flight starts", async () => {
+  it("keeps the tilt once the flight starts (the planet's orientation is its own)", async () => {
     const renderer = await mount();
     const group = getSpinGroup(renderer);
 
@@ -97,19 +97,18 @@ describe("PlanetSpin", () => {
     const tiltedLean = angleTo(getSpinAxis(group), WORLD_Y);
     expect(tiltedLean).toBeGreaterThan(0.05);
 
-    // Dismiss the title screen: the tilt target drops to 0 and the axis eases
-    // back toward the pure world-Y pole spin.
+    // Dismiss the title screen: the planet's orientation stays — the camera
+    // flies to the base on the tilted planet, the planet never re-orients.
     await ReactThreeTestRenderer.act(async () => {
       useMainMenuIntroStore.getState().startIntroFlight();
     });
-    // ~2s of frames: the ease lambda is 1.5, so the weight is well on its way
-    // back to 0 and the spin axis back to the pure world Y.
+    // ~2s of frames: the tilt weight eases toward 1 and stays.
     await ReactThreeTestRenderer.act(async () => {
       await renderer.advanceFrames(120, STEP);
     });
 
-    // The pole spin is restored: the spin axis is back on the world Y.
-    expect(angleTo(getSpinAxis(group), WORLD_Y)).toBeLessThan(0.01);
+    // The lean persists: the spin axis is still off the world Y.
+    expect(angleTo(getSpinAxis(group), WORLD_Y)).toBeGreaterThan(0.05);
     // ...and the planet keeps turning.
     expect(group.rotation.y).toBeGreaterThan(0);
   });

@@ -2,18 +2,14 @@ import { PropsWithChildren, FC, memo, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Quaternion, Vector3, type Group } from "three";
 
-import { useMainMenuIntroStore } from "../../../core/stores/useMainMenuIntroStore";
 import { freezeSubtree } from "../../../utils/freezeSubtree";
+import { getIntroTiltAxis, INTRO_TILT_MAX_ANGLE } from "./constants";
+import { planetSpinRotation } from "./planetSpinRotation";
 
 // The planet turns continuously — while the title screen is up AND through the
 // flight and the orbiting menu — so the surface and the deployed towers read as
-// rotating beneath the camera. The camera never moves during the intro (the
-// stars and space stay static, see `MainMenuCamera`); once the title is
-// dismissed the camera descends and then orbits, and the planet keeps turning
-// underneath it, so the towers visibly rotate in the menu view where they are
-// large enough to see (at title scale the board is a few pixels behind the
-// logo). The spin is the planet's own motion; the camera's orbit is a separate,
-// slower drift on top of it.
+// rotating beneath the camera. The spin is the planet's own motion; the camera's
+// flight and orbit are separate motions of their own (see `MainMenuCamera`).
 //
 // Deliberately slow: a planet is a vast, heavy body, so a leisurely turn reads
 // as mass and scale. A faster spin would read as a toy.
@@ -23,13 +19,15 @@ const PLANET_SPIN_SPEED = 0.06;
 // fixed and the planet never wobbles around it.
 const SPIN_AXIS = new Vector3(0, 1, 0);
 
-// The intro's presentation tilt: the spin axis leans toward the camera by this
-// much (radians, ~14°), so the planet turns while presenting its face to the
-// viewer instead of spinning flat about its pole. The lean eases in with the
-// title screen and eases back out during the intro flight (the camera's own
-// motion carries the presentation once the flight starts), so the menu orbit
-// keeps the plain pole spin — see `useMainMenuIntroStore.introStarted`.
-const TILT_MAX_ANGLE = 0.25;
+// The intro's presentation tilt: the spin axis leans toward the camera by
+// `INTRO_TILT_MAX_ANGLE` (see `constants`), so the planet turns while presenting
+// its face to the viewer instead of spinning flat about its pole. The lean is
+// the planet's OWN orientation: the tilt axis is captured ONCE, from the
+// camera's azimuth when the component mounts (the title pose), and stays fixed
+// for the whole menu lifetime — the planet never re-orients itself for the
+// camera's flight or orbit (the camera flies to the base on the tilted planet;
+// see `MainMenuCamera`). The lean angle eases in with the title screen and
+// stays: the planet's orientation is its own, set once and kept.
 // The ease rate of the tilt weight (damp lambda): ~1.5s to ease in or out.
 const TILT_EASE_LAMBDA = 1.5;
 
@@ -47,6 +45,11 @@ export const PlanetSpin: FC<PlanetSpinProps> = memo(
     // The tilt weight: 0 = the plain pole spin, 1 = the full lean toward the
     // camera. Damped toward its target each frame instead of snapping.
     const tiltWeightRef = useRef(0);
+    // The tilt axis, captured once at mount from the title pose's camera
+    // azimuth and frozen: the planet's orientation is its own, so the flight
+    // and the orbit never rotate it. null until the first frame supplies the
+    // camera position (or the camera sits exactly on the spin axis).
+    const tiltAxisRef = useRef<Vector3 | null>(null);
 
     // Reused per-frame state: one quaternion for the spin, one for the tilt,
     // and the scratch vectors the tilt math needs — so the per-frame work is
@@ -57,59 +60,56 @@ export const PlanetSpin: FC<PlanetSpinProps> = memo(
     );
     const tiltQuaternion = useMemo(() => new Quaternion(), []);
     const tiltedAxis = useMemo(() => new Vector3(), []);
-    const tiltAxis = useMemo(() => new Vector3(), []);
+    const scratchAxis = useMemo(() => new Vector3(), []);
     const rotatedCenter = useMemo(() => new Vector3(), []);
 
     useFrame((state, delta) => {
       const group = groupRef.current;
       if (!group) return;
 
-      const { introStarted } = useMainMenuIntroStore.getState();
-      // The lean eases in while the title screen is up and eases back out once
-      // the flight begins, so the hand-off to the flight is smooth.
-      const tiltTarget = introStarted ? 0 : 1;
+      // The lean eases in with the title screen and stays: the planet's
+      // orientation is its own, set once at mount and never re-derived from
+      // the camera's later motion (the flight moves the CAMERA to the base,
+      // not the planet to the camera).
       tiltWeightRef.current +=
-        (tiltTarget - tiltWeightRef.current) *
+        (1 - tiltWeightRef.current) *
         (1 - Math.exp(-TILT_EASE_LAMBDA * delta));
       const tiltWeight = tiltWeightRef.current;
 
       angleRef.current += delta * PLANET_SPIN_SPEED;
 
-      // Tip the spin axis toward the camera's azimuth: the pole leans toward
-      // the viewer and the planet presents its face as it spins. The axis is
-      // derived from the camera's HORIZONTAL direction (its azimuth), not the
-      // view direction — at the title pose the camera sits almost exactly on
-      // the spin axis (above the pole), so the view direction is ~parallel to
-      // it and a cross product with it would vanish. The azimuth is well
-      // defined even then, and the lean angle eases with the tilt weight, so
-      // the axis settles back to the pure world-Y spin when the weight is out.
-      const azimuthX = state.camera.position.x;
-      const azimuthZ = state.camera.position.z;
-      const azimuthLength = Math.hypot(azimuthX, azimuthZ);
-      if (azimuthLength > 1e-6 && tiltWeight > 1e-4) {
-        // The tilt axis is the spin axis crossed with the camera's azimuth:
-        // rotating the spin axis about it tips the pole TOWARD the camera
-        // (the pole moves along n × Y, which points at the camera's side).
-        tiltAxis
-          .set(azimuthX / azimuthLength, 0, azimuthZ / azimuthLength)
-          .crossVectors(SPIN_AXIS, tiltAxis);
-        tiltQuaternion.setFromAxisAngle(
-          tiltAxis,
-          TILT_MAX_ANGLE * tiltWeight
-        );
+      // Capture the tilt axis once, from the camera's azimuth at the title
+      // pose (see `getIntroTiltAxis`): the planet's orientation is its own, so
+      // the axis is frozen and never re-derived from the camera's later motion.
+      if (!tiltAxisRef.current) {
+        tiltAxisRef.current = getIntroTiltAxis(
+          scratchAxis,
+          state.camera.position.x,
+          state.camera.position.z
+        )
+          ? scratchAxis.clone()
+          : null;
+      }
+
+      const tiltAxis = tiltAxisRef.current;
+      if (tiltAxis && tiltWeight > 1e-4) {
+        tiltQuaternion.setFromAxisAngle(tiltAxis, INTRO_TILT_MAX_ANGLE * tiltWeight);
         tiltedAxis.copy(SPIN_AXIS).applyQuaternion(tiltQuaternion);
         spinQuaternion.setFromAxisAngle(tiltedAxis, angleRef.current);
       } else {
         spinQuaternion.setFromAxisAngle(SPIN_AXIS, angleRef.current);
       }
       group.quaternion.copy(spinQuaternion);
+      // Publish the live orientation: the camera rides the board's turn (see
+      // `MainMenuCamera`), so it reads this instead of re-deriving the tilt.
+      planetSpinRotation.copy(spinQuaternion);
 
       // Rotate about the sphere centre: the group's world transform becomes
       // T(c)·R·T(−c), i.e. quaternion R with the position c − R·c, so the
-      // sphere (and the atmosphere shell around it) stay pinned at the camera's
-      // target while the board rides the turn. Rotating about the board would
-      // swing the whole sphere off-centre and strand the atmosphere's
-      // fixed-centre haze behind it (a second, offset disc).
+      // sphere (and the atmosphere shell around it) stay pinned at the
+      // camera's target while the board rides the turn. Rotating about the
+      // board would swing the whole sphere off-centre and strand the
+      // atmosphere's fixed-centre haze behind it (a second, offset disc).
       rotatedCenter.copy(planetCenter).applyQuaternion(group.quaternion);
       group.position.copy(planetCenter).sub(rotatedCenter);
 

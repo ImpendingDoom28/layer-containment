@@ -1,3 +1,5 @@
+import { Vector3 } from "three";
+
 import { getPlanetSphereMeshPositionY } from "../../../utils/planetSurfaceMapping";
 
 // The menu camera's field of view: the R3F default (the Canvas never sets one,
@@ -69,3 +71,36 @@ export const MAIN_MENU_INTRO_FADE_MS = 500;
 // The main menu's ambient enemy-spawn knobs (`MAIN_MENU_ENEMY_SPAWN_CONFIG`)
 // live in `src/constants/mainMenuSpawn.ts` — they belong to the spawn system
 // (core), not the scene.
+
+// The intro's presentation tilt: the planet's spin axis leans toward the
+// camera by this much (radians, ~14°), so the planet turns while presenting
+// its face to the viewer instead of spinning flat about its pole. The lean is
+// the planet's OWN orientation — captured once and frozen (see `PlanetSpin`) —
+// and the intro flight moves the CAMERA to the base on the tilted planet
+// instead of rotating the planet for the camera (see `MainMenuCamera`).
+export const INTRO_TILT_MAX_ANGLE = 0.25;
+
+const tiltSpinAxis = new Vector3(0, 1, 0);
+const tiltAzimuth = new Vector3();
+
+/**
+ * The tilt axis for the intro's presentation lean: the spin axis crossed with
+ * the camera's horizontal direction (its azimuth) — rotating the spin axis
+ * about it tips the pole TOWARD the camera (the pole moves along Y × azimuth,
+ * which points at the camera's side). The camera sits almost exactly on the
+ * spin axis at the title pose (above the pole), so the axis comes from the
+ * camera's azimuth, which is well defined even then; a cross product with the
+ * view direction would vanish. Returns false when the azimuth is degenerate
+ * (the camera sits exactly on the spin axis with no horizontal offset).
+ */
+export const getIntroTiltAxis = (
+  out: Vector3,
+  azimuthX: number,
+  azimuthZ: number
+): boolean => {
+  const length = Math.hypot(azimuthX, azimuthZ);
+  if (length <= 1e-6) return false;
+  tiltAzimuth.set(azimuthX / length, 0, azimuthZ / length);
+  out.crossVectors(tiltSpinAxis, tiltAzimuth);
+  return true;
+};

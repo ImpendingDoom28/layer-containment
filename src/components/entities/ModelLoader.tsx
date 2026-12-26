@@ -60,20 +60,38 @@ type ModelLoaderModelProps = {
  * `src/utils/lod.ts`) and the renderer switches between them by camera distance.
  */
 export const ModelLoader: FC<ModelLoaderProps> = memo(
-  ({ url, node, lodVariants, prepare, fallback, onObjectReady, lod = false }) => (
-    <ModelLoadErrorBoundary fallback={fallback}>
-      <Suspense fallback={fallback}>
-        <ModelLoaderModel
-          url={url}
-          node={node}
-          lodVariants={lodVariants}
-          prepare={prepare}
-          onObjectReady={onObjectReady}
-          lod={lod}
-        />
-      </Suspense>
-    </ModelLoadErrorBoundary>
-  )
+  ({
+    url,
+    node,
+    lodVariants,
+    prepare,
+    fallback,
+    onObjectReady,
+    lod = false,
+  }) => {
+    // The variant requests only run when the LOD is actually enabled (the
+    // `LodProvider` mode and the caller's `lod` flag), so the boundary resets
+    // whenever the mode flips: a latched variant-load failure must not keep the
+    // fallback after the toggle returns to full detail.
+    const lodMode = useLodMode();
+    return (
+      <ModelLoadErrorBoundary
+        fallback={fallback}
+        resetKey={lod ? lodMode : undefined}
+      >
+        <Suspense fallback={fallback}>
+          <ModelLoaderModel
+            url={url}
+            node={node}
+            lodVariants={lodVariants}
+            prepare={prepare}
+            onObjectReady={onObjectReady}
+            lod={lod}
+          />
+        </Suspense>
+      </ModelLoadErrorBoundary>
+    );
+  }
 );
 
 ModelLoader.displayName = "ModelLoader";
@@ -101,26 +119,23 @@ const ModelLoaderModel: FC<ModelLoaderModelProps> = ({
   const source = gltf.scene.getObjectByName(node);
   const midSource = midGltf.scene.getObjectByName(node);
   const lowSource = lowGltf.scene.getObjectByName(node);
-  const object = useMemo(
-    () => {
-      if (!source) return null;
-      // The scene's `LodProvider` gates the LOD (the testing-level showcase
-      // keeps the full detail); the `LOD` template itself is cached per parsed
-      // node (the bake/decimation runs once per URL), and the clone keeps the
-      // instances from sharing one scene-graph node while still referencing the
-      // shared geometry/materials. With `lodVariants` the levels are the
-      // pre-baked mid/low files; otherwise they are runtime-decimated clones.
-      let target: Object3D = source;
-      if (lodActive) {
-        target =
-          lodVariants && midSource && lowSource
-            ? buildBakedLod({ high: source, mid: midSource, low: lowSource })
-            : buildLod(source);
-      }
-      return prepare ? prepare(target) : target.clone(true);
-    },
-    [source, midSource, lowSource, lodVariants, prepare, lodActive]
-  );
+  const object = useMemo(() => {
+    if (!source) return null;
+    // The scene's `LodProvider` gates the LOD (the testing-level showcase
+    // keeps the full detail); the `LOD` template itself is cached per parsed
+    // node (the bake/decimation runs once per URL), and the clone keeps the
+    // instances from sharing one scene-graph node while still referencing the
+    // shared geometry/materials. With `lodVariants` the levels are the
+    // pre-baked mid/low files; otherwise they are runtime-decimated clones.
+    let target: Object3D = source;
+    if (lodActive) {
+      target =
+        lodVariants && midSource && lowSource
+          ? buildBakedLod({ high: source, mid: midSource, low: lowSource })
+          : buildLod(source);
+    }
+    return prepare ? prepare(target) : target.clone(true);
+  }, [source, midSource, lowSource, lodVariants, prepare, lodActive]);
 
   useEffect(() => {
     if (!onObjectReady) return;

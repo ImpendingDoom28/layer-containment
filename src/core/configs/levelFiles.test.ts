@@ -195,12 +195,14 @@ describe("playable level files", () => {
     it(`${id}: canyon tiles use integer grid coordinates`, () => {
       const level = loadLevel(id);
       for (const canyon of level.canyons ?? []) {
-        expect(Number.isInteger(canyon.gridX), `canyon ${canyon.id} gridX`).toBe(
-          true
-        );
-        expect(Number.isInteger(canyon.gridZ), `canyon ${canyon.id} gridZ`).toBe(
-          true
-        );
+        expect(
+          Number.isInteger(canyon.gridX),
+          `canyon ${canyon.id} gridX`
+        ).toBe(true);
+        expect(
+          Number.isInteger(canyon.gridZ),
+          `canyon ${canyon.id} gridZ`
+        ).toBe(true);
       }
     });
   }
@@ -347,8 +349,8 @@ describe("3D asset showcase level", () => {
   });
 
   it("shows the corrupter with its tower-disabling aura next to a tower", () => {
-    // One tile right of the chain tower, so the snapshot shows a disabled tower
-    // inside the field (radius 2.5).
+    // Beside the chain/relay pair, so the snapshot shows disabled towers inside
+    // the field (radius 2.5) while the laser and the sniper stay enabled.
     const corrupter = level.enemies.find((e) => e.type === "corrupter");
     expect(corrupter).toBeTruthy();
     expect(corrupter!.corrupterAura?.radius).toBe(2.5);
@@ -359,6 +361,32 @@ describe("3D asset showcase level", () => {
       corrupter!.z - chainTower!.z
     );
     expect(distance).toBeLessThanOrEqual(corrupter!.corrupterAura!.radius);
+  });
+
+  it("shows the sniper with its baked LOD variants wired up", () => {
+    // The sniper ships pre-baked mid/low GLB variants (the runtime picks them
+    // by distance); the variant URLs must carry a cache-bust version so a
+    // rebake never ships a stale file.
+    const tower = level.towers.find((t) => t.type === "sniper");
+    expect(tower).toBeTruthy();
+    const gameConfig = JSON.parse(
+      readFileSync(
+        path.join(REPO_ROOT, "public", "configs", "game.json"),
+        "utf-8"
+      )
+    ) as {
+      towerTypes: Record<
+        string,
+        { model?: { url?: string; lod?: { mid?: string; low?: string } } }
+      >;
+    };
+    const model = gameConfig.towerTypes["sniper"]?.model;
+    expect(model?.url).toContain("lod-high/tower_sniper.glb");
+    expect(model?.lod?.mid).toContain("lod-mid/tower_sniper.glb");
+    expect(model?.lod?.low).toContain("lod-low/tower_sniper.glb");
+    for (const url of [model?.url, model?.lod?.mid, model?.lod?.low]) {
+      expect(url).toMatch(/\?v=\d+$/);
+    }
   });
 
   it("shows the speed-ramp enemy with its acceleration config", () => {

@@ -432,8 +432,8 @@
         "node": "Tower_Sniper_ROOT",
         "url": "assets/models/lod-high/tower_sniper.glb?v=1",
         "lod": {
-          "mid": "assets/models/lod-mid/tower_sniper.glb?v=1",
-          "low": "assets/models/lod-low/tower_sniper.glb?v=1"
+          "mid": "assets/models/lod-mid/tower_sniper.glb?v=2",
+          "low": "assets/models/lod-low/tower_sniper.glb?v=2"
         }
       },
       "muzzle": {

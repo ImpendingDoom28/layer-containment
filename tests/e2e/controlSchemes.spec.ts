@@ -3,8 +3,10 @@ import { type Page } from "@playwright/test";
 import { onOpenGame, onOpenMainMenu } from "./fixtures/navigation";
 import { expect, test } from "./test";
 
-// Headroom so a slow first navigation doesn't read as a regression.
-test.setTimeout(60_000);
+// Headroom so a slow first navigation doesn't read as a regression. Under
+// SwiftShader a single menu load can take ~20s and these tests open the menu
+// repeatedly, so the budget matches the difficulty spec's 180s.
+test.setTimeout(180_000);
 
 
 const SETTINGS_STORAGE_KEY = "containment-layer-settings-v1";

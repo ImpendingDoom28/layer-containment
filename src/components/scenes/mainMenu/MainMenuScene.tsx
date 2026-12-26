@@ -22,6 +22,7 @@ import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { PlanetVeins } from "../../entities/effects/PlanetVeins";
 import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
+import { PlanetClouds } from "../../entities/effects/PlanetClouds";
 import { PlanetTitleText } from "../../entities/effects/PlanetTitleText";
 import { MainMenuCamera } from "./MainMenuCamera";
 import { PlanetSpin } from "./PlanetSpin";
@@ -124,6 +125,10 @@ export const MainMenuScene: FC = () => {
             change how it reads, but the attachment keeps it part of the
             planet). */}
         <PlanetAtmosphere />
+        {/* The cloud layer: rides the spin group like the rest of the planet,
+            so the weather (and its shadow on the board) turns with the world
+            (see PlanetClouds). */}
+        <PlanetClouds />
 
         {pathWaypoints.map((_, index) => (
           <Path key={index} pathIndex={index} />

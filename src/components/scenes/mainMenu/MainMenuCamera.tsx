@@ -74,6 +74,12 @@ export const MainMenuCamera: FC = () => {
   // The flight's end pose (the orbit's start), recomputed every frame: the
   // board keeps turning during the flight, so the end pose moves with it.
   const flightEndPoseRef = useRef(new Vector3());
+  // The flight's blended view target and camera up: the title's look-at (the
+  // board's flat position, the origin) eases into the board's live position
+  // and the planet's live up, so the view never snaps when the flight starts
+  // and lands with the camera's up aligned to the planet's surface.
+  const flightTargetRef = useRef(new Vector3());
+  const flightUpRef = useRef(new Vector3(0, 1, 0));
 
   // The board's pose at phase `theta`: the base plus the planet's up times
   // the orbit height, plus the horizontal circle around the base.
@@ -94,7 +100,11 @@ export const MainMenuCamera: FC = () => {
   // Track the board's live position and orientation: the planet's north pole
   // under the published spin rotation, and the orbit's horizontal basis (any
   // vector not parallel to the pole, crossed with it, then crossed back).
-  const updateBasePosition = () => {
+  // `right` is the orbit's phase reference direction: the tilt tips the pole
+  // toward the title camera (+X), so anchoring the orbit's phase to it keeps
+  // the landed camera on the side the flight came from instead of swinging it
+  // around the board.
+  const updateBasePosition = useCallback(() => {
     planetCentre.copy(getPlanetSphereCenter(planetRadius));
     up.set(0, 1, 0).applyQuaternion(planetSpinRotation);
     upRef.current.copy(up);
@@ -109,7 +119,15 @@ export const MainMenuCamera: FC = () => {
     forward.crossVectors(up, right).normalize();
 
     orbitPosition(0, flightEndPoseRef.current);
-  };
+  }, [
+    orbitPosition,
+    planetRadius,
+    planetCentre,
+    up,
+    right,
+    forward,
+    helper,
+  ]);
 
   // Widen the default camera's far plane so the title pose (far above the
   // planet) can frame the whole sphere. The fov stays the R3F default — the
@@ -142,13 +160,23 @@ export const MainMenuCamera: FC = () => {
     // camera already sits on the orbit rig — re-snapping it would jump the
     // orbit angle back to 0.
     if (!reducedMotion || introFinished) return;
+    updateBasePosition();
     angleRef.current = 0;
     orbitPosition(0, camera.position);
     const base = basePositionRef.current;
+    // The camera's up follows the planet's surface normal: the menu horizon
+    // reads level with the tilted planet's surface.
+    camera.up.copy(upRef.current);
     camera.lookAt(base.x, base.y, base.z);
     useMainMenuIntroStore.getState().startIntroFlight();
     useMainMenuIntroStore.getState().markIntroFinished();
-  }, [reducedMotion, introFinished, camera, orbitPosition]);
+  }, [
+    reducedMotion,
+    introFinished,
+    camera,
+    updateBasePosition,
+    orbitPosition,
+  ]);
 
   // Reset the flight clock whenever the player dismisses the title screen.
   useEffect(() => {
@@ -185,6 +213,9 @@ export const MainMenuCamera: FC = () => {
       angleRef.current += delta * orbitSpeedRef.current;
 
       orbitPosition(angleRef.current, camera.position);
+      // The camera's up follows the planet's surface normal: the menu stays
+      // parallel to the planet's surface while it turns underneath.
+      camera.up.copy(upRef.current);
       camera.lookAt(base.x, base.y, base.z);
       return;
     }
@@ -209,6 +240,10 @@ export const MainMenuCamera: FC = () => {
     if (flightStartRef.current === null) {
       flightStartRef.current = performance.now();
       flightStartPoseRef.current = camera.position.clone();
+      // The title pose's look-at: the board's flat position (the origin) —
+      // the view target eases from here to the board's live position, so the
+      // view never snaps at the flight's start.
+      flightTargetRef.current.set(0, 0, 0);
     }
     const elapsedSeconds =
       (performance.now() - flightStartRef.current) / 1000;
@@ -220,9 +255,21 @@ export const MainMenuCamera: FC = () => {
       camera.position.lerpVectors(startPose, flightEndPoseRef.current, progress);
     }
 
-    // The view target is the board's live position — the flight aims at the
-    // board from the first frame, as it turns under the camera.
-    camera.lookAt(base.x, base.y, base.z);
+    // The view target eases from the title's look-at (the origin) to the
+    // board's live position, and the camera's up eases from world Y to the
+    // planet's live up — the view glides instead of snapping, and lands with
+    // the camera's up aligned to the planet's surface (parallel to it).
+    flightTargetRef.current.lerp(base, progress);
+    flightUpRef.current
+      .set(0, 1, 0)
+      .lerp(upRef.current, progress)
+      .normalize();
+    camera.up.copy(flightUpRef.current);
+    camera.lookAt(
+      flightTargetRef.current.x,
+      flightTargetRef.current.y,
+      flightTargetRef.current.z
+    );
 
     // Park the orbit phase exactly where the flight ends, so the hand-off
     // does not snap the camera around.

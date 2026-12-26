@@ -8,14 +8,8 @@ import {
   type PerspectiveCamera,
 } from "three";
 
-import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
-import { tileSizeSelector, useGameStore } from "../../../core/stores/useGameStore";
 import { introSpinVariant } from "../../../core/flags/introSpinVariant";
 import { useMainMenuIntroStore } from "../../../core/stores/useMainMenuIntroStore";
-import {
-  getPlanetRadius,
-  getPlanetSphereMeshPositionY,
-} from "../../../utils/planetSurfaceMapping";
 import { freezeSubtree } from "../../../utils/freezeSubtree";
 
 // The planet turns continuously — while the title screen is up AND through the
@@ -61,148 +55,144 @@ const TILT_MAX_ANGLE = 0.35;
 // The ease rate of the variant weight (damp lambda): ~1.5s to fade in or out.
 const VARIANT_EASE_LAMBDA = 1.5;
 
-type PlanetSpinProps = PropsWithChildren;
+type PlanetSpinProps = PropsWithChildren<{
+  // The sphere centre the `tumble`/`tilt` variants rotate about (one radius
+  // below the board). The scene passes it in — the component itself stays
+  // free of the level's koota statics so it can be tested standalone.
+  planetCenter: Vector3;
+}>;
 
-export const PlanetSpin: FC<PlanetSpinProps> = memo(({ children }) => {
-  const groupRef = useRef<Group>(null);
-  const angleRef = useRef(0);
-  // The accumulated extra roll of the `tumble`/`screen` variants; scaled by
-  // the variant weight so the ease-out is smooth (the angle resets once the
-  // weight is fully out, where the applied amount is already ~0).
-  const rollAngleRef = useRef(0);
-  // The variant weight: 0 = the plain pole spin, 1 = the full variant motion.
-  // Damped toward its target each frame instead of snapping.
-  const weightRef = useRef(0);
+export const PlanetSpin: FC<PlanetSpinProps> = memo(
+  ({ children, planetCenter }) => {
+    const groupRef = useRef<Group>(null);
+    const angleRef = useRef(0);
+    // The accumulated extra roll of the `tumble`/`screen` variants; scaled by
+    // the variant weight so the ease-out is smooth (the angle resets once the
+    // weight is fully out, where the applied amount is already ~0).
+    const rollAngleRef = useRef(0);
+    // The variant weight: 0 = the plain pole spin, 1 = the full variant motion.
+    // Damped toward its target each frame instead of snapping.
+    const weightRef = useRef(0);
 
-  // The level's statics give the planet radius, which places the sphere centre
-  // the variants rotate about.
-  const { gridSize } = useLevelStatics();
-  const tileSize = useGameStore(tileSizeSelector);
-  const planetRadius = getPlanetRadius(gridSize, tileSize);
-  const planetCenter = useMemo(
-    () => new Vector3(0, getPlanetSphereMeshPositionY(planetRadius), 0),
-    [planetRadius]
-  );
-
-  // Reused per-frame state: one quaternion for the spin, one for the extra
-  // roll, and the scratch vectors the variant math needs — so the per-frame
-  // work is allocations-free.
-  const spinQuaternion = useMemo(
-    () => new Quaternion().setFromAxisAngle(SPIN_AXIS, 0),
-    []
-  );
-  const rollQuaternion = useMemo(() => new Quaternion(), []);
-  const tiltQuaternion = useMemo(() => new Quaternion(), []);
-  const tiltedAxis = useMemo(() => new Vector3(), []);
-  const rollAxis = useMemo(() => new Vector3(), []);
-  const viewDirection = useMemo(() => new Vector3(), []);
-  const cameraAzimuth = useMemo(() => new Vector3(), []);
-  const tiltAxis = useMemo(() => new Vector3(), []);
-  const rotatedCenter = useMemo(() => new Vector3(), []);
-
-  useFrame((state, delta) => {
-    const group = groupRef.current;
-    if (!group) return;
-
-    const introFinished = useMainMenuIntroStore.getState().introFinished;
-    const variantActive = introSpinVariant !== "none" && !introFinished;
-    weightRef.current = MathUtils.damp(
-      weightRef.current,
-      variantActive ? 1 : 0,
-      VARIANT_EASE_LAMBDA,
-      delta
+    // Reused per-frame state: one quaternion for the spin, one for the extra
+    // roll, and the scratch vectors the variant math needs — so the per-frame
+    // work is allocations-free.
+    const spinQuaternion = useMemo(
+      () => new Quaternion().setFromAxisAngle(SPIN_AXIS, 0),
+      []
     );
-    const weight = weightRef.current;
+    const rollQuaternion = useMemo(() => new Quaternion(), []);
+    const tiltQuaternion = useMemo(() => new Quaternion(), []);
+    const tiltedAxis = useMemo(() => new Vector3(), []);
+    const rollAxis = useMemo(() => new Vector3(), []);
+    const viewDirection = useMemo(() => new Vector3(), []);
+    const cameraAzimuth = useMemo(() => new Vector3(), []);
+    const tiltAxis = useMemo(() => new Vector3(), []);
+    const rotatedCenter = useMemo(() => new Vector3(), []);
 
-    angleRef.current += delta * PLANET_SPIN_SPEED;
+    useFrame((state, delta) => {
+      const group = groupRef.current;
+      if (!group) return;
 
-    const camera = state.camera as PerspectiveCamera;
-    // The planet → camera direction (the title pose looks straight down the
-    // +Y axis from above the pole, so this is ~+Y during the intro).
-    viewDirection.copy(camera.position).normalize();
+      const introFinished = useMainMenuIntroStore.getState().introFinished;
+      const variantActive = introSpinVariant !== "none" && !introFinished;
+      weightRef.current = MathUtils.damp(
+        weightRef.current,
+        variantActive ? 1 : 0,
+        VARIANT_EASE_LAMBDA,
+        delta
+      );
+      const weight = weightRef.current;
 
-    let usesCentrePivot = false;
+      angleRef.current += delta * PLANET_SPIN_SPEED;
 
-    if (introSpinVariant === "tilt") {
-      // Tip the spin axis toward the camera's azimuth: the pole leans toward
-      // the viewer and the planet presents its equatorial face as it spins.
-      // The tilt angle eases with the variant weight, so the axis settles back
-      // to the pure world-Y spin after the flight.
-      cameraAzimuth.set(viewDirection.x, 0, viewDirection.z);
-      if (cameraAzimuth.lengthSq() > 1e-6) {
-        cameraAzimuth.normalize();
-        tiltAxis.crossVectors(SPIN_AXIS, cameraAzimuth).normalize();
-        tiltQuaternion.setFromAxisAngle(tiltAxis, TILT_MAX_ANGLE * weight);
-        tiltedAxis.copy(SPIN_AXIS).applyQuaternion(tiltQuaternion);
-        spinQuaternion.setFromAxisAngle(tiltedAxis, angleRef.current);
+      const camera = state.camera as PerspectiveCamera;
+      // The planet → camera direction (the title pose looks straight down the
+      // +Y axis from above the pole, so this is ~+Y during the intro).
+      viewDirection.copy(camera.position).normalize();
+
+      let usesCentrePivot = false;
+
+      if (introSpinVariant === "tilt") {
+        // Tip the spin axis toward the camera's azimuth: the pole leans toward
+        // the viewer and the planet presents its equatorial face as it spins.
+        // The tilt angle eases with the variant weight, so the axis settles
+        // back to the pure world-Y spin after the flight.
+        cameraAzimuth.set(viewDirection.x, 0, viewDirection.z);
+        if (cameraAzimuth.lengthSq() > 1e-6) {
+          cameraAzimuth.normalize();
+          tiltAxis.crossVectors(SPIN_AXIS, cameraAzimuth).normalize();
+          tiltQuaternion.setFromAxisAngle(tiltAxis, TILT_MAX_ANGLE * weight);
+          tiltedAxis.copy(SPIN_AXIS).applyQuaternion(tiltQuaternion);
+          spinQuaternion.setFromAxisAngle(tiltedAxis, angleRef.current);
+        } else {
+          spinQuaternion.setFromAxisAngle(SPIN_AXIS, angleRef.current);
+        }
+        group.quaternion.copy(spinQuaternion);
+        usesCentrePivot = true;
       } else {
         spinQuaternion.setFromAxisAngle(SPIN_AXIS, angleRef.current);
-      }
-      group.quaternion.copy(spinQuaternion);
-      usesCentrePivot = true;
-    } else {
-      spinQuaternion.setFromAxisAngle(SPIN_AXIS, angleRef.current);
 
-      if (
-        weight > 0 &&
-        (introSpinVariant === "tumble" || introSpinVariant === "screen")
-      ) {
-        // `tumble` rolls about the camera's screen-right axis, so the planet's
-        // face rolls outward toward the viewer; `screen` rolls about the
-        // camera's line-of-sight axis, so the surface turns within the screen.
-        if (introSpinVariant === "tumble") {
-          rollAxis.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
-          rollAngleRef.current += delta * EXTRA_SPIN_SPEED * weight;
+        if (
+          weight > 0 &&
+          (introSpinVariant === "tumble" || introSpinVariant === "screen")
+        ) {
+          // `tumble` rolls about the camera's screen-right axis, so the
+          // planet's face rolls outward toward the viewer; `screen` rolls
+          // about the camera's line-of-sight axis, so the surface turns within
+          // the screen.
+          if (introSpinVariant === "tumble") {
+            rollAxis.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+            rollAngleRef.current += delta * EXTRA_SPIN_SPEED * weight;
+          } else {
+            rollAxis.copy(viewDirection);
+            rollAngleRef.current += delta * SCREEN_SPIN_SPEED * weight;
+          }
+          rollQuaternion.setFromAxisAngle(
+            rollAxis,
+            rollAngleRef.current * weight
+          );
+          // World-space composition: spin first (local), then the extra roll
+          // on top of it.
+          group.quaternion.copy(rollQuaternion).multiply(spinQuaternion);
+          usesCentrePivot = introSpinVariant === "tumble";
         } else {
-          rollAxis.copy(viewDirection);
-          rollAngleRef.current += delta * SCREEN_SPIN_SPEED * weight;
+          group.quaternion.copy(spinQuaternion);
         }
-        rollQuaternion.setFromAxisAngle(
-          rollAxis,
-          rollAngleRef.current * weight
-        );
-        // World-space composition: spin first (local), then the extra roll on
-        // top of it.
-        group.quaternion.copy(rollQuaternion).multiply(spinQuaternion);
-        usesCentrePivot = introSpinVariant === "tumble";
-      } else {
-        group.quaternion.copy(spinQuaternion);
+        if (weight < 0.001) rollAngleRef.current = 0;
       }
-      if (weight < 0.001) rollAngleRef.current = 0;
-    }
 
-    if (usesCentrePivot) {
-      // Rotate about the sphere centre: the group's world transform becomes
-      // T(c)·R·T(−c), i.e. quaternion R with the position c − R·c, so the
-      // sphere (and the atmosphere shell around it) stay pinned at the camera's
-      // target while the board rides the turn.
-      rotatedCenter
-        .copy(planetCenter)
-        .applyQuaternion(group.quaternion);
-      group.position.copy(planetCenter).sub(rotatedCenter);
-    } else {
-      // Pivot on the board (the group's origin): the board and the towers stay
-      // pinned at the screen centre (the camera's look-at) while the planet
-      // turns beneath them.
-      group.position.set(0, 0, 0);
-    }
+      if (usesCentrePivot) {
+        // Rotate about the sphere centre: the group's world transform becomes
+        // T(c)·R·T(−c), i.e. quaternion R with the position c − R·c, so the
+        // sphere (and the atmosphere shell around it) stay pinned at the
+        // camera's target while the board rides the turn.
+        rotatedCenter.copy(planetCenter).applyQuaternion(group.quaternion);
+        group.position.copy(planetCenter).sub(rotatedCenter);
+      } else {
+        // Pivot on the board (the group's origin): the board and the towers
+        // stay pinned at the screen centre (the camera's look-at) while the
+        // planet turns beneath them.
+        group.position.set(0, 0, 0);
+      }
 
-    // The sphere shells (Ground, PlanetVeins) freeze their own subtrees on
-    // mount, which skips the per-frame world-matrix multiply — they would be
-    // stranded at their initial pose while this parent turns. Re-bake the
-    // frozen subtree against the new orientation every frame, so the whole
-    // planet (surface, veins, board, towers) rotates as one for the lifetime of
-    // the menu. Per-frame-driven objects (the projectile hook's arc roots and
-    // carried lights, marked via `markDynamic`) are skipped by the re-bake so
-    // their matrices keep updating.
-    freezeSubtree(group);
-  });
+      // The sphere shells (Ground, PlanetVeins) freeze their own subtrees on
+      // mount, which skips the per-frame world-matrix multiply — they would be
+      // stranded at their initial pose while this parent turns. Re-bake the
+      // frozen subtree against the new orientation every frame, so the whole
+      // planet (surface, veins, board, towers) rotates as one for the lifetime
+      // of the menu. Per-frame-driven objects (the projectile hook's arc roots
+      // and carried lights, marked via `markDynamic`) are skipped by the
+      // re-bake so their matrices keep updating.
+      freezeSubtree(group);
+    });
 
-  return (
-    <group ref={groupRef} name="planet-spin">
-      {children}
-    </group>
-  );
-});
+    return (
+      <group ref={groupRef} name="planet-spin">
+        {children}
+      </group>
+    );
+  }
+);
 
 PlanetSpin.displayName = "PlanetSpin";

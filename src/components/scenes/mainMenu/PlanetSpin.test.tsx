@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Group } from "three";
+import { Vector3, type Group } from "three";
 
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 
@@ -13,6 +13,10 @@ type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
 const STEP = 0.016;
 
+// A stand-in sphere centre (one radius below the board, like the real scene);
+// the default `none` variant never reads it, so a plain vector suffices.
+const PLANET_CENTER = new Vector3(0, -80.2, 0);
+
 const advanceFrame = async (renderer: Renderer) => {
   await ReactThreeTestRenderer.act(async () => {
     await renderer.advanceFrames(1, STEP);
@@ -20,7 +24,7 @@ const advanceFrame = async (renderer: Renderer) => {
 };
 
 const mount = async (): Promise<Renderer> =>
-  ReactThreeTestRenderer.create(<PlanetSpin />);
+  ReactThreeTestRenderer.create(<PlanetSpin planetCenter={PLANET_CENTER} />);
 
 const getSpinGroup = (renderer: Renderer): Group => {
   const group = renderer.scene.find(

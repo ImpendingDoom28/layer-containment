@@ -52,13 +52,13 @@ export const HUDTestingLevel: FC<HUDTestingLevelProps> = ({
               onClick={onToggleLod}
               title={
                 lodMode === "none"
-                  ? t("testingLevel.lodOn")
-                  : t("testingLevel.lodOff")
+                  ? t("testingLevel.lodOff")
+                  : t("testingLevel.lodOn")
               }
               aria-label={
                 lodMode === "none"
-                  ? t("testingLevel.lodOn")
-                  : t("testingLevel.lodOff")
+                  ? t("testingLevel.lodOff")
+                  : t("testingLevel.lodOn")
               }
               className="bg-card shadow-2xl"
             >

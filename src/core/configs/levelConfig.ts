@@ -1,6 +1,9 @@
 import { z } from "zod";
 
-import { LEVEL_CONFIG_FILE_IDS } from "../../constants/playableLevels";
+import {
+  LEVEL_CONFIG_CACHE_BUST,
+  LEVEL_CONFIG_FILE_IDS,
+} from "../../constants/playableLevels";
 import { loadFile } from "../../utils/fileLoader";
 import { MAX_GRID_SIZE, MIN_GRID_SIZE } from "../../utils/gridSizeLimits";
 import type {
@@ -372,7 +375,22 @@ export const parseLevelConfigData = (data: unknown) => {
 };
 
 export const loadLevelConfigFile = async (levelName: LevelConfigFiles) => {
-  const data = await loadFile(`/configs/levels/${levelName}`);
+  // The ?v= query is the SW precache key (see public/sw.js) and doubles as a
+  // content cache-buster: bump LEVEL_CONFIG_CACHE_BUST when a level config's
+  // contents change, so returning clients get the fresh file instead of the
+  // old cached copy.
+  let data = await loadFile(
+    `/configs/levels/${levelName}`,
+    `?v=${LEVEL_CONFIG_CACHE_BUST}`
+  );
+  if (!data) {
+    // Worker-upgrade window: the installed (old) worker only precached the
+    // unversioned URL, so an offline ?v= load misses its cache. Retry the
+    // unversioned URL — online it fetches the fresh file (the query is a
+    // cache-buster, not a different file), offline it serves the old copy
+    // the old worker still has.
+    data = await loadFile(`/configs/levels/${levelName}`);
+  }
   if (!data) {
     throw new Error(`Failed to load level configuration file: ${levelName}`);
   }

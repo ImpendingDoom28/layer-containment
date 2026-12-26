@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { LEVEL_CONFIG_CACHE_BUST } from "../../constants/playableLevels";
 import {
+  loadLevelConfigFile,
   parseLevelConfigData,
   waterBodyConfigSchema,
   waterBodySchema,
@@ -328,5 +330,64 @@ describe("levelConfigSchema water variants", () => {
       z: 0,
     });
     expect(parsed.variant).toBe("half-s");
+  });
+});
+
+describe("loadLevelConfigFile", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const stubFetch = (handler: (url: string) => Response | Promise<Response>) => {
+    const fetchSpy = vi.fn(async (url: string | URL | Request) =>
+      handler(String(url))
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    return fetchSpy;
+  };
+
+  const jsonResponse = (data: unknown) =>
+    ({
+      ok: true,
+      statusText: "OK",
+      json: async () => data,
+    }) as Response;
+
+  it("fetches the cache-busted versioned URL first", async () => {
+    const fetchSpy = stubFetch(() => jsonResponse(makeLevel([])));
+
+    await loadLevelConfigFile("level_main");
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0][0])).toBe(
+      `/configs/levels/level_main.json?v=${LEVEL_CONFIG_CACHE_BUST}`
+    );
+  });
+
+  it("falls back to the unversioned URL when the versioned load misses", async () => {
+    // Worker-upgrade window: the installed worker only precached the
+    // unversioned URL, so the versioned request fails and the fallback must
+    // retry without the query.
+    const fetchSpy = stubFetch((url) =>
+      url.includes("?v=")
+        ? ({ ok: false, statusText: "Not Found" } as Response)
+        : jsonResponse(makeLevel([]))
+    );
+
+    const data = await loadLevelConfigFile("level_main");
+
+    expect(data.name).toBe("Test");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(String(fetchSpy.mock.calls[1][0])).toBe(
+      "/configs/levels/level_main.json"
+    );
+  });
+
+  it("throws when both the versioned and unversioned loads fail", async () => {
+    stubFetch(() => ({ ok: false, statusText: "Not Found" }) as Response);
+
+    await expect(loadLevelConfigFile("level_main")).rejects.toThrow(
+      "Failed to load level configuration file: level_main"
+    );
   });
 });

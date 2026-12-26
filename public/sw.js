@@ -52,6 +52,12 @@ const __LEVEL_CONFIG_FILE_IDS__ = [
   "stress",
 ];
 
+// Level config cache-bust query, rewritten at build time by the same plugin
+// from LEVEL_CONFIG_CACHE_BUST in src/constants/playableLevels.ts. Keep the
+// committed placeholder equal to the registry value so dev builds (which
+// serve this file as-is) and production builds agree.
+const __LEVEL_CONFIG_CACHE_BUST__ = 1;
+
 // Assets the app loads at runtime (not referenced by index.html). Kept in
 // sync with the app's sources: enemy/base/tower model URLs in
 // src/constants/models.ts, tower model URLs in public/configs/game.json
@@ -99,8 +105,14 @@ const STATIC_ASSETS = [
   // Game config (src/core/configs/gameConfig.ts).
   "configs/game.json",
   // Level configs: derived from the level registry (rewritten at build
-  // time); src/utils/fileLoader.ts loads configs/levels/<id>.json for each.
-  ...__LEVEL_CONFIG_FILE_IDS__.map((id) => `configs/levels/${id}.json`),
+  // time); loadLevelConfigFile (src/core/configs/levelConfig.ts) loads each
+  // one as configs/levels/<id>.json?v=N. The ?v= query must stay in sync with
+  // LEVEL_CONFIG_CACHE_BUST in src/constants/playableLevels.ts — bump both
+  // when a level config's contents change, or returning clients keep the old
+  // cached copy (the SW version hash covers URLs, not file contents).
+  ...__LEVEL_CONFIG_FILE_IDS__.map(
+    (id) => `configs/levels/${id}.json?v=${__LEVEL_CONFIG_CACHE_BUST__}`
+  ),
 ];
 
 // ---- Version hashing -------------------------------------------------------

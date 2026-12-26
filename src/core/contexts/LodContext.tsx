@@ -5,8 +5,9 @@ import { createContext, FC, ReactNode, useContext } from "react";
  * three.js `LOD` (decimated levels, see `src/utils/lod.ts`) so the renderer
  * swaps the detail by camera distance; the testing-level showcase is an
  * asset-inspection tool, though, so it keeps the full-detail model at any
- * distance. The provider gates the `LOD` on the scene that mounts it: the game
- * and stress scenes pass `lod`, the testing scene passes `none`.
+ * distance by default. The provider gates the `LOD` on the scene that mounts
+ * it: the game and stress scenes pass `lod`, the testing scene passes the
+ * showcase's chosen mode.
  */
 export type LodMode = "lod" | "none";
 

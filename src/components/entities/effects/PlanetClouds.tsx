@@ -59,7 +59,7 @@ const CLOUD_DRIFT_SPEED = 0.05;
 // The shadow cut: the depth pass discards fragments below this density, so
 // the cast shadow reads as the cloud's dense body instead of its wide, thin
 // fringe — a softer patch of shade rather than a hard dark silhouette.
-const CLOUD_SHADOW_CUTOFF = 0.45;
+const CLOUD_SHADOW_CUTOFF = 0.62;
 
 // The rim fade: cloud alpha dissolves as the fragment's surface normal turns
 // edge-on to the camera (the shell's silhouette), so the limb reads as a soft

@@ -18,6 +18,7 @@ import {
   getPlanetRadius,
   getPlanetSphereMeshPositionY,
 } from "../../../utils/planetSurfaceMapping";
+import { getSimTime } from "../../../core/contexts/simTimeBridge";
 import {
   CLOUD_COLOR,
   CLOUD_COVERAGE,
@@ -184,11 +185,14 @@ export const PlanetClouds: FC = memo(() => {
   // The drift is a shader uniform mutated in the frame loop (no React state):
   // the visible layer reads `material.uniforms.uDrift`, the analytical shade
   // reads the shared `cloudShadowUniforms.uCloudDrift` — one write keeps both
-  // in phase.
+  // in phase. The clock is the SESSION's sim time (via the `simTimeBridge`),
+  // not the wall clock: the weather freezes on pause and dilates with the
+  // slow-mo segments like the rest of the simulation. Outside a session (the
+  // menu) the bridge is unregistered and reads 0, so the clouds sit still.
   const meshRef = useRef<Mesh>(null);
   const shellTopRef = useRef(new Vector3());
   useFrame((state) => {
-    const drift = state.clock.elapsedTime * CLOUD_DRIFT_SPEED;
+    const drift = getSimTime() * CLOUD_DRIFT_SPEED;
     cloudShadowUniforms.uCloudDrift.value = drift;
     (material.uniforms["uDrift"].value as number) = drift;
 

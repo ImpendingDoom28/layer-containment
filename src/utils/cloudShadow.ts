@@ -34,9 +34,9 @@ export const CLOUD_NOISE_SCALE = 14.0;
 
 // Drift speed in noise-field units per second: the sample point slides along
 // the field's X axis, so the clouds crawl across the planet instead of moving
-// rigidly with it. At 0.5 the board (a couple of noise cells wide) sees a full
-// weather system sweep by in ~15s — the weather clearly reads as moving.
-export const CLOUD_DRIFT_SPEED = 0.5;
+// rigidly with it. Slow by design — a weather system takes minutes to cross
+// the board, the weather reads as ambient life, not a ticker.
+export const CLOUD_DRIFT_SPEED = 0.05;
 
 // The shade's peak darkness: the fragment's diffuse color is scaled toward
 // black by `density × uCloudShadowStrength`, so a dense cloud body drops a
@@ -44,7 +44,7 @@ export const CLOUD_DRIFT_SPEED = 0.5;
 // shade must read at a glance, not be a subtle wash). The uniform doubles as
 // the on/off gate (scenes without a cloud shell leave it at 0 — the projection
 // then multiplies by 1 and the surface is untouched).
-export const CLOUD_SHADOW_STRENGTH = 1.0;
+export const CLOUD_SHADOW_STRENGTH = 0.8;
 
 // The shade's own noise scale. The visible layer's scale (~14) puts ~20 weather
 // systems across the 20-unit board, so at the default camera the deck spans

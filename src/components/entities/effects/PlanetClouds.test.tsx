@@ -1,5 +1,4 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
-import { useThree } from "@react-three/fiber";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Mesh } from "three";
 import { SphereGeometry } from "three";
@@ -12,6 +11,8 @@ import {
   cloudShadowUniforms,
 } from "../../../utils/cloudShadow";
 import { levelActions } from "../../../core/ecs/actions/levelActions";
+import { setSimClock } from "../../../core/contexts/simTimeBridge";
+import type { SimClock } from "../../../core/session/simClock";
 import { testWorld } from "../../../core/ecs/world";
 import { useGameStore } from "../../../core/stores/useGameStore";
 import {
@@ -23,15 +24,16 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The test renderer never advances the THREE clock, so the test writes raw
-// elapsed time directly before each frame.
-let sceneClock: { elapsedTime: number };
-
-const ClockCapture = () => {
-  const clock = useThree((s) => s.clock) as unknown as { elapsedTime: number };
-  sceneClock = clock;
-  return null;
-};
+// A minimal sim clock stub: the drift reads the bridge's `now()`, so the test
+// controls the weather's time directly (the bridge is unregistered outside a
+// session, and `getSimTime` reads 0 — the same as the menu pose).
+const createStubSimClock = (time: () => number): SimClock => ({
+  now: time,
+  timeScale: () => 1,
+  isStopped: () => false,
+  tick: () => undefined,
+  dispose: () => undefined,
+});
 
 type Uniforms = Record<string, { value: unknown }>;
 
@@ -103,9 +105,12 @@ describe("PlanetClouds", () => {
   });
 
   it("drifts the cloud field over time (visible layer and projection stay in phase)", async () => {
+    // The weather is driven by the session's sim clock, so the test registers
+    // a stub on the bridge and advances it (the scene clock is irrelevant).
+    let simTime = 0;
+    setSimClock(createStubSimClock(() => simTime));
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
-        <ClockCapture />
         <PlanetClouds />
       </WorldProvider>
     );
@@ -116,8 +121,8 @@ describe("PlanetClouds", () => {
       const driftBefore = uniforms["uDrift"].value as number;
       expect(driftBefore).toBe(0);
 
+      simTime = 10;
       await ReactThreeTestRenderer.act(async () => {
-        sceneClock.elapsedTime = 10;
         await renderer.advanceFrames(1, 1);
       });
 
@@ -128,6 +133,7 @@ describe("PlanetClouds", () => {
       expect(cloudShadowUniforms.uCloudDrift.value).toBeGreaterThan(0);
     } finally {
       renderer.unmount();
+      setSimClock(null);
     }
   });
 });

@@ -19,6 +19,7 @@ import { CometStrike } from "../../entities/effects/CometStrike";
 import { FocusDim } from "../../entities/effects/FocusDim";
 import { PlanetVeins } from "../../entities/effects/PlanetVeins";
 import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
+import { PlanetClouds } from "../../entities/effects/PlanetClouds";
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import {
   pathWidthSelector,
@@ -97,6 +98,10 @@ export const GameScene: React.FC<GameSceneProps> = ({
           planet instead of the camera — clear air in front, haze toward the
           horizon (see PlanetAtmosphere). */}
       <PlanetAtmosphere />
+      {/* The cloud layer: a drifting noise shell just above the surface whose
+          depth pass drops the clouds' shadows onto the board (see
+          PlanetClouds). */}
+      <PlanetClouds />
       <CanyonBasin />
       {/* The ground sphere is cut at each pool's cap and the bowl fills the hole. */}
       <WaterBasin />

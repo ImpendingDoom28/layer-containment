@@ -1,6 +1,6 @@
 import { useFrame, useThree } from "@react-three/fiber";
-import { FC, useEffect, useRef } from "react";
-import { PerspectiveCamera as ThreePerspectiveCamera } from "three";
+import { FC, useEffect, useMemo, useRef } from "react";
+import { PerspectiveCamera as ThreePerspectiveCamera, Vector3 } from "three";
 
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
@@ -15,6 +15,7 @@ import {
   getMenuTitleHeight,
   getMenuTitleRadius,
 } from "./constants";
+import { getPlanetSphereCenter } from "../../../utils/planetSurfaceMapping";
 
 const { durationSeconds } = MAIN_MENU_INTRO_CAMERA_CONFIG;
 
@@ -60,13 +61,36 @@ export const MainMenuCamera: FC = () => {
   // flight lands, so the camera eases into the drift instead of snapping
   // straight to the orbit speed.
   const orbitSpeedRef = useRef(0);
-  // The orbit's anchor: the camera circles a fixed world axis (the board's
-  // pole, world +Y) at a fixed radius and height, so its trajectory is the same
-  // circle no matter how the planet turns underneath it. The anchor is captured
-  // when the flight lands and never re-derived from the camera's position, so
-  // the planet's rotation (which turns the board and towers, not the camera)
-  // can never drag the camera's circle around.
+  // The orbit's anchor, captured when the flight lands: the azimuth of the
+  // base at that moment, plus the orbit radius and height. The camera circles
+  // the base's vertical axis at that radius and height, so the hand-off from
+  // the flight is seamless and the circle never drifts as the planet turns.
   const orbitAnchorRef = useRef({ angle: 0, radius: 0, height: 0 });
+  // The base's live world position (the board's centre, i.e. the planet's
+  // north pole). The planet tilts during the intro (see `PlanetSpin`), which
+  // swings the pole off the world axis, so the flight's look-at target and the
+  // orbit's centre follow the base's actual position instead of a fixed point —
+  // the flight heads straight for the base's orbit from the first frame instead
+  // of descending to a fixed spot and correcting afterwards.
+  const basePositionRef = useRef(new Vector3());
+  // Scratch vectors for the per-frame base computation — allocations-free.
+  const planetCentre = useMemo(() => new Vector3(), []);
+  const baseUp = useMemo(() => new Vector3(0, 1, 0), []);
+
+  // The base's world position: the board's centre is the planet's north pole,
+  // mapped onto the sphere surface — one radius straight up from the sphere's
+  // centre. Recomputed each frame so the flight tracks the tilted base.
+  const updateBasePosition = () => {
+    if (planetRadius <= 0) {
+      basePositionRef.current.set(0, 0, 0);
+      return;
+    }
+    planetCentre.copy(getPlanetSphereCenter(planetRadius));
+    basePositionRef.current
+      .copy(baseUp)
+      .multiplyScalar(planetRadius)
+      .add(planetCentre);
+  };
 
   // Widen the default camera's far plane so the title pose (far above the
   // planet) can frame the whole sphere. The fov stays the R3F default — the
@@ -136,7 +160,13 @@ export const MainMenuCamera: FC = () => {
   useFrame((_state, delta) => {
     const { radius, height, angleSpeed } = MAIN_MENU_CAMERA_CONFIG;
 
-    // The flight has landed: orbit the menu rig.
+    // The base's live world position — the flight's look-at target and the
+    // orbit's centre. Tracked every frame so the tilted planet's base stays
+    // under the camera.
+    updateBasePosition();
+    const base = basePositionRef.current;
+
+    // The flight has landed: orbit the base's vertical axis.
     if (introFinished) {
       // Ease the orbit's angular speed up from 0, so the hand-off from the
       // (stationary) flight end does not snap the camera into the drift.
@@ -147,12 +177,15 @@ export const MainMenuCamera: FC = () => {
       angleRef.current += delta * orbitSpeedRef.current;
 
       // The orbit rides the fixed world anchor: the same circle at the same
-      // radius and height, whatever the planet does underneath it.
+      // radius and height around the base's axis, whatever the planet does
+      // underneath it.
       const anchor = orbitAnchorRef.current;
-      camera.position.x = Math.cos(anchor.angle + angleRef.current) * anchor.radius;
-      camera.position.z = Math.sin(anchor.angle + angleRef.current) * anchor.radius;
+      camera.position.x =
+        Math.cos(anchor.angle + angleRef.current) * anchor.radius;
+      camera.position.z =
+        Math.sin(anchor.angle + angleRef.current) * anchor.radius;
       camera.position.y = anchor.height;
-      camera.lookAt(0, 0, 0);
+      camera.lookAt(base.x, base.y, base.z);
       return;
     }
 
@@ -169,7 +202,7 @@ export const MainMenuCamera: FC = () => {
       return;
     }
 
-    // The player dismissed the title screen: descend toward the orbit pose.
+    // The player dismissed the title screen: descend toward the base's orbit.
     if (flightStartRef.current === null) {
       flightStartRef.current = performance.now();
       flightStartPoseRef.current = {
@@ -197,9 +230,12 @@ export const MainMenuCamera: FC = () => {
       camera.position.y = flightHeight;
     }
 
-    // The view target stays on the planet's centre (the board's centre) —
-    // only the camera's own height and radius ease into the orbit pose.
-    camera.lookAt(0, 0, 0);
+    // The view target follows the base's live position — the flight aims at
+    // the base from the first frame (the planet's tilt is swinging it back to
+    // the pole as the camera descends), so the camera heads straight for the
+    // base's orbit instead of descending to a fixed spot and correcting
+    // after the planet has settled.
+    camera.lookAt(base.x, base.y, base.z);
 
     // Park the orbit phase exactly where the flight ends, so the hand-off
     // does not snap the camera around.

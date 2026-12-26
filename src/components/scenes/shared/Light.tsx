@@ -16,6 +16,8 @@ import {
   useGameStore,
 } from "../../../core/stores/useGameStore";
 import { isSoftwareRenderer } from "../../../core/utils/isSoftwareRenderer";
+import { getPlanetRadius } from "../../../utils/planetSurfaceMapping";
+import { CLOUD_SHELL_RADIUS_FACTOR } from "../../entities/effects/PlanetClouds";
 
 // The shadow camera's ortho box is a fixed margin around the level board, so
 // one 2048px shadow map covers it at ~2px per world unit — enough for the
@@ -103,6 +105,25 @@ export const Light: FC = () => {
 
   const halfExtent = (gridSize * tileSize) / 2 + SHADOW_BOX_MARGIN;
 
+  // The key light must stay ABOVE the cloud shell's top (PlanetClouds sits at
+  // CLOUD_SHELL_RADIUS_FACTOR × the planet radius, whose pole is ~12 units up
+  // on the default board) or the light ends up inside the shell and the cloud
+  // layer casts no shadow. On the default board the fixed [10, 16, 6] is well
+  // clear of the ~11.8-unit shell top; on large boards (the 64×64 stress level,
+  // R = 1280) the shell top reaches ~38 units, so scale the light's position
+  // and the shadow camera's reach with the board. Scale factor 1 on the default
+  // board keeps the original position and far plane exactly.
+  const lightScale = Math.max(
+    1,
+    (getPlanetRadius(gridSize, tileSize) * CLOUD_SHELL_RADIUS_FACTOR + 4) / 16
+  );
+  const lightPosition: [number, number, number] = [
+    10 * lightScale,
+    16 * lightScale,
+    6 * lightScale,
+  ];
+  const shadowCameraFar = 80 * lightScale;
+
   // The ortho shadow camera's projection matrix is only recomputed when the
   // camera is (re)attached, so nudge it when the board size changes — R3F
   // applies the shadow-camera-* props onto the camera, but three.js needs an
@@ -111,7 +132,7 @@ export const Light: FC = () => {
   useEffect(() => {
     const camera = shadowLightRef.current?.shadow?.camera;
     if (camera) camera.updateProjectionMatrix();
-  }, [halfExtent]);
+  }, [halfExtent, shadowCameraFar]);
 
   return (
     <>
@@ -161,12 +182,12 @@ export const Light: FC = () => {
       <directionalLight
         ref={shadowLightRef}
         name="shadow-light"
-        position={[10, 16, 6]}
+        position={lightPosition}
         intensity={1}
         castShadow={shadowsOn}
         shadow-mapSize={[SHADOW_MAP_SIZE, SHADOW_MAP_SIZE]}
         shadow-camera-near={0.5}
-        shadow-camera-far={80}
+        shadow-camera-far={shadowCameraFar}
         shadow-camera-left={-halfExtent}
         shadow-camera-right={halfExtent}
         shadow-camera-top={halfExtent}

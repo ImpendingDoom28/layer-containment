@@ -2,6 +2,7 @@ import { FC, memo, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   Color,
+  DoubleSide,
   Mesh,
   MeshDepthMaterial,
   ShaderMaterial,
@@ -24,7 +25,9 @@ import {
 // sits 5–15 units above the pole — looks DOWN through the deck when zoomed
 // out (the clouds read as a weather layer between the camera and the board),
 // and close enough to the surface that their shadows land on the tiles.
-const CLOUD_SHELL_RADIUS_FACTOR = 1.03;
+// Exported so `Light.tsx` can keep the key light above the shell top on large
+// boards (the light sits inside the shell otherwise and casts no cloud shadow).
+export const CLOUD_SHELL_RADIUS_FACTOR = 1.03;
 const CLOUD_SEGMENTS = 96;
 
 // Cloud tint: a soft cool white with a hint of the sky's cyan, so the layer
@@ -235,6 +238,11 @@ export const PlanetClouds: FC = memo(() => {
         transparent: true,
         depthWrite: false,
         side: 0, // FrontSide: the far wall (behind the planet) never blends.
+        // The shadow pass would otherwise flip FrontSide to BackSide (three.js
+        // `WebGLShadowMap`), culling the overhead wall the light sees. DoubleSide
+        // records the whole shell — the planet body occludes the far wall in the
+        // depth map, so only the cloud body above the board lands as shadow.
+        shadowSide: DoubleSide,
       }),
     []
   );

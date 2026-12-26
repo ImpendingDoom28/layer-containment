@@ -92,7 +92,7 @@ describe("useSettingsStore keybindings hydration", () => {
     }
   });
 
-  it("has all six tower-select keys in the keyboard preset", () => {
+  it("has all seven tower-select keys in the keyboard preset", () => {
     const preset = CONTROL_SCHEME_PRESETS.keyboard;
     expect(preset.selectTower1).toBe("Digit1");
     expect(preset.selectTower2).toBe("Digit2");
@@ -100,5 +100,6 @@ describe("useSettingsStore keybindings hydration", () => {
     expect(preset.selectTower4).toBe("Digit4");
     expect(preset.selectTower5).toBe("Digit5");
     expect(preset.selectTower6).toBe("Digit6");
+    expect(preset.selectTower7).toBe("Digit7");
   });
 });

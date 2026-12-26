@@ -494,7 +494,8 @@
     { "id": 3, "type": "brl", "gridX": 5, "gridZ": 6, "x": -4.5, "z": -3.5 },
     { "id": 4, "type": "laser", "gridX": 6, "gridZ": 6, "x": -3.5, "z": -3.5 },
     { "id": 5, "type": "relay", "gridX": 7, "gridZ": 6, "x": -2.5, "z": -3.5 },
-    { "id": 6, "type": "chain", "gridX": 8, "gridZ": 6, "x": -1.5, "z": -3.5 }
+    { "id": 6, "type": "chain", "gridX": 8, "gridZ": 6, "x": -1.5, "z": -3.5 },
+    { "id": 7, "type": "sniper", "gridX": 9, "gridZ": 6, "x": -0.5, "z": -3.5 }
   ],
   "buildings": [
     {
@@ -678,7 +679,7 @@
       "towerId": 6,
       "towerType": "chain",
       "projectileType": "chain",
-      "startX": -0.5,
+      "startX": -1.5,
       "startY": 0.6,
       "startZ": 5.5,
       "targetX": 1.5,
@@ -689,6 +690,23 @@
       "speed": 14,
       "range": 3.5,
       "color": "#fbbf24"
+    },
+    {
+      "id": 5,
+      "towerId": 7,
+      "towerType": "sniper",
+      "projectileType": "single",
+      "startX": -0.5,
+      "startY": 0.4,
+      "startZ": 5.5,
+      "targetX": 1.5,
+      "targetY": 0.4,
+      "targetZ": 5.5,
+      "targetId": 0,
+      "damage": 120,
+      "speed": 25,
+      "range": 7,
+      "color": "#f97316"
     }
   ]
 }

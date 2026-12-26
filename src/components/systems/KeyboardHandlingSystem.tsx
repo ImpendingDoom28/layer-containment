@@ -30,6 +30,7 @@ const TOWER_SELECT_BINDING_KEYS = [
   "selectTower4",
   "selectTower5",
   "selectTower6",
+  "selectTower7",
 ] as const;
 
 type KeyboardHandlingSystemProps = {

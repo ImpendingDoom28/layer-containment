@@ -36,6 +36,16 @@ const scratchTargetWorld = new Vector3();
 const scratchStruckWorld = new Vector3();
 const scratchNextWorld = new Vector3();
 
+/**
+ * Linear (non-homing) shots advance by `speed * delta` per frame and only test
+ * the frame endpoint against the hit threshold, so a fast shot (the sniper's
+ * 25 u/s covers 0.83 u at 30 FPS) can step clean over the target sphere and
+ * expire without ever registering a hit. Subdivide the step so no sub-step is
+ * longer than the hit threshold: every crossing is then sampled inside the
+ * zone, and the shot still lands on the frame its endpoint reaches the target.
+ */
+const LINEAR_STEP_SUBDIVISION_MAX = 0.25;
+
 type ProjectileSystemContext = {
   world: World;
   delta: number;
@@ -400,10 +410,6 @@ const stepProjectile = (
     return;
   }
 
-  projectile.currentX += projectile.velocityX * delta;
-  projectile.currentY += projectile.velocityY * delta;
-  projectile.currentZ += projectile.velocityZ * delta;
-
   const targetEnemy = enemiesById.get(projectile.targetId);
 
   if (!targetEnemy || targetEnemy.health <= 0) {
@@ -411,24 +417,45 @@ const stepProjectile = (
     return;
   }
 
-  enemyStrikeWorld(targetEnemy, ctx, scratchTargetWorld);
-  const distToTarget = Math.hypot(
-    projectile.currentX - scratchTargetWorld.x,
-    projectile.currentY - scratchTargetWorld.y,
-    projectile.currentZ - scratchTargetWorld.z
+  // Subdivide the frame step so no sub-step is longer than the hit threshold:
+  // a fast shot (the sniper's 25 u/s covers 0.83 u at 30 FPS) would otherwise
+  // step clean over the target sphere between two endpoint samples and expire
+  // without ever registering a hit. The hit settles on the first sub-step whose
+  // endpoint reaches the threshold — the same frame the unsampled shot would
+  // have landed on, just never skipped.
+  const stepLength =
+    Math.hypot(projectile.velocityX, projectile.velocityY, projectile.velocityZ) *
+    delta;
+  const substeps = Math.max(
+    1,
+    Math.ceil(stepLength / Math.min(hitThreshold, LINEAR_STEP_SUBDIVISION_MAX))
   );
+  const subDelta = delta / substeps;
 
-  if (distToTarget < hitThreshold) {
-    // Deferred hit while paused: held at the strike point until movement resumes
-    // (mirrors the enemy end-of-path gate).
-    if (!canHit) {
-      projectile.pendingHit = true;
+  for (let i = 0; i < substeps; i += 1) {
+    projectile.currentX += projectile.velocityX * subDelta;
+    projectile.currentY += projectile.velocityY * subDelta;
+    projectile.currentZ += projectile.velocityZ * subDelta;
+
+    enemyStrikeWorld(targetEnemy, ctx, scratchTargetWorld);
+    const distToTarget = Math.hypot(
+      projectile.currentX - scratchTargetWorld.x,
+      projectile.currentY - scratchTargetWorld.y,
+      projectile.currentZ - scratchTargetWorld.z
+    );
+
+    if (distToTarget < hitThreshold) {
+      // Deferred hit while paused: held at the strike point until movement resumes
+      // (mirrors the enemy end-of-path gate).
+      if (!canHit) {
+        projectile.pendingHit = true;
+        return;
+      }
+
+      applyHit(projectile, targetEnemy, ctx);
+      ctx.toRemove.push(projectile.id);
       return;
     }
-
-    applyHit(projectile, targetEnemy, ctx);
-    ctx.toRemove.push(projectile.id);
-    return;
   }
 
   const distFromStart = Math.hypot(

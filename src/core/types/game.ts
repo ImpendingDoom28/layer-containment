@@ -3,7 +3,14 @@ import { Seconds } from "./utils";
 export type GameStatus =
   "menu" | "playing" | "paused" | "gameMenu" | "gameOver" | "won";
 
-export type TowerType = "basic" | "slow" | "brl" | "laser" | "relay" | "chain";
+export type TowerType =
+  | "basic"
+  | "slow"
+  | "brl"
+  | "laser"
+  | "relay"
+  | "chain"
+  | "sniper";
 export type TowerTargeting =
   | "nearest"
   | "furthest"

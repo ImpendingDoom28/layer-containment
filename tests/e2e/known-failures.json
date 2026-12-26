@@ -15,12 +15,6 @@
       "category": "environment"
     },
     {
-      "file": "tests/e2e/controlsIntro.spec.ts",
-      "test": "shows first-run How to play modal",
-      "reason": "WebGL scene rendering issue",
-      "category": "environment"
-    },
-    {
       "file": "tests/e2e/mobile.spec.ts",
       "test": "mobile layout at 375x667 viewport",
       "reason": "WebGL scene rendering issue",
@@ -41,12 +35,6 @@
     {
       "file": "tests/e2e/testingLevel.spec.ts",
       "test": "testing level route tests",
-      "reason": "WebGL scene rendering issue",
-      "category": "environment"
-    },
-    {
-      "file": "tests/e2e/controlSchemes.spec.ts",
-      "test": "control scheme switcher tests",
       "reason": "WebGL scene rendering issue",
       "category": "environment"
     }

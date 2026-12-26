@@ -29,25 +29,7 @@ export default defineConfig({
   // and dev server on port 5174, so it is excluded from the default suite. The
   // PWA suite (pwa/playwright.config.ts) needs a production build, so it is
   // excluded here as well.
-  // The flaky canvas-gated specs below are disabled on CI until their
-  // SwiftShader stalls are fixed: on the GPU-less runners they time out,
-  // burn all CI retries, and drag the whole shard job (20–30 min) into a red
-  // check. They still run locally (and with PLAYWRIGHT_SWIFTSHADER=1), so the
-  // coverage is not lost — only the CI noise and the wasted retry budget are.
-  // See docs/ci-failure-analysis-2026-11-22-2026-12-05.md for the failure
-  // history and tests/e2e/known-failures.json for the per-test baseline.
-  testIgnore: [
-    /stress\.spec\.ts$/,
-    /pwa\.spec\.ts$/,
-    ...(process.env.CI
-      ? [
-          /gameplay\.spec\.ts$/,
-          /controlSchemes\.spec\.ts$/,
-          /controlsIntro\.spec\.ts$/,
-          /difficulty\.spec\.ts$/,
-        ]
-      : []),
-  ],
+  testIgnore: [/stress\.spec\.ts$/, /pwa\.spec\.ts$/],
   forbidOnly: isCi,
   retries: isCi ? 2 : useSwiftShader ? 1 : 0,
   // Software GL is serialized to avoid cross-worker shader-compile stalls;

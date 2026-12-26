@@ -100,7 +100,11 @@ describe("MainMenuScene shared scene wiring", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        const relative = String(url).replace(/^\/+/, "");
+        // Strip the cache-bust query (e.g. ?v=1) — the file on disk is the
+        // bare path, like a real static server.
+        const relative = String(url)
+          .replace(/^\/+/, "")
+          .replace(/\?.*$/, "");
         const raw = readFileSync(`public/${relative}`);
         return {
           ok: true,

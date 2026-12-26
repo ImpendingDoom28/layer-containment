@@ -1,4 +1,5 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
+import { useThree } from "@react-three/fiber";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Mesh } from "three";
 import { SphereGeometry } from "three";
@@ -34,6 +35,16 @@ const createStubSimClock = (time: () => number): SimClock => ({
   tick: () => undefined,
   dispose: () => undefined,
 });
+
+// The test renderer never advances the THREE clock, so the test writes raw
+// elapsed time directly before each frame.
+let sceneClock: { elapsedTime: number };
+
+const ClockCapture = () => {
+  const clock = useThree((s) => s.clock) as unknown as { elapsedTime: number };
+  sceneClock = clock;
+  return null;
+};
 
 type Uniforms = Record<string, { value: unknown }>;
 
@@ -134,6 +145,33 @@ describe("PlanetClouds", () => {
     } finally {
       renderer.unmount();
       setSimClock(null);
+    }
+  });
+
+  it("drifts on the wall clock outside a session (the menu)", async () => {
+    // No session registered: the bridge reads nothing and the drift falls
+    // back to the scene clock, so the menu's clouds keep crawling.
+    setSimClock(null);
+    const renderer = await ReactThreeTestRenderer.create(
+      <WorldProvider world={testWorld}>
+        <ClockCapture />
+        <PlanetClouds />
+      </WorldProvider>
+    );
+
+    try {
+      const mesh = getCloudMesh(renderer);
+      const uniforms = getUniforms(mesh);
+      expect(uniforms["uDrift"].value as number).toBe(0);
+
+      await ReactThreeTestRenderer.act(async () => {
+        sceneClock.elapsedTime = 10;
+        await renderer.advanceFrames(1, 1);
+      });
+
+      expect(uniforms["uDrift"].value as number).toBeGreaterThan(0);
+    } finally {
+      renderer.unmount();
     }
   });
 });

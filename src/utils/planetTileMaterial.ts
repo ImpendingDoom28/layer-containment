@@ -1,6 +1,12 @@
 import { Color, MeshStandardMaterial, Vector2 } from "three";
 
 import { getCssColorValue } from "../components/ui/lib/cssUtils";
+import {
+  CLOUD_SHADOW_DECL_GLSL,
+  cloudShadowProjection,
+  cloudShadowUniforms,
+  configureCloudShadowUniforms,
+} from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 export type PlanetTileMaterialParams = {
@@ -30,6 +36,11 @@ export type PlanetTileMaterialParams = {
       frame rides the spin group) instead of each tile repeating its own tiny
       local patch. */
   boardSampleOffset?: Vector2;
+  /** The planet radius (world units) for the analytical cloud-shadow
+       projection's per-board scalars. The projection itself is gated by the
+       shared strength uniform, which `PlanetClouds` writes on mount/unmount —
+       scenes without the shell keep it at 0 and the surface is untouched. */
+  planetRadius?: number;
 };
 
 /**
@@ -113,6 +124,22 @@ export const createPlanetTileMaterial = (
     shader.uniforms["uReliefStrength"] = {
       value: params.reliefStrength ?? 0.9,
     };
+    // The analytical cloud shadow reads the module-singleton uniform objects
+    // (the shell's frame loop writes the drift and the on/off gate; see
+    // `cloudShadow.ts`), so the per-board scalars are written here too — the
+    // material is created once per scene and the cache key stays constant.
+    if (params.planetRadius != null && params.planetRadius > 0) {
+      configureCloudShadowUniforms(params.planetRadius);
+    }
+    shader.uniforms["uCloudCoverage"] = cloudShadowUniforms.uCloudCoverage;
+    shader.uniforms["uCloudSharpness"] = cloudShadowUniforms.uCloudSharpness;
+    shader.uniforms["uCloudNoiseScale"] = cloudShadowUniforms.uCloudNoiseScale;
+    shader.uniforms["uCloudDrift"] = cloudShadowUniforms.uCloudDrift;
+    shader.uniforms["uCloudShellRadius"] =
+      cloudShadowUniforms.uCloudShellRadius;
+    shader.uniforms["uPlanetRadius"] = cloudShadowUniforms.uPlanetRadius;
+    shader.uniforms["uCloudShadowStrength"] =
+      cloudShadowUniforms.uCloudShadowStrength;
 
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
@@ -145,7 +172,8 @@ uniform float uReliefStrength;
 varying float vPlanetTop;
 varying vec3 vPlanetWorldPos;
 varying float vPlanetLocalY;
-${TERRAIN_NOISE_GLSL}`
+${TERRAIN_NOISE_GLSL}
+${CLOUD_SHADOW_DECL_GLSL}`
     );
 
     // Color: the shared regolith field, sampled in the tile's own XZ so
@@ -200,9 +228,16 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 	float sideGrad = 1.0 - smoothstep( -uTileHalfHeight, uTileHalfHeight, vPlanetLocalY );
 	float sideGrain = 0.82 + 0.18 * ( 0.5 + grain * 0.5 );
 	float sideDark = 0.82 + 0.18 * ( 1.0 - sideGrad );
-	diffuseColor.rgb = reg * mix( 1.0, sideGrain * sideDark, side );
-}`
-    );
+ 	diffuseColor.rgb = reg * mix( 1.0, sideGrain * sideDark, side );
+ }
+ ${cloudShadowProjection(
+   "vPlanetWorldPos",
+   // The tile's varying is the slab's LOCAL position (the mesh carries the
+   // world pose), so the planet center in this frame is `+(R + epsilon)` up,
+   // not the board-frame `- (R + epsilon)`.
+   "vec3( 0.0, uPlanetRadius + 0.2, 0.0 )"
+ )}`
+     );
 
     // Roughness: matte regolith whose grain breathes the specular slightly;
     // the cracks read rougher still (the recesses scatter light, not

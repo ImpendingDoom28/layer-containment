@@ -17,7 +17,7 @@ import {
 } from "../../../core/stores/useGameStore";
 import { isSoftwareRenderer } from "../../../core/utils/isSoftwareRenderer";
 import { getPlanetRadius } from "../../../utils/planetSurfaceMapping";
-import { CLOUD_SHELL_RADIUS_FACTOR } from "../../entities/effects/PlanetClouds";
+import { CLOUD_SHELL_RADIUS_FACTOR } from "../../../utils/cloudShadow";
 
 // The shadow camera's ortho box is a fixed margin around the level board, so
 // one 2048px shadow map covers it at ~2px per world unit — enough for the

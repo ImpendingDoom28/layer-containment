@@ -1,5 +1,11 @@
 import { Color, MeshStandardMaterial } from "three";
 
+import {
+  CLOUD_SHADOW_DECL_GLSL,
+  cloudShadowProjection,
+  cloudShadowUniforms,
+  configureCloudShadowUniforms,
+} from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 type CreatePathMaterialParams = {
@@ -8,6 +14,11 @@ type CreatePathMaterialParams = {
   highlight: string;
   /** Darker tone for the grit pits. */
   shadow: string;
+  /** The planet radius (world units) for the analytical cloud-shadow
+      projection's per-board scalars. The projection itself is gated by the
+      shared strength uniform, which `PlanetClouds` writes on mount/unmount —
+      scenes without the shell keep it at 0 and the surface is untouched. */
+  planetRadius?: number;
 };
 
 // The worn-stone field is the planet's shared regolith noise (see
@@ -50,6 +61,22 @@ export const createPathMaterial = (
       value: new Color(params.highlight),
     };
     shader.uniforms["uPathShadow"] = { value: new Color(params.shadow) };
+    // The analytical cloud shadow reads the module-singleton uniform objects
+    // (the shell's frame loop writes the drift and the on/off gate; see
+    // `cloudShadow.ts`), so the per-board scalars are written here too — the
+    // material is created once per scene and the cache key stays constant.
+    if (params.planetRadius != null && params.planetRadius > 0) {
+      configureCloudShadowUniforms(params.planetRadius);
+    }
+    shader.uniforms["uCloudCoverage"] = cloudShadowUniforms.uCloudCoverage;
+    shader.uniforms["uCloudSharpness"] = cloudShadowUniforms.uCloudSharpness;
+    shader.uniforms["uCloudNoiseScale"] = cloudShadowUniforms.uCloudNoiseScale;
+    shader.uniforms["uCloudDrift"] = cloudShadowUniforms.uCloudDrift;
+    shader.uniforms["uCloudShellRadius"] =
+      cloudShadowUniforms.uCloudShellRadius;
+    shader.uniforms["uPlanetRadius"] = cloudShadowUniforms.uPlanetRadius;
+    shader.uniforms["uCloudShadowStrength"] =
+      cloudShadowUniforms.uCloudShadowStrength;
 
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <common>",
@@ -57,7 +84,8 @@ export const createPathMaterial = (
  varying vec3 vPathWorldPos;
  uniform vec3 uPathHighlight;
  uniform vec3 uPathShadow;
- ${TERRAIN_NOISE_GLSL}`
+ ${TERRAIN_NOISE_GLSL}
+ ${CLOUD_SHADOW_DECL_GLSL}`
     );
 
     // `transformed` is the mesh's OWN (object) position. The pattern is sampled
@@ -90,9 +118,13 @@ export const createPathMaterial = (
  	float fleck = smoothstep( 0.30, 0.44, terrainValueNoise( pp * 12.0 ) );
  	float grit = smoothstep( 0.34, 0.46, terrainValueNoise( pp * 22.0 + vec2( 3.7, 9.2 ) ) );
  	diffuseColor.rgb *= 0.9 + 0.2 * ( 0.5 + mottle * 0.5 + grain * 0.35 );
- 	diffuseColor.rgb = mix( diffuseColor.rgb, uPathHighlight, fleck * 0.10 );
- 	diffuseColor.rgb = mix( diffuseColor.rgb, uPathShadow, grit * 0.20 );
- }`
+  diffuseColor.rgb = mix( diffuseColor.rgb, uPathHighlight, fleck * 0.10 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, uPathShadow, grit * 0.20 );
+}
+ ${cloudShadowProjection(
+   "vPathWorldPos",
+   "vec3( 0.0, -uPlanetRadius - 0.2, 0.0 )"
+ )}`
     );
 
     // Roughness: the ground is matte and the grain breathes the specular slightly,

@@ -1,5 +1,11 @@
 import { Color, MeshStandardMaterial } from "three";
 
+import {
+  CLOUD_SHADOW_DECL_GLSL,
+  cloudShadowProjection,
+  cloudShadowUniforms,
+  configureCloudShadowUniforms,
+} from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 export type PlanetGroundMaterialParams = {
@@ -16,6 +22,11 @@ export type PlanetGroundMaterialParams = {
       as one surface. Small values keep the planet weathered stone, not
       mountains. */
   reliefStrength?: number;
+  /** The planet radius (world units) for the analytical cloud-shadow
+       projection's per-board scalars. The projection itself is gated by the
+       shared strength uniform, which `PlanetClouds` writes on mount/unmount —
+       scenes without the shell keep it at 0 and the surface is untouched. */
+  planetRadius?: number;
 };
 
 /**
@@ -79,6 +90,22 @@ export const createPlanetGroundMaterial = (
     shader.uniforms["uReliefStrength"] = {
       value: params.reliefStrength ?? 0.9,
     };
+    // The analytical cloud shadow reads the module-singleton uniform objects
+    // (the shell's frame loop writes the drift and the on/off gate; see
+    // `cloudShadow.ts`), so the per-board scalars are written here too — the
+    // material is created once per scene and the cache key stays constant.
+    if (params.planetRadius != null && params.planetRadius > 0) {
+      configureCloudShadowUniforms(params.planetRadius);
+    }
+    shader.uniforms["uCloudCoverage"] = cloudShadowUniforms.uCloudCoverage;
+    shader.uniforms["uCloudSharpness"] = cloudShadowUniforms.uCloudSharpness;
+    shader.uniforms["uCloudNoiseScale"] = cloudShadowUniforms.uCloudNoiseScale;
+    shader.uniforms["uCloudDrift"] = cloudShadowUniforms.uCloudDrift;
+    shader.uniforms["uCloudShellRadius"] =
+      cloudShadowUniforms.uCloudShellRadius;
+    shader.uniforms["uPlanetRadius"] = cloudShadowUniforms.uPlanetRadius;
+    shader.uniforms["uCloudShadowStrength"] =
+      cloudShadowUniforms.uCloudShadowStrength;
 
     // The regolith field is sampled in the sphere's OWN (object) space, not
     // world space: the surface texture then turns WITH the sphere when it
@@ -109,7 +136,8 @@ uniform float uCrackWidth;
 uniform float uCrackDarkness;
 uniform float uReliefStrength;
 varying vec3 vPlanetWorldPos;
-${TERRAIN_NOISE_GLSL}`
+${TERRAIN_NOISE_GLSL}
+${CLOUD_SHADOW_DECL_GLSL}`
     );
 
     // Color: the tile regolith field at the sphere's own (object) position —
@@ -169,7 +197,8 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.1 );
 	float crackMask = smoothstep( 0.0, uCrackWidth * 4.0, crackField ) * smoothstep( -0.1, 0.35, tone );
 	reg = mix( reg, reg * ( 1.0 - uCrackDarkness ) + uCrackColor * 0.08, crackMask );
 	diffuseColor.rgb = reg;
-}`
+}
+${cloudShadowProjection("vPlanetWorldPos", "vec3( 0.0 )")}`
     );
 
     // Roughness: matte stone whose grain breathes the specular slightly; the

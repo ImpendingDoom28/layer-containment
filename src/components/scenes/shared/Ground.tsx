@@ -394,8 +394,12 @@ export const Ground: FC<GroundProps> = memo(
         roughness: 0.88,
         regolithHighlight: getCssColorValue("scene-regolith-highlight"),
         regolithShadow: getCssColorValue("scene-regolith-shadow"),
+        // The planet radius feeds the analytical cloud-shadow projection's
+        // per-board scalars (the shell writes the drift and the on/off gate
+        // into the same shared uniform objects every frame — see `cloudShadow`).
+        planetRadius: radius,
       }),
-    []
+    [radius]
   );
 
   // Dispose only on unmount.

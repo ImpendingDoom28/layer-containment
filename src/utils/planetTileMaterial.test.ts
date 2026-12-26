@@ -3,6 +3,10 @@ import { Vector2 } from "three";
 import { describe, expect, it } from "vitest";
 
 import { createPlanetTileMaterial } from "./planetTileMaterial";
+import {
+  CLOUD_SHADOW_DECL_GLSL,
+  cloudShadowProjection,
+} from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 // three r183 no longer exports the old `Shader` type; onBeforeCompile now
@@ -196,5 +200,44 @@ describe("createPlanetTileMaterial", () => {
     const uniform = shader.uniforms["uBoardSampleOffset"];
     expect(uniform).toBeDefined();
     expect((uniform as { value: Vector2 }).value).toBe(offset);
+  });
+
+  it("projects the analytical cloud shadow in the tile's board frame", () => {
+    const mat = createPlanetTileMaterial({
+      ...sampleParams,
+      planetRadius: 20,
+    });
+    const shader: ShaderStub = {
+      uniforms: { ...minimalShaderForHook.uniforms },
+      vertexShader: minimalShaderForHook.vertexShader,
+      fragmentShader: minimalShaderForHook.fragmentShader,
+    };
+
+    const onBeforeCompile = mat.onBeforeCompile;
+    if (onBeforeCompile == null) {
+      throw new Error("expected onBeforeCompile");
+    }
+    onBeforeCompile(
+      shader as WebGLProgramParametersWithUniforms,
+      {} as WebGLRenderer
+    );
+
+    // The projection's declarations ride the shared module (inlined verbatim),
+    // and the body walks the tile's board-frame position (the same varying the
+    // regolith samples) along the key-light direction to the cloud shell — no
+    // shadow map, no depth pass. The whole walk is gated by the shared
+    // strength uniform.
+    expect(shader.fragmentShader).toContain(CLOUD_SHADOW_DECL_GLSL);
+    expect(shader.fragmentShader).toContain(
+      cloudShadowProjection(
+        "vPlanetWorldPos",
+        "vec3( 0.0, uPlanetRadius + 0.2, 0.0 )"
+      )
+    );
+    expect(shader.fragmentShader).toContain(
+      "if ( uCloudShadowStrength > 0.0 )"
+    );
+    expect(shader.uniforms["uCloudDrift"]).toBeDefined();
+    expect(shader.uniforms["uCloudShadowStrength"]).toBeDefined();
   });
 });

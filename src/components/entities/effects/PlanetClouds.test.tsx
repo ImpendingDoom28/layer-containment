@@ -2,11 +2,15 @@ import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Mesh } from "three";
-import { MeshDepthMaterial, SphereGeometry } from "three";
+import { SphereGeometry } from "three";
 
 import { WorldProvider } from "koota/react";
 
 import { PlanetClouds } from "./PlanetClouds";
+import {
+  CLOUD_SHADOW_STRENGTH,
+  cloudShadowUniforms,
+} from "../../../utils/cloudShadow";
 import { levelActions } from "../../../core/ecs/actions/levelActions";
 import { testWorld } from "../../../core/ecs/world";
 import { useGameStore } from "../../../core/stores/useGameStore";
@@ -66,7 +70,7 @@ describe("PlanetClouds", () => {
     levelActions(testWorld).removeLevelEntity();
   });
 
-  it("mounts a shadow-casting cloud shell with a custom depth material", async () => {
+  it("mounts a plain cloud shell (no shadow-map caster) at the planet center", async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
         <PlanetClouds />
@@ -78,22 +82,27 @@ describe("PlanetClouds", () => {
       // The shell is a sphere scaled to the cloud radius factor above the
       // planet's surface.
       expect(mesh.geometry).toBeInstanceOf(SphereGeometry);
-      // It must cast into the shadow map and carry its own depth material so
-      // the wispy fringe is discarded (the shadow reads as the cloud body).
-      expect(mesh.castShadow).toBe(true);
-      expect(mesh.customDepthMaterial).toBeInstanceOf(MeshDepthMaterial);
+      // The shell casts no shadow map of its own: the board's cloud shade is
+      // projected analytically (see `cloudShadow.ts`), so the mesh is a plain
+      // ShaderMaterial sphere with no depth-material hook.
+      expect(mesh.castShadow).toBe(false);
+      expect(mesh.customDepthMaterial).toBeUndefined();
       // The shell rides the planet: centered on the planet's sphere center.
       const radius = getPlanetRadius(4, 1);
       expect(mesh.position.y).toBeCloseTo(
         getPlanetSphereMeshPositionY(radius),
         5
       );
+      // Mounting the shell arms the analytical shade's on/off gate.
+      expect(cloudShadowUniforms.uCloudShadowStrength.value).toBe(
+        CLOUD_SHADOW_STRENGTH
+      );
     } finally {
       renderer.unmount();
     }
   });
 
-  it("drifts the cloud field over time (visible layer and shadow stay in phase)", async () => {
+  it("drifts the cloud field over time (visible layer and projection stay in phase)", async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
         <ClockCapture />
@@ -113,9 +122,10 @@ describe("PlanetClouds", () => {
       });
 
       // After the clock advances, the drift has moved past zero — the weather
-      // crawls. The shadow depth material reads the same shared uniform, so it
-      // stays in phase with the visible layer.
+      // crawls. The analytical projection reads the same shared drift uniform,
+      // so it stays in phase with the visible layer.
       expect(uniforms["uDrift"].value as number).toBeGreaterThan(0);
+      expect(cloudShadowUniforms.uCloudDrift.value).toBeGreaterThan(0);
     } finally {
       renderer.unmount();
     }

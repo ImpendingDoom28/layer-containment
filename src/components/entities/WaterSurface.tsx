@@ -21,6 +21,7 @@ import {
 } from "../../core/stores/useLevelEditorStore";
 import { WATER_VARIANTS } from "../../utils/tileOccupancy";
 import { createLandRegolithMaterial } from "../../utils/planetTileMaterial";
+import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import { tileToWorldCoordinate } from "../../utils/levelEditor";
 import {
   createWaterMaterial,
@@ -87,12 +88,18 @@ const getLandHoverMaterial = (key: "canPlace" | "cannotPlace") => {
 const landRegolithMaterialCache = new Map<string, MeshStandardMaterial>();
 const getLandRegolithMaterial = (
   pathYOffset: number,
-  boardSampleOffset: Vector2
+  boardSampleOffset: Vector2,
+  gridSize: number,
+  tileSize: number
 ): MeshStandardMaterial => {
   const key = `${pathYOffset}|${boardSampleOffset.x}|${boardSampleOffset.y}`;
   const entry = landRegolithMaterialCache.get(key);
   if (entry) return entry;
-  const material = createLandRegolithMaterial(pathYOffset, boardSampleOffset);
+  const material = createLandRegolithMaterial(pathYOffset, boardSampleOffset, {
+    // The analytical cloud-shadow projection's per-board scalars (the shell
+    // writes the drift and the on/off gate into the same shared uniforms).
+    planetRadius: getPlanetRadius(gridSize, tileSize),
+  });
   landRegolithMaterialCache.set(key, material);
   return material;
 };
@@ -223,8 +230,20 @@ export const WaterSurface: FC<WaterSurfaceProps> = memo(
       if (placementHoverKey === "cannotPlace") {
         return getLandHoverMaterial("cannotPlace");
       }
-      return getLandRegolithMaterial(pathYOffset, boardSampleOffset);
-    }, [isPartialWater, placementHoverKey, pathYOffset, boardSampleOffset]);
+      return getLandRegolithMaterial(
+        pathYOffset,
+        boardSampleOffset,
+        gridSize,
+        tileSize
+      );
+    }, [
+      isPartialWater,
+      placementHoverKey,
+      pathYOffset,
+      boardSampleOffset,
+      gridSize,
+      tileSize,
+    ]);
 
     const groupRef = useRef<Group>(null);
     const meshRef = useRef<Mesh>(null);

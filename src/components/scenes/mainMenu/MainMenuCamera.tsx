@@ -54,24 +54,13 @@ export const MainMenuCamera: FC = () => {
   // The camera pose captured when the flight begins, so the descent glides
   // from where the title screen left it instead of snapping.
   const flightStartPoseRef = useRef<Vector3 | null>(null);
-  // The orbit phase continues from wherever the flight left the camera, so
-  // the hand-off to the orbit is seamless.
-  const angleRef = useRef(0);
-  // The orbit's ORIENTATION is frozen at the flight's landing pose: the
-  // camera's up and the horizontal basis it circles with are fixed — the
-  // circle's plane never follows the planet's tilt or spin. The orbit's
-  // CENTRE stays the board's live position, so the board stays centred while
-  // it turns beneath the camera. Set once when the flight lands.
-  const orbitUpRef = useRef(new Vector3(0, 1, 0));
-  const orbitRightRef = useRef(new Vector3());
-  const orbitForwardRef = useRef(new Vector3());
   // The board's live world position: the planet's north pole under the
   // planet's live orientation (tilt + spin, published by `PlanetSpin` every
   // frame). The board rides the planet's turn — it is NOT a fixed point — so
   // the flight tracks it and the orbit circles it.
   const basePositionRef = useRef(new Vector3());
   // The planet's live up (the board's surface normal) under the same
-  // orientation: the orbit's vertical.
+  // orientation: the camera's vertical.
   const upRef = useRef(new Vector3(0, 1, 0));
   // Scratch vectors for the per-frame tracking — allocations-free.
   const planetCentre = useMemo(() => new Vector3(), []);
@@ -79,8 +68,8 @@ export const MainMenuCamera: FC = () => {
   const right = useMemo(() => new Vector3(), []);
   const forward = useMemo(() => new Vector3(), []);
   const helper = useMemo(() => new Vector3(), []);
-  // The flight's end pose (the orbit's start), recomputed every frame: the
-  // board keeps turning during the flight, so the end pose moves with it.
+  // The flight's end pose (the surface rig's pose), recomputed every frame:
+  // the board keeps turning during the flight, so the end pose moves with it.
   const flightEndPoseRef = useRef(new Vector3());
   // The flight's view rotation: the title pose's orientation, slerped to the
   // landing orientation (look at the board's live position with the camera's
@@ -91,48 +80,29 @@ export const MainMenuCamera: FC = () => {
   // Scratch quaternion for the per-frame orientation blend.
   const orientationScratch = useMemo(() => new Quaternion(), []);
 
-  // The board's pose at phase `theta`: the base plus the planet's up times
-  // the orbit height, plus the horizontal circle around the base.
-  const orbitPosition = useCallback(
-    (theta: number, out: Vector3): Vector3 => {
+  // The surface rig's pose: the board's live position, the camera a short hop
+  // above it along the planet's live up, offset along the live horizontal
+  // basis. The camera rides the planet's turn — always parallel to the
+  // surface, never orbiting the base.
+  const surfacePosition = useCallback(
+    (out: Vector3): Vector3 => {
       const { radius, height } = MAIN_MENU_CAMERA_CONFIG;
       const base = basePositionRef.current;
       out
         .copy(base)
         .addScaledVector(upRef.current, height)
-        .addScaledVector(right, Math.cos(theta) * radius)
-        .addScaledVector(forward, Math.sin(theta) * radius);
+        .addScaledVector(right, radius);
       return out;
     },
-    [right, forward]
+    [right]
   );
 
-  // Freeze the orbit's orientation at the planet's live up (the landing
-  // moment): the up and the horizontal basis the camera circles with are
-  // fixed from then on — the circle's plane never follows the planet's tilt
-  // or spin. The orbit's centre stays the board's live position, so the
-  // board stays centred in view while it turns beneath the camera.
-  const freezeOrbitOrientation = useCallback(() => {
-    orbitUpRef.current.copy(upRef.current);
-    // The horizontal basis: any vector not parallel to the up, crossed with
-    // it, then crossed back — the same construction as the live tracking.
-    helper.set(1, 0, 0);
-    if (Math.abs(orbitUpRef.current.dot(helper)) > 0.9) {
-      helper.set(0, 0, 1);
-    }
-    orbitRightRef.current.crossVectors(orbitUpRef.current, helper).normalize();
-    orbitForwardRef.current
-      .crossVectors(orbitUpRef.current, orbitRightRef.current)
-      .normalize();
-  }, [upRef, helper]);
-
   // Track the board's live position and orientation: the planet's north pole
-  // under the published spin rotation, and the orbit's horizontal basis (any
-  // vector not parallel to the pole, crossed with it, then crossed back).
-  // `right` is the orbit's phase reference direction: the tilt tips the pole
-  // toward the title camera (+X), so anchoring the orbit's phase to it keeps
-  // the landed camera on the side the flight came from instead of swinging it
-  // around the board.
+  // under the published spin rotation, and the horizontal basis (any vector
+  // not parallel to the pole, crossed with it, then crossed back).
+  // `right` is the rig's reference direction: the tilt tips the pole toward
+  // the title camera (+X), so the landed camera sits on the side the flight
+  // came from instead of swinging around the board.
   const updateBasePosition = useCallback(() => {
     planetCentre.copy(getPlanetSphereCenter(planetRadius));
     up.set(0, 1, 0).applyQuaternion(planetSpinRotation);
@@ -147,9 +117,9 @@ export const MainMenuCamera: FC = () => {
     right.crossVectors(up, helper).normalize();
     forward.crossVectors(up, right).normalize();
 
-    orbitPosition(0, flightEndPoseRef.current);
+    surfacePosition(flightEndPoseRef.current);
   }, [
-    orbitPosition,
+    surfacePosition,
     planetRadius,
     planetCentre,
     up,
@@ -181,25 +151,20 @@ export const MainMenuCamera: FC = () => {
     camera.lookAt(0, 0, 0);
   }, [camera, planetRadius, viewport.aspect]);
 
-  // Reduced motion skips the whole title sequence: no drift, no flight. As
-  // soon as the game is ready, snap the camera to the orbit pose and finish
-  // the intro without waiting for input, so the menu appears on its own.
+  // Reduced motion skips the whole title sequence: no flight. As soon as the
+  // game is ready, snap the camera to the surface rig's pose and finish the
+  // intro without waiting for input, so the menu appears on its own.
   useEffect(() => {
-    // Once the intro has finished (or reduced motion turns on mid-orbit), the
-    // camera already sits on the orbit rig — re-snapping it would jump the
-    // orbit angle back to 0.
+    // Once the intro has finished (or reduced motion turns on later), the
+    // camera already rides the surface rig — re-snapping it would be a jump.
     if (!reducedMotion || introFinished) return;
     updateBasePosition();
-    angleRef.current = 0;
-    orbitPosition(0, camera.position);
+    surfacePosition(camera.position);
     const base = basePositionRef.current;
     // The camera's up follows the planet's surface normal: the menu horizon
     // reads level with the tilted planet's surface.
     camera.up.copy(upRef.current);
     camera.lookAt(base.x, base.y, base.z);
-    // The orbit's orientation freezes at the snap pose: the orbit then runs
-    // on it alone, at a constant speed, independent of the planet's turn.
-    freezeOrbitOrientation();
     useMainMenuIntroStore.getState().startIntroFlight();
     useMainMenuIntroStore.getState().markIntroFinished();
   }, [
@@ -207,8 +172,7 @@ export const MainMenuCamera: FC = () => {
     introFinished,
     camera,
     updateBasePosition,
-    orbitPosition,
-    freezeOrbitOrientation,
+    surfacePosition,
   ]);
 
   // Reset the flight clock whenever the player dismisses the title screen.
@@ -219,43 +183,21 @@ export const MainMenuCamera: FC = () => {
     }
   }, [introStarted]);
 
-  useEffect(() => {
-    if (!introFinished) return;
-    // The flight ends at the orbit's start pose, so the orbit resumes from
-    // phase 0 — the hand-off is seamless.
-    angleRef.current = 0;
-  }, [introFinished]);
-
-  useFrame((_state, delta) => {
-    const { angleSpeed, radius, height } = MAIN_MENU_CAMERA_CONFIG;
-
+  useFrame(() => {
     // The board's live world position — the flight's look-at target and the
-    // orbit's centre. The board rides the planet's turn, so this moves.
+    // surface rig's centre. The board rides the planet's turn, so this moves.
     updateBasePosition();
     const base = basePositionRef.current;
 
-    // The flight has landed: orbit the board's live position.
+    // The flight has landed: the camera rides the surface. It is always
+    // parallel to the planet's surface (up on the planet's live up) and sits
+    // at a fixed offset from the board in the planet's own frame — it never
+    // orbits the base and never dips under the sphere as the planet turns.
     if (introFinished) {
-      // Constant-speed orbit: the phase advances at the configured angular
-      // speed from the first frame after landing — no ramp. The centre is
-      // the board's live position, so the camera translates with the board
-      // (it stays centred) while it circles on the frozen orientation: the
-      // circle's plane never follows the planet's tilt or spin.
-      angleRef.current += delta * angleSpeed;
-      camera.position
-        .copy(base)
-        .addScaledVector(orbitUpRef.current, height)
-        .addScaledVector(
-          orbitRightRef.current,
-          Math.cos(angleRef.current) * radius
-        )
-        .addScaledVector(
-          orbitForwardRef.current,
-          Math.sin(angleRef.current) * radius
-        );
-      // The camera's up stays frozen: the horizon keeps its landing tilt,
-      // independent of the planet's turn.
-      camera.up.copy(orbitUpRef.current);
+      surfacePosition(camera.position);
+      // The camera's up follows the planet's live up: the horizon stays
+      // level with the surface as the planet turns.
+      camera.up.copy(upRef.current);
       camera.lookAt(base.x, base.y, base.z);
       return;
     }
@@ -312,14 +254,9 @@ export const MainMenuCamera: FC = () => {
         .slerp(flightEndQuaternionRef.current, progress);
     }
 
-    // Park the orbit phase exactly where the flight ends, so the hand-off
+    // The flight ends exactly on the surface rig's pose, so the hand-off
     // does not snap the camera around.
     if (raw >= 1) {
-      angleRef.current = 0;
-      // Freeze the orbit's orientation at the landing pose: the camera then
-      // circles the board at a constant speed on this fixed plane, while the
-      // board turns beneath it (the planet keeps spinning — see `PlanetSpin`).
-      freezeOrbitOrientation();
       useMainMenuIntroStore.getState().markIntroFinished();
     }
   });

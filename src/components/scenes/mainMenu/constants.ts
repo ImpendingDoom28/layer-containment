@@ -7,10 +7,9 @@ import { getPlanetSphereMeshPositionY } from "../../../utils/planetSurfaceMappin
 // this fov (see `getMenuTitleHeight`).
 export const MENU_CAMERA_FOV = 75;
 
-// The menu rig's orbit pose: a short hop above the north pole, looking down
-// at the board's centre.
+// The menu rig's pose: a short hop above the north pole, looking down at the
+// board's centre. The camera rides the planet's surface — no orbit.
 export const MAIN_MENU_CAMERA_CONFIG = {
-  angleSpeed: 0.04,
   radius: 10,
   height: 3.5,
 };

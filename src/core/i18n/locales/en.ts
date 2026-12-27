@@ -497,7 +497,7 @@ export const en = {
     description:
       "Every enemy, tower and projectile, plus buildings, water, the path, the spawn portal and the end building — and every enemy upgrade at all its tiers (armored, swift, slow-resistance, regenerating, missing-out) plus the reinforcements spawn portals — laid out one tile apart so the whole roster is visible at once.",
     controls:
-      "Left-drag orbits, right-drag pans freely across the board, the wheel zooms toward the cursor. The Layers button flips the scene to the distance-based LOD so the baked mid/low variants can be inspected.",
+      "WASD (or the arrow keys) pans across the board, the wheel zooms, and the screen edges pan too — the same rig the game uses. The Layers button flips the scene to the distance-based LOD so the baked mid/low variants can be inspected.",
     lodOn: "Show full-detail models (LOD off)",
     lodOff: "Show the distance-based LOD (LOD on)",
     backToMenu: "Back to menu",

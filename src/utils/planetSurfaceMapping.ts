@@ -18,6 +18,35 @@ export const getPlanetSphereMeshPositionY = (radius: number): number => {
   return -radius - GROUND_POLE_EPSILON;
 };
 
+// The key light's base position (Light.tsx) is [10, 16, 6] — 16 units above the
+// board. The cloud shell's top pole sits at `radius * (factor - 1) + epsilon`
+// (the shell sphere is centred at the ground sphere's centre, ~`radius` below
+// the board), so on large boards the shell pole rises above the light and the
+// light would end up INSIDE the shell. The scale lifts the light's position and
+// the shadow camera's reach with the board; the default 20x20 board keeps the
+// original position and far plane exactly (scale 1).
+//
+// It must be computed from the shell's TOP height, not its sphere radius: the
+// radius is ~412 on the default board (26x the light's base height), which
+// would park the light ~400 units up and inflate the shadow map's NDC bias
+// (world units = bias * (far - near) / 2) ~26x — enough to eat every contact
+// shadow near the towers' bases.
+export const getKeyLightScale = (
+  gridSize: number,
+  tileSize: number,
+  shellRadiusFactor: number
+): number => {
+  const radius = getPlanetRadius(gridSize, tileSize);
+  const shellTopY =
+    getPlanetSphereMeshPositionY(radius) + radius * shellRadiusFactor;
+  // Margin 3: the default 20x20 board's shell top is ~12.2 (the ground pole
+  // epsilon is -0.2, so the shell centre sits at -(R + 0.2)), and 12.2 + 3 =
+  // 15.2 < 16 keeps the scale at exactly 1 there — the light's base pose and
+  // the shadow camera's far plane stay untouched on the default board.
+  const margin = 3;
+  return Math.max(1, (shellTopY + margin) / 16);
+};
+
 type FlatFieldToSphereResult = {
   surfacePoint: Vector3;
   normal: Vector3;

@@ -16,7 +16,7 @@ import {
   useGameStore,
 } from "../../../core/stores/useGameStore";
 import { isSoftwareRenderer } from "../../../core/utils/isSoftwareRenderer";
-import { getPlanetRadius } from "../../../utils/planetSurfaceMapping";
+import { getKeyLightScale } from "../../../utils/planetSurfaceMapping";
 import { CLOUD_SHELL_RADIUS_FACTOR } from "../../../utils/cloudShadow";
 
 // The shadow camera's ortho box is a fixed margin around the level board, so
@@ -106,16 +106,17 @@ export const Light: FC = () => {
   const halfExtent = (gridSize * tileSize) / 2 + SHADOW_BOX_MARGIN;
 
   // The key light must stay ABOVE the cloud shell's top (PlanetClouds sits at
-  // CLOUD_SHELL_RADIUS_FACTOR × the planet radius, whose pole is ~12 units up
-  // on the default board) or the light ends up inside the shell and the cloud
-  // layer casts no shadow. On the default board the fixed [10, 16, 6] is well
-  // clear of the ~11.8-unit shell top; on large boards (the 64×64 stress level,
-  // R = 1280) the shell top reaches ~38 units, so scale the light's position
-  // and the shadow camera's reach with the board. Scale factor 1 on the default
+  // CLOUD_SHELL_RADIUS_FACTOR × the planet radius, whose pole is ~11.8 units up
+  // on the default board) or the light ends up inside the shell. The scale is
+  // computed from the shell's TOP height (getKeyLightScale) — using the shell's
+  // sphere radius instead parked the light ~26x higher on the default board,
+  // which inflated the shadow map's NDC bias ~26x in world units and cut every
+  // contact shadow off near the casters' bases. Scale factor 1 on the default
   // board keeps the original position and far plane exactly.
-  const lightScale = Math.max(
-    1,
-    (getPlanetRadius(gridSize, tileSize) * CLOUD_SHELL_RADIUS_FACTOR + 4) / 16
+  const lightScale = getKeyLightScale(
+    gridSize,
+    tileSize,
+    CLOUD_SHELL_RADIUS_FACTOR
   );
   const lightPosition: [number, number, number] = [
     10 * lightScale,

@@ -9,6 +9,15 @@ import {
   motionBlurEnabledSelector,
   useSettingsStore,
 } from "../../../core/stores/useSettingsStore";
+import {
+  gameStatusSelector,
+  useGameStore,
+} from "../../../core/stores/useGameStore";
+import {
+  introFinishedSelector,
+  introStartedSelector,
+  useMainMenuIntroStore,
+} from "../../../core/stores/useMainMenuIntroStore";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 import { isSoftwareRenderer } from "../../../core/utils/isSoftwareRenderer";
 import {
@@ -33,6 +42,16 @@ export const PostFX: FC = () => {
   const motionBlurEnabled = useSettingsStore(motionBlurEnabledSelector);
   const reducedMotion = useReducedMotion();
   const { camera } = useThree();
+  // The landed menu camera rides the planet's surface: it translates with the
+  // board (~6 u/s) while the scene stays still relative to it, so the
+  // velocity-driven smear would read as a constant wobble. The blur is a
+  // game-camera pan/turn feedback — off once the menu camera has landed. The
+  // intro flight (still `menu`, flight not yet landed) keeps it: the descent
+  // is a real camera move the smear should follow.
+  const isMenu = useGameStore(gameStatusSelector) === "menu";
+  const introStarted = useMainMenuIntroStore(introStartedSelector);
+  const introFinished = useMainMenuIntroStore(introFinishedSelector);
+  const menuBlurOff = isMenu && (!introStarted || introFinished);
 
   // One-shot probe: the rasterizer never changes at runtime.
   const softwareRenderer = useMemo(() => isSoftwareRenderer(), []);
@@ -69,7 +88,7 @@ export const PostFX: FC = () => {
 
     // Clear the strength immediately (damping would keep the offset positive),
     // but keep sampling the camera so re-enabling doesn't spike.
-    if (reducedMotion || !motionBlurEnabled) {
+    if (reducedMotion || !motionBlurEnabled || menuBlurOff) {
       blurStrength.current = 0;
       effect.offset = 0;
       prevPosition.current.copy(camera.position);

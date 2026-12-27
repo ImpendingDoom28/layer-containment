@@ -44,6 +44,7 @@ console.log("Running smoke tests...\n");
 // Run the core smoke tests that verify the main flows
 const testFiles = [
   "tests/e2e/smoke.spec.ts",
+  "tests/e2e/smokeIngame.spec.ts",
   "tests/e2e/smokeGameplay.spec.ts",
 ];
 

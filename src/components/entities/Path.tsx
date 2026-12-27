@@ -385,6 +385,7 @@ export const Path: FC<PathProps> = memo(
           <EndBuilding
             position={endBuildingProps.position}
             quaternion={endBuildingProps.quaternion}
+            planetRadius={radius}
           />
         )}
 

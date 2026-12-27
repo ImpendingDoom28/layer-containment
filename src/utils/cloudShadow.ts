@@ -1,11 +1,13 @@
 // The cloud layer's shared weather field and its ANALYTICAL projection onto
 // the planet's surfaces. The shell mesh (`PlanetClouds`) paints the visible
-// clouds; the ground, tile and path materials darken themselves under the same
-// FBM field sampled along the key-light direction, so the cast shade is the
-// cloud body's true footprint and never depends on the scene's shadow map —
-// which matters because the shadow pass is auto-disabled under software
+// clouds; the ground, tile, path AND model materials darken themselves under
+// the same FBM field sampled along the key-light direction, so the cast shade
+// is the cloud body's true footprint and never depends on the scene's shadow
+// map — which matters because the shadow pass is auto-disabled under software
 // (CPU) WebGL renderers (SwiftShader / llvmpipe), where a depth-material
 // shadow would simply not exist.
+
+import { MeshStandardMaterial, type Mesh, type Object3D } from "three";
 
 // The cloud layer's radius in planet-radius units (a thin shell just above the
 // planet). The projection walks the light ray from a surface point out to this
@@ -18,7 +20,10 @@ export const CLOUD_COLOR = "#e2ecef";
 
 // Coverage knobs, in noise-field units. The field is a 4-octave FBM in
 // [-0.5, 0.5]; `uCloudCoverage` shifts it up (higher = fewer, thinner clouds)
-// and `uCloudSharpness` hardens the edges (higher = fluffier, lower = wispier).
+// and the shell's own `uSharpness` knob hardens the visible layer's edges
+// (`CLOUD_SHARPNESS`). The analytical projection uses a fixed smoothstep
+// window instead (see `cloudShadowProjection`), so it carries no sharpness
+// uniform.
 // The coverage sits high enough that the planet carries distinct weather
 // systems with clear ground between them — not a near-opaque overcast — so the
 // board reads through the gaps and the shade falls in patches, not a uniform
@@ -211,4 +216,143 @@ export const configureCloudShadowUniforms = (planetRadius: number): void => {
   cloudShadowUniforms.uCloudShellRadius.value =
     planetRadius * CLOUD_SHELL_RADIUS_FACTOR;
   cloudShadowUniforms.uPlanetRadius.value = planetRadius;
+};
+
+// Idempotency guard for the model injection: a `WeakSet` of the exact material
+// instances this module has already wrapped. It must NOT be a `userData` flag —
+// three's `Material.copy` clones `userData` through JSON (verified in the r183
+// source), so a clone would inherit the flag while `copy` drops
+// `onBeforeCompile` (also verified), marking a material that has no injection.
+// The `WeakSet` keys on object identity, so it never lies.
+const shadowedMaterials = new WeakSet<MeshStandardMaterial>();
+
+// The model projection's planet center. A model's varying is its true world
+// position (`modelMatrix * transformed`), and in the board frame the planet
+// center sits at `(0, -(R + epsilon), 0)` (see `planetSurfaceMapping`'s
+// `GROUND_POLE_EPSILON`), so the ray-sphere walk uses the same center the path
+// material does. Getting the sign wrong flips the walk to the mirrored point.
+const MODEL_SHADOW_CENTER_GLSL = "vec3( 0.0, -uPlanetRadius - 0.2, 0.0 )";
+
+/**
+ * Wraps a `MeshStandardMaterial`'s `onBeforeCompile` so it casts the analytical
+ * cloud shadow, sampling the shared weather field along the key-light direction
+ * from the fragment's TRUE WORLD position. The model meshes carry their own
+ * pose (a tower's footing, an enemy's surface placement), so the projection
+ * needs the world point, not the mesh's object-space position — hence the
+ * `modelMatrix` varying (the tile/path materials bake their frames differently;
+ * see `planetTileMaterial` / `pathMaterial`).
+ *
+ * The caller is responsible for handing in a material this module OWNS (a
+ * per-instance clone): the shared GLTF parse must never be mutated, or every
+ * other consumer of that URL — the HUD's model previews, the enemy spawn/phase
+ * clones — would be shaded too. `applyCloudShadowToObject` clones before
+ * calling this.
+ */
+const injectCloudShadow = (material: MeshStandardMaterial): void => {
+  if (shadowedMaterials.has(material)) return;
+  shadowedMaterials.add(material);
+
+  const original = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    original(shader, renderer);
+    // The module-singleton uniform objects are bound by reference, so the
+    // shell's per-frame drift and on/off gate reach every consumer without a
+    // per-material copy that could drift apart.
+    shader.uniforms["uCloudCoverage"] = cloudShadowUniforms.uCloudCoverage;
+    shader.uniforms["uCloudNoiseScale"] =
+      cloudShadowUniforms.uCloudNoiseScale;
+    shader.uniforms["uCloudDrift"] = cloudShadowUniforms.uCloudDrift;
+    shader.uniforms["uCloudShellRadius"] =
+      cloudShadowUniforms.uCloudShellRadius;
+    shader.uniforms["uPlanetRadius"] = cloudShadowUniforms.uPlanetRadius;
+    shader.uniforms["uCloudShadowStrength"] =
+      cloudShadowUniforms.uCloudShadowStrength;
+
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <common>",
+      `#include <common>
+varying vec3 vCloudWorldPos;`
+    );
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+vCloudWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <common>",
+      `#include <common>
+varying vec3 vCloudWorldPos;
+${CLOUD_SHADOW_DECL_GLSL}`
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+${cloudShadowProjection("vCloudWorldPos", MODEL_SHADOW_CENTER_GLSL)}`
+    );
+  };
+  // One program for every cloud-shadowed model: the GLSL is identical across
+  // instances (only the shared uniform objects differ, and those are bound by
+  // reference), so a constant cache key keeps the scene on a single compile.
+  material.customProgramCacheKey = () => "cloud_shadow_model";
+};
+
+/**
+ * Casts the analytical cloud shadow on every `MeshStandardMaterial` in a model
+ * subtree (towers, buildings, enemies, the player base). Each material is
+ * cloned per-instance before being wrapped, so the shared GLTF parse — and the
+ * HUD previews / transient effect clones that reference it — are never shaded.
+ * The clones still share one compiled program via the constant cache key.
+ *
+ * No-op when `planetRadius` is absent or non-positive (the editor scene has no
+ * cloud shell); the strength uniform stays 0 there and the projection's
+ * uniform branch skips the FBM regardless.
+ */
+export const applyCloudShadowToObject = (
+  object: Object3D,
+  planetRadius?: number
+): void => {
+  if (planetRadius == null || planetRadius <= 0) return;
+  configureCloudShadowUniforms(planetRadius);
+  object.traverse((child) => {
+    if (!(child as Partial<Mesh>).isMesh) return;
+    const mesh = child as Mesh;
+    const materials = Array.isArray(mesh.material)
+      ? mesh.material
+      : [mesh.material];
+    const remapped = materials.map((material) => {
+      if (!(material instanceof MeshStandardMaterial)) return material;
+      const clone = material.clone();
+      injectCloudShadow(clone);
+      return clone;
+    });
+    mesh.material = Array.isArray(mesh.material) ? remapped : remapped[0];
+  });
+};
+
+/**
+ * Re-applies the cloud shadow after an idle rig has cloned a model's materials
+ * (`towerIdleRig` / `buildingIdleRig` re-point the meshes at per-entity
+ * clones, and three's `Material.copy` drops `onBeforeCompile`, so a clone of a
+ * shadowed material loses the injection). Idempotent: it skips materials this
+ * module already owns.
+ */
+export const restoreCloudShadowOnClones = (
+  object: Object3D,
+  planetRadius: number
+): void => {
+  if (planetRadius <= 0) return;
+  object.traverse((child) => {
+    if (!(child as Partial<Mesh>).isMesh) return;
+    const mesh = child as Mesh;
+    const materials = Array.isArray(mesh.material)
+      ? mesh.material
+      : [mesh.material];
+    const remapped = materials.map((material) => {
+      if (!(material instanceof MeshStandardMaterial)) return material;
+      if (shadowedMaterials.has(material)) return material;
+      injectCloudShadow(material);
+      return material;
+    });
+    mesh.material = Array.isArray(mesh.material) ? remapped : remapped[0];
+  });
 };

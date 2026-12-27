@@ -9,7 +9,17 @@ import {
 
 import { BUILDING_MODELS } from "../../constants/models";
 import type { Building as BuildingInstance } from "../../core/types/game";
+import { useLevelStatics } from "../../core/hooks/useLevelStatics";
+import {
+  tileSizeSelector,
+  useGameStore,
+} from "../../core/stores/useGameStore";
 import { NEVER_EXCLUDE, bakeStaticModel } from "../../utils/bakeStaticModel";
+import {
+  applyCloudShadowToObject,
+  restoreCloudShadowOnClones,
+} from "../../utils/cloudShadow";
+import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import { GUIDebugInfo } from "../gui/GUIDebugInfo";
 import { ModelLoader } from "./ModelLoader";
 import { PrimitiveBuilding } from "./PrimitiveBuilding";
@@ -87,6 +97,9 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
 
   // The `model` override when present, otherwise the default kit model.
   const spec = model ?? BUILDING_MODELS[shape];
+  const { gridSize } = useLevelStatics();
+  const tileSize = useGameStore(tileSizeSelector);
+  const planetRadius = getPlanetRadius(gridSize, tileSize);
   const prepare = useCallback(
     (source: Object3D) => {
       const group = prepareBuildingModel(
@@ -96,9 +109,12 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
         height,
         yawForBuilding(building.id)
       );
+      // Each building owns its material clones, so the shared kit-model parse
+      // (and the HUD preview) is never shaded.
+      applyCloudShadowToObject(group, planetRadius);
       return group;
     },
-    [width, depth, height, building.id]
+    [width, depth, height, building.id, planetRadius]
   );
 
   // The cleanup also disposes the per-building material clones.
@@ -115,7 +131,10 @@ export const Building: FC<BuildingProps> = memo(({ building }) => {
     idleCleanupRef.current = null;
     if (object == null) return;
     idleCleanupRef.current = registerBuildingIdleAnimation(building, object);
-  }, [building]);
+    // The idle rig cloned ALL standard materials (three's `Material.copy` drops
+    // `onBeforeCompile`), so re-attach the cloud shadow on the clones.
+    restoreCloudShadowOnClones(object, planetRadius);
+  }, [building, planetRadius]);
 
   // The primitive is left un-yawed: it has no post-rotation fit, so rotating it
   // would push its corners past the tile.

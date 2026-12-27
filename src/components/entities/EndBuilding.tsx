@@ -13,6 +13,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { BASE_MODEL } from "../../constants/models";
 import { NEVER_EXCLUDE, bakeStaticModel } from "../../utils/bakeStaticModel";
+import { applyCloudShadowToObject } from "../../utils/cloudShadow";
 import { freezeSubtree } from "../../utils/freezeSubtree";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import { ModelLoader } from "./ModelLoader";
@@ -22,6 +23,9 @@ type EndBuildingProps = {
   quaternion?: Quaternion;
   /** Flat (editor) scene only: yaw pointing the entrance at the path; ignored when `quaternion` is set. */
   pathYaw?: number;
+  /** The planet radius for the analytical cloud shadow; absent (or non-positive)
+   * leaves the base unshaded (the editor scene has no cloud shell). */
+  planetRadius?: number;
 };
 
 // Uniform root scale so the base reads as a structure without dwarfing the tiles.
@@ -146,7 +150,7 @@ const PrimitiveBuilding: FC = () => {
 
 /** The player base at the end of every path: the `Player_Base` model (shared parse, one clone per base), yawed toward the path's approach; the primitive house stands in while loading or if the GLB fails. */
 export const EndBuilding: FC<EndBuildingProps> = memo(
-  ({ position, quaternion, pathYaw = 0 }) => {
+  ({ position, quaternion, pathYaw = 0, planetRadius }) => {
     const groupRef = useRef<Group>(null);
     const freezeGroup = useCallback(() => {
       if (groupRef.current) freezeSubtree(groupRef.current);
@@ -158,12 +162,17 @@ export const EndBuilding: FC<EndBuildingProps> = memo(
       freezeGroup();
     }, [position, quaternion, pathYaw, freezeGroup]);
 
-    // Re-bake when the model lands (the Suspense swap doesn't change the transform).
+    // The base's `prepare` is a module-level static shared across instances, so
+    // the cloud shadow can't be injected there (it would shade the shared parse).
+    // It's applied here instead — `applyCloudShadowToObject` clones per-instance,
+    // so the shared `Player_Base` parse and its other consumers stay unshaded.
     const onModelReady = useCallback(
       (object: Object3D | null) => {
-        if (object) freezeGroup();
+        if (!object) return;
+        applyCloudShadowToObject(object, planetRadius);
+        freezeGroup();
       },
-      [freezeGroup],
+      [freezeGroup, planetRadius],
     );
 
     // The editor's `pathYaw` is applied about local Y so the entrance (+Z) faces the path.
@@ -196,7 +205,8 @@ export const EndBuilding: FC<EndBuildingProps> = memo(
       prevProps.position[1] === nextProps.position[1] &&
       prevProps.position[2] === nextProps.position[2] &&
       prevProps.quaternion === nextProps.quaternion &&
-      (prevProps.pathYaw ?? 0) === (nextProps.pathYaw ?? 0)
+      (prevProps.pathYaw ?? 0) === (nextProps.pathYaw ?? 0) &&
+      prevProps.planetRadius === nextProps.planetRadius
     );
   }
 );

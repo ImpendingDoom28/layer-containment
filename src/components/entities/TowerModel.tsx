@@ -11,6 +11,7 @@ import {
 } from "three";
 
 import type { TowerModelSpec, TowerType } from "../../core/types/game";
+import { applyCloudShadowToObject } from "../../utils/cloudShadow";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import { ModelLoader } from "./ModelLoader";
 
@@ -165,6 +166,10 @@ type TowerModelBaseProps = {
   /** Called with the prepared group (and `null` on unmount); pass a stable
    * reference. */
   onModelReady?: (object: Object3D | null) => void;
+  /** The planet radius for the analytical cloud shadow; absent (or non-positive)
+   * leaves the model unshaded (the editor scene has no cloud shell). Only the
+   * solid variant is shaded — the ghost variants swap in flat preview materials. */
+  planetRadius?: number;
 };
 
 type TowerModelProps = TowerModelBaseProps & {
@@ -184,6 +189,7 @@ export const TowerModel: FC<TowerModelProps> = memo(
     variant = "solid",
     fallback,
     onModelReady,
+    planetRadius,
     lod = false,
   }) => {
     const prepare = useCallback(
@@ -202,10 +208,15 @@ export const TowerModel: FC<TowerModelProps> = memo(
               index += 1;
             }
           });
+        } else {
+          // Only the solid variant casts the cloud shadow: the ghost variants
+          // swap in flat preview materials and the HUD's previews never reach
+          // here (they call `prepareTowerModel` directly).
+          applyCloudShadowToObject(group, planetRadius);
         }
         return group;
       },
-      [size, variant, type],
+      [size, variant, type, planetRadius],
     );
     return (
       <ModelLoader

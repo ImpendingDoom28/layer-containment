@@ -222,8 +222,12 @@
         "maxMultiplier": 2.5
       },
       "model": {
-        "url": "assets/models/coil_runner.glb?v=2",
-        "node": "Enemy_Coil_Runner_ROOT"
+        "url": "assets/models/coil_runner.glb?v=3",
+        "node": "Enemy_Coil_Runner_ROOT",
+        "lod": {
+          "mid": "assets/models/lod-mid/coil_runner.glb?v=1",
+          "low": "assets/models/lod-low/coil_runner.glb?v=1"
+        }
       }
     },
     {
@@ -245,8 +249,12 @@
       "z": 2.5,
       "upgrades": [],
       "model": {
-        "url": "assets/models/ferryman.glb?v=2",
-        "node": "Enemy_Ferryman_ROOT"
+        "url": "assets/models/ferryman.glb?v=3",
+        "node": "Enemy_Ferryman_ROOT",
+        "lod": {
+          "mid": "assets/models/lod-mid/ferryman.glb?v=1",
+          "low": "assets/models/lod-low/ferryman.glb?v=1"
+        }
       }
     },
     {

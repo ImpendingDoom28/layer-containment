@@ -647,8 +647,12 @@
       { "atProgress": 0.6, "targetPathIndex": 0, "minAppearance": 2 }
     ],
     "model": {
-      "url": "assets/models/ferryman.glb?v=2",
-      "node": "Enemy_Ferryman_ROOT"
+      "url": "assets/models/ferryman.glb?v=3",
+      "node": "Enemy_Ferryman_ROOT",
+      "lod": {
+        "mid": "assets/models/lod-mid/ferryman.glb?v=1",
+        "low": "assets/models/lod-low/ferryman.glb?v=1"
+      }
     },
     "hitFlash": {
       "markerScale": 1.0,

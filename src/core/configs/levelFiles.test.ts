@@ -410,8 +410,12 @@ describe("3D asset showcase level", () => {
     expect(boss!.id).toBe(24);
     expect(boss!.type).toBe("tank");
     expect(boss!.model).toEqual({
-      url: "assets/models/coil_runner.glb?v=2",
+      url: "assets/models/coil_runner.glb?v=3",
       node: "Enemy_Coil_Runner_ROOT",
+      lod: {
+        mid: "assets/models/lod-mid/coil_runner.glb?v=1",
+        low: "assets/models/lod-low/coil_runner.glb?v=1",
+      },
     });
     expect(boss!.speedRamp).toEqual({
       tilesPerStep: 5,
@@ -429,8 +433,12 @@ describe("3D asset showcase level", () => {
     expect(boss!.type).toBe("tank");
     expect(boss!.size).toBe(1.5);
     expect(boss!.model).toEqual({
-      url: "assets/models/ferryman.glb?v=2",
+      url: "assets/models/ferryman.glb?v=3",
       node: "Enemy_Ferryman_ROOT",
+      lod: {
+        mid: "assets/models/lod-mid/ferryman.glb?v=1",
+        low: "assets/models/lod-low/ferryman.glb?v=1",
+      },
     });
   });
 

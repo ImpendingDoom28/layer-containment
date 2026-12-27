@@ -157,7 +157,18 @@ const waveEnemyGroupSchema = z.object({
   pathIndex: z.number().int().min(0).optional(),
 });
 
-const bossModelSchema = modelSchema;
+// The boss/showcase enemy model override: `{ url, node }` plus the optional
+// pre-baked LOD variants (`EnemyModelSpec.lod`).
+const bossModelSchema = z.object({
+  url: z.string(),
+  node: z.string(),
+  lod: z
+    .object({
+      mid: z.string(),
+      low: z.string(),
+    })
+    .optional(),
+});
 
 // `everyNthWave` has `.default(4)`: optional on the input side, required on the output.
 const bossConfigSchema: z.ZodType<
@@ -303,7 +314,7 @@ const enemySchema: z.ZodType<Enemy> = z.object({
   phase: phaseConfigSchema.optional(),
   corrupterAura: corrupterAuraConfigSchema.optional(),
   speedRamp: speedRampConfigSchema.optional(),
-  model: modelSchema.optional(),
+  model: bossModelSchema.optional(),
 });
 
 const projectileSchema: z.ZodType<Projectile> = z.object({

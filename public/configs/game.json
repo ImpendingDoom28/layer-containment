@@ -430,10 +430,10 @@
       "minRange": 4,
       "model": {
         "node": "Tower_Sniper_ROOT",
-        "url": "assets/models/lod-high/tower_sniper.glb?v=1",
+        "url": "assets/models/lod-high/tower_sniper.glb?v=2",
         "lod": {
-          "mid": "assets/models/lod-mid/tower_sniper.glb?v=2",
-          "low": "assets/models/lod-low/tower_sniper.glb?v=2"
+          "mid": "assets/models/lod-mid/tower_sniper.glb?v=3",
+          "low": "assets/models/lod-low/tower_sniper.glb?v=3"
         }
       },
       "muzzle": {

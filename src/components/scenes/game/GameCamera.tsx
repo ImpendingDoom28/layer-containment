@@ -269,15 +269,14 @@ export const GameCamera = ({
     }
   });
 
-  // Feedback frame: runs after the rig's frame, so it reads the seated
-  // position and layers the denial shake and the event punches on top.
+  // Feedback frame: runs after the rig's frame, which re-seats the camera to
+  // the pan/zoom base every frame — so the previous shake/punch offsets are
+  // already gone and this frame just layers the current ones on top (no
+  // subtraction: subtracting them would double-count against the re-seat).
   useFrame((state, delta) => {
     if (shouldStopCamera) {
       return;
     }
-
-    camera.position.sub(shakeOffsetRef.current);
-    camera.position.sub(punchOffsetRef.current);
 
     const decMs = delta * MS_PER_SECOND;
 

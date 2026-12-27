@@ -158,12 +158,26 @@ export const useFixedRigCamera = ({
       }
     };
 
+    // A key released while the window is unfocused (tab switch) never delivers
+    // its `keyup`, so the move would stay active and keep panning; drop every
+    // held move on blur instead.
+    const handleBlur = () => {
+      moveState.current = {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+      };
+    };
+
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleBlur);
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleBlur);
     };
   }, [shouldStopCamera, keybindings]);
 

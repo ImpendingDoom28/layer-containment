@@ -231,7 +231,7 @@ describe("createPlanetTileMaterial", () => {
     expect(shader.fragmentShader).toContain(
       cloudShadowProjection(
         "vPlanetWorldPos",
-        "vec3( 0.0, uPlanetRadius + 0.2, 0.0 )"
+        "vec3( 0.0, -uPlanetRadius - 0.2, 0.0 )"
       )
     );
     expect(shader.fragmentShader).toContain(

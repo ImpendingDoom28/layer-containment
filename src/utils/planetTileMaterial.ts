@@ -37,9 +37,9 @@ export type PlanetTileMaterialParams = {
       local patch. */
   boardSampleOffset?: Vector2;
   /** The planet radius (world units) for the analytical cloud-shadow
-       projection's per-board scalars. The projection itself is gated by the
-       shared strength uniform, which `PlanetClouds` writes on mount/unmount —
-       scenes without the shell keep it at 0 and the surface is untouched. */
+    projection's per-board scalars. The projection itself is gated by the
+    shared strength uniform, which `PlanetClouds` writes on mount/unmount —
+    scenes without the shell keep it at 0 and the surface is untouched. */
   planetRadius?: number;
 };
 
@@ -229,13 +229,14 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 	float sideDark = 0.82 + 0.18 * ( 1.0 - sideGrad );
  	diffuseColor.rgb = reg * mix( 1.0, sideGrain * sideDark, side );
  }
- ${cloudShadowProjection(
-   "vPlanetWorldPos",
-   // The tile's varying is the slab's LOCAL position (the mesh carries the
-   // world pose), so the planet center in this frame is `+(R + epsilon)` up,
-   // not the board-frame `- (R + epsilon)`.
-   "vec3( 0.0, uPlanetRadius + 0.2, 0.0 )"
- )}`
+  ${cloudShadowProjection(
+    "vPlanetWorldPos",
+    // The varying is the tile's board-frame position (the slab's local XZ
+    // shifted by the board offset), so the planet center in this frame is
+    // `(0, -(R + epsilon), 0)` down (see planetSurfaceMapping's
+    // GROUND_POLE_EPSILON) — the same center the path material uses.
+    "vec3( 0.0, -uPlanetRadius - 0.2, 0.0 )"
+  )}`
      );
 
     // Roughness: matte regolith whose grain breathes the specular slightly;

@@ -73,12 +73,19 @@ const STATIC_ASSETS = [
   "assets/models/tankee.glb?v=2",
   "assets/models/phantom.glb?v=6",
   "assets/models/corrupter.glb?v=1",
-  // The Sector 3 boss's body model (level_3.json boss.model.url) — precached
-  // so a fresh install can render the Coil Runner offline before it spawns.
-  "assets/models/coil_runner.glb?v=1",
-  // The Sector 2 boss's body model (level_2.json boss.model.url) — precached
-  // so a fresh install can render the Ferryman offline before it spawns.
-  "assets/models/ferryman.glb?v=2",
+  // The Sector 3 boss's body model (level_3.json boss.model) — precached so a
+  // fresh install can render the Coil Runner offline before it spawns. The
+  // mid/low LOD variants ride along: with LOD enabled the runtime requests
+  // them before the boss renders, and a miss would trip the error boundary.
+  "assets/models/coil_runner.glb?v=3",
+  "assets/models/lod-mid/coil_runner.glb?v=1",
+  "assets/models/lod-low/coil_runner.glb?v=1",
+  // The Sector 2 boss's body model (level_2.json boss.model) — precached so a
+  // fresh install can render the Ferryman offline before it spawns (plus its
+  // LOD variants, same reason as the Coil Runner).
+  "assets/models/ferryman.glb?v=4",
+  "assets/models/lod-mid/ferryman.glb?v=2",
+  "assets/models/lod-low/ferryman.glb?v=2",
   // Terrain rubble props.
   "assets/models/rubble_1.glb",
   "assets/models/rubble_2.glb",
@@ -99,6 +106,11 @@ const STATIC_ASSETS = [
   "assets/models/tower_laser.glb?v=2",
   "assets/models/tower_relay.glb?v=2",
   "assets/models/tower_slow.glb?v=2",
+  // The sniper ships pre-baked LOD variants (game.json towerTypes.sniper.model);
+  // the runtime requests all three when LOD is enabled, so precache them too.
+  "assets/models/lod-high/tower_sniper.glb?v=2",
+  "assets/models/lod-mid/tower_sniper.glb?v=3",
+  "assets/models/lod-low/tower_sniper.glb?v=3",
   // Audio (src/core/audio/gameSoundConfig.ts).
   "assets/audio/laser-shot.wav",
   "assets/audio/basic-shot.mp3",

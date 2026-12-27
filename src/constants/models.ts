@@ -138,7 +138,7 @@ export const BUILDING_MODELS: Record<BuildingShape, BuildingModelSpec> = {
 // gate: a boss only spawns at wave 4, and gating on it would hold every level
 // (even boss-free ones) on a stalled download.
 const BOSS_MODEL_URLS = [
-  "assets/models/ferryman.glb?v=3",
+  "assets/models/ferryman.glb?v=4",
   "assets/models/coil_runner.glb?v=3",
 ] as const;
 

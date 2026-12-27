@@ -145,17 +145,17 @@ box("HULL", "steel", -0.025, 0.025, 0.14, 0.50, 0.54, 0.60, 2)
 box("HULL", "energy", -0.03, 0.03, 0.50, 0.545, 0.535, 0.605, 2)
 # The stern transom: a squared raised block at the rear (the pole plants on
 # the deck just before it).
-box("HULL", "graphite", -0.30, 0.30, 0.14, 0.34, -0.58, -0.52)
+box("HULL", "graphite", -0.30, 0.30, 0.14, 0.34, -0.58, -0.52, 2)
 box("HULL", "energy", -0.24, 0.24, 0.34, 0.355, -0.575, -0.525, 2)
 
 # ---- DECK : the steel deck plate with the indigo trim (top-down identity) ----
 # The tank type's color reads from above, so the deck carries the indigo: a
 # keel line down the centerline and rails along both gunwale tops.
-box("DECK", "steel", -0.26, 0.26, 0.14, 0.165, -0.52, 0.40)
-box("DECK", "energy", -0.03, 0.03, 0.165, 0.185, -0.46, 0.36)
+box("DECK", "steel", -0.26, 0.26, 0.14, 0.165, -0.52, 0.40, 2)
+box("DECK", "energy", -0.03, 0.03, 0.165, 0.185, -0.46, 0.36, 2)
 for side in (1, -1):
     x0, x1 = side*0.26, side*0.34
-    box("DECK", "energy", min(x0,x1), max(x0,x1), 0.30, 0.318, -0.52, 0.40)
+    box("DECK", "energy", min(x0,x1), max(x0,x1), 0.30, 0.318, -0.52, 0.40, 2)
 
 # ---- PONTOONS : the twin side floats — the two mirror-symmetric approaches ----
 # Two steel floats flanking the hull, each with an indigo energy strip along
@@ -172,10 +172,10 @@ for side in (1, -1):
         0.06, 0.18,         # tip y range
         0.42,               # tip z
         2)                  # subdivisions (decimation-safe thin float)
-    box("PONTOONS", "energy", cx-0.035, cx+0.035, 0.20, 0.225, -0.36, 0.30)
+    box("PONTOONS", "energy", cx-0.035, cx+0.035, 0.20, 0.225, -0.36, 0.30, 2)
 # Cross-beams joining the floats to the hull (fore and aft).
-box("PONTOONS", "steel", -0.34, 0.34, 0.09, 0.15, -0.30, -0.24)
-box("PONTOONS", "steel", -0.34, 0.34, 0.09, 0.15, 0.16, 0.22)
+box("PONTOONS", "steel", -0.34, 0.34, 0.09, 0.15, -0.30, -0.24, 2)
+box("PONTOONS", "steel", -0.34, 0.34, 0.09, 0.15, 0.16, 0.22, 2)
 
 # ---- HOOD : the hooded cabin — the ferryman's silhouette ----
 # A wedge hood crouched on the stern deck, tapering toward the front (the
@@ -190,12 +190,12 @@ frustumZ("HOOD", "armor",
     -0.04,          # tip z
     2)              # subdivisions (decimation-safe thin wedge)
 # Visor: the emissive strip across the hood's front face.
-box("HOOD", "energy", -0.09, 0.09, 0.24, 0.30, -0.04, -0.01)
+box("HOOD", "energy", -0.09, 0.09, 0.24, 0.30, -0.04, -0.01, 2)
 # Crest ridge along the hood's top.
-box("HOOD", "steel", -0.02, 0.02, 0.46, 0.50, -0.34, -0.10)
+box("HOOD", "steel", -0.02, 0.02, 0.46, 0.50, -0.34, -0.10, 2)
 # Beacon: a small emissive crystal on the crest (the Ferryman's mast light —
 # visible from the top-down game camera as the boss's indigo signature).
-box("HOOD", "energy", -0.03, 0.03, 0.50, 0.56, -0.24, -0.18)
+box("HOOD", "energy", -0.03, 0.03, 0.50, 0.56, -0.24, -0.18, 2)
 
 # ---- POLE : the punt-pole — leaning back mid-stroke ----
 # A tapered staff rising from the stern deck and sheared toward -Z (the

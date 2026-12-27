@@ -158,8 +158,10 @@ const waveEnemyGroupSchema = z.object({
 });
 
 // The boss/showcase enemy model override: `{ url, node }` plus the optional
-// pre-baked LOD variants (`EnemyModelSpec.lod`).
-const bossModelSchema = z.object({
+// pre-baked LOD variants (`EnemyModelSpec.lod`). Exported so `gameConfig`
+// parses `enemyTypes.<type>.model` with the same shape (the plain `modelSchema`
+// would strip the `lod` key on parse).
+export const enemyModelSchema = z.object({
   url: z.string(),
   node: z.string(),
   lod: z
@@ -186,7 +188,7 @@ const bossConfigSchema: z.ZodType<
     reward: z.number().positive(),
   }),
   hpGrowthPerAppearance: z.number().positive().optional(),
-  model: bossModelSchema.optional(),
+  model: enemyModelSchema.optional(),
   pathSwap: z
     .array(
       z.object({
@@ -314,7 +316,7 @@ const enemySchema: z.ZodType<Enemy> = z.object({
   phase: phaseConfigSchema.optional(),
   corrupterAura: corrupterAuraConfigSchema.optional(),
   speedRamp: speedRampConfigSchema.optional(),
-  model: bossModelSchema.optional(),
+  model: enemyModelSchema.optional(),
 });
 
 const projectileSchema: z.ZodType<Projectile> = z.object({

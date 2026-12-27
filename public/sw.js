@@ -72,7 +72,11 @@ const STATIC_ASSETS = [
   "assets/models/splitter.glb?v=2",
   "assets/models/tankee.glb?v=2",
   "assets/models/phantom.glb?v=6",
-  "assets/models/corrupter.glb?v=1",
+  // The Corrupter enemy (ENEMY_MODELS.corrupter) — lod-high is the model the
+  // runtime loads, with the mid/low variants it requests when LOD is on.
+  "assets/models/lod-high/corrupter.glb?v=2",
+  "assets/models/lod-mid/corrupter.glb?v=2",
+  "assets/models/lod-low/corrupter.glb?v=2",
   // The Sector 3 boss's body model (level_3.json boss.model) — precached so a
   // fresh install can render the Coil Runner offline before it spawns. The
   // mid/low LOD variants ride along: with LOD enabled the runtime requests

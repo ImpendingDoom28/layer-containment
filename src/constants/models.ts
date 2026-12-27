@@ -70,11 +70,11 @@ export const ENEMY_MODELS = {
     },
   },
   corrupter: {
-    url: "assets/models/lod-high/corrupter.glb?v=1",
+    url: "assets/models/lod-high/corrupter.glb?v=2",
     node: "Enemy_Corrupter_ROOT",
     lod: {
-      mid: "assets/models/lod-mid/corrupter.glb?v=1",
-      low: "assets/models/lod-low/corrupter.glb?v=1",
+      mid: "assets/models/lod-mid/corrupter.glb?v=2",
+      low: "assets/models/lod-low/corrupter.glb?v=2",
     },
   },
 } as const satisfies Record<EnemyType, EnemyModelSpec>;

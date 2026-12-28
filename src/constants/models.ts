@@ -139,7 +139,7 @@ export const BUILDING_MODELS: Record<BuildingShape, BuildingModelSpec> = {
 // (even boss-free ones) on a stalled download.
 const BOSS_MODEL_URLS = [
   "assets/models/ferryman.glb?v=2",
-  "assets/models/coil_runner.glb?v=1",
+  "assets/models/coil_runner.glb?v=2",
 ] as const;
 
 // What the readiness gate waits on: all static assets, so the level editor

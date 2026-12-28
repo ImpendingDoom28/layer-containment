@@ -48,6 +48,7 @@ const __LEVEL_CONFIG_FILE_IDS__ = [
   "level_3",
   "level_4",
   "level_5",
+  "level_6",
   "level_testing",
   "stress",
 ];
@@ -59,20 +60,35 @@ const __LEVEL_CONFIG_FILE_IDS__ = [
 // src/core/audio/gameSoundConfig.ts, and the level configs loaded through
 // src/utils/fileLoader.ts (configs/levels/<id>.json).
 const STATIC_ASSETS = [
-  // Enemies (with the same cache-busting version queries the app uses).
-  "assets/models/troop.glb?v=2",
-  "assets/models/wraith.glb?v=3",
-  "assets/models/medic.glb?v=2",
-  "assets/models/splitter.glb?v=2",
-  "assets/models/tankee.glb?v=2",
-  "assets/models/phantom.glb?v=6",
-  "assets/models/corrupter.glb?v=1",
-  // The Sector 3 boss's body model (level_3.json boss.model.url) — precached
-  // so a fresh install can render the Coil Runner offline before it spawns.
-  "assets/models/coil_runner.glb?v=1",
-  // The Sector 2 boss's body model (level_2.json boss.model.url) — precached
-  // so a fresh install can render the Ferryman offline before it spawns.
-  "assets/models/ferryman.glb?v=2",
+  // Enemies + player base: the LOD trio (high/mid/low) of every model the app
+  // ships, with the exact cache-busting queries the app requests
+  // (src/constants/models.ts — ENEMY_MODELS / BASE_MODEL). The server ignores
+  // the query, but the SW caches by full URL, so a stale or missing entry
+  // silently degrades the fresh install's offline coverage to a network miss.
+  "assets/models/lod-high/troop.glb?v=1",
+  "assets/models/lod-mid/troop.glb?v=1",
+  "assets/models/lod-low/troop.glb?v=1",
+  "assets/models/lod-high/wraith.glb?v=1",
+  "assets/models/lod-mid/wraith.glb?v=1",
+  "assets/models/lod-low/wraith.glb?v=1",
+  "assets/models/lod-high/medic.glb?v=1",
+  "assets/models/lod-mid/medic.glb?v=1",
+  "assets/models/lod-low/medic.glb?v=1",
+  "assets/models/lod-high/splitter.glb?v=1",
+  "assets/models/lod-mid/splitter.glb?v=1",
+  "assets/models/lod-low/splitter.glb?v=1",
+  "assets/models/lod-high/tankee.glb?v=1",
+  "assets/models/lod-mid/tankee.glb?v=1",
+  "assets/models/lod-low/tankee.glb?v=1",
+  "assets/models/lod-high/phantom.glb?v=1",
+  "assets/models/lod-mid/phantom.glb?v=1",
+  "assets/models/lod-low/phantom.glb?v=1",
+  "assets/models/lod-high/corrupter.glb?v=1",
+  "assets/models/lod-mid/corrupter.glb?v=1",
+  "assets/models/lod-low/corrupter.glb?v=1",
+  "assets/models/lod-high/player_base.glb?v=1",
+  "assets/models/lod-mid/player_base.glb?v=1",
+  "assets/models/lod-low/player_base.glb?v=1",
   // Terrain rubble props.
   "assets/models/rubble_1.glb",
   "assets/models/rubble_2.glb",
@@ -80,19 +96,36 @@ const STATIC_ASSETS = [
   "assets/models/rubble_4.glb",
   "assets/models/rubble_5.glb",
   "assets/models/rubble_6.glb",
-  // Player base.
-  "assets/models/player_base.glb?v=2",
   // Level buildings (procedurally generated kit models).
-  "assets/models/building_box.glb?v=3",
-  "assets/models/building_cylinder.glb?v=3",
-  "assets/models/building_rubble.glb?v=3",
-  // Towers (URLs live in public/configs/game.json, towerTypes.<type>.model).
-  "assets/models/tower_basic.glb?v=2",
-  "assets/models/tower_aoe.glb?v=2",
-  "assets/models/tower_chain.glb?v=2",
-  "assets/models/tower_laser.glb?v=2",
-  "assets/models/tower_relay.glb?v=2",
-  "assets/models/tower_slow.glb?v=2",
+  "assets/models/building_box.glb?v=4",
+  "assets/models/building_cylinder.glb?v=4",
+  "assets/models/building_rubble.glb?v=4",
+  // Towers: the LOD trio of every type, with the exact URLs game.json's
+  // towerTypes.<type>.model carries (url + lod.mid + lod.low).
+  "assets/models/lod-high/tower_basic.glb?v=1",
+  "assets/models/lod-mid/tower_basic.glb?v=1",
+  "assets/models/lod-low/tower_basic.glb?v=1",
+  "assets/models/lod-high/tower_aoe.glb?v=1",
+  "assets/models/lod-mid/tower_aoe.glb?v=1",
+  "assets/models/lod-low/tower_aoe.glb?v=1",
+  "assets/models/lod-high/tower_chain.glb?v=1",
+  "assets/models/lod-mid/tower_chain.glb?v=1",
+  "assets/models/lod-low/tower_chain.glb?v=1",
+  "assets/models/lod-high/tower_laser.glb?v=1",
+  "assets/models/lod-mid/tower_laser.glb?v=1",
+  "assets/models/lod-low/tower_laser.glb?v=1",
+  "assets/models/lod-high/tower_relay.glb?v=1",
+  "assets/models/lod-mid/tower_relay.glb?v=1",
+  "assets/models/lod-low/tower_relay.glb?v=1",
+  "assets/models/lod-high/tower_slow.glb?v=1",
+  "assets/models/lod-mid/tower_slow.glb?v=1",
+  "assets/models/lod-low/tower_slow.glb?v=1",
+  // Bosses (no LOD variants): the exact URLs the level configs request —
+  // level_2/level_testing boss.model.url for the Ferryman, level_3/level_testing
+  // for the Coil Runner. The app also preloads both (models.ts BOSS_MODEL_URLS),
+  // so the preload query must match the config's or the two keys diverge.
+  "assets/models/ferryman.glb?v=2",
+  "assets/models/coil_runner.glb?v=2",
   // Audio (src/core/audio/gameSoundConfig.ts).
   "assets/audio/laser-shot.wav",
   "assets/audio/basic-shot.mp3",

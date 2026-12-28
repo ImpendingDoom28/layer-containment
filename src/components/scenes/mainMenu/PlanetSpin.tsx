@@ -63,66 +63,80 @@ export const PlanetSpin: FC<PlanetSpinProps> = memo(
     const scratchAxis = useMemo(() => new Vector3(), []);
     const rotatedCenter = useMemo(() => new Vector3(), []);
 
-    useFrame((state, delta) => {
-      const group = groupRef.current;
-      if (!group) return;
+    // Negative priority: R3F runs frame callbacks in priority order (only
+    // `> 0` disables the automatic render), so this publishes the spin
+    // quaternion BEFORE `MainMenuCamera` reads it in the same frame. At the
+    // default priority the camera (mounted earlier) would read the PREVIOUS
+    // frame's orientation — harmless at a steady 60fps, but on a stalled
+    // frame (shader compile, GC, tab refocus) the planet jumps several
+    // degrees in one step and the camera follows a frame late: a sudden
+    // lurch against the surface, then a snap back.
+    useFrame(
+      (state, delta) => {
+        const group = groupRef.current;
+        if (!group) return;
 
-      // The lean eases in with the title screen and stays: the planet's
-      // orientation is its own, set once at mount and never re-derived from
-      // the camera's later motion (the flight moves the CAMERA to the base,
-      // not the planet to the camera).
-      tiltWeightRef.current +=
-        (1 - tiltWeightRef.current) *
-        (1 - Math.exp(-TILT_EASE_LAMBDA * delta));
-      const tiltWeight = tiltWeightRef.current;
+        // The lean eases in with the title screen and stays: the planet's
+        // orientation is its own, set once at mount and never re-derived from
+        // the camera's later motion (the flight moves the CAMERA to the base,
+        // not the planet to the camera).
+        tiltWeightRef.current +=
+          (1 - tiltWeightRef.current) *
+          (1 - Math.exp(-TILT_EASE_LAMBDA * delta));
+        const tiltWeight = tiltWeightRef.current;
 
-      angleRef.current += delta * PLANET_SPIN_SPEED;
+        angleRef.current += delta * PLANET_SPIN_SPEED;
 
-      // Capture the tilt axis once, from the camera's azimuth at the title
-      // pose (see `getIntroTiltAxis`): the planet's orientation is its own, so
-      // the axis is frozen and never re-derived from the camera's later motion.
-      if (!tiltAxisRef.current) {
-        tiltAxisRef.current = getIntroTiltAxis(
-          scratchAxis,
-          state.camera.position.x,
-          state.camera.position.z
-        )
-          ? scratchAxis.clone()
-          : null;
-      }
+        // Capture the tilt axis once, from the camera's azimuth at the title
+        // pose (see `getIntroTiltAxis`): the planet's orientation is its own, so
+        // the axis is frozen and never re-derived from the camera's later motion.
+        if (!tiltAxisRef.current) {
+          tiltAxisRef.current = getIntroTiltAxis(
+            scratchAxis,
+            state.camera.position.x,
+            state.camera.position.z
+          )
+            ? scratchAxis.clone()
+            : null;
+        }
 
-      const tiltAxis = tiltAxisRef.current;
-      if (tiltAxis && tiltWeight > 1e-4) {
-        tiltQuaternion.setFromAxisAngle(tiltAxis, INTRO_TILT_MAX_ANGLE * tiltWeight);
-        tiltedAxis.copy(SPIN_AXIS).applyQuaternion(tiltQuaternion);
-        spinQuaternion.setFromAxisAngle(tiltedAxis, angleRef.current);
-      } else {
-        spinQuaternion.setFromAxisAngle(SPIN_AXIS, angleRef.current);
-      }
-      group.quaternion.copy(spinQuaternion);
-      // Publish the live orientation: the camera rides the board's turn (see
-      // `MainMenuCamera`), so it reads this instead of re-deriving the tilt.
-      planetSpinRotation.copy(spinQuaternion);
+        const tiltAxis = tiltAxisRef.current;
+        if (tiltAxis && tiltWeight > 1e-4) {
+          tiltQuaternion.setFromAxisAngle(
+            tiltAxis,
+            INTRO_TILT_MAX_ANGLE * tiltWeight
+          );
+          tiltedAxis.copy(SPIN_AXIS).applyQuaternion(tiltQuaternion);
+          spinQuaternion.setFromAxisAngle(tiltedAxis, angleRef.current);
+        } else {
+          spinQuaternion.setFromAxisAngle(SPIN_AXIS, angleRef.current);
+        }
+        group.quaternion.copy(spinQuaternion);
+        // Publish the live orientation: the camera rides the board's turn (see
+        // `MainMenuCamera`), so it reads this instead of re-deriving the tilt.
+        planetSpinRotation.copy(spinQuaternion);
 
-      // Rotate about the sphere centre: the group's world transform becomes
-      // T(c)·R·T(−c), i.e. quaternion R with the position c − R·c, so the
-      // sphere (and the atmosphere shell around it) stay pinned at the
-      // camera's target while the board rides the turn. Rotating about the
-      // board would swing the whole sphere off-centre and strand the
-      // atmosphere's fixed-centre haze behind it (a second, offset disc).
-      rotatedCenter.copy(planetCenter).applyQuaternion(group.quaternion);
-      group.position.copy(planetCenter).sub(rotatedCenter);
+        // Rotate about the sphere centre: the group's world transform becomes
+        // T(c)·R·T(−c), i.e. quaternion R with the position c − R·c, so the
+        // sphere (and the atmosphere shell around it) stay pinned at the
+        // camera's target while the board rides the turn. Rotating about the
+        // board would swing the whole sphere off-centre and strand the
+        // atmosphere's fixed-centre haze behind it (a second, offset disc).
+        rotatedCenter.copy(planetCenter).applyQuaternion(group.quaternion);
+        group.position.copy(planetCenter).sub(rotatedCenter);
 
-      // The sphere shells (Ground, PlanetVeins) freeze their own subtrees on
-      // mount, which skips the per-frame world-matrix multiply — they would be
-      // stranded at their initial pose while this parent turns. Re-bake the
-      // frozen subtree against the new orientation every frame, so the whole
-      // planet (surface, veins, board, towers) rotates as one for the lifetime
-      // of the menu. Per-frame-driven objects (the projectile hook's arc roots
-      // and carried lights, marked via `markDynamic`) are skipped by the
-      // re-bake so their matrices keep updating.
-      freezeSubtree(group);
-    });
+        // The sphere shells (Ground, PlanetVeins) freeze their own subtrees on
+        // mount, which skips the per-frame world-matrix multiply — they would be
+        // stranded at their initial pose while this parent turns. Re-bake the
+        // frozen subtree against the new orientation every frame, so the whole
+        // planet (surface, veins, board, towers) rotates as one for the lifetime
+        // of the menu. Per-frame-driven objects (the projectile hook's arc roots
+        // and carried lights, marked via `markDynamic`) are skipped by the
+        // re-bake so their matrices keep updating.
+        freezeSubtree(group);
+      },
+      -1
+    );
 
     return (
       <group ref={groupRef} name="planet-spin">

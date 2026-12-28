@@ -99,10 +99,12 @@ export const MainMenuCamera: FC = () => {
 
   // Track the board's live position and orientation: the planet's north pole
   // under the published spin rotation, and the horizontal basis (any vector
-  // not parallel to the pole, crossed with it, then crossed back).
-  // `right` is the rig's reference direction: the tilt tips the pole toward
-  // the title camera (+X), so the landed camera sits on the side the flight
-  // came from instead of swinging around the board.
+  // not parallel to the pole, crossed with it, then crossed back). The tilt
+  // is ~14°, so the up vector never approaches the helper's direction and the
+  // construction stays continuous. `right` is the rig's reference direction:
+  // the tilt tips the pole toward the title camera (+X), so the landed camera
+  // sits on the side the flight came from instead of swinging around the
+  // board.
   const updateBasePosition = useCallback(() => {
     planetCentre.copy(getPlanetSphereCenter(planetRadius));
     up.set(0, 1, 0).applyQuaternion(planetSpinRotation);

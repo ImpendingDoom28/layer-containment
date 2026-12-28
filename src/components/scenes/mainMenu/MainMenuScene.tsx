@@ -1,6 +1,7 @@
-import { FC, useEffect } from "react";
+import { FC, useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useWorld } from "koota/react";
+import { Vector3 } from "three";
 
 import { LevelSystem } from "../../systems/LevelSystem";
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
@@ -29,6 +30,10 @@ import { Ground } from "../shared/Ground";
 import { Skybox } from "../shared/Skybox";
 import { Light } from "../shared/Light";
 import { useTileOccupancyMasks } from "../../../core/hooks/utils/useTileOccupancyMasks";
+import {
+  getPlanetRadius,
+  getPlanetSphereMeshPositionY,
+} from "../../../utils/planetSurfaceMapping";
 
 // The menu's tiles are purely visual; a stable no-op keeps the memoized
 // `Grid` from re-rendering every time an ambient kill updates the stores.
@@ -52,6 +57,13 @@ export const MainMenuScene: FC = () => {
   const world = useWorld();
   const { getNextEnemyId } = useEntityIds();
   const { getSimulationTime } = useSimulationClock();
+
+  // The sphere centre the spin variants rotate about (see `PlanetSpin`): one
+  // radius below the board, derived from the level's grid size.
+  const planetCenter = useMemo(() => {
+    const planetRadius = getPlanetRadius(gridSize, tileSize);
+    return new Vector3(0, getPlanetSphereMeshPositionY(planetRadius), 0);
+  }, [gridSize, tileSize]);
 
   const occupancy = useTileOccupancyMasks({
     gridSize,
@@ -109,7 +121,7 @@ export const MainMenuScene: FC = () => {
           content all live in this group and turn together; the title text is
           deliberately OUTSIDE it (it is camera-facing scenery, not part of
           the planet). */}
-      <PlanetSpin>
+      <PlanetSpin planetCenter={planetCenter}>
         <Ground />
         {/* The menu's planet ring carries the same living energy veins as the
             in-game scene, so the backdrop behind the ambient enemies stays

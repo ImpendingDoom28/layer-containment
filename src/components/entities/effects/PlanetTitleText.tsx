@@ -1,9 +1,8 @@
-import { FC, memo, useEffect, useMemo, useRef, useState } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { FC, memo, useEffect, useMemo, useState } from "react";
+import { useThree } from "@react-three/fiber";
 import {
   BufferAttribute,
   Color,
-  Group,
   MeshStandardMaterial,
 } from "three";
 import { TextGeometry } from "three/examples/jsm/geometries/TextGeometry.js";
@@ -14,7 +13,6 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { useTranslationInCanvas } from "../../../core/i18n/useTranslationInCanvas";
 import {
   introFinishedSelector,
-  introStartedSelector,
   useMainMenuIntroStore,
 } from "../../../core/stores/useMainMenuIntroStore";
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
@@ -57,12 +55,6 @@ const CURVE_SEGMENTS = 32;
 const LOGO_COLOR = "#f5f5f5";
 const LOGO_ACCENT_COLOR = "#ff7a1a";
 const PROMPT_COLOR = "#9ca3af";
-
-// Smoothstep: 0 below `edge0`, 1 above `edge1`, smooth in between.
-// The distance (in world units) at which the text vanishes as the camera
-// descends through it: the letters render as opaque solids, so the fade is a
-// group hide/show rather than an opacity ramp, and this is the cutoff.
-const PASS_THROUGH_FADE_END = 20;
 
 // One row of extruded letters, pre-centred on x=0 with its baseline at y=0.
 type TitleRow = {
@@ -212,10 +204,10 @@ const buildRow = (
 /**
  * The title text as real 3D geometry inside the canvas: extruded, bevelled
  * JetBrains Mono letters that ARE the title screen — shown from the first
- * frame, in world space, over the planet. The letters have real depth, so when
- * the player dismisses the title screen the intro camera descends and flies
- * *through* them: the rows fade out over the band the camera passes through,
- * and once the flight lands the whole group (and its geometries) is disposed.
+ * frame, in world space, over the planet. The letters are fixed letters in
+ * space: they never rotate or move, the title camera simply looks at them,
+ * and once the intro flight lands the whole group (and its geometries) is
+ * removed.
  *
  * The font is fetched asynchronously; until it arrives the text is simply not
  * drawn (the title screen stays interactive regardless).
@@ -223,11 +215,9 @@ const buildRow = (
 export const PlanetTitleText: FC = memo(() => {
   const { radius: planetRadius } = useLevelStatics();
   const t = useTranslationInCanvas();
-  const introStarted = useMainMenuIntroStore(introStartedSelector);
   const introFinished = useMainMenuIntroStore(introFinishedSelector);
-  const { camera, viewport } = useThree();
+  const { viewport } = useThree();
 
-  const groupRef = useRef<Group>(null);
   const [font, setFont] = useState<Font | null>(null);
 
   // The rows sit partway down the flight path: high enough that the camera
@@ -314,32 +304,6 @@ export const PlanetTitleText: FC = memo(() => {
     return dispose;
   }, [introFinished, rows, materials]);
 
-  useFrame(() => {
-    const group = groupRef.current;
-    if (!group) return;
-
-    // Billboard: face the camera so the text reads correctly at any descent
-    // angle. (The camera looks at the planet's centre throughout the flight,
-    // so this keeps the text square to the view as it grows and passes.)
-    group.quaternion.copy(camera.quaternion);
-
-    if (!introStarted) {
-      // The title screen: the text is fully visible from the first frame.
-      group.visible = true;
-      return;
-    }
-
-    // Distance-based fade: the text is fully visible while the camera is far
-    // from it, then vanishes as the camera descends through it, so the
-    // pass-through reads as flying through the logo rather than clipping
-    // through solid letters. The letters render as opaque solids (no
-    // transparency — see the material note above), so the fade is a group
-    // hide/show keyed off the camera's distance rather than a per-material
-    // opacity ramp; the band is wide enough that the pop is not noticeable.
-    const distance = camera.position.distanceTo(group.position);
-    group.visible = distance > PASS_THROUGH_FADE_END;
-  });
-
   if (introFinished || !rows || !materials) return null;
 
   const { first, second, prompt, lineHeight, promptGap } = rows;
@@ -348,11 +312,16 @@ export const PlanetTitleText: FC = memo(() => {
   const logoTop = lineHeight;
   const promptY = -lineHeight - promptGap;
 
+  // The letters are plain letters in space: a fixed pose, no billboard, no
+  // motion. The title camera sits above looking straight down (−Y), so the
+  // group is laid flat (glyphs face +Y) once here — the text reads square to
+  // the view without tracking the camera. They simply stop rendering once the
+  // flight lands (`introFinished` above).
   return (
     <group
-      ref={groupRef}
       name="planet-title-text"
       position={[0, textHeight, 0]}
+      rotation={[-Math.PI / 2, 0, Math.PI / 2]}
     >
       {first && (
         <mesh

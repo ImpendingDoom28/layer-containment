@@ -200,7 +200,7 @@ export type CloudShadowUniform = { value: number };
 
 export const cloudShadowUniforms = {
   uCloudCoverage: { value: CLOUD_COVERAGE } satisfies CloudShadowUniform,
-  uCloudNoiseScale: { value: CLOUD_NOISE_SCALE } satisfies CloudShadowUniform,
+  uCloudNoiseScale: { value: CLOUD_SHADOW_NOISE_SCALE } satisfies CloudShadowUniform,
   uCloudDrift: { value: 0 } satisfies CloudShadowUniform,
   uCloudShellRadius: { value: 0 } satisfies CloudShadowUniform,
   uPlanetRadius: { value: 0 } satisfies CloudShadowUniform,

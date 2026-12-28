@@ -32,38 +32,77 @@ def dot(a, b): return sum(a[k]*b[k] for k in range(3))
 def norm(a):
     l = math.sqrt(dot(a, a)); return [c/l for c in a]
 
-def add_face(node, mat, verts, cen):
-    n = cross(sub(verts[1], verts[0]), sub(verts[2], verts[0]))
-    fc = [sum(v[k] for v in verts)/len(verts) for k in range(3)]
-    if dot(n, sub(fc, cen)) < 0:
-        verts = list(reversed(verts)); n = [-c for c in n]
-    n = norm(n)
-    PARTS.setdefault(node, {}).setdefault(mat, []).append((verts, n))
 
-def hexa(node, mat, bot, top):
+
+def subdivide(parts, cuts):
+    """Split each polygon of `parts` into a `cuts` x `cuts` grid of smaller
+    quads/tris (coplanar, same winding). Decimation collapses thin shells by
+    area, so the source carries enough interior vertices that the collapse
+    lands on the part instead of tearing a hole through it — the same reason
+    the offline bakes weld first (`scripts/blender-lodbake.py`)."""
+    out = []
+    for verts, n in parts:
+        m = len(verts)
+        if m < 3:
+            out.append((verts, n))
+            continue
+        if m == 3:
+            a, b, c = verts
+            p = lambda i, j: [
+                a[k] + (b[k]-a[k])*(i/cuts) + (c[k]-a[k])*(j/cuts)
+                for k in range(3)
+            ]
+            for i in range(cuts):
+                for j in range(cuts - i):
+                    out.append(([p(i, j), p(i+1, j), p(i, j+1)], n))
+                    if i + j < cuts - 1:
+                        out.append(([p(i+1, j), p(i+1, j+1), p(i, j+1)], n))
+        else:
+            q = lambda i, j: [
+                verts[0][k]*(1-(i/cuts))*(1-(j/cuts))
+                + verts[1][k]*(i/cuts)*(1-(j/cuts))
+                + verts[2][k]*(i/cuts)*(j/cuts)
+                + verts[3][k]*(1-(i/cuts))*(j/cuts)
+                for k in range(3)
+            ]
+            for i in range(cuts):
+                for j in range(cuts):
+                    out.append(([q(i, j), q(i+1, j), q(i+1, j+1), q(i, j+1)], n))
+    return out
+
+def hexa(node, mat, bot, top, cuts=1):
     cen = [sum(p[k] for p in bot+top)/8 for k in range(3)]
-    add_face(node, mat, list(reversed(bot)), cen); add_face(node, mat, list(top), cen)
+    faces = [list(reversed(bot)), list(top)]
     for i in range(4):
-        j = (i+1) % 4; add_face(node, mat, [bot[i], bot[j], top[j], top[i]], cen)
+        j = (i+1) % 4
+        faces.append([bot[i], bot[j], top[j], top[i]])
+    for f in faces:
+        n = cross(sub(f[1], f[0]), sub(f[2], f[0]))
+        fc = [sum(v[k] for v in f)/len(f) for k in range(3)]
+        if dot(n, sub(fc, cen)) < 0:
+            f = list(reversed(f)); n = [-c for c in n]
+        for v, nn in subdivide([(f, norm(n))], cuts):
+            PARTS.setdefault(node, {}).setdefault(mat, []).append((v, nn))
+    return cen
 
-def box(node, mat, x0, x1, y0, y1, z0, z1):
+def box(node, mat, x0, x1, y0, y1, z0, z1, cuts=1):
     return hexa(node, mat,
         [(x0,y0,z0),(x1,y0,z0),(x1,y0,z1),(x0,y0,z1)],
-        [(x0,y1,z0),(x1,y1,z0),(x1,y1,z1),(x0,y1,z1)])
+        [(x0,y1,z0),(x1,y1,z0),(x1,y1,z1),(x0,y1,z1)], cuts)
 
-def frustum(node, mat, x0t, x1t, x0b, x1b, y0, y1, z0t, z1t, z0b, z1b):
+def frustum(node, mat, x0t, x1t, x0b, x1b, y0, y1, z0t, z1t, z0b, z1b, cuts=1):
     """A tapered square prism: top square at y1, bottom square at y0, centered on x/z."""
     bot = [(x0b,y0,z0b),(x1b,y0,z0b),(x1b,y0,z1b),(x0b,y0,z1b)]
     top = [(x0t,y1,z0t),(x1t,y1,z0t),(x1t,y1,z1t),(x0t,y1,z1t)]
-    return hexa(node, mat, bot, top)
+    return hexa(node, mat, bot, top, cuts)
 
-def frustumZ(node, mat, x0b, x1b, y0b, y1b, z0, x0t, x1t, y0t, y1t, z1):
+def frustumZ(node, mat, x0b, x1b, y0b, y1b, z0, x0t, x1t, y0t, y1t, z1, cuts=1):
     """A tapered square prism along +Z: base square at z0, tip square at z1, centered on x/y."""
     bot = [(x0b,y0b,z0),(x1b,y0b,z0),(x1b,y1b,z0),(x0b,y1b,z0)]
     top = [(x0t,y0t,z1),(x1t,y0t,z1),(x1t,y1t,z1),(x0t,y1t,z1)]
-    return hexa(node, mat, bot, top)
+    return hexa(node, mat, bot, top, cuts)
 
-def octahedron(node, mat, cx, cy, cz, rx, ry, rz):
+def octahedron(node, mat, cx, cy, cz, rx, ry, rz, cuts=1):
     """A stretched octahedron (8 faces) centered at (cx, cy, cz)."""
     T = (cx, cy+ry, cz); B = (cx, cy-ry, cz)
     N = (cx, cy, cz+rz); S = (cx, cy, cz-rz)
@@ -71,21 +110,27 @@ def octahedron(node, mat, cx, cy, cz, rx, ry, rz):
     # Eight exterior facets: each pairs one pole with two *adjacent* equator
     # vertices (cyclic order N -> E -> S -> W). Pairing a pole with two
     # opposite equator vertices would cut a triangle through the interior.
+    cen = (cx, cy, cz)
     for f in ((T, N, E), (T, E, S), (T, S, W), (T, W, N),
               (B, N, W), (B, W, S), (B, S, E), (B, E, N)):
-        cen = (cx, cy, cz)
-        add_face(node, mat, list(f), cen)
+        n = cross(sub(f[1], f[0]), sub(f[2], f[0]))
+        fc = [sum(v[k] for v in f)/3 for k in range(3)]
+        if dot(n, sub(fc, cen)) < 0:
+            f = tuple(reversed(f)); n = [-c for c in n]
+        n = norm(n)
+        for v, nn in subdivide([(list(f), n)], cuts):
+            PARTS.setdefault(node, {}).setdefault(mat, []).append((v, nn))
 
 # ---- NUCLEUS : the glowing energy core (a tall octahedron, y 0.25..0.85) ----
 NUC_Y = 0.55
-octahedron("NUCLEUS", "nucleus", 0, NUC_Y, 0, 0.22, 0.30, 0.22)
+octahedron("NUCLEUS", "nucleus", 0, NUC_Y, 0, 0.22, 0.30, 0.22, 2)
 
 # ---- ARMOR : four dark machined plates framing the nucleus at the cardinal
 # points (diagonal gaps let the nucleus glow through) ----
 PLATE_H = 0.44; PLATE_T = 0.055; PLATE_D = 0.30; PLATE_OFF = 0.235
 for off in (PLATE_OFF, -PLATE_OFF):
-    box("ARMOR", "armor", off-PLATE_T/2, off+PLATE_T/2, NUC_Y-PLATE_H/2, NUC_Y+PLATE_H/2, -PLATE_D/2, PLATE_D/2)
-    box("ARMOR", "armor", -PLATE_D/2, PLATE_D/2, NUC_Y-PLATE_H/2, NUC_Y+PLATE_H/2, off-PLATE_T/2, off+PLATE_T/2)
+    box("ARMOR", "armor", off-PLATE_T/2, off+PLATE_T/2, NUC_Y-PLATE_H/2, NUC_Y+PLATE_H/2, -PLATE_D/2, PLATE_D/2, 2)
+    box("ARMOR", "armor", -PLATE_D/2, PLATE_D/2, NUC_Y-PLATE_H/2, NUC_Y+PLATE_H/2, off-PLATE_T/2, off+PLATE_T/2, 2)
 
 # ---- PRONG_FRONT : the emitter nose — a tapered prong from the core out along +Z ----
 # The prong tapers along +Z (not Y): a 0.22 x 0.22 base at the core (z -0.05)
@@ -96,23 +141,23 @@ frustumZ("PRONG_FRONT", "armor",
     -0.05,
     -0.05, 0.05,    # tip 0.10 wide
     0.50, 0.60,     # tip 0.10 tall
-    0.50)
+    0.50, 2)
 # Emitter tip: a small emissive cap at the very nose (z 0.50..0.58).
-box("PRONG_FRONT", "nucleus", -0.028, 0.028, 0.52, 0.58, 0.50, 0.58)
+box("PRONG_FRONT", "nucleus", -0.028, 0.028, 0.52, 0.58, 0.50, 0.58, 2)
 
 # ---- PRONG_SIDE : two smaller emitter prongs, angled out and forward (±X) ----
 for side in (1, -1):
-    box("PRONG_SIDE", "armor", side*0.30, side*0.44, 0.50, 0.60, -0.045, 0.22)
-    box("PRONG_SIDE", "nucleus", side*0.30, side*0.345, 0.505, 0.595, 0.10, 0.18)
+    box("PRONG_SIDE", "armor", side*0.30, side*0.44, 0.50, 0.60, -0.045, 0.22, 2)
+    box("PRONG_SIDE", "nucleus", side*0.30, side*0.345, 0.505, 0.595, 0.10, 0.18, 2)
 
 # ---- SKIDS : four steel skids under the armor plates (the hover frame) ----
 SKID_H = 0.05; SKID_TOP = 0.21; SKID_LEN = 0.16; SKID_OFF = 0.235
 for off in (SKID_OFF, -SKID_OFF):
-    box("SKIDS", "steel", off-SKID_LEN/2, off+SKID_LEN/2, SKID_TOP-SKID_H, SKID_TOP, -0.05, 0.05)
-    box("SKIDS", "steel", -0.05, 0.05, SKID_TOP-SKID_H, SKID_TOP, off-SKID_LEN/2, off+SKID_LEN/2)
+    box("SKIDS", "steel", off-SKID_LEN/2, off+SKID_LEN/2, SKID_TOP-SKID_H, SKID_TOP, -0.05, 0.05, 2)
+    box("SKIDS", "steel", -0.05, 0.05, SKID_TOP-SKID_H, SKID_TOP, off-SKID_LEN/2, off+SKID_LEN/2, 2)
 
 # ---- LIGHT_HOVER : faint blue underglow under the skids ----
-box("LIGHT_HOVER", "light_hover", -0.16, 0.16, 0.08, 0.12, -0.16, 0.16)
+box("LIGHT_HOVER", "light_hover", -0.16, 0.16, 0.08, 0.12, -0.16, 0.16, 2)
 
 MATS = [
     {"name": "armor", "pbrMetallicRoughness": {"baseColorFactor": [0.10, 0.115, 0.14, 1], "metallicFactor": 0.72, "roughnessFactor": 0.38}},

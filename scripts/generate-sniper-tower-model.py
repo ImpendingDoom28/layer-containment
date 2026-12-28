@@ -51,16 +51,60 @@ def add_face(node, mat, verts, cen):
     n = norm(n)
     PARTS.setdefault(node, {}).setdefault(mat, []).append((verts, n))
 
-def hexa(node, mat, bot, top):
-    cen = [sum(p[k] for p in bot+top)/8 for k in range(3)]
-    add_face(node, mat, list(reversed(bot)), cen); add_face(node, mat, list(top), cen)
-    for i in range(4):
-        j = (i+1) % 4; add_face(node, mat, [bot[i], bot[j], top[j], top[i]], cen)
+def subdivide(parts, cuts):
+    """Split each polygon of `parts` into a `cuts` x `cuts` grid of smaller
+    quads/tris (coplanar, same winding). Decimation collapses thin shells by
+    area, so the source carries enough interior vertices that the collapse
+    lands on the part instead of tearing a hole through it — the same reason
+    the offline bakes weld first (`scripts/blender-lodbake.py`)."""
+    out = []
+    for verts, n in parts:
+        m = len(verts)
+        if m < 3:
+            out.append((verts, n))
+            continue
+        if m == 3:
+            a, b, c = verts
+            p = lambda i, j: [
+                a[k] + (b[k]-a[k])*(i/cuts) + (c[k]-a[k])*(j/cuts)
+                for k in range(3)
+            ]
+            for i in range(cuts):
+                for j in range(cuts - i):
+                    out.append(([p(i, j), p(i+1, j), p(i, j+1)], n))
+                    if i + j < cuts - 1:
+                        out.append(([p(i+1, j), p(i+1, j+1), p(i, j+1)], n))
+        else:
+            q = lambda i, j: [
+                verts[0][k]*(1-(i/cuts))*(1-(j/cuts))
+                + verts[1][k]*(i/cuts)*(1-(j/cuts))
+                + verts[2][k]*(i/cuts)*(j/cuts)
+                + verts[3][k]*(1-(i/cuts))*(j/cuts)
+                for k in range(3)
+            ]
+            for i in range(cuts):
+                for j in range(cuts):
+                    out.append(([q(i, j), q(i+1, j), q(i+1, j+1), q(i, j+1)], n))
+    return out
 
-def box(node, mat, x0, x1, y0, y1, z0, z1):
+def hexa(node, mat, bot, top, cuts=1):
+    cen = [sum(p[k] for p in bot+top)/8 for k in range(3)]
+    faces = [list(reversed(bot)), list(top)]
+    for i in range(4):
+        j = (i+1) % 4
+        faces.append([bot[i], bot[j], top[j], top[i]])
+    for f in faces:
+        n = cross(sub(f[1], f[0]), sub(f[2], f[0]))
+        fc = [sum(v[k] for v in f)/len(f) for k in range(3)]
+        if dot(n, sub(fc, cen)) < 0:
+            f = list(reversed(f)); n = [-c for c in n]
+        for v, nn in subdivide([(f, norm(n))], cuts):
+            PARTS.setdefault(node, {}).setdefault(mat, []).append((v, nn))
+
+def box(node, mat, x0, x1, y0, y1, z0, z1, cuts=1):
     return hexa(node, mat,
         [(x0,y0,z0),(x1,y0,z0),(x1,y0,z1),(x0,y0,z1)],
-        [(x0,y1,z0),(x1,y1,z0),(x1,y1,z1),(x0,y1,z1)])
+        [(x0,y1,z0),(x1,y1,z0),(x1,y1,z1),(x0,y1,z1)], cuts)
 
 def cylinder_z(node, mat, cx, cy, r, z0, z1, segs):
     """A cylinder along +Z from z0 to z1, centered on (cx, cy) in the XY
@@ -95,10 +139,10 @@ for sx in (1, -1):
     for sz in (1, -1):
         box("Chassis_Geometry", "machined",
             sx*0.30 - 0.05, sx*0.30 + 0.05, 0.26, 0.40,
-            sz*0.30 - 0.05, sz*0.30 + 0.05)
+            sz*0.30 - 0.05, sz*0.30 + 0.05, 2)
 # An energy strip on the front face (the tower's orange accent, low on the
 # chassis so the barrel stays the brightest thing).
-box("Chassis_Geometry", "energy", -0.16, 0.16, 0.03, 0.11, 0.44, 0.47)
+box("Chassis_Geometry", "energy", -0.16, 0.16, 0.03, 0.11, 0.44, 0.47, 2)
 
 # ---- TURRET : the yaw group (`Azimuth`), resting at yaw 0 aiming +Z ----
 # A ring base + cradle the barrel pivots in. The runtime rotates this node's
@@ -109,7 +153,7 @@ box("Azimuth_Geometry", "machined", -0.20, 0.20, 0.40, 0.46, -0.20, 0.20)
 # Two cradle cheeks the barrel shroud sits between.
 for sx in (1, -1):
     box("Azimuth_Geometry", "armor",
-        sx*0.13 - 0.035, sx*0.13 + 0.035, 0.46, 0.62, -0.14, 0.18)
+        sx*0.13 - 0.035, sx*0.13 + 0.035, 0.46, 0.62, -0.14, 0.18, 2)
 
 # ---- ELEVATION : the barrel group (`Elevation`), a child of the turret ----
 # The long railgun barrel — the longest in the kit, read at a glance as
@@ -120,20 +164,20 @@ for sx in (1, -1):
 BARREL_Y = 0.56
 # The shroud: a slim armored spine from the cradle (z -0.16) to the brake.
 box("Elevation_Geometry", "armor", -0.085, 0.085,
-    BARREL_Y - 0.085, BARREL_Y + 0.085, -0.16, 0.92)
+    BARREL_Y - 0.085, BARREL_Y + 0.085, -0.16, 0.92, 2)
 # The glowing rail: an emissive strip raised along the shroud's top face,
 # visible from every angle (the kit's energy convention — the laser tower's
 # glow is a protruding element, never a hidden interior one).
 box("Elevation_Geometry", "energy", -0.028, 0.028,
-    BARREL_Y + 0.085, BARREL_Y + 0.112, -0.10, 0.86)
+    BARREL_Y + 0.085, BARREL_Y + 0.112, -0.10, 0.86, 2)
 # Two reinforcing bands along the shroud (machined rings).
 for zc in (0.06, 0.50):
-    cylinder_z("Elevation_Geometry", "machined", 0, BARREL_Y, 0.115, zc, zc + 0.06, 8)
+    cylinder_z("Elevation_Geometry", "machined", 0, BARREL_Y, 0.115, zc, zc + 0.06, 12)
 # The muzzle brake: a flared ring at the tip (the barrel's signature)…
-cylinder_z("Elevation_Geometry", "machined", 0, BARREL_Y, 0.10, 0.92, 1.02, 8)
+cylinder_z("Elevation_Geometry", "machined", 0, BARREL_Y, 0.10, 0.92, 1.02, 12)
 # …and the glowing muzzle disc at its front face — the projectile spawn
 # point and the shot's visible origin.
-cylinder_z("Elevation_Geometry", "energy", 0, BARREL_Y, 0.05, 1.02, 1.05, 8)
+cylinder_z("Elevation_Geometry", "energy", 0, BARREL_Y, 0.05, 1.02, 1.05, 12)
 
 MATS = [
     {"name": "KIT \u2022 Graphite machinery",

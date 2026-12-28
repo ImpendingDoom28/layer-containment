@@ -11,7 +11,7 @@ import type {
 import { loadFile } from "../../utils/fileLoader";
 import {
   speedRampConfigSchema,
-  modelSchema,
+  enemyModelSchema,
   hitFlashConfigSchema,
 } from "./levelConfig";
 
@@ -144,8 +144,9 @@ const enemyConfigSchema: z.ZodType<EnemyConfig> = z.object({
   // parse would otherwise strip the undeclared key).
   speedRamp: speedRampConfigSchema.optional(),
   // Kept so a parsed `enemyTypes` entry preserves an optional body-model
-  // override (Zod's default parse would otherwise strip it).
-  model: modelSchema.optional(),
+  // override — including its pre-baked LOD variants (Zod's default parse
+  // would otherwise strip the `lod` key).
+  model: enemyModelSchema.optional(),
   // Kept so a parsed `enemyTypes` entry preserves the optional hit-flash
   // tuning (Zod's default parse would otherwise strip it).
   hitFlash: hitFlashConfigSchema.optional(),

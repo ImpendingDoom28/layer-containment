@@ -235,7 +235,12 @@ export type EnemyConfig = {
   corrupterAura?: CorrupterAuraConfig;
   speedRamp?: SpeedRampConfig;
   /** Optional GLB override for this enemy's body; absent = the type's default from `ENEMY_MODELS`. */
-  model?: { url: string; node: string };
+  model?: {
+    url: string;
+    node: string;
+    /** Pre-baked lower-detail variants (mid and low), same convention as `TowerModelSpec.lod`. */
+    lod?: { mid: string; low: string };
+  };
   hitFlash?: HitFlashConfig;
 };
 
@@ -335,6 +340,8 @@ export type BossConfig = {
   model?: {
     url: string;
     node: string;
+    /** Pre-baked lower-detail variants (mid and low), same convention as `TowerModelSpec.lod`. */
+    lod?: { mid: string; low: string };
   };
   /** One-shot path-swap rules applied in order as `pathProgress` crosses each `atProgress`; empty = never crosses. Boss always spawns on path 0. */
   pathSwap?: BossPathSwapRule[];

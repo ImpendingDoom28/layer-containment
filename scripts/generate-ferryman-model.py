@@ -48,32 +48,76 @@ def add_face(node, mat, verts, cen):
     n = norm(n)
     PARTS.setdefault(node, {}).setdefault(mat, []).append((verts, n))
 
-def hexa(node, mat, bot, top):
+def subdivide(parts, cuts):
+    """Split each polygon of `parts` into a `cuts` x `cuts` grid of smaller
+    quads/tris (coplanar, same winding). Decimation collapses thin shells by
+    area, so the source carries enough interior vertices that the collapse
+    lands on the part instead of tearing a hole through it — the same reason
+    the offline bakes weld first (`scripts/blender-lodbake.py`)."""
+    out = []
+    for verts, n in parts:
+        m = len(verts)
+        if m < 3:
+            out.append((verts, n))
+            continue
+        if m == 3:
+            a, b, c = verts
+            p = lambda i, j: [
+                a[k] + (b[k]-a[k])*(i/cuts) + (c[k]-a[k])*(j/cuts)
+                for k in range(3)
+            ]
+            for i in range(cuts):
+                for j in range(cuts - i):
+                    out.append(([p(i, j), p(i+1, j), p(i, j+1)], n))
+                    if i + j < cuts - 1:
+                        out.append(([p(i+1, j), p(i+1, j+1), p(i, j+1)], n))
+        else:
+            q = lambda i, j: [
+                verts[0][k]*(1-(i/cuts))*(1-(j/cuts))
+                + verts[1][k]*(i/cuts)*(1-(j/cuts))
+                + verts[2][k]*(i/cuts)*(j/cuts)
+                + verts[3][k]*(1-(i/cuts))*(j/cuts)
+                for k in range(3)
+            ]
+            for i in range(cuts):
+                for j in range(cuts):
+                    out.append(([q(i, j), q(i+1, j), q(i+1, j+1), q(i, j+1)], n))
+    return out
+
+def hexa(node, mat, bot, top, cuts=1):
     cen = [sum(p[k] for p in bot+top)/8 for k in range(3)]
-    add_face(node, mat, list(reversed(bot)), cen); add_face(node, mat, list(top), cen)
+    faces = [list(reversed(bot)), list(top)]
     for i in range(4):
-        j = (i+1) % 4; add_face(node, mat, [bot[i], bot[j], top[j], top[i]], cen)
+        j = (i+1) % 4
+        faces.append([bot[i], bot[j], top[j], top[i]])
+    for f in faces:
+        n = cross(sub(f[1], f[0]), sub(f[2], f[0]))
+        fc = [sum(v[k] for v in f)/len(f) for k in range(3)]
+        if dot(n, sub(fc, cen)) < 0:
+            f = list(reversed(f)); n = [-c for c in n]
+        for v, nn in subdivide([(f, norm(n))], cuts):
+            PARTS.setdefault(node, {}).setdefault(mat, []).append((v, nn))
     return cen
 
-def box(node, mat, x0, x1, y0, y1, z0, z1):
+def box(node, mat, x0, x1, y0, y1, z0, z1, cuts=1):
     return hexa(node, mat,
         [(x0,y0,z0),(x1,y0,z0),(x1,y0,z1),(x0,y0,z1)],
-        [(x0,y1,z0),(x1,y1,z0),(x1,y1,z1),(x0,y1,z1)])
+        [(x0,y1,z0),(x1,y1,z0),(x1,y1,z1),(x0,y1,z1)], cuts)
 
-def frustumZ(node, mat, x0b, x1b, y0b, y1b, z0, x0t, x1t, y0t, y1t, z1):
+def frustumZ(node, mat, x0b, x1b, y0b, y1b, z0, x0t, x1t, y0t, y1t, z1, cuts=1):
     """A tapered square prism along +Z: base square at z0, tip square at z1,
     centered on x/y."""
     bot = [(x0b,y0b,z0),(x1b,y0b,z0),(x1b,y1b,z0),(x0b,y1b,z0)]
     top = [(x0t,y0t,z1),(x1t,y0t,z1),(x1t,y1t,z1),(x0t,y1t,z1)]
-    return hexa(node, mat, bot, top)
+    return hexa(node, mat, bot, top, cuts)
 
-def boxSkew(node, mat, x0, x1, y0, y1, z0, z1, slope):
+def boxSkew(node, mat, x0, x1, y0, y1, z0, z1, slope, cuts=1):
     """A box sheared along Z: every vertex shifts by `slope * (y - y0)`, so a
     tall column leans toward -Z for a negative slope (the leaning punt-pole)."""
     def pt(x, y, z): return (x, y, z + slope * (y - y0))
     bot = [pt(x0,y0,z0), pt(x1,y0,z0), pt(x1,y0,z1), pt(x0,y0,z1)]
     top = [pt(x0,y1,z0), pt(x1,y1,z0), pt(x1,y1,z1), pt(x0,y1,z1)]
-    return hexa(node, mat, bot, top)
+    return hexa(node, mat, bot, top, cuts)
 
 # ---- HULL : the ferry boat — a wide shallow hull with vertical sides ----
 # Deliberately not a tapered runner slab (that silhouette is the Coil
@@ -93,24 +137,25 @@ frustumZ("HULL", "graphite",
     0.40,           # base z
     -0.05, 0.05,    # tip half-width
     0.22, 0.42,     # tip y range (rises toward the prow tip)
-    0.58)           # tip z
+    0.58,           # tip z
+    2)              # subdivisions (decimation-safe thin wedge)
 # The stem post: a thin vertical blade at the prow's tip, topped with an
 # emissive cap (the ferry's figurehead light).
-box("HULL", "steel", -0.025, 0.025, 0.14, 0.50, 0.54, 0.60)
-box("HULL", "energy", -0.03, 0.03, 0.50, 0.545, 0.535, 0.605)
+box("HULL", "steel", -0.025, 0.025, 0.14, 0.50, 0.54, 0.60, 2)
+box("HULL", "energy", -0.03, 0.03, 0.50, 0.545, 0.535, 0.605, 2)
 # The stern transom: a squared raised block at the rear (the pole plants on
 # the deck just before it).
-box("HULL", "graphite", -0.30, 0.30, 0.14, 0.34, -0.58, -0.52)
-box("HULL", "energy", -0.24, 0.24, 0.34, 0.355, -0.575, -0.525)
+box("HULL", "graphite", -0.30, 0.30, 0.14, 0.34, -0.58, -0.52, 2)
+box("HULL", "energy", -0.24, 0.24, 0.34, 0.355, -0.575, -0.525, 2)
 
 # ---- DECK : the steel deck plate with the indigo trim (top-down identity) ----
 # The tank type's color reads from above, so the deck carries the indigo: a
 # keel line down the centerline and rails along both gunwale tops.
-box("DECK", "steel", -0.26, 0.26, 0.14, 0.165, -0.52, 0.40)
-box("DECK", "energy", -0.03, 0.03, 0.165, 0.185, -0.46, 0.36)
+box("DECK", "steel", -0.26, 0.26, 0.14, 0.165, -0.52, 0.40, 2)
+box("DECK", "energy", -0.03, 0.03, 0.165, 0.185, -0.46, 0.36, 2)
 for side in (1, -1):
     x0, x1 = side*0.26, side*0.34
-    box("DECK", "energy", min(x0,x1), max(x0,x1), 0.30, 0.318, -0.52, 0.40)
+    box("DECK", "energy", min(x0,x1), max(x0,x1), 0.30, 0.318, -0.52, 0.40, 2)
 
 # ---- PONTOONS : the twin side floats — the two mirror-symmetric approaches ----
 # Two steel floats flanking the hull, each with an indigo energy strip along
@@ -125,11 +170,12 @@ for side in (1, -1):
         -0.48,              # base z
         cx-0.045, cx+0.045, # tip half-width (bow end)
         0.06, 0.18,         # tip y range
-        0.42)               # tip z
-    box("PONTOONS", "energy", cx-0.035, cx+0.035, 0.20, 0.225, -0.36, 0.30)
+        0.42,               # tip z
+        2)                  # subdivisions (decimation-safe thin float)
+    box("PONTOONS", "energy", cx-0.035, cx+0.035, 0.20, 0.225, -0.36, 0.30, 2)
 # Cross-beams joining the floats to the hull (fore and aft).
-box("PONTOONS", "steel", -0.34, 0.34, 0.09, 0.15, -0.30, -0.24)
-box("PONTOONS", "steel", -0.34, 0.34, 0.09, 0.15, 0.16, 0.22)
+box("PONTOONS", "steel", -0.34, 0.34, 0.09, 0.15, -0.30, -0.24, 2)
+box("PONTOONS", "steel", -0.34, 0.34, 0.09, 0.15, 0.16, 0.22, 2)
 
 # ---- HOOD : the hooded cabin — the ferryman's silhouette ----
 # A wedge hood crouched on the stern deck, tapering toward the front (the
@@ -141,35 +187,36 @@ frustumZ("HOOD", "armor",
     -0.36,          # base z
     -0.07, 0.07,    # tip half-width (front)
     0.20, 0.36,     # tip y range
-    -0.04)          # tip z
+    -0.04,          # tip z
+    2)              # subdivisions (decimation-safe thin wedge)
 # Visor: the emissive strip across the hood's front face.
-box("HOOD", "energy", -0.09, 0.09, 0.24, 0.30, -0.04, -0.01)
+box("HOOD", "energy", -0.09, 0.09, 0.24, 0.30, -0.04, -0.01, 2)
 # Crest ridge along the hood's top.
-box("HOOD", "steel", -0.02, 0.02, 0.46, 0.50, -0.34, -0.10)
+box("HOOD", "steel", -0.02, 0.02, 0.46, 0.50, -0.34, -0.10, 2)
 # Beacon: a small emissive crystal on the crest (the Ferryman's mast light —
 # visible from the top-down game camera as the boss's indigo signature).
-box("HOOD", "energy", -0.03, 0.03, 0.50, 0.56, -0.24, -0.18)
+box("HOOD", "energy", -0.03, 0.03, 0.50, 0.56, -0.24, -0.18, 2)
 
 # ---- POLE : the punt-pole — leaning back mid-stroke ----
 # A tapered staff rising from the stern deck and sheared toward -Z (the
 # punting stroke). The path-swap telegraph/arrival reads as the ferryman
 # pushing the boat across the front with this pole.
 POLE_SLOPE = -0.16   # aft lean: dz per unit of height
-boxSkew("POLE", "steel", -0.035, 0.035, 0.16, 0.82, -0.505, -0.435, POLE_SLOPE)
+boxSkew("POLE", "steel", -0.035, 0.035, 0.16, 0.82, -0.505, -0.435, POLE_SLOPE, 3)
 # Pole collar: a small steel band where the pole plants on the deck.
-boxSkew("POLE", "steel", -0.05, 0.05, 0.16, 0.21, -0.52, -0.42, POLE_SLOPE)
+boxSkew("POLE", "steel", -0.05, 0.05, 0.16, 0.21, -0.52, -0.42, POLE_SLOPE, 2)
 
 # ---- LANTERN : the ferry light at the pole's tip ----
 # The lantern hangs at the leaning pole's tip, overhanging the stern — the
 # light the ferryman steers by; the path-swap wind-up ring reads as the
 # lantern flaring.
-box("LANTERN", "energy", -0.045, 0.045, 0.82, 0.91, -0.625, -0.535)
-box("LANTERN", "armor", -0.055, 0.055, 0.91, 0.94, -0.635, -0.525)
+box("LANTERN", "energy", -0.045, 0.045, 0.82, 0.91, -0.625, -0.535, 2)
+box("LANTERN", "armor", -0.055, 0.055, 0.91, 0.94, -0.635, -0.525, 2)
 
 # ---- KEEL : the hover glow under the hull ----
 # A thin emissive strip under the hull's belly (the hover light — the ferry
 # glides over the board rather than rolling on it).
-box("KEEL", "energy", -0.14, 0.14, 0.045, 0.075, -0.44, 0.32)
+box("KEEL", "energy", -0.14, 0.14, 0.045, 0.075, -0.44, 0.32, 2)
 
 MATS = [
     {"name": "graphite", "pbrMetallicRoughness": {"baseColorFactor": [0.035, 0.043, 0.047, 1], "metallicFactor": 0.72, "roughnessFactor": 0.38}},

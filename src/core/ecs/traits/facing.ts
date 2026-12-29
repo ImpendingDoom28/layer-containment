@@ -9,8 +9,3 @@ import { trait, type TraitRecord } from "koota";
 export const FacingDirection = trait({ x: 1, z: 0 });
 
 export type FacingDirectionData = TraitRecord<typeof FacingDirection>;
-
-export const createDefaultFacingDirection = (): FacingDirectionData => ({
-  x: 1,
-  z: 0,
-});

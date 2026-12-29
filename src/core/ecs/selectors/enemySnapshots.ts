@@ -69,18 +69,6 @@ export const getEnemySnapshots = (world: World): Enemy[] => {
   return enemies;
 };
 
-export const getEnemiesById = (world: World): Map<number, Enemy> => {
-  const byId = new Map<number, Enemy>();
-  world.query(enemyQuery).readEach(([state, motion, position]) => {
-    const enemy = toEnemySnapshot(state, motion, position);
-    byId.set(enemy.id, enemy);
-  });
-  return byId;
-};
-
-export const getLivingEnemySnapshots = (world: World): Enemy[] =>
-  getEnemySnapshots(world).filter((enemy) => enemy.health > 0);
-
 /**
  * Pooled enemy registry: one `Enemy` per live entity, re-copied in place each
  * frame (hot consumers allocate nothing in steady state). Consumers must use

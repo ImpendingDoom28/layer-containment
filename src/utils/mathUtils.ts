@@ -43,29 +43,6 @@ export function findNearestEnemy(
   return nearest;
 }
 
-/** Furthest living enemy to a point. */
-export function findFurthestEnemy(
-  enemies: Enemy[],
-  x: number,
-  z: number
-): Enemy | null {
-  if (!enemies || enemies.length === 0) return null;
-
-  let furthest: Enemy | null = null;
-  let maxDistance = -1;
-
-  enemies.forEach((enemy) => {
-    if (enemy.health <= 0) return;
-    const dist = distance2D(x, z, enemy.x, enemy.z);
-    if (dist > maxDistance) {
-      maxDistance = dist;
-      furthest = enemy;
-    }
-  });
-
-  return furthest;
-}
-
 /** All living enemies within `range`. */
 export function findEnemiesInRange(
   enemies: Enemy[],

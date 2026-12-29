@@ -97,12 +97,6 @@ export const EnemyMotion = trait({
 
 export type EnemyMotionData = TraitRecord<typeof EnemyMotion>;
 
-export const createDefaultEnemyMotion = (): EnemyMotionData => ({
-  pathProgress: 0,
-  hasReachedEnd: false,
-  speedRampDistance: 0,
-});
-
 /** Pure mapping from the ECS state to the domain snapshot. */
 export const toEnemySnapshot = (
   state: EnemyStateData,

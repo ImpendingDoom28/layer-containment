@@ -49,7 +49,7 @@ import { SpeedRamp } from "../traits/speedRamp";
  * allowing them here would cause a stale render — the API is restricted to the
  * fields the renderer is already correct about.
  */
-export type EnemyRuntimeUpdates = Partial<
+type EnemyRuntimeUpdates = Partial<
   Pick<Enemy, "health" | "nextHealPulseAt" | "x" | "z" | "pathProgress">
 >;
 

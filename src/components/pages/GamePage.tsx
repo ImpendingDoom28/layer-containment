@@ -181,8 +181,9 @@ export const GamePage: FC<GamePageProps> = ({
     async (level: PlayableLevelId) => {
       // Commit only once the run started; a failed load must not desync the picker.
       try {
-        await session.startRun(level);
-        setActivePlayableLevel(level);
+        if (await session.startRun(level)) {
+          setActivePlayableLevel(level);
+        }
       } catch (error) {
         console.error(`Failed to start level "${level}".`, error);
       }

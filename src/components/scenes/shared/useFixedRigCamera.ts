@@ -503,6 +503,9 @@ export const useFixedRigCamera = ({
 
   return {
     camera,
+    // Read the seated rig distance without including transient feedback offsets.
+    getTargetDistance: () =>
+      zoomHeightRef.current * Math.hypot(1, CAMERA_ZOOM_Z_RATIO),
     /** The D-pad move handle (see `FixedRigCameraHandle`). */
     handle: handleRef.current,
     /** Dev-only seam: exposes the rig's state for Playwright/console checks. */

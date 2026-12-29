@@ -105,7 +105,7 @@ export const GameCamera = ({
   // The fixed top-down rig (pan/zoom/edge-pan input and the frame that seats
   // the camera) lives in the shared hook; this component adds the game's own
   // feedback on top: the denial shake, the event punches, and the pause fov.
-  const { camera, handle, bridge } = useFixedRigCamera({
+  const { camera, handle, bridge, getTargetDistance } = useFixedRigCamera({
     movementSpeed,
     shouldStopCamera,
     fieldSize: gridSize * tileSize,
@@ -176,7 +176,7 @@ export const GameCamera = ({
     const punch = punchRef.current;
     // Scale so the kick's on-screen size matches the old ~25-unit rig tuning
     // at any zoom/fov.
-    const distance = camera.position.distanceTo(panTargetRef.current);
+    const distance = getTargetDistance();
     punch.amplitude = amplitude * punchScale(camera, distance);
     punch.durationMs = durationMs;
     punch.remainingMs = durationMs;
@@ -305,7 +305,7 @@ export const GameCamera = ({
     if (shakeMs > 0) {
       shakeRemainingMsRef.current = Math.max(0, shakeMs - decMs);
       const fade = shakeMs / UI_ACTION_DENIED_CAMERA_SHAKE_DURATION_MS;
-      const distance = camera.position.distanceTo(panTargetRef.current);
+      const distance = getTargetDistance();
       const amp =
         UI_ACTION_DENIED_CAMERA_SHAKE_AMPLITUDE *
         fade *

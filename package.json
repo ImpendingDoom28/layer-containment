@@ -17,6 +17,7 @@
     "preview": "vite preview",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run",
+    "test:changed": "vitest run --changed",
     "test:unit:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
@@ -43,6 +44,7 @@
     "lint:configs": "tsx scripts/lint-configs.ts",
     "cleanup:worktrees": "node scripts/cleanup-worktrees.mjs",
     "visual:check": "node scripts/visual-check.mjs",
+    "verify:fast": "npm run typecheck -- --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.app.tsbuildinfo && npm run lint:configs",
     "verify": "npm run build && npm run test:unit && npm run test:e2e"
   },
   "dependencies": {

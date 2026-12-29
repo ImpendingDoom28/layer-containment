@@ -28,6 +28,8 @@ Open the Vite URL printed in the terminal. On Windows, use `npm.cmd` if PowerShe
 | `npm run dev:desktop` | Start the Electron development app |
 | `npm run typecheck:desktop` | Check Electron TypeScript |
 
+GitHub Actions runs the build, unit tests, browser suites, and web and Electron TypeScript checks on pull requests. The commands above are available for targeted local troubleshooting.
+
 For browser setup and known environment limitations, see the [smoke-test handoff](.agents/smoke-test-handoff.md). Playwright uses port 5173 by default; set `PLAYWRIGHT_BASE_URL` to use another port.
 
 ## Documentation

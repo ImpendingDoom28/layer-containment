@@ -1,6 +1,7 @@
+import { TOWER_SHOP_BINDINGS } from "../keybindingsConstants";
 import type { TowerConfig, TowerType } from "../types/game";
 
-export const MAX_TOWER_SHOP_SLOTS = 7;
+export const MAX_TOWER_SHOP_SLOTS = TOWER_SHOP_BINDINGS.length;
 
 const compareByCost = (a: TowerConfig, b: TowerConfig): number =>
   a.cost - b.cost;

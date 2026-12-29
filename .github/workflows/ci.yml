@@ -1,11 +1,10 @@
 name: CI
 
-# Verifies the app on every pull request and push to master: builds the web
-# app, runs the RTTR unit tests, runs the default Playwright e2e suite
-# (menu → game flows; the stress scene is excluded and has its own local
-# tooling, see stress/README.md), the PWA suite, and lints PR commit
-# messages with commitlint (Conventional Commits). The repo is public, so
-# these runs are free.
+# Verifies every pull request and push to master: checks application TypeScript,
+# builds the web app, runs RTTR unit tests and the Playwright browser and PWA
+# suites, and lints PR commit messages with commitlint (Conventional Commits).
+# The stress scene has its own local tooling (see stress/README.md).
+# The repo is public, so these runs are free.
 #
 # The jobs run in parallel. `build` produces `dist/` once and publishes it
 # as an artifact; `e2e` (sharded across matrix runners) and `pwa` download
@@ -39,6 +38,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: TypeScript check
+        run: npm run typecheck
 
       - name: Build
         run: npm run build

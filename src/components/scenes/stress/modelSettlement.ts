@@ -1,4 +1,4 @@
-import { useGLTF } from "@react-three/drei";
+import { useGLTF as readCachedGLTF } from "@react-three/drei";
 
 import { BASE_MODEL, ENEMY_MODELS } from "../../../constants/models";
 
@@ -10,7 +10,8 @@ export const classifyModelStatuses = (
   const statuses: Record<string, "loaded" | "pending" | "failed"> = {};
   for (const url of urls) {
     try {
-      useGLTF(url);
+      // Drei's GLTF accessor only reads the Suspense cache; it has no React state.
+      readCachedGLTF(url);
       statuses[url] = "loaded";
     } catch (error) {
       statuses[url] =

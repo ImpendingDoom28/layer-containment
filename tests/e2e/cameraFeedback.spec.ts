@@ -1,3 +1,4 @@
+import { isCi } from "./ciOptions";
 import { onOpenGame } from "./fixtures/navigation";
 import { expect, test } from "./test";
 
@@ -26,6 +27,9 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       await expect(
         page.getByRole("heading", { name: "Tower Shop" })
       ).toBeVisible();
+      // CI serves the production build, which strips the camera bridge.
+      if (isCi) continue;
+
       await expect
         .poll(() =>
           page.evaluate(() => {

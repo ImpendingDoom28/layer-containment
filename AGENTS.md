@@ -1,50 +1,25 @@
-# AGENTS.md
+# Contributor and agent guide
 
-## Git conventions
-- Follow Conventional Commits: `type(scope): subject` — e.g. `feat(towers): add slow tower`, `fix(levels): stop wave counter drifting`.
-- Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
-- Scope (optional) is the affected area in kebab-case: `levels`, `towers`, `hud`, `ecs`, `stats`, `main-menu`, …
-- Subject in imperative mood, no trailing period; keep it under ~72 chars (the hook enforces a 100-char header limit).
-- One commit per logical change; PR titles follow the same format (squash-merge inherits it).
-- Branch names must start with `feature/`, `bugfix/`, `ci/`, `refactor/` or `chore/` (e.g. `feature/slow-tower` — note `feature/`, not `feat/`); the mainline `master` is the only exception. Enforced by the `pre-push` hook.
-- Commit messages are enforced locally by the `commit-msg` hook (commitlint) and re-checked in CI; branch names are enforced locally by the `pre-push` hook. Never bypass these hooks with `--no-verify`.
+Before planning, skim [README.md](README.md). For common changes use [task recipes](docs/task-recipes.md); the [feature reference](docs/features.md) describes existing behavior. Source and schemas are authoritative when docs differ.
 
-## Workflow
-- Before planning, skim `README.md` for existing functionality and library links.
-- After finishing a task (unless it's a code review):
-  - Run a browser smoke test with Playwright — reuse the known flow from `.agents/smoke-test-handoff.md` before re-exploring.
-  - Run unit tests with RTTR: `npm run test:unit`.
-  - Run TypeScript checks: `npm run typecheck` (the Vite dev server does not type-check — always verify types after changing code). When touching `electron/`, also run `npm run typecheck:desktop`. Fix all reported errors before considering the task done.
-- New features (not bugfixes): document them briefly in `README.md`.
-- Any new 3D model or asset (enemy/tower/base/rubble GLB, or any other visual asset) must be added to the 3D asset showcase level (`public/configs/levels/level_testing.json`, the `/testing-level` route) so it can be inspected visually, and the showcase roster test in `src/core/configs/levelFiles.test.ts` must be extended to cover it.
+## Architecture and ownership
 
-## Code style (TypeScript)
-- Always write TypeScript; prefer arrow functions (incl. React components) and named exports.
-- Prefer `type` declarations over `interface`; separate props into their own type per component.
-- No file extensions in imports; group imports (libraries first, relative second, blank line between). No barrel (`index.ts`) files.
-- No comments that just restate the code — comment only hacky workarounds.
-- Custom event handlers: `on`-prefix naming (e.g. `onSelectTower`).
-- Don't read/write `ref.current` during render; prefer atomic store selectors; DRY — reuse existing code over duplicating.
-- Remove unused imports after changes.
-- Do NOT run build commands (assume the dev server is running) — but always run `npm run typecheck` to verify types after changes (`npm run typecheck:desktop` when touching `electron/`).
+- `src/main.tsx` and `src/App.tsx` start the app and routes (`/`, `/editor`, `/testing-level`, `/stress`). Scene and HUD components live under `src/components/`.
+- `public/configs/game.json` defines game content; `public/configs/levels/` defines levels. Zod schemas and loaders live in `src/core/configs/`; `src/constants/playableLevels.ts` registers shipped level IDs.
+- `src/core/ecs/` owns the koota world, traits, actions and systems. `src/core/session/gameSession.ts` and `simulationPipeline.ts` coordinate simulation and system ordering; preserve order and the pause-aware simulation clock when changing gameplay. Use koota's `useActions` hook for entity actions.
+- Zustand stores in `src/core/stores/` own UI, session and persisted state as appropriate; inspect the relevant store and ECS traits before adding state. Rendering in `src/components/entities/` and systems should reflect authoritative simulation state rather than duplicate it. Game events connect simulation to view feedback and audio.
+- Model specs and preloading are in `src/constants/models.ts`; static UI icons use `src/components/ui/Icon.tsx`.
 
-## Icons
-- Icons are static `.svg` assets in `src/components/ui/assets/icons`, rendered through `<img>` via `src/components/ui/Icon.tsx` — never React icon components or `lucide-react` (inline SVGs cost the browser real rendering work; `<img>` icons are pre-rasterized, inlined as data URLs, and skip React reconciliation).
-- To add or change an icon, edit the `ICONS`/`COLOR_VARIANTS` maps in `scripts/generate-icon-svgs.mjs` and run `node scripts/generate-icon-svgs.mjs` (it needs `lucide-react` installed). `<img>`-loaded SVGs cannot inherit CSS `color`, so each color is a pre-colored variant file (`Icon name="Zap" color="yellow"`) — never `currentColor`.
-- Sizes go through the `size` prop (px); inside `UIButton`, an `<img>` without an explicit `size-*` class gets the button's default icon size (the CSS targets `_img`, not `_svg`).
+## Invariants and style
 
-## React Three Fiber
-- When working on three.js/R3F features, follow `.agents/rules/react-three-fiber.md` (share geometries/materials, avoid unnecessary mounts).
+- Write TypeScript; prefer arrow functions, named exports, `type` over `interface`, and separate component props types. Group library imports before relative imports with a blank line; omit extensions and do not add barrel `index.ts` files. Remove unused imports. Comments explain workarounds, not the obvious. Name custom event handlers with an `on` prefix.
+- Do not read or write `ref.current` during render; prefer atomic store selectors and reuse existing code.
+- For three.js/R3F work follow [R3F rules](.agents/rules/react-three-fiber.md). For effects and assets follow the required rendered-app review in [effects and assets](.agents/rules/effects-and-assets.md), including zoomed Playwright stills, motion GIFs and Blender for new models; the showcase's simulation clock is frozen, so inspect motion in a live game.
+- Add every new 3D model or visual asset to `public/configs/levels/level_testing.json` and extend the showcase roster test in `src/core/configs/levelFiles.test.ts`. Follow [LOD baking](docs/lod-baking.md) when adding baked variants.
+- Icons are pre-colored static SVGs rendered via `<img>` in `Icon.tsx`, not inline React icons or `lucide-react` components. Edit `ICONS`/`COLOR_VARIANTS` in `scripts/generate-icon-svgs.mjs`, then run `node scripts/generate-icon-svgs.mjs`. Use the `size` prop; `UIButton` supplies a default for images without a `size-*` class. SVGs cannot inherit `currentColor`.
 
-## Effects & assets
-- When designing or changing a visual effect or 3D asset, follow `.agents/rules/effects-and-assets.md`: judge it in the rendered app before shipping — zoomed-in Playwright stills (SwiftShader) for shape/placement, an `ffmpeg` GIF for motion, Blender for new models. The `/testing-level` showcase is frozen-clock (static simulation effects), so motion must be judged in a live game.
-- **Baking a pre-baked LOD variant for a model** (towers, enemies, and the player base ship these; see the LOD bullet in `README.md`). Per model, after the source GLB is in `public/assets/models/`:
-  1. Copy the original to `public/assets/models/lod-high/<name>.glb` (the high level IS the original file, moved under the folder).
-  2. Bake the two lower levels with the script: `Blender --background --python scripts/blender-lodbake.py -- public/assets/models/lod-high/<name>.glb public/assets/models/lod-mid/<name>.glb 0.5` and the same with `lod-low/... 0.22` (Blender lives at `/Applications/Blender.app/Contents/MacOS/Blender`). The script welds + decimates and prints per-mesh boundary counts — every mesh must report `boundary=0` (a torn bake is visible immediately; never ship one). The GLB export re-splits vertices by normal, so a re-import in Blender shows boundary edges again — that is expected, the in-session count is the truth.
-  3. Confirm the baked files keep the same root node name (`*_ROOT`) and every runtime-critical pivot name (`Azimuth`/`Elevation`/`Field_Array`/`Pulse_Array` for towers, `Leg_L`/`Leg_R` for walk-rig enemies) — the runtime looks these up by name.
-  4. Wire the URLs: towers via `model.lod` in `public/configs/game.json`, enemies and the base via `lod: { mid, low }` on their spec in `src/constants/models.ts` (`?v=1` cache-bust on every variant URL). The loader picks the baked path automatically when the variants are present; preloads pick them up from the same specs.
-  5. Verify in the live game (place/spawn the model, zoom out past the 12/20-unit LOD thresholds) — shapes must hold at distance with no holes; then `npm run test:unit` + `npm run typecheck`.
-   Ratios are a floor, not a mandate: if a model's silhouette mangles at 0.22 (the player base does — its corner pillars collapse), render a ratio sweep and ship the lowest ratio that still reads as itself (the base ships low at 0.35).
+## Workflow and verification
 
-## koota
-- When using entity actions (e.g. `enemyActions`), use them through koota's `useActions` hook so the code looks cleaner.
+- Document new features briefly in README; link detailed behavior from the feature reference where appropriate.
+- After every task except a code review, run Playwright using the known [smoke-test handoff](.agents/smoke-test-handoff.md), `npm run test:unit`, and `npm run typecheck`. Also run `npm run typecheck:desktop` when touching `electron/`. Fix reported errors before completion; clearly report unrelated baseline failures. Do not run build commands (the dev server does not type-check).
+- Conventional Commits: `type(scope): imperative subject`, no trailing period, preferably under 72 characters (hook limit 100). Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`; optional scope is kebab-case. One commit per logical change; PR titles follow the same format. Branches start with `feature/`, `bugfix/`, `ci/`, `refactor/`, or `chore/`; `master` is the exception. Hooks enforce messages and branch names; never bypass them with `--no-verify`.

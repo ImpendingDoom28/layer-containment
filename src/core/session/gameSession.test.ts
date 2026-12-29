@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
+import * as difficultyConfig from "../configs/difficultyConfig";
 import type { LevelConfigData } from "../configs/levelConfig";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { effectActions } from "../ecs/actions/effectActions";
@@ -30,7 +31,11 @@ import {
   RunEnded,
   moneyEarnedRequest,
 } from "../ecs/traits/stats";
-import { waveStartedReceipt } from "../ecs/traits/event";
+import {
+  waveStartedReceipt,
+  waveClearedPulseReceipt,
+  enemyDiscoveredReceipt,
+} from "../ecs/traits/event";
 import { getBeatenLevelIndex } from "../levelProgression";
 import { useSaveStore } from "../stores/useSaveStore";
 import { testWorld } from "../ecs/world";
@@ -187,9 +192,76 @@ beforeEach(() => {
   });
 });
 
-afterEach(clearWorld);
+afterEach(() => {
+  clearWorld();
+  vi.restoreAllMocks();
+});
 
 describe("createGameSession lifecycle", () => {
+  it.each(["difficulty", "config", "initialization"])(
+    "recovers from %s failure and allows retry",
+    async (failure) => {
+      const difficulty = vi
+        .spyOn(difficultyConfig, "loadDifficultyConfig")
+        .mockResolvedValue(JSON.parse(rawDifficultyConfig));
+      const { session } = makeSession();
+      if (failure === "difficulty")
+        difficulty.mockRejectedValueOnce(new Error("offline difficulty"));
+      if (failure === "config") useGameStore.setState({ tileSize: 0 });
+      if (failure === "initialization") {
+        vi.spyOn(
+          useLevelStore.getState(),
+          "initializeLevelState"
+        ).mockImplementationOnce(() => {
+          throw new Error("initialization failed");
+        });
+      }
+      await expect(session.startRun("level_1")).rejects.toThrow();
+      expect(session.isRunStarting).toBe(false);
+      expect(useGameStore.getState().gameStatus).toBe("menu");
+      expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
+      expect(testWorld.queryFirst(IsRun)).toBeUndefined();
+      expect(testWorld.queryFirst(isBase)).toBeUndefined();
+      useGameStore.setState({
+        tileSize: 1,
+        isGameConfigLoaded: true,
+        enemyTypes: { basic: basicEnemy } as Record<EnemyType, EnemyConfig>,
+        enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
+      });
+      await expect(session.startRun("level_1")).resolves.toBe(true);
+      session.dispose();
+    }
+  );
+
+  it.each(["resolve", "reject"])(
+    "ignores a stale difficulty %s after a newer run starts",
+    async (outcome) => {
+      let resolve!: (value: difficultyConfig.DifficultyConfigs) => void;
+      let reject!: (error: Error) => void;
+      const difficulty = vi.spyOn(difficultyConfig, "loadDifficultyConfig");
+      difficulty.mockImplementationOnce(
+        () =>
+          new Promise((yes, no) => {
+            resolve = yes;
+            reject = no;
+          })
+      );
+      difficulty.mockResolvedValue(JSON.parse(rawDifficultyConfig));
+      const { session } = makeSession();
+      const first = session.startRun("level_1");
+      await vi.waitFor(() => expect(difficulty).toHaveBeenCalledTimes(1));
+      await expect(session.startRun("level_2")).resolves.toBe(true);
+      const base = testWorld.queryFirst(isBase);
+      if (outcome === "resolve") resolve(JSON.parse(rawDifficultyConfig));
+      else reject(new Error("old offline failure"));
+      await expect(first).resolves.toBe(false);
+      expect(testWorld.queryFirst(isBase)).toBe(base);
+      expect(useGameStore.getState().gameStatus).toBe("playing");
+      expect(session.isRunStarting).toBe(false);
+      session.dispose();
+    }
+  );
+
   it("starts a fully initialized run through one boundary", async () => {
     const { session } = makeSession();
 
@@ -283,7 +355,11 @@ describe("createGameSession lifecycle", () => {
     session.startWave();
     expect(testWorld.query(waveStartedReceipt)).toHaveLength(1);
 
+    testWorld.spawn(waveClearedPulseReceipt({ clearedAt: 12 }));
+    testWorld.spawn(enemyDiscoveredReceipt({ enemyType: "phantom" }));
     await session.restartRun();
+    expect(testWorld.query(waveClearedPulseReceipt)).toHaveLength(0);
+    expect(testWorld.query(enemyDiscoveredReceipt)).toHaveLength(0);
     expect(testWorld.query(waveStartedReceipt)).toHaveLength(0);
   });
 

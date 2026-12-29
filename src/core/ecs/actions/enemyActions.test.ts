@@ -1,3 +1,5 @@
+import { createWorld } from "koota";
+
 import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
 
 import { enemyActions } from "./enemyActions";
@@ -546,4 +548,27 @@ describe("enemyActions.getRemainingEnemyCount (wave-end clarity)", () => {
     runEnemyDeathSystem(testWorld, 0);
     expect(actions.getRemainingEnemyCount()).toBe(0);
   });
+});
+
+it("isolates same-id enemies, updates and cleanup between worlds", () => {
+  const first = createWorld();
+  const second = createWorld();
+  try {
+    const a = enemyActions(first).spawnEnemy(baseEnemy(1, 100));
+    const b = enemyActions(second).spawnEnemy(baseEnemy(1, 50));
+    expect(a.isAlive()).toBe(true);
+    enemyActions(second).updateEnemy(1, { health: 25 });
+    expect(a.get(EnemyState)?.health).toBe(100);
+    expect(b.get(EnemyState)?.health).toBe(25);
+    const replacement = enemyActions(second).spawnEnemy(baseEnemy(1, 30));
+    expect(b.isAlive()).toBe(false);
+    expect(a.isAlive()).toBe(true);
+    enemyActions(first).clearAllEnemies();
+    expect(replacement.isAlive()).toBe(true);
+    enemyActions(second).clearAllEnemies();
+    expect(second.query(IsEnemy)).toHaveLength(0);
+  } finally {
+    first.destroy();
+    second.destroy();
+  }
 });

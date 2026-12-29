@@ -187,7 +187,7 @@ describe("pathSwapSystem", () => {
     ];
 
     // Past only the first rule; the second (0.4) is not yet reached.
-    let entity = spawnWithSwap(0.38, 0, swaps);
+    const entity = spawnWithSwap(0.38, 0, swaps);
     run(0);
     expect(entity.get(PathSwap)!.telegraphReadyAt).toBeCloseTo(TELEGRAPH);
     run(TELEGRAPH);

@@ -59,6 +59,9 @@ vi.mock("../../entities/effects/PlanetVeins", () => ({
 vi.mock("../../entities/effects/PlanetAtmosphere", () => ({
   PlanetAtmosphere: () => null,
 }));
+vi.mock("../../entities/effects/PlanetClouds", () => ({
+  PlanetClouds: () => null,
+}));
 vi.mock("../../entities/effects/PlanetTitleText", () => ({
   PlanetTitleText: () => null,
 }));

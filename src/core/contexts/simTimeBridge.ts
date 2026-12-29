@@ -14,3 +14,7 @@ export const setSimClock = (clock: SimClock | null): void => {
 
 /** The session's current simulation time (seconds), or 0 before registration. */
 export const getSimTime = (): number => simClock?.now() ?? 0;
+
+/** Whether a session's sim clock is registered (false outside a session,
+ * e.g. the main menu — consumers fall back to their own clock there). */
+export const isSimClockRegistered = (): boolean => simClock !== null;

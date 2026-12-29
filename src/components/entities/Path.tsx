@@ -233,6 +233,10 @@ export const Path: FC<PathProps> = memo(
             .clone()
             .multiplyScalar(0.45)
             .getStyle(),
+          // The analytical cloud-shadow projection's per-board scalars (the
+          // shell writes the drift and the on/off gate into the same shared
+          // uniforms — see `cloudShadow`).
+          planetRadius: radius,
         }),
         gray600: createPathMaterial({
           color: getCssColorValue("scene-gray-600"),
@@ -244,9 +248,10 @@ export const Path: FC<PathProps> = memo(
             .clone()
             .multiplyScalar(0.45)
             .getStyle(),
+          planetRadius: radius,
         }),
       }),
-      []
+      [radius]
     );
 
     // The ~2,000 static scene-graph nodes are baked into two merged meshes —
@@ -380,6 +385,7 @@ export const Path: FC<PathProps> = memo(
           <EndBuilding
             position={endBuildingProps.position}
             quaternion={endBuildingProps.quaternion}
+            planetRadius={radius}
           />
         )}
 

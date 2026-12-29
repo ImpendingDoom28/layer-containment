@@ -58,7 +58,13 @@ const getEditorLandRegolithMaterial = (
   const material = createLandRegolithMaterial(
     LEVEL_EDITOR_TILE_HEIGHT,
     boardSampleOffset,
-    { baseColor: landBaseColor, transparent: true, opacity: 0.45 }
+    {
+      baseColor: landBaseColor,
+      transparent: true,
+      opacity: 0.45,
+      // The editor mounts no cloud shell, so the projection's strength stays
+      // 0 and the surface is untouched — no per-board scalars needed.
+    }
   );
   editorLandMaterialCache.set(key, material);
   return material;

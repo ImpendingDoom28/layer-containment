@@ -19,6 +19,7 @@ import {
   useLevelEditorStore,
 } from "../../core/stores/useLevelEditorStore";
 import { createLandRegolithMaterial } from "../../utils/planetTileMaterial";
+import { getPlanetRadius } from "../../utils/planetSurfaceMapping";
 import { tileToWorldCoordinate } from "../../utils/levelEditor";
 import { freezeSubtree } from "../../utils/freezeSubtree";
 import { getSlabGeometry, getSphereTilePose } from "../../utils/sphereTile";
@@ -58,12 +59,18 @@ const getLandHoverMaterial = (key: "canPlace" | "cannotPlace") => {
 const landRegolithMaterialCache = new Map<string, MeshStandardMaterial>();
 const getSharedLandRegolithMaterial = (
   pathYOffset: number,
-  boardSampleOffset: Vector2
+  boardSampleOffset: Vector2,
+  gridSize: number,
+  tileSize: number
 ): MeshStandardMaterial => {
   const key = `${pathYOffset}|${boardSampleOffset.x}|${boardSampleOffset.y}`;
   const entry = landRegolithMaterialCache.get(key);
   if (entry) return entry;
-  const material = createLandRegolithMaterial(pathYOffset, boardSampleOffset);
+  const material = createLandRegolithMaterial(pathYOffset, boardSampleOffset, {
+    // The analytical cloud-shadow projection's per-board scalars (the shell
+    // writes the drift and the on/off gate into the same shared uniforms).
+    planetRadius: getPlanetRadius(gridSize, tileSize),
+  });
   landRegolithMaterialCache.set(key, material);
   return material;
 };
@@ -173,8 +180,13 @@ export const Tile: FC<TileProps> = memo(
         return getLandHoverMaterial("cannotPlace");
       }
 
-      return getSharedLandRegolithMaterial(pathYOffset, boardSampleOffset);
-    }, [placementHoverKey, pathYOffset, boardSampleOffset]);
+      return getSharedLandRegolithMaterial(
+        pathYOffset,
+        boardSampleOffset,
+        gridSize,
+        tileSize
+      );
+    }, [placementHoverKey, pathYOffset, boardSampleOffset, gridSize, tileSize]);
 
     return (
       <mesh

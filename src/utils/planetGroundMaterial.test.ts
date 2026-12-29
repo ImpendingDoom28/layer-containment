@@ -2,6 +2,10 @@ import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
 import { describe, expect, it } from "vitest";
 
 import { createPlanetGroundMaterial } from "./planetGroundMaterial";
+import {
+  CLOUD_SHADOW_DECL_GLSL,
+  cloudShadowProjection,
+} from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 // three r183 no longer exports the old `Shader` type; onBeforeCompile now
@@ -108,6 +112,41 @@ describe("createPlanetGroundMaterial", () => {
     expect(shader.fragmentShader).toContain(
       "normal = normalize( normal - uReliefStrength * reliefViewGrad - 0.06 * grainViewGrad );"
     );
+  });
+
+  it("projects the analytical cloud shadow along the key-light direction", () => {
+    const mat = createPlanetGroundMaterial({
+      ...sampleParams,
+      planetRadius: 20,
+    });
+    const shader: ShaderStub = {
+      uniforms: { ...minimalShaderForHook.uniforms },
+      vertexShader: minimalShaderForHook.vertexShader,
+      fragmentShader: minimalShaderForHook.fragmentShader,
+    };
+
+    const onBeforeCompile = mat.onBeforeCompile;
+    if (onBeforeCompile == null) {
+      throw new Error("expected onBeforeCompile");
+    }
+    onBeforeCompile(
+      shader as WebGLProgramParametersWithUniforms,
+      {} as WebGLRenderer
+    );
+
+    // The projection's declarations ride the shared module (inlined verbatim),
+    // and the body walks the sphere's object-space position (the planet frame)
+    // along the key-light direction to the cloud shell — no shadow map, no
+    // depth pass. The whole walk is gated by the shared strength uniform.
+    expect(shader.fragmentShader).toContain(CLOUD_SHADOW_DECL_GLSL);
+    expect(shader.fragmentShader).toContain(
+      cloudShadowProjection("vPlanetWorldPos", "vec3( 0.0 )")
+    );
+    expect(shader.fragmentShader).toContain(
+      "if ( uCloudShadowStrength > 0.0 )"
+    );
+    expect(shader.uniforms["uCloudDrift"]).toBeDefined();
+    expect(shader.uniforms["uCloudShadowStrength"]).toBeDefined();
   });
 
   it("carves recessed crack lines (dark mix, roughness lift, normal tilt)", () => {

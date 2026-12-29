@@ -10,6 +10,7 @@ import {
   getBillboardLocalQuaternion,
   getFacingQuaternionOnSphere,
   getGridMaxTileTopWorldY,
+  getKeyLightScale,
   getPlanetRadius,
   getPlanetSphereCenter,
   getPlanetSphereMeshPositionY,
@@ -21,6 +22,28 @@ describe("planetSurfaceMapping", () => {
   it("getPlanetRadius matches max(factor*ground, ground)", () => {
     expect(getPlanetRadius(10, 1)).toBe(10 * GROUND_SIZE_RADIUS_FACTOR);
     expect(getPlanetRadius(1, 1)).toBe(1 * GROUND_SIZE_RADIUS_FACTOR);
+  });
+
+  it("getKeyLightScale keeps the default board's light at its base pose", () => {
+    // 20x20 board: shell top ~11.8, base light y=16 already clears it, so the
+    // scale stays 1 — the light position and shadow far plane match the
+    // pre-clouds values exactly. (Using the shell's sphere radius instead of
+    // its top height would give ~26 here and inflate the shadow bias ~26x.)
+    expect(getKeyLightScale(20, 1, 1.03)).toBe(1);
+    // Small boards never need scaling either.
+    expect(getKeyLightScale(1, 1, 1.03)).toBe(1);
+  });
+
+  it("getKeyLightScale lifts the light above the shell top on large boards", () => {
+    const factor = 1.03;
+    // 64x64 stress board: R = 1280, shell top ~38.2 — the base light (y=16)
+    // would sit inside the shell, so the scale must lift it clear.
+    const scale = getKeyLightScale(64, 1, factor);
+    expect(scale).toBeGreaterThan(1);
+    const radius = getPlanetRadius(64, 1);
+    const shellTopY =
+      getPlanetSphereMeshPositionY(radius) + radius * factor;
+    expect(16 * scale).toBeGreaterThanOrEqual(shellTopY);
   });
 
   it("sphere center Y matches Ground mesh offset", () => {

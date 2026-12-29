@@ -32,6 +32,7 @@ import { registerTowerIdleAnimation } from "./effects/towerIdleRig";
 import { TowerPlacementFX } from "./effects/TowerPlacementFX";
 import { getPlacementDropHeight } from "./effects/towerPlacementRig";
 import { TowerModel } from "./TowerModel";
+import { restoreCloudShadowOnClones } from "../../utils/cloudShadow";
 import { Vector3D } from "../../core/types/utils";
 import { getCssColorValue } from "../ui/lib/cssUtils";
 import { useLevelStatics } from "../../core/hooks/useLevelStatics";
@@ -221,8 +222,11 @@ const TowerContent: FC<TowerContentProps> = memo(
             : null;
         onTurretNode?.(tower.id, node);
         idleCleanupRef.current = registerTowerIdleAnimation(tower, object);
+        // The idle rig cloned the emissive materials (three's `Material.copy`
+        // drops `onBeforeCompile`), so re-attach the cloud shadow on the clones.
+        restoreCloudShadowOnClones(object, getPlanetRadius(gridSize, tileSize));
       },
-      [isPreview, tower, onTurretNode]
+      [isPreview, tower, onTurretNode, gridSize, tileSize]
     );
 
     const sharedBaseGeometry = getBaseGeometry(towerBaseRadius, towerHeight);
@@ -445,6 +449,7 @@ const TowerContent: FC<TowerContentProps> = memo(
             // the cursor, always near the camera); the disabled look keeps the
             // full detail so the discharge FX reads around it.
             lod={!isPreview && !disabled}
+            planetRadius={getPlanetRadius(gridSize, tileSize)}
             fallback={towerBody}
             onModelReady={onModelReady}
           />

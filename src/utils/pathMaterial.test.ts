@@ -2,6 +2,10 @@ import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
 import { describe, expect, it } from "vitest";
 
 import { createPathMaterial } from "./pathMaterial";
+import {
+  CLOUD_SHADOW_DECL_GLSL,
+  cloudShadowProjection,
+} from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 // three r183 no longer exports the old `Shader` type; onBeforeCompile now
@@ -113,5 +117,44 @@ describe("createPathMaterial", () => {
     expect(shader.fragmentShader).toContain(
       "normal = normalize( normal - 0.06 * pathViewGrad );"
     );
+  });
+
+  it("projects the analytical cloud shadow in the path's board frame", () => {
+    const mat = createPathMaterial({
+      ...sampleParams,
+      planetRadius: 20,
+    });
+    const shader: ShaderStub = {
+      uniforms: { ...minimalShaderForHook.uniforms },
+      vertexShader: minimalShaderForHook.vertexShader,
+      fragmentShader: minimalShaderForHook.fragmentShader,
+    };
+
+    const onBeforeCompile = mat.onBeforeCompile;
+    if (onBeforeCompile == null) {
+      throw new Error("expected onBeforeCompile");
+    }
+    onBeforeCompile(
+      shader as WebGLProgramParametersWithUniforms,
+      {} as WebGLRenderer
+    );
+
+    // The projection's declarations ride the shared module (inlined verbatim),
+    // and the body walks the strip's board-frame position (the same varying
+    // the worn-stone field samples) along the key-light direction to the cloud
+    // shell — no shadow map, no depth pass. The whole walk is gated by the
+    // shared strength uniform.
+    expect(shader.fragmentShader).toContain(CLOUD_SHADOW_DECL_GLSL);
+    expect(shader.fragmentShader).toContain(
+      cloudShadowProjection(
+        "vPathWorldPos",
+        "vec3( 0.0, -uPlanetRadius - 0.2, 0.0 )"
+      )
+    );
+    expect(shader.fragmentShader).toContain(
+      "if ( uCloudShadowStrength > 0.0 )"
+    );
+    expect(shader.uniforms["uCloudDrift"]).toBeDefined();
+    expect(shader.uniforms["uCloudShadowStrength"]).toBeDefined();
   });
 });

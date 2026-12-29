@@ -16,6 +16,7 @@ import {
 } from "../../constants/models";
 import type { EnemyType } from "../../core/types/game";
 import { bakeStaticModel } from "../../utils/bakeStaticModel";
+import { applyCloudShadowToObject } from "../../utils/cloudShadow";
 import { ModelLoader } from "./ModelLoader";
 
 // Shared scratch vectors for the one-time recenter math (not per-frame).
@@ -79,18 +80,25 @@ type EnemyModelProps = {
   onModelReady?: (object: Object3D | null) => void;
   /** Optional GLB override; absent = the type's default from `ENEMY_MODELS`. */
   model?: EnemyModelSpec;
+  /** The planet radius for the analytical cloud shadow; absent (or non-positive)
+   * leaves the body unshaded (the editor scene has no cloud shell). */
+  planetRadius?: number;
 };
 
 /** Renders an enemy type's 3D model as the body; loading and Suspense isolation are delegated to `ModelLoader`. `size` is the body radius. */
 export const EnemyModel: FC<EnemyModelProps> = memo(
-  ({ type, size, fallback, onModelReady, model: modelOverride }) => {
+  ({ type, size, fallback, onModelReady, model: modelOverride, planetRadius }) => {
     const model: EnemyModelSpec = modelOverride ?? ENEMY_MODELS[type];
     const prepare = useCallback(
       (source: Object3D) => {
         const group = prepareModel(source, size * 2, ENEMY_MODEL_ROTATION_Y);
+        // Each enemy owns its material clones, so the shared GLTF parse (and the
+        // HUD preview) is never shaded; the spawn/phase effects clone the owned
+        // copies transiently and restore them on settle.
+        applyCloudShadowToObject(group, planetRadius);
         return group;
       },
-      [size]
+      [size, planetRadius]
     );
     return (
       <ModelLoader

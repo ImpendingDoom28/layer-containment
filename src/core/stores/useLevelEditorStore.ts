@@ -1,8 +1,8 @@
-import { ENEMY_TYPES } from "../contentCatalog";
 import { create } from "zustand";
 
 import { getCssColorValue } from "../../components/ui/lib/cssUtils";
 import type { LevelConfigData } from "../configs/levelConfig";
+import { ENEMY_TYPES } from "../contentCatalog";
 import type {
   LevelEditorSelection,
   LevelEditorTool,
@@ -39,8 +39,6 @@ import {
   waypointToTile,
   withRecalculatedBuildingCoordinates,
 } from "../../utils/levelEditor";
-
-const ALL_ENEMY_TYPES = ENEMY_TYPES;
 
 type LevelEditorStoreState = {
   draftLevel: LevelConfigData;
@@ -390,7 +388,7 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
     set((state) => {
       const existingWeights = state.draftLevel.enemyWeights;
       // Only a fresh level (enemyWeights: null) seeds the default weight of 1.
-      const nextWeights = ALL_ENEMY_TYPES.reduce(
+      const nextWeights = ENEMY_TYPES.reduce(
         (acc, type) => {
           acc[type] = existingWeights ? (existingWeights[type] ?? 0) : 1;
           return acc;

@@ -15,6 +15,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { gameConfigSchema } from "../src/core/configs/gameConfig";
+import { getLevelReferenceErrors } from "../src/core/configs/levelReferences";
 import { levelConfigSchema } from "../src/core/configs/levelConfig";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -23,8 +24,12 @@ const LEVELS_DIR = path.join(CONFIGS_DIR, "levels");
 
 let hasErrors = false;
 
-const formatZodError = (error: { issues: { path: (string | number)[]; message: string }[] }) =>
-  error.issues.map((issue) => `  - ${issue.path.join(".")}: ${issue.message}`).join("\n");
+const formatZodError = (error: {
+  issues: { path: (string | number)[]; message: string }[];
+}) =>
+  error.issues
+    .map((issue) => `  - ${issue.path.join(".")}: ${issue.message}`)
+    .join("\n");
 
 // Validate game.json
 console.log("Validating game.json...");
@@ -37,7 +42,11 @@ try {
 } catch (error) {
   console.error("  game.json validation failed:");
   if (error && typeof error === "object" && "issues" in error) {
-    console.error(formatZodError(error as { issues: { path: (string | number)[]; message: string }[] }));
+    console.error(
+      formatZodError(
+        error as { issues: { path: (string | number)[]; message: string }[] }
+      )
+    );
   } else {
     console.error(`  ${(error as Error).message}`);
   }
@@ -57,7 +66,14 @@ try {
 
     const result = levelConfigSchema.safeParse(levelData);
     if (result.success) {
-      console.log(`  ${file} is valid`);
+      const references = getLevelReferenceErrors(result.data);
+      if (references.length) {
+        console.error(`  ${file} validation failed:`);
+        references.forEach((error) => console.error(`  - ${error}`));
+        hasErrors = true;
+      } else {
+        console.log(`  ${file} is valid`);
+      }
     } else {
       console.error(`  ${file} validation failed:`);
       console.error(formatZodError(result.error));

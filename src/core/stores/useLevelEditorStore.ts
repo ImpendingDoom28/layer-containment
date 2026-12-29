@@ -1,3 +1,4 @@
+import { ENEMY_TYPES } from "../contentCatalog";
 import { create } from "zustand";
 
 import { getCssColorValue } from "../../components/ui/lib/cssUtils";
@@ -39,16 +40,7 @@ import {
   withRecalculatedBuildingCoordinates,
 } from "../../utils/levelEditor";
 
-/** Every enemy type the weight panel can hold a value for. */
-const ALL_ENEMY_TYPES: EnemyType[] = [
-  "basic",
-  "fast",
-  "tank",
-  "medic",
-  "splitter",
-  "phantom",
-  "corrupter",
-];
+const ALL_ENEMY_TYPES = ENEMY_TYPES;
 
 type LevelEditorStoreState = {
   draftLevel: LevelConfigData;
@@ -255,11 +247,7 @@ const WATER_VARIANT_ROTATION: Partial<Record<WaterVariant, WaterVariant>> = {
 // Cached per draft object and per tileSize/pathWidth: each edit produces a fresh
 // `draftLevel`, and a drag runs many per-tile checks against the same draft.
 const getDraftBlockage = withCache(
-  (
-    level: LevelConfigData,
-    tileSize: number,
-    pathWidth: number
-  ): TileBlockage =>
+  (level: LevelConfigData, tileSize: number, pathWidth: number): TileBlockage =>
     createTileBlockage({
       gridSize: level.gridSize,
       gridOffset: getLevelGridOffset(level.gridSize, tileSize),
@@ -1180,6 +1168,5 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
 
 /** A tile comparing its own cell re-renders only when the cursor crosses it. */
 export const createEditorTileHoveredSelector =
-  (gridX: number, gridZ: number) =>
-  (state: LevelEditorStore) =>
+  (gridX: number, gridZ: number) => (state: LevelEditorStore) =>
     state.hoveredTile?.gridX === gridX && state.hoveredTile?.gridZ === gridZ;

@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { ENEMY_TYPES, ENEMY_UPGRADE_IDS, TOWER_TYPES } from "../contentCatalog";
 import { PLAYABLE_LEVEL_IDS } from "../../constants/playableLevels";
 import { BUILDING_MODELS } from "../../constants/models";
 import {
@@ -283,28 +284,12 @@ describe("3D asset showcase level", () => {
   it("covers every enemy and tower type once each", () => {
     const enemyTypes = new Set(level.enemies.map((e) => e.type));
     const towerTypes = new Set(level.towers.map((t) => t.type));
-    for (const type of [
-      "basic",
-      "fast",
-      "tank",
-      "medic",
-      "splitter",
-      "phantom",
-      "corrupter",
-    ]) {
+    for (const type of ENEMY_TYPES) {
       expect(enemyTypes.has(type as never), `enemy type ${type} missing`).toBe(
         true
       );
     }
-    for (const type of [
-      "basic",
-      "slow",
-      "brl",
-      "laser",
-      "relay",
-      "chain",
-      "sniper",
-    ]) {
+    for (const type of TOWER_TYPES) {
       expect(towerTypes.has(type as never), `tower type ${type} missing`).toBe(
         true
       );
@@ -318,13 +303,9 @@ describe("3D asset showcase level", () => {
       (e) => e.type === "basic" && e.upgrades.length > 0
     );
     const upgradesShown = new Set(basicWithUpgrades.map((e) => e.upgrades[0]));
-    for (const id of [
-      "armored",
-      "swift",
-      "slowResistance",
-      "regenerating",
-      "missingOut",
-    ]) {
+    for (const id of ENEMY_UPGRADE_IDS.filter(
+      (id) => id !== "reinforcements"
+    )) {
       expect(upgradesShown.has(id as never), `upgrade ${id} missing`).toBe(
         true
       );
@@ -337,13 +318,9 @@ describe("3D asset showcase level", () => {
           e.upgrades.length > 0 &&
           e.upgrades.every((u) => u === (id as never))
       ).length;
-    for (const id of [
-      "armored",
-      "swift",
-      "slowResistance",
-      "regenerating",
-      "missingOut",
-    ]) {
+    for (const id of ENEMY_UPGRADE_IDS.filter(
+      (id) => id !== "reinforcements"
+    )) {
       expect(count(id), `upgrade ${id} should have 3 tiers`).toBe(3);
     }
   });

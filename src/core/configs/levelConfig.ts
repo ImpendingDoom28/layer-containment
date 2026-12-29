@@ -1,6 +1,13 @@
 import { z } from "zod";
 
 import {
+  ENEMY_TYPES,
+  ENEMY_UPGRADE_IDS,
+  PROJECTILE_TYPES,
+  TOWER_TYPES,
+} from "../contentCatalog";
+
+import {
   LEVEL_CONFIG_CACHE_BUST,
   LEVEL_CONFIG_FILE_IDS,
 } from "../../constants/playableLevels";
@@ -24,42 +31,27 @@ import type {
 } from "../types/game";
 import type { QuestConfig } from "../types/quests";
 
-const towerTypeSchema = z.enum([
-  "basic",
-  "slow",
-  "brl",
-  "laser",
-  "relay",
-  "chain",
-  "sniper",
-]);
-const enemyTypeSchema = z.enum([
-  "basic",
-  "fast",
-  "tank",
-  "medic",
-  "splitter",
-  "phantom",
-  "corrupter",
-]);
+const towerTypeSchema = z.enum(TOWER_TYPES);
+const enemyTypeSchema = z.enum(ENEMY_TYPES);
 
-const healPulseConfigSchema = z.object({
+export const healPulseConfigSchema = z.object({
   radius: z.number(),
   intervalSeconds: z.number(),
   healAmount: z.number(),
 });
-const splitConfigSchema = z.object({
+export const splitConfigSchema = z.object({
   minChildren: z.number().int().min(1),
   maxChildren: z.number().int().min(1),
 });
-const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
+export const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
   solidSeconds: z.number().positive(),
   phaseSeconds: z.number().positive(),
   phaseSpeedMultiplier: z.number().positive(),
 });
-const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> = z.object({
-  radius: z.number().positive(),
-});
+export const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> =
+  z.object({
+    radius: z.number().positive(),
+  });
 // Both fields are optional: absent = the shared defaults.
 export const hitFlashConfigSchema: z.ZodType<HitFlashConfig> = z.object({
   markerScale: z.number().positive().optional(),
@@ -71,13 +63,7 @@ export const speedRampConfigSchema: z.ZodType<SpeedRampConfig> = z.object({
   multiplierGrowth: z.number().gt(1),
   maxMultiplier: z.number().gt(1),
 });
-const projectileTypeSchema = z.enum([
-  "aoe",
-  "single",
-  "beam",
-  "chain",
-  "rocket",
-]);
+const projectileTypeSchema = z.enum(PROJECTILE_TYPES);
 // Buildings additionally support `"rubble"`.
 const waterShapeSchema = z.enum(["box", "cylinder"]);
 const buildingShapeSchema = z.enum(["box", "cylinder", "rubble"]);
@@ -276,14 +262,7 @@ const towerSchema = z.object({
   z: z.number(),
 });
 
-const enemyUpgradeIdSchema = z.enum([
-  "armored",
-  "swift",
-  "slowResistance",
-  "regenerating",
-  "reinforcements",
-  "missingOut",
-]);
+const enemyUpgradeIdSchema = z.enum(ENEMY_UPGRADE_IDS);
 
 const enemyUpgradeStackSchema: z.ZodType<EnemyUpgradeStack> = z.object({
   id: enemyUpgradeIdSchema,

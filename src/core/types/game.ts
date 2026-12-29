@@ -1,22 +1,18 @@
+import type {
+  ENEMY_TYPES,
+  ENEMY_UPGRADE_IDS,
+  PROJECTILE_TYPES,
+  TOWER_TARGETING_MODES,
+  TOWER_TYPES,
+} from "../contentCatalog";
+
 import { Seconds } from "./utils";
 
 export type GameStatus =
   "menu" | "playing" | "paused" | "gameMenu" | "gameOver" | "won";
 
-export type TowerType =
-  | "basic"
-  | "slow"
-  | "brl"
-  | "laser"
-  | "relay"
-  | "chain"
-  | "sniper";
-export type TowerTargeting =
-  | "nearest"
-  | "furthest"
-  | "lowest"
-  | "highest"
-  | "focused";
+export type TowerType = (typeof TOWER_TYPES)[number];
+export type TowerTargeting = (typeof TOWER_TARGETING_MODES)[number];
 
 /** `UI_ACTION_DENIED` payload. `elementId` (a `data-hud-animation-id`) names the HUD element that plays the denial shake; `worldPosition` is the rejected flat-field (x, z, 0) point, set only for `blocked_tile` (red "X" ripple) — the unaffordable case denies on the shop row. */
 export type UiActionDeniedData = {
@@ -37,14 +33,7 @@ export type MoneyEarnedData = {
   amount: number;
 };
 
-export type EnemyType =
-  | "basic"
-  | "fast"
-  | "tank"
-  | "medic"
-  | "splitter"
-  | "phantom"
-  | "corrupter";
+export type EnemyType = (typeof ENEMY_TYPES)[number];
 
 export type HealPulseConfig = {
   radius: number;
@@ -80,13 +69,7 @@ export type SpeedRampConfig = {
   maxMultiplier: number;
 };
 
-export type EnemyUpgradeId =
-  | "armored"
-  | "swift"
-  | "slowResistance"
-  | "regenerating"
-  | "reinforcements"
-  | "missingOut";
+export type EnemyUpgradeId = (typeof ENEMY_UPGRADE_IDS)[number];
 
 export type EnemyUpgradeStackTier = 1 | 2 | 3;
 
@@ -127,7 +110,7 @@ export type EnemyUpgradeConfig = {
   indicatorColor: string;
 };
 
-export type ProjectileType = "aoe" | "single" | "beam" | "chain" | "rocket";
+export type ProjectileType = (typeof PROJECTILE_TYPES)[number];
 
 export type PathWaypoint = {
   x: number;

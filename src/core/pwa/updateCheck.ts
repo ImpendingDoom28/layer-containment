@@ -69,7 +69,6 @@ const checkForUpdate = async (
 ): Promise<UpdateCheckResult> =>
   new Promise((resolve) => {
     let settled = false;
-    let onMessage: (event: MessageEvent) => void;
     const settle = (result: UpdateCheckResult) => {
       if (settled) return;
       settled = true;
@@ -78,7 +77,7 @@ const checkForUpdate = async (
       window.removeEventListener("message", onMessage);
       resolve(result);
     };
-    onMessage = onReply(settle);
+    const onMessage = onReply(settle);
 
     // Generous client-side ceiling; the SW enforces its own hard timeout.
     const timer = setTimeout(

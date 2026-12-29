@@ -20,7 +20,7 @@ import { getTowerShopSlots } from "../../core/utils/towerShopSlot";
 import { formatKeyCode, resolveKeybinding } from "../../core/keybindings";
 import {
   KEYBINDING_BY_KEY,
-  type KeybindingKey,
+  TOWER_SELECT_BINDING_KEYS,
 } from "../../core/keybindingsConstants";
 import {
   keybindingsSelector,
@@ -28,15 +28,6 @@ import {
 } from "../../core/stores/useSettingsStore";
 import { TowerModelPreview } from "./TowerModelPreview";
 import { HUDTowerInfoPanel } from "./HUDTowerInfoPanel";
-
-const TOWER_SELECT_BINDING_KEYS: KeybindingKey[] = [
-  "selectTower1",
-  "selectTower2",
-  "selectTower3",
-  "selectTower4",
-  "selectTower5",
-  "selectTower6",
-];
 
 type HUDTowerShopProps = {
   money: number;
@@ -64,9 +55,7 @@ export const HUDTowerShop: FC<HUDTowerShopProps> = ({ money }) => {
   // hotkey never disagree.
   const hotkeySlotByTowerId = useMemo(() => {
     const slots = getTowerShopSlots(towerTypes);
-    return new Map(
-      slots.map((towerId, index) => [towerId, index] as const)
-    );
+    return new Map(slots.map((towerId, index) => [towerId, index] as const));
   }, [towerTypes]);
 
   const onCancelSelection = () => {

@@ -1,4 +1,7 @@
-import type { AnyPlayableLevelId, PlayableLevelId } from "../../constants/playableLevels";
+import type {
+  AnyPlayableLevelId,
+  PlayableLevelId,
+} from "../../constants/playableLevels";
 import {
   loadLevelConfigFile,
   type LevelConfigData,
@@ -41,6 +44,8 @@ import { getLevelIndex, markLevelBeaten } from "../levelProgression";
 import {
   baseDamageReceipt,
   enemyDodgedReceipt,
+  enemyDiscoveredReceipt,
+  waveClearedPulseReceipt,
   enemyKilledReceipt,
   enemyReachedEndReceipt,
   gameOverReceipt,
@@ -63,10 +68,7 @@ import { getLevel } from "../ecs/selectors/level";
 import { projectileActions } from "../ecs/actions/projectileActions";
 import { useGameStore } from "../stores/useGameStore";
 import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
-import {
-  saveDifficultySelector,
-  useSaveStore,
-} from "../stores/useSaveStore";
+import { saveDifficultySelector, useSaveStore } from "../stores/useSaveStore";
 import { useUpgradeGateStore } from "../stores/useUpgradeGateStore";
 import { runSimulationPipeline } from "./simulationPipeline";
 import { createSimClock } from "./simClock";
@@ -101,6 +103,8 @@ export const createGameSession = ({
     // crossed mid-frame would otherwise leave receipts the new run counts as
     // its own.
     for (const receipt of [
+      enemyDiscoveredReceipt,
+      waveClearedPulseReceipt,
       enemyKilledReceipt,
       enemyReachedEndReceipt,
       enemyDodgedReceipt,
@@ -147,7 +151,6 @@ export const createGameSession = ({
 
   const startRun = async (levelId: AnyPlayableLevelId): Promise<boolean> => {
     const generation = ++loadGeneration;
-    const loadStarted = loadLevel(levelId);
 
     // Flip the run state before the load settles: the camera mounts on
     // gameStatus "playing" against the reset level store. Awaiting the load
@@ -156,72 +159,69 @@ export const createGameSession = ({
     isRunStarting = true;
     useGameStore.getState().startNewRun();
 
-    let levelData: LevelConfigData;
     try {
-      levelData = await loadStarted;
+      let levelData: LevelConfigData = await loadLevel(levelId);
+      if (generation !== loadGeneration) return false;
+
+      const { tileSize, enemyTypes, enemyUpgrades } = useGameStore.getState();
+      if (tileSize <= 0 || !enemyTypes || !enemyUpgrades) {
+        throw new Error("Cannot start a run before the game config is loaded.");
+      }
+
+      // The single seam between the raw level config and the run.
+      const difficultyId = saveDifficultySelector(useSaveStore.getState());
+      const difficultyConfigs = await loadDifficultyConfig();
+      if (generation !== loadGeneration) return false;
+      const {
+        levelData: scaledLevelData,
+        enemyTypes: scaledEnemyTypes,
+        enemyUpgrades: scaledEnemyUpgrades,
+        fullRefund,
+      } = applyDifficulty(
+        levelData,
+        enemyTypes,
+        enemyUpgrades,
+        difficultyConfigs[difficultyId]
+      );
+      levelData = scaledLevelData;
+
+      isRunStarting = false;
+      currentLevelId = levelId;
+      statsActions(world).startRunStats();
+      questActions(world).startRunQuests();
+      runActions(world).startRun();
+      // Stamped before the level data loads so the first frame has a balance.
+      runMoneyActions(world).startRunMoney(levelData.startingMoney);
+      useLevelStore
+        .getState()
+        .initializeLevelState(world, levelData, tileSize, {
+          enemyTypes: scaledEnemyTypes,
+          enemyUpgrades: scaledEnemyUpgrades,
+          fullRefund,
+        });
+      // Push counters past the pre-placed ids (1..N in level order), or the
+      // first player-placed tower would reuse a pre-placed id.
+      ensureTowerIdAtLeast(getMaxEntityId(levelData.towers) + 1);
+      ensureEnemyIdAtLeast(getMaxEntityId(levelData.enemies) + 1);
+      ensureProjectileIdAtLeast(getMaxEntityId(levelData.projectiles) + 1);
+      worldBaseActions(world).spawnBase(levelData.startingHealth);
+      const level = getLevel(world);
+      const pathCount = level ? level.pathWaypoints.length : 0;
+      for (let i = 0; i < pathCount; i++) {
+        portalActions(world).spawnPortal(i);
+      }
+      return true;
     } catch (error) {
       if (generation !== loadGeneration) return false;
-      // Fall back to the menu instead of stranding the player.
       isRunStarting = false;
       currentLevelId = null;
+      clearRunState();
       statsActions(world).endRunStats();
+      questActions(world).endRunQuests();
       useGameStore.getState().resetGameState();
       useGameStore.getState().setGameStatus("menu");
       throw error;
     }
-    if (generation !== loadGeneration) {
-      // The session was disposed or superseded; skip run-specific follow-up.
-      return false;
-    }
-
-    const { tileSize, enemyTypes, enemyUpgrades } = useGameStore.getState();
-    if (tileSize <= 0 || !enemyTypes || !enemyUpgrades) {
-      isRunStarting = false;
-      currentLevelId = null;
-      useLevelStore.getState().resetLevelState(world);
-      useGameStore.getState().resetGameState();
-      useGameStore.getState().setGameStatus("menu");
-      throw new Error("Cannot start a run before the game config is loaded.");
-    }
-
-    // The single seam between the raw level config and the run.
-    const difficultyId = saveDifficultySelector(useSaveStore.getState());
-    const difficultyConfigs = await loadDifficultyConfig();
-    if (generation !== loadGeneration) return false;
-    const {
-      levelData: scaledLevelData,
-      enemyTypes: scaledEnemyTypes,
-      enemyUpgrades: scaledEnemyUpgrades,
-      fullRefund,
-    } = applyDifficulty(levelData, enemyTypes, enemyUpgrades, difficultyConfigs[difficultyId]);
-    levelData = scaledLevelData;
-
-    isRunStarting = false;
-    currentLevelId = levelId;
-    statsActions(world).startRunStats();
-    questActions(world).startRunQuests();
-    runActions(world).startRun();
-    // Stamped before the level data loads so the first frame has a balance.
-    runMoneyActions(world).startRunMoney(levelData.startingMoney);
-    useLevelStore
-      .getState()
-      .initializeLevelState(world, levelData, tileSize, {
-        enemyTypes: scaledEnemyTypes,
-        enemyUpgrades: scaledEnemyUpgrades,
-        fullRefund,
-      });
-    // Push counters past the pre-placed ids (1..N in level order), or the
-    // first player-placed tower would reuse a pre-placed id.
-    ensureTowerIdAtLeast(getMaxEntityId(levelData.towers) + 1);
-    ensureEnemyIdAtLeast(getMaxEntityId(levelData.enemies) + 1);
-    ensureProjectileIdAtLeast(getMaxEntityId(levelData.projectiles) + 1);
-    worldBaseActions(world).spawnBase(levelData.startingHealth);
-    const level = getLevel(world);
-    const pathCount = level ? level.pathWaypoints.length : 0;
-    for (let i = 0; i < pathCount; i++) {
-      portalActions(world).spawnPortal(i);
-    }
-    return true;
   };
 
   const restartRun = async (): Promise<boolean> => {

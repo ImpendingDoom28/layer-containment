@@ -50,6 +50,7 @@ export const en = {
     selectTower4: "Select tower 4",
     selectTower5: "Select tower 5",
     selectTower6: "Select tower 6",
+    selectTower7: "Select tower 7",
   },
   menu: {
     play: "Play",
@@ -421,6 +422,11 @@ export const en = {
       description:
         "Fires a slow, branching lightning bolt that crackles toward its target and lights up the enemies around it; it jumps to nearby enemies (-30% damage per hop, up to 3 hops).",
     },
+    sniper: {
+      name: "Sniper",
+      description:
+        "Extreme-range single-target rifle: deletes one enemy every few seconds, but cannot engage anything inside its 4-unit dead zone.",
+    },
   },
   enemies: {
     basic: {
@@ -489,7 +495,11 @@ export const en = {
   testingLevel: {
     title: "3D Asset Showcase",
     description:
-      "Every enemy, tower and projectile, plus buildings, water, the path, the spawn portal and the end building — and every enemy upgrade at all its tiers (armored, swift, slow-resistance, regenerating, missing-out) plus the reinforcements spawn portals — laid out one tile apart so the whole roster is visible at once. Scroll to zoom.",
+      "Every enemy, tower and projectile, plus buildings, water, the path, the spawn portal and the end building — and every enemy upgrade at all its tiers (armored, swift, slow-resistance, regenerating, missing-out) plus the reinforcements spawn portals — laid out one tile apart so the whole roster is visible at once.",
+    controls:
+      "WASD (or the arrow keys) pans across the board, the wheel zooms, and the screen edges pan too — the same rig the game uses. The Layers button flips the scene to the distance-based LOD so the baked mid/low variants can be inspected.",
+    lodOn: "Show full-detail models (LOD off)",
+    lodOff: "Show the distance-based LOD (LOD on)",
     backToMenu: "Back to menu",
   },
   stressLevel: {

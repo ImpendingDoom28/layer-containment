@@ -662,8 +662,12 @@
     },
     "hpGrowthPerAppearance": 1.6,
     "model": {
-      "url": "assets/models/coil_runner.glb?v=2",
-      "node": "Enemy_Coil_Runner_ROOT"
+      "url": "assets/models/coil_runner.glb?v=3",
+      "node": "Enemy_Coil_Runner_ROOT",
+      "lod": {
+        "mid": "assets/models/lod-mid/coil_runner.glb?v=1",
+        "low": "assets/models/lod-low/coil_runner.glb?v=1"
+      }
     },
     "speedRamp": {
       "tilesPerStep": 5,

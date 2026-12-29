@@ -107,7 +107,10 @@ describe("loadGameConfig", () => {
     // Zod strips undeclared keys: `model` must be declared or it's lost.
     const gameConfigSchema = await freshGameConfigSchema();
     const base = JSON.parse(rawConfig.toString());
-    const model = { url: "assets/models/coil_runner.glb?v=1", node: "Enemy_Coil_Runner_ROOT" };
+    const model = {
+      url: "assets/models/coil_runner.glb?v=1",
+      node: "Enemy_Coil_Runner_ROOT",
+    };
     const withModel = {
       ...base,
       enemyTypes: {
@@ -120,5 +123,36 @@ describe("loadGameConfig", () => {
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.data.enemyTypes.basic?.model).toEqual(model);
+  });
+});
+
+describe("game catalog validation", () => {
+  it("accepts the complete shipped catalog", async () => {
+    const schema = await freshGameConfigSchema();
+    expect(schema.safeParse(JSON.parse(rawConfig.toString())).success).toBe(
+      true
+    );
+  });
+
+  it.each([
+    ["towerTypes", "sniper"],
+    ["enemyTypes", "medic"],
+    ["enemyUpgrades", "swift"],
+  ])("rejects a missing %s entry %s", async (field, id) => {
+    const schema = await freshGameConfigSchema();
+    const data = JSON.parse(rawConfig.toString());
+    delete data[field][id];
+    expect(schema.safeParse(data).success).toBe(false);
+  });
+
+  it.each([
+    ["towerTypes", "basic", "laser"],
+    ["enemyTypes", "basic", "fast"],
+    ["enemyUpgrades", "armored", "swift"],
+  ])("rejects an ID that does not match its %s key", async (field, key, id) => {
+    const schema = await freshGameConfigSchema();
+    const data = JSON.parse(rawConfig.toString());
+    data[field][key].id = id;
+    expect(schema.safeParse(data).success).toBe(false);
   });
 });

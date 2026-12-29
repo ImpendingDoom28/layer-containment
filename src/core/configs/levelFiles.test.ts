@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { ENEMY_TYPES, ENEMY_UPGRADE_IDS, TOWER_TYPES } from "../contentCatalog";
 import { PLAYABLE_LEVEL_IDS } from "../../constants/playableLevels";
 import { BUILDING_MODELS } from "../../constants/models";
 import {
@@ -195,12 +196,14 @@ describe("playable level files", () => {
     it(`${id}: canyon tiles use integer grid coordinates`, () => {
       const level = loadLevel(id);
       for (const canyon of level.canyons ?? []) {
-        expect(Number.isInteger(canyon.gridX), `canyon ${canyon.id} gridX`).toBe(
-          true
-        );
-        expect(Number.isInteger(canyon.gridZ), `canyon ${canyon.id} gridZ`).toBe(
-          true
-        );
+        expect(
+          Number.isInteger(canyon.gridX),
+          `canyon ${canyon.id} gridX`
+        ).toBe(true);
+        expect(
+          Number.isInteger(canyon.gridZ),
+          `canyon ${canyon.id} gridZ`
+        ).toBe(true);
       }
     });
   }
@@ -281,20 +284,12 @@ describe("3D asset showcase level", () => {
   it("covers every enemy and tower type once each", () => {
     const enemyTypes = new Set(level.enemies.map((e) => e.type));
     const towerTypes = new Set(level.towers.map((t) => t.type));
-    for (const type of [
-      "basic",
-      "fast",
-      "tank",
-      "medic",
-      "splitter",
-      "phantom",
-      "corrupter",
-    ]) {
+    for (const type of ENEMY_TYPES) {
       expect(enemyTypes.has(type as never), `enemy type ${type} missing`).toBe(
         true
       );
     }
-    for (const type of ["basic", "slow", "brl", "laser", "relay", "chain"]) {
+    for (const type of TOWER_TYPES) {
       expect(towerTypes.has(type as never), `tower type ${type} missing`).toBe(
         true
       );
@@ -308,13 +303,9 @@ describe("3D asset showcase level", () => {
       (e) => e.type === "basic" && e.upgrades.length > 0
     );
     const upgradesShown = new Set(basicWithUpgrades.map((e) => e.upgrades[0]));
-    for (const id of [
-      "armored",
-      "swift",
-      "slowResistance",
-      "regenerating",
-      "missingOut",
-    ]) {
+    for (const id of ENEMY_UPGRADE_IDS.filter(
+      (id) => id !== "reinforcements"
+    )) {
       expect(upgradesShown.has(id as never), `upgrade ${id} missing`).toBe(
         true
       );
@@ -327,20 +318,16 @@ describe("3D asset showcase level", () => {
           e.upgrades.length > 0 &&
           e.upgrades.every((u) => u === (id as never))
       ).length;
-    for (const id of [
-      "armored",
-      "swift",
-      "slowResistance",
-      "regenerating",
-      "missingOut",
-    ]) {
+    for (const id of ENEMY_UPGRADE_IDS.filter(
+      (id) => id !== "reinforcements"
+    )) {
       expect(count(id), `upgrade ${id} should have 3 tiers`).toBe(3);
     }
   });
 
   it("shows the corrupter with its tower-disabling aura next to a tower", () => {
-    // One tile right of the chain tower, so the snapshot shows a disabled tower
-    // inside the field (radius 2.5).
+    // Beside the chain/relay pair, so the snapshot shows disabled towers inside
+    // the field (radius 2.5) while the laser and the sniper stay enabled.
     const corrupter = level.enemies.find((e) => e.type === "corrupter");
     expect(corrupter).toBeTruthy();
     expect(corrupter!.corrupterAura?.radius).toBe(2.5);
@@ -351,6 +338,32 @@ describe("3D asset showcase level", () => {
       corrupter!.z - chainTower!.z
     );
     expect(distance).toBeLessThanOrEqual(corrupter!.corrupterAura!.radius);
+  });
+
+  it("shows the sniper with its baked LOD variants wired up", () => {
+    // The sniper ships pre-baked mid/low GLB variants (the runtime picks them
+    // by distance); the variant URLs must carry a cache-bust version so a
+    // rebake never ships a stale file.
+    const tower = level.towers.find((t) => t.type === "sniper");
+    expect(tower).toBeTruthy();
+    const gameConfig = JSON.parse(
+      readFileSync(
+        path.join(REPO_ROOT, "public", "configs", "game.json"),
+        "utf-8"
+      )
+    ) as {
+      towerTypes: Record<
+        string,
+        { model?: { url?: string; lod?: { mid?: string; low?: string } } }
+      >;
+    };
+    const model = gameConfig.towerTypes["sniper"]?.model;
+    expect(model?.url).toContain("lod-high/tower_sniper.glb");
+    expect(model?.lod?.mid).toContain("lod-mid/tower_sniper.glb");
+    expect(model?.lod?.low).toContain("lod-low/tower_sniper.glb");
+    for (const url of [model?.url, model?.lod?.mid, model?.lod?.low]) {
+      expect(url).toMatch(/\?v=\d+$/);
+    }
   });
 
   it("shows the speed-ramp enemy with its acceleration config", () => {
@@ -374,8 +387,12 @@ describe("3D asset showcase level", () => {
     expect(boss!.id).toBe(24);
     expect(boss!.type).toBe("tank");
     expect(boss!.model).toEqual({
-      url: "assets/models/coil_runner.glb?v=2",
+      url: "assets/models/coil_runner.glb?v=3",
       node: "Enemy_Coil_Runner_ROOT",
+      lod: {
+        mid: "assets/models/lod-mid/coil_runner.glb?v=1",
+        low: "assets/models/lod-low/coil_runner.glb?v=1",
+      },
     });
     expect(boss!.speedRamp).toEqual({
       tilesPerStep: 5,
@@ -393,8 +410,12 @@ describe("3D asset showcase level", () => {
     expect(boss!.type).toBe("tank");
     expect(boss!.size).toBe(1.5);
     expect(boss!.model).toEqual({
-      url: "assets/models/ferryman.glb?v=2",
+      url: "assets/models/ferryman.glb?v=4",
       node: "Enemy_Ferryman_ROOT",
+      lod: {
+        mid: "assets/models/lod-mid/ferryman.glb?v=2",
+        low: "assets/models/lod-low/ferryman.glb?v=2",
+      },
     });
   });
 

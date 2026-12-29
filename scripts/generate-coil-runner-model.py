@@ -45,24 +45,68 @@ def add_face(node, mat, verts, cen):
 def add_tri(node, mat, verts, n):
     PARTS.setdefault(node, {}).setdefault(mat, []).append((verts, norm(n)))
 
-def hexa(node, mat, bot, top):
+def subdivide(parts, cuts):
+    """Split each polygon of `parts` into a `cuts` x `cuts` grid of smaller
+    quads/tris (coplanar, same winding). Decimation collapses thin shells by
+    area, so the source carries enough interior vertices that the collapse
+    lands on the part instead of tearing a hole through it — the same reason
+    the offline bakes weld first (`scripts/blender-lodbake.py`)."""
+    out = []
+    for verts, n in parts:
+        m = len(verts)
+        if m < 3:
+            out.append((verts, n))
+            continue
+        if m == 3:
+            a, b, c = verts
+            p = lambda i, j: [
+                a[k] + (b[k]-a[k])*(i/cuts) + (c[k]-a[k])*(j/cuts)
+                for k in range(3)
+            ]
+            for i in range(cuts):
+                for j in range(cuts - i):
+                    out.append(([p(i, j), p(i+1, j), p(i, j+1)], n))
+                    if i + j < cuts - 1:
+                        out.append(([p(i+1, j), p(i+1, j+1), p(i, j+1)], n))
+        else:
+            q = lambda i, j: [
+                verts[0][k]*(1-(i/cuts))*(1-(j/cuts))
+                + verts[1][k]*(i/cuts)*(1-(j/cuts))
+                + verts[2][k]*(i/cuts)*(j/cuts)
+                + verts[3][k]*(1-(i/cuts))*(j/cuts)
+                for k in range(3)
+            ]
+            for i in range(cuts):
+                for j in range(cuts):
+                    out.append(([q(i, j), q(i+1, j), q(i+1, j+1), q(i, j+1)], n))
+    return out
+
+def hexa(node, mat, bot, top, cuts=1):
     cen = [sum(p[k] for p in bot+top)/8 for k in range(3)]
-    add_face(node, mat, list(reversed(bot)), cen); add_face(node, mat, list(top), cen)
+    faces = [list(reversed(bot)), list(top)]
     for i in range(4):
-        j = (i+1) % 4; add_face(node, mat, [bot[i], bot[j], top[j], top[i]], cen)
+        j = (i+1) % 4
+        faces.append([bot[i], bot[j], top[j], top[i]])
+    for f in faces:
+        n = cross(sub(f[1], f[0]), sub(f[2], f[0]))
+        fc = [sum(v[k] for v in f)/len(f) for k in range(3)]
+        if dot(n, sub(fc, cen)) < 0:
+            f = list(reversed(f)); n = [-c for c in n]
+        for v, nn in subdivide([(f, norm(n))], cuts):
+            PARTS.setdefault(node, {}).setdefault(mat, []).append((v, nn))
     return cen
 
-def box(node, mat, x0, x1, y0, y1, z0, z1):
+def box(node, mat, x0, x1, y0, y1, z0, z1, cuts=1):
     return hexa(node, mat,
         [(x0,y0,z0),(x1,y0,z0),(x1,y0,z1),(x0,y0,z1)],
-        [(x0,y1,z0),(x1,y1,z0),(x1,y1,z1),(x0,y1,z1)])
+        [(x0,y1,z0),(x1,y1,z0),(x1,y1,z1),(x0,y1,z1)], cuts)
 
-def frustumZ(node, mat, x0b, x1b, y0b, y1b, z0, x0t, x1t, y0t, y1t, z1):
+def frustumZ(node, mat, x0b, x1b, y0b, y1b, z0, x0t, x1t, y0t, y1t, z1, cuts=1):
     """A tapered square prism along +Z: base square at z0, tip square at z1,
     centered on x/y."""
     bot = [(x0b,y0b,z0),(x1b,y0b,z0),(x1b,y1b,z0),(x0b,y1b,z0)]
     top = [(x0t,y0t,z1),(x1t,y0t,z1),(x1t,y1t,z1),(x0t,y1t,z1)]
-    return hexa(node, mat, bot, top)
+    return hexa(node, mat, bot, top, cuts)
 
 def ring_prism(node, mat, cx, cy, r_out, r_in, z0, z1, segs):
     """A cylinder (r_in = 0) or hollow ring (annulus, r_in > 0) extruded along
@@ -177,9 +221,10 @@ frustumZ("CHASSIS", "graphite",
     -0.55,          # rear z
     -0.18, 0.18,    # tip half-width at the nose (z1)
     0.14, 0.30,     # tip y range
-    0.45)           # nose z
+    0.45,           # nose z
+    2)              # subdivisions (decimation-safe thin slab)
 # Machined waist flange where the coil saddle meets the chassis.
-box("CHASSIS", "steel", -0.26, 0.26, 0.30, 0.36, -0.30, 0.20)
+box("CHASSIS", "steel", -0.26, 0.26, 0.30, 0.36, -0.30, 0.20, 2)
 
 # ---- COIL : the helical steel spring wound around the energy axle ----
 # The coil is the signature: a helix along +Z, radius 0.26, tube radius 0.055,
@@ -190,8 +235,8 @@ coil_tube("COIL", "steel",
     0.26,           # coil radius
     0.055,          # tube radius
     5.5,            # turns (denser: the arcs sit close together)
-    16,             # segments per turn
-    8)              # tube cross-section segments
+    24,             # segments per turn (denser: the thin tube survives decimation)
+    10)             # tube cross-section segments
 
 # ---- AXLE : the horizontal amber energy axle the coil wraps (the "core") ----
 # A cylinder along +Z through the coil's center, glowing amber. It is the
@@ -201,10 +246,10 @@ ring_prism("AXLE", "energy",
     0.10,           # outer radius
     0.0,            # inner radius (solid)
     -0.50, 0.40,    # z range
-    16)             # segments
+    24)             # segments
 # Axle end caps (small emissive discs at both ends).
-ring_prism("AXLE", "energy", 0.0, 0.52, 0.13, 0.0, -0.54, -0.50, 16)
-ring_prism("AXLE", "energy", 0.0, 0.52, 0.13, 0.0, 0.40, 0.44, 16)
+ring_prism("AXLE", "energy", 0.0, 0.52, 0.13, 0.0, -0.54, -0.50, 24)
+ring_prism("AXLE", "energy", 0.0, 0.52, 0.13, 0.0, 0.40, 0.44, 24)
 
 # ---- NOSE : the tapered prong pointing out the front (the nose, +Z) ----
 # A tapered square prism from the chassis nose out along +Z, narrowing to a
@@ -215,20 +260,21 @@ frustumZ("NOSE", "armor",
     0.45,           # base z (meets the chassis)
     -0.05, 0.05,    # tip half-width
     0.20, 0.26,     # tip y range
-    0.72)           # tip z
+    0.72,           # tip z
+    2)              # subdivisions (decimation-safe thin prong)
 # Emitter tip: a small emissive cap at the very nose.
-box("NOSE", "energy", -0.03, 0.03, 0.21, 0.25, 0.72, 0.78)
+box("NOSE", "energy", -0.03, 0.03, 0.21, 0.25, 0.72, 0.78, 2)
 
 # ---- SKIDS : four steel skids under the chassis (the runner frame) ----
 SKID_H = 0.05; SKID_TOP = 0.10; SKID_LEN = 0.20; SKID_OFF = 0.22
 for off in (SKID_OFF, -SKID_OFF):
-    box("SKIDS", "steel", off-SKID_LEN/2, off+SKID_LEN/2, SKID_TOP-SKID_H, SKID_TOP, -0.40, -0.20)
-    box("SKIDS", "steel", off-SKID_LEN/2, off+SKID_LEN/2, SKID_TOP-SKID_H, SKID_TOP, 0.20, 0.40)
+    box("SKIDS", "steel", off-SKID_LEN/2, off+SKID_LEN/2, SKID_TOP-SKID_H, SKID_TOP, -0.40, -0.20, 2)
+    box("SKIDS", "steel", off-SKID_LEN/2, off+SKID_LEN/2, SKID_TOP-SKID_H, SKID_TOP, 0.20, 0.40, 2)
 
 # ---- EXHAUST : the rear exhaust cap where the SpeedRampFX streaks dock ----
 # A small emissive vent at the rear of the chassis (the streaks trail on the
 # enemy group's -x side, which is the model's rear after the yaw).
-box("EXHAUST", "energy", -0.14, 0.14, 0.16, 0.28, -0.60, -0.55)
+box("EXHAUST", "energy", -0.14, 0.14, 0.16, 0.28, -0.60, -0.55, 2)
 
 MATS = [
     {"name": "graphite", "pbrMetallicRoughness": {"baseColorFactor": [0.035, 0.043, 0.047, 1], "metallicFactor": 0.72, "roughnessFactor": 0.38}},

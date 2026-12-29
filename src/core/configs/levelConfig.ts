@@ -1,6 +1,16 @@
 import { z } from "zod";
 
-import { LEVEL_CONFIG_FILE_IDS } from "../../constants/playableLevels";
+import {
+  ENEMY_TYPES,
+  ENEMY_UPGRADE_IDS,
+  PROJECTILE_TYPES,
+  TOWER_TYPES,
+} from "../contentCatalog";
+
+import {
+  LEVEL_CONFIG_CACHE_BUST,
+  LEVEL_CONFIG_FILE_IDS,
+} from "../../constants/playableLevels";
 import { loadFile } from "../../utils/fileLoader";
 import { MAX_GRID_SIZE, MIN_GRID_SIZE } from "../../utils/gridSizeLimits";
 import type {
@@ -21,41 +31,27 @@ import type {
 } from "../types/game";
 import type { QuestConfig } from "../types/quests";
 
-const towerTypeSchema = z.enum([
-  "basic",
-  "slow",
-  "brl",
-  "laser",
-  "relay",
-  "chain",
-]);
-const enemyTypeSchema = z.enum([
-  "basic",
-  "fast",
-  "tank",
-  "medic",
-  "splitter",
-  "phantom",
-  "corrupter",
-]);
+const towerTypeSchema = z.enum(TOWER_TYPES);
+const enemyTypeSchema = z.enum(ENEMY_TYPES);
 
-const healPulseConfigSchema = z.object({
+export const healPulseConfigSchema = z.object({
   radius: z.number(),
   intervalSeconds: z.number(),
   healAmount: z.number(),
 });
-const splitConfigSchema = z.object({
+export const splitConfigSchema = z.object({
   minChildren: z.number().int().min(1),
   maxChildren: z.number().int().min(1),
 });
-const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
+export const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
   solidSeconds: z.number().positive(),
   phaseSeconds: z.number().positive(),
   phaseSpeedMultiplier: z.number().positive(),
 });
-const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> = z.object({
-  radius: z.number().positive(),
-});
+export const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> =
+  z.object({
+    radius: z.number().positive(),
+  });
 // Both fields are optional: absent = the shared defaults.
 export const hitFlashConfigSchema: z.ZodType<HitFlashConfig> = z.object({
   markerScale: z.number().positive().optional(),
@@ -67,13 +63,7 @@ export const speedRampConfigSchema: z.ZodType<SpeedRampConfig> = z.object({
   multiplierGrowth: z.number().gt(1),
   maxMultiplier: z.number().gt(1),
 });
-const projectileTypeSchema = z.enum([
-  "aoe",
-  "single",
-  "beam",
-  "chain",
-  "rocket",
-]);
+const projectileTypeSchema = z.enum(PROJECTILE_TYPES);
 // Buildings additionally support `"rubble"`.
 const waterShapeSchema = z.enum(["box", "cylinder"]);
 const buildingShapeSchema = z.enum(["box", "cylinder", "rubble"]);
@@ -153,7 +143,20 @@ const waveEnemyGroupSchema = z.object({
   pathIndex: z.number().int().min(0).optional(),
 });
 
-const bossModelSchema = modelSchema;
+// The boss/showcase enemy model override: `{ url, node }` plus the optional
+// pre-baked LOD variants (`EnemyModelSpec.lod`). Exported so `gameConfig`
+// parses `enemyTypes.<type>.model` with the same shape (the plain `modelSchema`
+// would strip the `lod` key on parse).
+export const enemyModelSchema = z.object({
+  url: z.string(),
+  node: z.string(),
+  lod: z
+    .object({
+      mid: z.string(),
+      low: z.string(),
+    })
+    .optional(),
+});
 
 // `everyNthWave` has `.default(4)`: optional on the input side, required on the output.
 const bossConfigSchema: z.ZodType<
@@ -171,7 +174,7 @@ const bossConfigSchema: z.ZodType<
     reward: z.number().positive(),
   }),
   hpGrowthPerAppearance: z.number().positive().optional(),
-  model: bossModelSchema.optional(),
+  model: enemyModelSchema.optional(),
   pathSwap: z
     .array(
       z.object({
@@ -259,14 +262,7 @@ const towerSchema = z.object({
   z: z.number(),
 });
 
-const enemyUpgradeIdSchema = z.enum([
-  "armored",
-  "swift",
-  "slowResistance",
-  "regenerating",
-  "reinforcements",
-  "missingOut",
-]);
+const enemyUpgradeIdSchema = z.enum(ENEMY_UPGRADE_IDS);
 
 const enemyUpgradeStackSchema: z.ZodType<EnemyUpgradeStack> = z.object({
   id: enemyUpgradeIdSchema,
@@ -299,7 +295,7 @@ const enemySchema: z.ZodType<Enemy> = z.object({
   phase: phaseConfigSchema.optional(),
   corrupterAura: corrupterAuraConfigSchema.optional(),
   speedRamp: speedRampConfigSchema.optional(),
-  model: modelSchema.optional(),
+  model: enemyModelSchema.optional(),
 });
 
 const projectileSchema: z.ZodType<Projectile> = z.object({
@@ -372,7 +368,22 @@ export const parseLevelConfigData = (data: unknown) => {
 };
 
 export const loadLevelConfigFile = async (levelName: LevelConfigFiles) => {
-  const data = await loadFile(`/configs/levels/${levelName}`);
+  // The ?v= query is the SW precache key (see public/sw.js) and doubles as a
+  // content cache-buster: bump LEVEL_CONFIG_CACHE_BUST when a level config's
+  // contents change, so returning clients get the fresh file instead of the
+  // old cached copy.
+  let data = await loadFile(
+    `/configs/levels/${levelName}`,
+    `?v=${LEVEL_CONFIG_CACHE_BUST}`
+  );
+  if (!data) {
+    // Worker-upgrade window: the installed (old) worker only precached the
+    // unversioned URL, so an offline ?v= load misses its cache. Retry the
+    // unversioned URL — online it fetches the fresh file (the query is a
+    // cache-buster, not a different file), offline it serves the old copy
+    // the old worker still has.
+    data = await loadFile(`/configs/levels/${levelName}`);
+  }
   if (!data) {
     throw new Error(`Failed to load level configuration file: ${levelName}`);
   }

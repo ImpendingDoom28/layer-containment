@@ -3,7 +3,10 @@ import { useActions, useQueryFirst, useTrait } from "koota/react";
 
 import { useGameSystem } from "../../core/hooks/useGameSystem";
 import { matchesKeybinding, resolveKeybinding } from "../../core/keybindings";
-import { KEYBINDING_BY_KEY } from "../../core/keybindingsConstants";
+import {
+  KEYBINDING_BY_KEY,
+  TOWER_SELECT_BINDING_KEYS,
+} from "../../core/keybindingsConstants";
 import {
   selectedTowerTypeToPlaceSelector,
   setSelectedTowerTypeToPlaceSelector,
@@ -22,15 +25,6 @@ import { getTowerTypeForShopSlot } from "../../core/utils/towerShopSlot";
 import { towerShopRowElementId } from "../../core/utils/towerShopRowElementId";
 import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../../core/types/enums/events";
-
-const TOWER_SELECT_BINDING_KEYS = [
-  "selectTower1",
-  "selectTower2",
-  "selectTower3",
-  "selectTower4",
-  "selectTower5",
-  "selectTower6",
-] as const;
 
 type KeyboardHandlingSystemProps = {
   onGameMenuEscape: () => void;
@@ -95,10 +89,7 @@ export const KeyboardHandlingSystem = ({
         e.preventDefault();
         e.stopPropagation();
         toggleDebug();
-      } else if (
-        gameStatus === "playing" ||
-        gameStatus === "paused"
-      ) {
+      } else if (gameStatus === "playing" || gameStatus === "paused") {
         // Auto-repeat must not toggle or replay the denial feedback.
         if (e.repeat) {
           return;

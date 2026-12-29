@@ -109,7 +109,12 @@ type TowerProps = {
   disabled?: boolean;
 };
 
-export const Tower: FC<TowerProps> = memo(
+type TowerContentProps = Omit<TowerProps, "tower"> & { tower: TowerInstance };
+
+export const Tower = ({ tower, ...props }: TowerProps) =>
+  tower ? <TowerContent tower={tower} {...props} /> : null;
+
+const TowerContent: FC<TowerContentProps> = memo(
   ({
     tower,
     onTowerClick,
@@ -238,8 +243,6 @@ export const Tower: FC<TowerProps> = memo(
         quaternion: getSurfaceQuaternion(normal),
       };
     }, [tower?.x, tower?.z, gridSize, tileSize]);
-
-    if (!tower) return null;
 
     const towerColor =
       isPreview && isInvalidPlacement
@@ -497,4 +500,4 @@ export const Tower: FC<TowerProps> = memo(
   }
 );
 
-Tower.displayName = "Tower";
+TowerContent.displayName = "TowerContent";

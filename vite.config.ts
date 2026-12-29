@@ -8,7 +8,10 @@ import { defineConfig } from "vitest/config";
 
 // Explicit extension: the Vite config loader resolves it (and the upcoming
 // native loader requires it); vite.config.ts is outside the `src` tsconfig.
-import { LEVEL_CONFIG_FILE_IDS } from "./src/constants/playableLevels.ts";
+import {
+  LEVEL_CONFIG_CACHE_BUST,
+  LEVEL_CONFIG_FILE_IDS,
+} from "./src/constants/playableLevels.ts";
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -31,12 +34,23 @@ const injectSwLevelIds: Plugin = {
         "sw.js is missing the __LEVEL_CONFIG_FILE_IDS__ list, so the level precache entries can't be regenerated from the level registry"
       );
     }
+    const bustPattern = /const __LEVEL_CONFIG_CACHE_BUST__ = \d+/;
+    if (!bustPattern.test(source)) {
+      throw new Error(
+        "sw.js is missing the __LEVEL_CONFIG_CACHE_BUST__ constant, so the level config cache-bust query can't be kept in sync with the registry"
+      );
+    }
     const injectedList = `[
 ${LEVEL_CONFIG_FILE_IDS.map((id) => `  "${id}"`).join(",\n")}
 ]`;
     fs.writeFileSync(
       swPath,
-      source.replace(listPattern, `const __LEVEL_CONFIG_FILE_IDS__ = ${injectedList}`)
+      source
+        .replace(listPattern, `const __LEVEL_CONFIG_FILE_IDS__ = ${injectedList}`)
+        .replace(
+          bustPattern,
+          `const __LEVEL_CONFIG_CACHE_BUST__ = ${LEVEL_CONFIG_CACHE_BUST}`
+        )
     );
   },
 };

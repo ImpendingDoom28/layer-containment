@@ -1,4 +1,4 @@
-import { Suspense, useCallback } from "react";
+import { Suspense, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { HUDLoading } from "../hud/HUDLoading";
@@ -7,7 +7,7 @@ import { TestingLevelScene } from "../scenes/testingLevel/TestingLevelScene";
 import { PostFX } from "../scenes/shared/PostFX";
 import { useGameSystem } from "../../core/hooks/useGameSystem";
 import { useLoadingTransition } from "../../core/hooks/useLoadingTransition";
-import { LodProvider } from "../../core/contexts/LodContext";
+import { LodProvider, type LodMode } from "../../core/contexts/LodContext";
 import { SimulationClockProvider } from "../../core/contexts/SimulationClockContext";
 import { WaterClockProvider } from "../../core/contexts/WaterClockContext";
 import { PageWrapper } from "./PageWrapper";
@@ -20,6 +20,11 @@ type TestingLevelPageProps = {
 export const TestingLevelPage = ({ onBackToMenu }: TestingLevelPageProps) => {
   const { t } = useTranslation();
   const { isGameConfigLoaded } = useGameSystem();
+
+  // The showcase inspects the full-detail models by default; the toggle flips
+  // the scene to the distance-based LOD so the baked mid/low variants (and the
+  // runtime-decimated fallback) can be checked the way the game renders them.
+  const [lodMode, setLodMode] = useState<LodMode>("none");
 
   // Loading stays mounted while its text slides out; only the finished
   // animation (or the reduced-motion path) unmounts it.
@@ -46,9 +51,7 @@ export const TestingLevelPage = ({ onBackToMenu }: TestingLevelPageProps) => {
       <AppCanvas testId="testing-level-canvas">
         <SimulationClockProvider>
           <WaterClockProvider>
-            {/* The showcase is an asset-inspection tool: keep the full-detail
-                models at any distance instead of the distance-based LOD. */}
-            <LodProvider mode="none">
+            <LodProvider mode={lodMode}>
               <Suspense fallback={null}>
                 {isGameConfigLoaded ? <TestingLevelScene /> : null}
               </Suspense>
@@ -60,7 +63,13 @@ export const TestingLevelPage = ({ onBackToMenu }: TestingLevelPageProps) => {
       </AppCanvas>
 
       {isGameConfigLoaded ? (
-        <HUDTestingLevel onBackToGame={onNavigateBack} />
+        <HUDTestingLevel
+          onBackToGame={onNavigateBack}
+          lodMode={lodMode}
+          onToggleLod={() =>
+            setLodMode((mode) => (mode === "none" ? "lod" : "none"))
+          }
+        />
       ) : null}
     </PageWrapper>
   );

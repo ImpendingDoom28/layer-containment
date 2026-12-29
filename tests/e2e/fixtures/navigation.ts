@@ -64,21 +64,6 @@ export const onOpenGame = async (
   }
 };
 
-// Clears the intro flag so the first-run modal is guaranteed to appear.
-export const onOpenGameOnFirstRun = async (page: Page) => {
-  await page.addInitScript((key) => {
-    localStorage.removeItem(key);
-  }, CONTROLS_INTRO_SEEN_KEY);
-  await onOpenMainMenu(page);
-  await page.getByRole("button", { name: "Play" }).click();
-  await expect(page.getByTestId("profile-screen")).toBeVisible();
-  await page.getByTestId("profile-slot-0").click();
-  await expect(page.getByTestId("profile-create-form")).toBeVisible();
-  await page.getByTestId("profile-create-continue").click();
-  await expect(page.getByRole("heading", { name: "Deploy" })).toBeVisible();
-  await page.getByTestId("level-picker-level_1").click();
-};
-
 export const onOpenEditor = async (page: Page) => {
   await page.goto("/editor");
 

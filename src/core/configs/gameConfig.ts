@@ -1,88 +1,36 @@
 import { z } from "zod";
 
+import {
+  ENEMY_TYPES,
+  ENEMY_UPGRADE_IDS,
+  PROJECTILE_TYPES,
+  TOWER_TYPES,
+  TOWER_TARGETING_MODES,
+} from "../contentCatalog";
+
 import type {
   TowerConfig,
   EnemyConfig,
   EnemyUpgradeConfig,
-  CorrupterAuraConfig,
-  PhaseConfig,
-  SplitConfig,
 } from "../types/game";
 import { loadFile } from "../../utils/fileLoader";
 import {
   speedRampConfigSchema,
-  modelSchema,
+  enemyModelSchema,
   hitFlashConfigSchema,
+  healPulseConfigSchema,
+  splitConfigSchema,
+  phaseConfigSchema,
+  corrupterAuraConfigSchema,
 } from "./levelConfig";
 
-const towerTargetingSchema = z.enum([
-  "nearest",
-  "furthest",
-  "lowest",
-  "highest",
-  "focused",
-]);
-const projectileTypeSchema = z.enum([
-  "aoe",
-  "single",
-  "beam",
-  "chain",
-  "rocket",
-]);
-const towerTypeSchema = z.enum([
-  "basic",
-  "slow",
-  "brl",
-  "laser",
-  "relay",
-  "chain",
-]);
-const enemyTypeSchema = z.enum([
-  "basic",
-  "fast",
-  "tank",
-  "medic",
-  "splitter",
-  "phantom",
-  "corrupter",
-]);
+const towerTargetingSchema = z.enum(TOWER_TARGETING_MODES);
+const projectileTypeSchema = z.enum(PROJECTILE_TYPES);
+const towerTypeSchema = z.enum(TOWER_TYPES);
+const enemyTypeSchema = z.enum(ENEMY_TYPES);
 
-const healPulseConfigSchema = z.object({
-  radius: z.number(),
-  intervalSeconds: z.number(),
-  healAmount: z.number(),
-});
-const splitConfigSchema: z.ZodType<SplitConfig> = z.object({
-  minChildren: z.number().int().min(1),
-  maxChildren: z.number().int().min(1),
-});
-const phaseConfigSchema: z.ZodType<PhaseConfig> = z.object({
-  solidSeconds: z.number().positive(),
-  phaseSeconds: z.number().positive(),
-  phaseSpeedMultiplier: z.number().positive(),
-});
-const corrupterAuraConfigSchema: z.ZodType<CorrupterAuraConfig> = z.object({
-  radius: z.number().positive(),
-});
-const enemyUpgradeIdSchema = z.enum([
-  "armored",
-  "swift",
-  "slowResistance",
-  "regenerating",
-  "reinforcements",
-  "missingOut",
-]);
+const enemyUpgradeIdSchema = z.enum(ENEMY_UPGRADE_IDS);
 
-const towerModelSchema = z.object({
-  url: z.string(),
-  node: z.string(),
-  lod: z
-    .object({
-      mid: z.string(),
-      low: z.string(),
-    })
-    .optional(),
-});
 const muzzlePointSchema = z.object({
   x: z.number(),
   y: z.number(),
@@ -112,7 +60,7 @@ const towerConfigSchema: z.ZodType<TowerConfig> = z.object({
   projectileSpeed: z.number(),
   color: z.string(),
   description: z.string(),
-  model: towerModelSchema,
+  model: enemyModelSchema,
   muzzle: towerMuzzleSchema,
   idleNode: z.string().optional(),
   topShape: z.enum(["cone", "sphere", "cylinder", "flat", "coil"]).optional(),
@@ -143,8 +91,9 @@ const enemyConfigSchema: z.ZodType<EnemyConfig> = z.object({
   // parse would otherwise strip the undeclared key).
   speedRamp: speedRampConfigSchema.optional(),
   // Kept so a parsed `enemyTypes` entry preserves an optional body-model
-  // override (Zod's default parse would otherwise strip it).
-  model: modelSchema.optional(),
+  // override — including its pre-baked LOD variants (Zod's default parse
+  // would otherwise strip the `lod` key).
+  model: enemyModelSchema.optional(),
   // Kept so a parsed `enemyTypes` entry preserves the optional hit-flash
   // tuning (Zod's default parse would otherwise strip it).
   hitFlash: hitFlashConfigSchema.optional(),
@@ -174,18 +123,45 @@ const enemyUpgradeConfigSchema: z.ZodType<EnemyUpgradeConfig> = z.object({
   indicatorColor: z.string(),
 });
 
-export const gameConfigSchema = z.object({
-  tileSize: z.number(),
-  towerSellPriceMultiplier: z.number(),
-  towerTypes: z.record(towerTypeSchema, towerConfigSchema),
-  enemyTypes: z.record(enemyTypeSchema, enemyConfigSchema),
-  enemyUpgrades: z.record(enemyUpgradeIdSchema, enemyUpgradeConfigSchema),
-  pathWidth: z.number(),
-  pathYOffset: z.number(),
-  towerHeight: z.number(),
-  towerBaseRadius: z.number(),
-  projectileSize: z.number(),
-});
+export const gameConfigSchema = z
+  .object({
+    tileSize: z.number(),
+    towerSellPriceMultiplier: z.number(),
+    towerTypes: z.record(towerTypeSchema, towerConfigSchema),
+    enemyTypes: z.record(enemyTypeSchema, enemyConfigSchema),
+    enemyUpgrades: z.record(enemyUpgradeIdSchema, enemyUpgradeConfigSchema),
+    pathWidth: z.number(),
+    pathYOffset: z.number(),
+    towerHeight: z.number(),
+    towerBaseRadius: z.number(),
+    projectileSize: z.number(),
+  })
+  .superRefine((config, ctx) => {
+    for (const [field, ids] of [
+      ["towerTypes", TOWER_TYPES],
+      ["enemyTypes", ENEMY_TYPES],
+      ["enemyUpgrades", ENEMY_UPGRADE_IDS],
+    ] as const) {
+      const entries = config[field] as Record<
+        string,
+        { id: string } | undefined
+      >;
+      for (const id of ids) {
+        if (!entries[id])
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field, id],
+            message: "Required entry is missing",
+          });
+        else if (entries[id].id !== id)
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field, id, "id"],
+            message: `ID must match key ${id}`,
+          });
+      }
+    }
+  });
 
 export type GameConfigData = z.infer<typeof gameConfigSchema>;
 

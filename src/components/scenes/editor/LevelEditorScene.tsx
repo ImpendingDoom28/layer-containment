@@ -1,3 +1,4 @@
+import { SceneEnvironment } from "../shared/SceneEnvironment";
 import { useCallback, useEffect, useMemo } from "react";
 
 import type { ThreeEvent } from "@react-three/fiber";
@@ -15,8 +16,6 @@ import {
   getCanyonWorldBBox,
   getBridgeTiles,
 } from "../../../utils/canyonBridges";
-import { Light } from "../shared/Light";
-import { Skybox } from "../shared/Skybox";
 import { Ground } from "../shared/Ground";
 import { BoardPickSurface } from "../shared/BoardPickSurface";
 import {
@@ -70,7 +69,9 @@ export const LevelEditorScene = () => {
   const selectedPathIndex = useLevelEditorStore(
     (state) => state.selectedPathIndex
   );
-  const handleTileAction = useLevelEditorStore((state) => state.handleTileAction);
+  const handleTileAction = useLevelEditorStore(
+    (state) => state.handleTileAction
+  );
   const setHoveredTile = useLevelEditorStore((state) => state.setHoveredTile);
   const selectBuilding = useLevelEditorStore((state) => state.selectBuilding);
   const selectWaypoint = useLevelEditorStore((state) => state.selectWaypoint);
@@ -143,11 +144,7 @@ export const LevelEditorScene = () => {
     () =>
       draftLevel.canyons.length === 0
         ? null
-        : getCanyonWorldBBox(
-            draftLevel.canyons,
-            draftLevel.gridSize,
-            tileSize
-          ),
+        : getCanyonWorldBBox(draftLevel.canyons, draftLevel.gridSize, tileSize),
     [draftLevel.canyons, draftLevel.gridSize, tileSize]
   );
 
@@ -233,14 +230,16 @@ export const LevelEditorScene = () => {
 
   return (
     <>
-      <Skybox />
-      <Light />
+      <SceneEnvironment />
       <LevelEditorCamera gridSize={draftLevel.gridSize} tileSize={tileSize} />
 
       {/* The board sits on the planet sphere like the game: the ground sphere
           is cut at the basin and the carved bowl fills the hole. */}
       <Ground gridSize={draftLevel.gridSize} canyons={draftLevel.canyons} />
-      <CanyonBasin canyons={draftLevel.canyons} gridSize={draftLevel.gridSize} />
+      <CanyonBasin
+        canyons={draftLevel.canyons}
+        gridSize={draftLevel.gridSize}
+      />
       <CanyonBoulders
         canyons={draftLevel.canyons}
         gridSize={draftLevel.gridSize}
@@ -369,10 +368,9 @@ export const LevelEditorScene = () => {
                   waypoint.z,
                   radius
                 );
-                const position = surfacePoint.clone().addScaledVector(
-                  normal,
-                  0.18
-                );
+                const position = surfacePoint
+                  .clone()
+                  .addScaledVector(normal, 0.18);
 
                 return (
                   <mesh

@@ -1,3 +1,4 @@
+import { SceneEnvironment, PlanetSurface } from "../shared/SceneEnvironment";
 import { FC, useEffect } from "react";
 import { useQuery, useWorld } from "koota/react";
 
@@ -12,13 +13,7 @@ import { Tower } from "../../entities/Tower";
 import { Enemy } from "../../entities/Enemy";
 import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
 import { StaticProjectiles } from "../../entities/StaticProjectiles";
-import { PlanetVeins } from "../../entities/effects/PlanetVeins";
-import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
-import { PlanetClouds } from "../../entities/effects/PlanetClouds";
 import { TestingLevelCamera } from "./TestingLevelCamera";
-import { Ground } from "../shared/Ground";
-import { Skybox } from "../shared/Skybox";
-import { Light } from "../shared/Light";
 import {
   isLevelConfigLoadedSelector,
   useLevelStore,
@@ -39,7 +34,10 @@ const noopPlaceTower = () => undefined;
 
 // One portal per tier (1-3), right of the projectile row: the level's own `Path`
 // portal always renders at tier 0.
-const REINFORCEMENT_PORTALS: { tier: number; position: [number, number, number] }[] = [
+const REINFORCEMENT_PORTALS: {
+  tier: number;
+  position: [number, number, number];
+}[] = [
   { tier: 1, position: [3.5, 0.5, 5.5] },
   { tier: 2, position: [5.5, 0.5, 5.5] },
   { tier: 3, position: [7.5, 0.5, 5.5] },
@@ -52,14 +50,8 @@ const REINFORCEMENT_PORTALS: { tier: number; position: [number, number, number] 
  */
 export const TestingLevelScene: FC = () => {
   // Level statics come from the world's `IsLevel` entity.
-  const {
-    buildings,
-    waters,
-    canyons,
-    pathWaypoints,
-    gridSize,
-    gridOffset,
-  } = useLevelStatics();
+  const { buildings, waters, canyons, pathWaypoints, gridSize, gridOffset } =
+    useLevelStatics();
   const towers = useTowerSnapshots();
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
@@ -88,22 +80,15 @@ export const TestingLevelScene: FC = () => {
     <>
       <LevelSystem levelName="level_testing" />
 
-      <Skybox />
-      <Light />
-      <Ground waters={waters} />
-      {/* The atmosphere shell: the showcase orbits the planet, so it gets the
-          same horizon haze the game and menu scenes carry. */}
-      <PlanetAtmosphere />
-      {/* The cloud layer + its shadows on the board (see PlanetClouds). */}
-      <PlanetClouds />
-      {/* A visual effect (not a 3D asset), shown here; the live clock lets the
-          veins crawl in place. */}
-      <PlanetVeins />
+      <SceneEnvironment />
+      <PlanetSurface waters={waters} />
       <WaterBasin />
 
       <TestingLevelCamera />
 
-      <Grid placeTower={noopPlaceTower} occupancy={occupancy}
+      <Grid
+        placeTower={noopPlaceTower}
+        occupancy={occupancy}
         canyonBBox={null}
       />
 
@@ -138,7 +123,11 @@ export const TestingLevelScene: FC = () => {
 
       {/* Reinforcements upgrade shown as spawn portals, tiers 1-3. */}
       {REINFORCEMENT_PORTALS.map(({ tier, position }) => (
-        <Portal key={`reinforcement-${tier}`} position={position} reinforcementsTier={tier} />
+        <Portal
+          key={`reinforcement-${tier}`}
+          position={position}
+          reinforcementsTier={tier}
+        />
       ))}
     </>
   );

@@ -1,3 +1,4 @@
+import { SceneEnvironment, PlanetSurface } from "../shared/SceneEnvironment";
 import { useMemo } from "react";
 import { AudioListenerSync } from "@webgamedevkit/audio-engine/r3f";
 
@@ -17,9 +18,6 @@ import { EntitiesSystem } from "../../systems/EntitiesSystem";
 import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { FocusDim } from "../../entities/effects/FocusDim";
-import { PlanetVeins } from "../../entities/effects/PlanetVeins";
-import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
-import { PlanetClouds } from "../../entities/effects/PlanetClouds";
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import {
   pathWidthSelector,
@@ -33,9 +31,6 @@ import {
   getCanyonWorldBBox,
   getBridgeTiles,
 } from "../../../utils/canyonBridges";
-import { Ground } from "../shared/Ground";
-import { Light } from "../shared/Light";
-import { Skybox } from "../shared/Skybox";
 
 type GameSceneProps = {
   placeTower: (gridX: number, gridZ: number, towerType: TowerType) => void;
@@ -89,19 +84,8 @@ export const GameScene: React.FC<GameSceneProps> = ({
 
   return (
     <>
-      <Skybox />
-      <Light />
-      <Ground waters={waters} />
-      {/* Purely view-side; mounted here and in the menu + showcase. */}
-      <PlanetVeins />
-      {/* The atmosphere shell: the scene's green horizon aura, attached to the
-          planet instead of the camera — clear air in front, haze toward the
-          horizon (see PlanetAtmosphere). */}
-      <PlanetAtmosphere />
-      {/* The cloud layer: a drifting noise shell just above the surface whose
-          depth pass drops the clouds' shadows onto the board (see
-          PlanetClouds). */}
-      <PlanetClouds />
+      <SceneEnvironment />
+      <PlanetSurface waters={waters} />
       <CanyonBasin />
       {/* The ground sphere is cut at each pool's cap and the bowl fills the hole. */}
       <WaterBasin />
@@ -118,7 +102,11 @@ export const GameScene: React.FC<GameSceneProps> = ({
         <Path key={index} pathIndex={index} />
       ))}
 
-      <Grid placeTower={placeTower} occupancy={occupancy} canyonBBox={canyonBBox} />
+      <Grid
+        placeTower={placeTower}
+        occupancy={occupancy}
+        canyonBBox={canyonBBox}
+      />
 
       <CanyonBoulders
         canyons={canyons}

@@ -2,6 +2,7 @@ import { createActions } from "koota";
 
 import { IsRun, RunStatus, UpgradeStack } from "../traits/gameRun";
 import { WaveCounter } from "../traits/runProgress";
+// eslint-disable-next-line no-restricted-syntax -- Preserves the status mirror during async startup before there is a run entity.
 import { useGameStore } from "../../stores/useGameStore";
 import type { GameStatus } from "../../types/game";
 

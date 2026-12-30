@@ -2,6 +2,7 @@ import type { World } from "koota";
 
 import { GameEvent } from "../../types/enums/events";
 import { gameEvents } from "../../../utils/eventEmitter";
+// eslint-disable-next-line no-restricted-syntax -- Folds discovery receipts into the persistent profile at the event boundary.
 import { useSaveStore } from "../../stores/useSaveStore";
 import {
   baseDamageReceipt,

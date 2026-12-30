@@ -12,6 +12,8 @@ import type { SimulationFrame } from "./types";
 export type SimClock = {
   /** Current simulation time (seconds), frozen while stopped. */
   now: () => number;
+  /** Pause-aware scene time, never accelerated by the test runner. */
+  viewTime: (rawNow: number) => number;
   /** Current dilation (1 running, easing to 0 while stopped, `SLOW_MO_RATE` during a beat). */
   timeScale: () => number;
   /** True while the world is stopped (pause, game over, tab hidden). */
@@ -34,6 +36,7 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
   if (options?.frozen) {
     return {
       now: () => 0,
+      viewTime: () => 0,
       timeScale: () => 0,
       isStopped: () => true,
       tick: (_delta, _rawNow, onStep) =>
@@ -61,7 +64,8 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
   const applyReducedMotion = (): void => {
     engine.setReducedMotion(
       typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ===
+          true
     );
   };
 
@@ -101,7 +105,8 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
     const pauseWhenTabHidden = useSettingsStore.getState().pauseWhenTabHidden;
     // Clamped for a hidden-tab resume (a hidden gap must not lunge motion
     // forward), dilated to 0 while stopped.
-    const frameDelta = clampFrameDelta(delta, pauseWhenTabHidden) * engine.timeScale();
+    const frameDelta =
+      clampFrameDelta(delta, pauseWhenTabHidden) * engine.timeScale();
 
     if (SIM_SPEED <= 1) {
       // Production: single tick on the scene's raw clock.
@@ -132,9 +137,9 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
   return {
     // Under fast-forward this is the accelerated accumulator, so a DOM reader
     // (the boss bar's countdown) matches the simulated time.
-    now: () =>
-      SIM_SPEED > 1 ? simTime : engine.getEffectiveTime(lastRawNow),
-    timeScale: () => engine.timeScale(),
+    now: () => (SIM_SPEED > 1 ? simTime : engine.getEffectiveTime(lastRawNow)),
+    viewTime: engine.getEffectiveTime,
+    timeScale: engine.timeScale,
     isStopped: () => engine.isStopped(),
     tick,
     dispose: stop,

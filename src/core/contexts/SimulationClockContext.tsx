@@ -5,6 +5,7 @@ import {
   type GetSimulationTime,
   type GetTimeScale,
 } from "../hooks/usePauseClock";
+import type { SimClock } from "../session/simClock";
 import { getShouldStopMovement } from "../getShouldStopMovement";
 import {
   gameStatusSelector,
@@ -42,9 +43,34 @@ export const useSimulationClock = (): SimulationClockValue => {
  * The callbacks are stable, so the value only changes identity when
  * `shouldStopMovement` toggles: consumers re-render on pause/resume, never per frame.
  */
-export const SimulationClockProvider: FC<{ children: ReactNode }> = ({
-  children,
-}) => {
+type Props = { children: ReactNode; clock?: SimClock };
+export const SimulationClockProvider: FC<Props> = ({ clock, children }) =>
+  clock ? (
+    <ClockValue
+      getSimulationTime={clock.viewTime}
+      getTimeScale={clock.timeScale}
+    >
+      {children}
+    </ClockValue>
+  ) : (
+    <StandaloneClock>{children}</StandaloneClock>
+  );
+
+const StandaloneClock: FC<Props> = ({ children }) => {
+  const [getSimulationTime, getTimeScale] = usePauseClock();
+  return (
+    <ClockValue
+      getSimulationTime={getSimulationTime}
+      getTimeScale={getTimeScale}
+    >
+      {children}
+    </ClockValue>
+  );
+};
+
+const ClockValue: FC<
+  Props & Pick<SimulationClockValue, "getSimulationTime" | "getTimeScale">
+> = ({ getSimulationTime, getTimeScale, children }) => {
   const gameStatus = useGameStore(gameStatusSelector);
   const isPageVisible = useGameStore(isPageVisibleSelector);
   const pauseWhenTabHidden = useSettingsStore(pauseWhenTabHiddenSelector);
@@ -58,8 +84,6 @@ export const SimulationClockProvider: FC<{ children: ReactNode }> = ({
     isPageVisible,
     pauseWhenTabHidden
   );
-
-  const [getSimulationTime, getTimeScale] = usePauseClock(shouldStopMovement);
 
   const value = useMemo(
     (): SimulationClockValue => ({

@@ -152,7 +152,13 @@ export const StressLevelScene = () => {
   const world = useWorld();
   const session = useMemo(() => createGameSession({ world }), [world]);
   // Leaving the scene tears down the whole run and invalidates in-flight starts.
-  useEffect(() => session.endRun, [session]);
+  useEffect(
+    () => () => {
+      session.endRun();
+      session.dispose();
+    },
+    [session]
+  );
 
   const { spawnBase } = useActions(worldBaseActions);
 
@@ -251,7 +257,7 @@ export const StressLevelScene = () => {
               // Without WaterClockProvider the water clock falls back to a
               // frozen uniform and the 500 water bodies are static.
               <WaterClockProvider>
-                <SimulationClockProvider>
+                <SimulationClockProvider clock={session.clock}>
                   <GameSessionSystem session={session}>
                     <GameScene
                       placeTower={onPlaceTowerNoop}

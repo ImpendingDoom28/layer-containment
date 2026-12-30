@@ -30,6 +30,7 @@ import {
 // session, and `getSimTime` reads 0 — the same as the menu pose).
 const createStubSimClock = (time: () => number): SimClock => ({
   now: time,
+  viewTime: time,
   timeScale: () => 1,
   isStopped: () => false,
   tick: () => undefined,

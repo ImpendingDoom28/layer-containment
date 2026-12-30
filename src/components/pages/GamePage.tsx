@@ -210,9 +210,7 @@ export const GamePage: FC<GamePageProps> = ({
   // The title screen (logo + "press any key") shows until the player
   // dismisses it and the intro camera flight lands; only then does the main
   // menu HUD appear.
-  const introFinished = useMainMenuIntroStore(
-    (state) => state.introFinished
-  );
+  const introFinished = useMainMenuIntroStore((state) => state.introFinished);
   // A returning player (e.g. back from the level editor) has already seen the
   // intro, so the title screen must not re-mount for them.
   const [isIntroMounted, setIsIntroMounted] = useState(
@@ -311,7 +309,7 @@ export const GamePage: FC<GamePageProps> = ({
           />
         )}
 
-        <SimulationClockProvider>
+        <SimulationClockProvider clock={session.clock}>
           <WaterClockProvider>
             <GameSessionSystem session={session}>
               <Suspense fallback={<HUDLoading message={loadingMessage} />}>

@@ -8,6 +8,7 @@ import {
   SimulationClockProvider,
   useSimulationClock,
 } from "../contexts/SimulationClockContext";
+import { createSimClock } from "../session/simClock";
 import { useGameStore } from "../stores/useGameStore";
 import { useSettingsStore } from "../stores/useSettingsStore";
 import { gameEvents } from "../../utils/eventEmitter";
@@ -91,11 +92,7 @@ describe("usePauseClock slow-mo beat", () => {
       // The banked loss is the beat's lost time: SLOW_MO_BEAT_SECONDS × (1 − rate).
       const beatEnd = 0.05 + SLOW_MO_BEAT_SECONDS;
       const wall = beatEnd + 0.2;
-      for (
-        let t = 0.3;
-        t <= wall;
-        t = Math.round((t + 0.05) * 100) / 100
-      ) {
+      for (let t = 0.3; t <= wall; t = Math.round((t + 0.05) * 100) / 100) {
         await step(t);
       }
       expect(holder.timeScale!()).toBe(1);
@@ -165,4 +162,28 @@ describe("usePauseClock slow-mo beat", () => {
       });
     }
   });
+});
+
+it("reads the session view directly without a second frame advance", async () => {
+  const clock = createSimClock();
+  const renderer = await ReactThreeTestRenderer.create(
+    <SimulationClockProvider clock={clock}>
+      <ClockProbe />
+    </SimulationClockProvider>
+  );
+  try {
+    expect(holder.simTime).toBe(clock.viewTime);
+    expect(holder.timeScale).toBe(clock.timeScale);
+    useGameStore.getState().setGameStatus("playing");
+    clock.tick(STEP, 1, () => {});
+    gameEvents.emit(GameEvent.WAVE_CLEARED, { clearedAt: 1 });
+    clock.tick(STEP, 1 + STEP, () => {});
+    const scale = clock.timeScale();
+    expect(scale).toBeLessThan(1);
+    await renderer.advanceFrames(1, STEP);
+    expect(holder.timeScale!()).toBe(scale);
+  } finally {
+    await renderer.unmount();
+    clock.dispose();
+  }
 });

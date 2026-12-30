@@ -10,6 +10,7 @@
 import {
   Matrix4,
   MeshStandardMaterial,
+  Vector2,
   Vector3,
   type Mesh,
   type Object3D,
@@ -30,11 +31,11 @@ const CLOUD_EDGE_WIDTH = 0.18;
 export const CLOUD_MAX_ALPHA = 0.85;
 const CLOUD_NOISE_SCALE = 14;
 
-// Drift speed in noise-field units per second: the sample point slides along
-// the field's X axis, so the clouds crawl across the planet instead of moving
-// rigidly with it. Slow by design — a weather system takes minutes to cross
-// the board, the weather reads as ambient life, not a ticker.
-export const CLOUD_DRIFT_SPEED = 0.05;
+// Rotate the weather around the planet's local Z axis so cloud banks travel
+// across the board at the north pole. The board spans about 0.05 radians.
+export const CLOUD_DRIFT_SPEED = 0.004;
+// Start just upwind of a cloud bank so the board gets shade early in a run.
+export const CLOUD_DRIFT_START = 0.27;
 
 // The shade's peak darkness: the fragment's diffuse color is scaled toward
 // black by `density × uCloudShadowStrength`, so a dense cloud body drops a
@@ -108,12 +109,16 @@ export const CLOUD_FIELD_GLSL = /* glsl */ `
 uniform float uCloudNoiseScale;
 uniform float uCloudCoverage;
 uniform float uCloudEdgeWidth;
-uniform float uCloudDrift;
+uniform vec2 uCloudDriftRotation;
 
 ${CLOUD_NOISE_GLSL}
 
 float cloudDensityAt( vec3 shellPos ) {
-  vec3 samplePos = normalize( shellPos ) * uCloudNoiseScale + vec3( uCloudDrift, 0.0, 0.0 );
+  vec3 direction = normalize( shellPos );
+  float c = uCloudDriftRotation.x;
+  float s = uCloudDriftRotation.y;
+  vec2 weatherXY = mat2( c, -s, s, c ) * direction.xy;
+  vec3 samplePos = vec3( weatherXY, direction.z ) * uCloudNoiseScale;
   return smoothstep( uCloudCoverage, uCloudCoverage + uCloudEdgeWidth, cloudFbm3( samplePos ) );
 }
 `;
@@ -122,7 +127,9 @@ export const cloudFieldUniforms = {
   uCloudCoverage: { value: CLOUD_COVERAGE },
   uCloudEdgeWidth: { value: CLOUD_EDGE_WIDTH },
   uCloudNoiseScale: { value: CLOUD_NOISE_SCALE },
-  uCloudDrift: { value: 0 },
+  uCloudDriftRotation: {
+    value: new Vector2(Math.cos(CLOUD_DRIFT_START), Math.sin(CLOUD_DRIFT_START)),
+  },
 };
 
 export const cloudShadowUniforms = {

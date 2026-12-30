@@ -26,6 +26,7 @@ import {
 import {
   CLOUD_COLOR,
   CLOUD_DRIFT_SPEED,
+  CLOUD_DRIFT_START,
   CLOUD_FIELD_GLSL,
   CLOUD_MAX_ALPHA,
   CLOUD_SHADOW_STRENGTH,
@@ -186,7 +187,11 @@ export const PlanetClouds: FC = memo(() => {
       .transformDirection(worldToLocal);
 
     const time = isSimClockRegistered() ? getSimTime() : state.clock.elapsedTime;
-    cloudFieldUniforms.uCloudDrift.value = time * CLOUD_DRIFT_SPEED;
+    const angle = CLOUD_DRIFT_START + time * CLOUD_DRIFT_SPEED;
+    cloudFieldUniforms.uCloudDriftRotation.value.set(
+      Math.cos(angle),
+      Math.sin(angle)
+    );
 
     // Camera-proximity fade: measure the camera's distance to the shell's top
     // (the point of the sphere nearest the camera side), so both the game rig

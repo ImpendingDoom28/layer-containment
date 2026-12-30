@@ -98,7 +98,7 @@ describe("applyCloudShadowToObject", () => {
     expect(shader.fragmentShader).toContain(CLOUD_SHADOW_PROJECTION_GLSL);
     // The module-singleton uniforms are bound by reference, so the shell's
     // per-frame drift and on/off gate reach the model without a copy.
-    expect(shader.uniforms["uCloudDrift"]).toBe(cloudShadowUniforms.uCloudDrift);
+    expect(shader.uniforms["uCloudDriftRotation"]).toBe(cloudShadowUniforms.uCloudDriftRotation);
     expect(shader.uniforms["uCloudShadowStrength"]).toBe(
       cloudShadowUniforms.uCloudShadowStrength
     );

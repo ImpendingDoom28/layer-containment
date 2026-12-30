@@ -232,7 +232,7 @@ describe("createPlanetTileMaterial", () => {
     expect(shader.fragmentShader).toContain(
       "if ( uCloudShadowStrength > 0.0 )"
     );
-    expect(shader.uniforms["uCloudDrift"]).toBeDefined();
+    expect(shader.uniforms["uCloudDriftRotation"]).toBeDefined();
     expect(shader.uniforms["uCloudShadowStrength"]).toBeDefined();
   });
 });

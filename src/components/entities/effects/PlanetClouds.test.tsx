@@ -1,12 +1,20 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Mesh, ShaderMaterial, SphereGeometry, Vector3 } from "three";
+import {
+  type Mesh,
+  ShaderMaterial,
+  SphereGeometry,
+  type Vector2,
+  Vector3,
+} from "three";
 
 import { WorldProvider } from "koota/react";
 
 import { PlanetClouds } from "./PlanetClouds";
 import {
+  CLOUD_DRIFT_SPEED,
+  CLOUD_DRIFT_START,
   CLOUD_FIELD_GLSL,
   CLOUD_SHADOW_PROJECTION_GLSL,
   CLOUD_SHADOW_STRENGTH,
@@ -82,7 +90,10 @@ describe("PlanetClouds", () => {
   });
 
   afterEach(() => {
-    cloudFieldUniforms.uCloudDrift.value = 0;
+    cloudFieldUniforms.uCloudDriftRotation.value.set(
+      Math.cos(CLOUD_DRIFT_START),
+      Math.sin(CLOUD_DRIFT_START)
+    );
     useGameStore.setState({ tileSize: 0 });
     levelActions(testWorld).removeLevelEntity();
   });
@@ -140,19 +151,24 @@ describe("PlanetClouds", () => {
     try {
       const mesh = getCloudMesh(renderer);
       const uniforms = getUniforms(mesh);
-      const driftBefore = uniforms["uCloudDrift"].value as number;
-      expect(driftBefore).toBe(0);
+      const rotation = uniforms["uCloudDriftRotation"].value as Vector2;
+      expect(rotation.angle()).toBeCloseTo(CLOUD_DRIFT_START);
 
       simTime = 10;
       await ReactThreeTestRenderer.act(async () => {
         await renderer.advanceFrames(1, 1);
       });
 
-      // After the clock advances, the drift has moved past zero — the weather
-      // crawls. The analytical projection reads the same shared drift uniform,
-      // so it stays in phase with the visible layer.
-      expect(uniforms["uCloudDrift"].value as number).toBeGreaterThan(0);
-      expect(cloudShadowUniforms.uCloudDrift).toBe(uniforms["uCloudDrift"]);
+      expect(rotation.angle()).toBeCloseTo(
+        CLOUD_DRIFT_START + 10 * CLOUD_DRIFT_SPEED
+      );
+      expect(cloudShadowUniforms.uCloudDriftRotation).toBe(
+        uniforms["uCloudDriftRotation"]
+      );
+
+      const angle = rotation.angle();
+      await renderer.advanceFrames(1, 1);
+      expect(rotation.angle()).toBe(angle);
     } finally {
       await renderer.unmount();
       setSimClock(null);
@@ -199,14 +215,17 @@ describe("PlanetClouds", () => {
     try {
       const mesh = getCloudMesh(renderer);
       const uniforms = getUniforms(mesh);
-      expect(uniforms["uCloudDrift"].value as number).toBe(0);
+      const rotation = uniforms["uCloudDriftRotation"].value as Vector2;
+      expect(rotation.angle()).toBeCloseTo(CLOUD_DRIFT_START);
 
       await ReactThreeTestRenderer.act(async () => {
         sceneClock.elapsedTime = 10;
         await renderer.advanceFrames(1, 1);
       });
 
-      expect(uniforms["uCloudDrift"].value as number).toBeGreaterThan(0);
+      expect(rotation.angle()).toBeCloseTo(
+        CLOUD_DRIFT_START + 10 * CLOUD_DRIFT_SPEED
+      );
     } finally {
       await renderer.unmount();
     }

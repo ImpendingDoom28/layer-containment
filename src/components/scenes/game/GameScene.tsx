@@ -98,9 +98,7 @@ export const GameScene: React.FC<GameSceneProps> = ({
           planet instead of the camera — clear air in front, haze toward the
           horizon (see PlanetAtmosphere). */}
       <PlanetAtmosphere />
-      {/* The cloud layer: a drifting noise shell just above the surface whose
-          depth pass drops the clouds' shadows onto the board (see
-          PlanetClouds). */}
+      {/* The drifting shell and the board's analytical cloud shadows. */}
       <PlanetClouds />
       <CanyonBasin />
       {/* The ground sphere is cut at each pool's cap and the bowl fills the hole. */}

@@ -5,11 +5,6 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`camera feedback survives comet and unaffordable tower at different zooms (${reducedMotion})`, async ({
     page,
   }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
-    });
     await page.emulateMedia({ reducedMotion });
     await onOpenGame(page, { waitForTowerShop: true });
     // The button appears only after the opening comet and portal rise settle.
@@ -52,6 +47,5 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         )
         .toBe(true);
     }
-    expect(errors).toEqual([]);
   });
 }

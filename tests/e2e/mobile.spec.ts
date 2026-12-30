@@ -1,5 +1,6 @@
 import { type Locator, type Page } from "@playwright/test";
 
+import { watchBrowserErrors } from "./fixtures/browserErrors";
 import { onOpenGame, onOpenMainMenu } from "./fixtures/navigation";
 import { expect, standDownUpdateCheck, test } from "./test";
 
@@ -149,9 +150,10 @@ test("landscape touch phone keeps the mobile HUD layout", async ({
     hasTouch: true,
   });
   const page = await context.newPage();
-  // Bypasses the `page` fixture, so stands the update check down explicitly.
-  await standDownUpdateCheck(page, baseURL);
+  const stopWatching = watchBrowserErrors(page);
   try {
+    // This page bypasses the shared fixture.
+    await standDownUpdateCheck(page, baseURL);
     await onOpenGame(page);
 
     const shop = page.getByTestId("tower-shop");
@@ -170,6 +172,8 @@ test("landscape touch phone keeps the mobile HUD layout", async ({
 
     await expect(page.getByTestId("mobile-menu-button")).toBeVisible();
   } finally {
+    const errors = stopWatching();
     await context.close();
+    expect(errors, "Unexpected browser errors during the test").toEqual([]);
   }
 });

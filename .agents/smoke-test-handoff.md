@@ -5,6 +5,7 @@
 - Command: `npm run test:e2e`
 - Base URL: `http://localhost:5173/`
 - Config reuses an existing dev server when available and otherwise starts one through Playwright `webServer`
+- The shared page fixture fails tests on uncaught page errors and error-level console messages, including failed game event listeners.
 - USE THIS COMMAND TO DO TESTING AND UPDATE TESTS ACCORDINGLY
 - Covered flows:
   - **`tests/e2e/smoke.spec.ts`**: main menu (`Play`, `Level Creator`); in-game HUD (`Tower Shop`, `Wave:`, `Start next wave`, Empower panel not shown before wave 1); main-menu `Enemy Almanac` open/close; main-menu `Audio Settings` open/close; tower shop lists Slow/AOE/Laser/Relay/Chain (plus Basic); selected-tower info panel; `Escape` → game menu → `Resume`; `Play` → **profile screen** (`profile-screen`, four `profile-slot-*` slots, `profile-new`) → create form (`profile-create-form`, `profile-difficulty-option-*` radio rows, `profile-create-continue`) → `Deploy` level picker + `level-picker-level_1`

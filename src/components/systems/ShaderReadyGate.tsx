@@ -96,7 +96,12 @@ export const ShaderReadyGate: FC<ShaderReadyGateProps> = ({
         return;
       }
 
-      if (typeof gl.compileAsync === "function") {
+      // Without the extension, Three.js defers polling even though the
+      // compile is synchronous. A material can be disposed before that poll.
+      if (
+        typeof gl.compileAsync === "function" &&
+        gl.extensions.has("KHR_parallel_shader_compile")
+      ) {
         gl.compileAsync(scene, camera).then(finish).catch(finish);
       } else {
         gl.compile(scene, camera);

@@ -71,8 +71,9 @@ test("lists the picked upgrade in the game stats panel and opens its modal", asy
 
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  // A hidden Radix h2 duplicates the title.
-  await expect(dialog.locator("h4", { hasText: "Enemy upgrades" })).toBeVisible();
+  await expect(
+    dialog.getByRole("heading", { name: "Enemy upgrades", exact: true })
+  ).toBeVisible();
   await expect(dialog.getByText(pickedName)).toBeVisible();
 
   await dialog.getByRole("button", { name: "Got it" }).click();

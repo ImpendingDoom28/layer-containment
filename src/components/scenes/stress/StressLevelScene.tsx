@@ -22,7 +22,7 @@ import { AppCanvas } from "../shared/AppCanvas";
 import { GameScene } from "../game/GameScene";
 import { ShaderReadyGate } from "../../systems/ShaderReadyGate";
 import { GameSessionSystem } from "../../systems/GameSessionSystem";
-import { getAreModelsLoaded } from "../../../constants/models";
+import { getAreModelsLoaded } from "../../../constants/modelLoading";
 import { worldBaseActions } from "../../../core/ecs/actions/baseActions";
 import { SimulationClockProvider } from "../../../core/contexts/SimulationClockContext";
 import { WaterClockProvider } from "../../../core/contexts/WaterClockContext";

@@ -1,16 +1,13 @@
 import { loadAudioBuffer } from "@webgamedevkit/audio-engine";
 
+import { TOWER_FIRE_SRCES } from "../../constants/audioAssets";
 import {
   UI_ACTION_DENIED_SFX_NOISE_DURATION_SEC,
   UI_ACTION_DENIED_SFX_NOISE_PLACEHOLDER_FREQ_HZ,
 } from "../../constants/uiActionDeniedFeedback";
 import { GameEvent } from "../../core/types/enums/events";
 
-import {
-  isTowerFireSrcKey,
-  TOWER_FIRE_SRCES,
-  type TowerFireSrcKey,
-} from "./gameSoundConfig";
+import { isTowerFireSrcKey, type TowerFireSrcKey } from "./gameSoundConfig";
 import { generatePlaceholderSound } from "./generatePlaceholderSound";
 
 const resolveTowerFireSrcKey = (data: unknown): TowerFireSrcKey => {

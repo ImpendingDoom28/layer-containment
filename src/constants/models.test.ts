@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { settleModelLoads } from "./models";
+import { settleModelLoads } from "./modelLoading";
 
 // A fake for the outside-React `useGLTF(url)` lookup (each is a thunk, exactly
 // as `getAreModelsLoaded` builds them): a "cached" lookup returns its value
@@ -31,7 +31,7 @@ describe("settleModelLoads", () => {
 
     // Not settled until both in-flight loads resolve.
     expect(await Promise.race([settled, Promise.resolve("pending")])).toBe(
-      "pending",
+      "pending"
     );
     resolveA!({ ok: true });
     await expect(settled).resolves.toBe("done");
@@ -40,7 +40,7 @@ describe("settleModelLoads", () => {
   it("still resolves when a load fails (it degrades to the fallback)", async () => {
     const promise = settleModelLoads(
       [cached, failed, inFlight(Promise.resolve({}))],
-      1000,
+      1000
     );
     await expect(promise).resolves.toBeUndefined();
   });

@@ -45,7 +45,7 @@ import {
   markControlsIntroSeen,
 } from "../../core/hasSeenControlsIntro";
 import { PageWrapper } from "./PageWrapper";
-import { getAreModelsLoaded } from "../../constants/models";
+import { getAreModelsLoaded } from "../../constants/modelLoading";
 import { useMainMenuIntroStore } from "../../core/stores/useMainMenuIntroStore";
 
 import {

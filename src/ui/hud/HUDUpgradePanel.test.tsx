@@ -7,9 +7,8 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { runActions } from "../../game/ecs/actions/runActions";
 import { upgradeActions } from "../../game/ecs/actions/upgradeActions";
 import { testWorld } from "../../game/ecs/world";
-import { GameEvent } from "../../game/types/enums/events";
-import { gameEvents } from "../../shared/eventEmitter";
-import { useGameStore } from "../../app/stores/useGameStore";
+import { GameConfigEnemyUpgrades } from "../../game/ecs/traits/gameConfig";
+import { IsRun, PendingUpgrade } from "../../game/ecs/traits/gameRun";
 import type { EnemyUpgradeConfig, EnemyUpgradeId } from "../../game/types/game";
 import { HUDUpgradePanel } from "./HUDUpgradePanel";
 
@@ -109,7 +108,7 @@ describe("HUDUpgradePanel", () => {
       root.unmount();
     });
     runActions(testWorld).endRun();
-    useGameStore.setState({ enemyUpgrades: null });
+    testWorld.remove(GameConfigEnemyUpgrades);
   });
 
   const mountPanel = () => {
@@ -128,22 +127,21 @@ describe("HUDUpgradePanel", () => {
 
   it("renders nothing while the upgrade gate is closed", () => {
     root = createRoot(container);
-    useGameStore.setState({ enemyUpgrades: upgradeConfigs });
+    testWorld.add(GameConfigEnemyUpgrades(upgradeConfigs));
     mountPanel();
     expect(container.querySelector("[data-game-camera-block]")).toBeNull();
   });
 
   it("stays mounted and slides out (without vanishing) after a pick is confirmed", () => {
     root = createRoot(container);
-    useGameStore.setState({ enemyUpgrades: upgradeConfigs });
+    testWorld.add(GameConfigEnemyUpgrades(upgradeConfigs));
     runActions(testWorld).startRun();
     mountPanel();
 
     act(() => {
-      gameEvents.emit(GameEvent.UPGRADE_GATE_OPENED, {
-        upgradeIds: ["armored", "swift", "slowResistance"],
-        choices: ["armored", "swift", "slowResistance"],
-      });
+      testWorld
+        .queryFirst(IsRun)!
+        .add(PendingUpgrade(["armored", "swift", "slowResistance"]));
     });
     flushEffects();
 

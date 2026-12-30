@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { WorldProvider } from "koota/react";
 
+import { advanceReveal, armReveal } from "../../../game/ecs/systems/revealSystem";
 import { world } from "../../../game/ecs/world";
 import { useGameStore } from "../../../app/stores/useGameStore";
 import { useLevelStore } from "../../../app/stores/useLevelStore";
@@ -9,12 +10,13 @@ import { CometReveal, IsLevel, LevelRun } from "../../../game/ecs/traits/level";
 import type { LevelConfigData } from "../../../game/configs/levelConfig";
 import { CometStrike } from "./CometStrike";
 
-// The FX needs a real WebGL scene + clock; mock it to a no-op and capture its callbacks.
-const fxProps = vi.hoisted(
-  () => [] as { onImpact?: (simTime: number) => void }[]
-);
+type StrikeProps = {
+  onImpact: () => void;
+  getStartedAt: () => number | undefined;
+};
+const fxProps = vi.hoisted(() => [] as StrikeProps[]);
 vi.mock("./CometStrikeFX", () => ({
-  CometStrikeFX: (props: { onImpact?: (simTime: number) => void }) => {
+  CometStrikeFX: (props: StrikeProps) => {
     fxProps.push(props);
     return <group />;
   },
@@ -66,15 +68,18 @@ const fxCount = () => fxProps.length;
 // The comet reveal lives on the world's `IsLevel` entity, keyed by `LevelRun`.
 const getReveal = () => world.queryFirst(IsLevel)?.get(CometReveal) ?? null;
 const getRun = () => world.queryFirst(IsLevel)?.get(LevelRun)?.run ?? 0;
-const setReveal = (
-  reveal: {
-    run: number;
-    phase: "armed" | "revealed";
-    revealedAt?: number;
-  } | null
-): void => {
-  world.queryFirst(IsLevel)?.set(CometReveal, reveal);
+const startReveal = () => {
+  useLevelStore.getState().initializeLevelState(world, levelData, 1);
+  armReveal(world);
+  advanceReveal(world, 0);
 };
+
+const mount = () =>
+  ReactThreeTestRenderer.create(
+    <WorldProvider world={world}>
+      <CometStrike />
+    </WorldProvider>
+  );
 
 describe("CometStrike", () => {
   beforeEach(() => {
@@ -93,31 +98,16 @@ describe("CometStrike", () => {
     });
   });
 
-  it("re-arms the strike when the level was loaded before the scene mounted", async () => {
-    // `startRun` initializes the level before this scene mounts; on mount the
-    // catch-up arms the reveal.
-    useLevelStore.getState().initializeLevelState(world, levelData, 1);
+  it("shows every portal but leaves reveal timing to the simulation", async () => {
+    startReveal();
     const run = getRun();
-    // Never armed yet: the event fired before any scene was subscribed.
-    setReveal(null);
-    const before = fxCount();
-
-    const renderer = await ReactThreeTestRenderer.create(
-      <WorldProvider world={world}>
-        <CometStrike />
-      </WorldProvider>
-    );
+    const renderer = await mount();
     try {
-      // On mount, the catch-up arms the reveal and mounts one FX per portal.
-      expect(getReveal()).toEqual({
-        run,
-        phase: "armed",
-      });
-      expect(fxCount()).toBe(before + 2);
-
-      // A strike landing flips the reveal to `revealed` and stamps the impact's time.
-      fxProps[before].onImpact?.(1.2);
-      expect(getReveal()).toEqual({
+      expect(fxCount()).toBe(2);
+      fxProps[0].onImpact();
+      expect(getReveal()).toEqual({ run, phase: "armed", startedAt: 0 });
+      advanceReveal(world, 1.2);
+      expect(getReveal()).toMatchObject({
         run,
         phase: "revealed",
         revealedAt: 1.2,
@@ -127,85 +117,42 @@ describe("CometStrike", () => {
     }
   });
 
-  it("restores an in-flight strike when the scene remounts before impact", async () => {
-    // StrictMode's simulated unmount leaves the reveal `armed`; on remount the
-    // catch-up must re-arm the strike, or the portal stays hidden.
-    useLevelStore.getState().initializeLevelState(world, levelData, 1);
-    const run = getRun();
-
-    const first = await ReactThreeTestRenderer.create(
-      <WorldProvider world={world}>
-        <CometStrike />
-      </WorldProvider>
-    );
-    expect(getReveal()).toEqual({
-      run,
-      phase: "armed",
-    });
+  it("resumes an in-flight strike on remount without resetting its clock", async () => {
+    startReveal();
+    const first = await mount();
     await first.unmount();
-    expect(getReveal()).toEqual({
-      run,
-      phase: "armed",
-    });
-
+    advanceReveal(world, 0.7);
     const before = fxCount();
-    const second = await ReactThreeTestRenderer.create(
-      <WorldProvider world={world}>
-        <CometStrike />
-      </WorldProvider>
-    );
+    const second = await mount();
     try {
-      // Re-armed: the FX is mounted again.
       expect(fxCount()).toBe(before + 2);
-      expect(getReveal()).toEqual({
-        run,
-        phase: "armed",
-      });
+      expect(fxProps[before].getStartedAt()).toBe(0);
+      expect(getReveal()?.phase).toBe("armed");
     } finally {
       await second.unmount();
     }
   });
 
-  it("does not replay the strike after it has completed", async () => {
-    // Mounting must not arm the same run again. The completed state is set
-    // directly on the world so the assertion is isolated.
-    useLevelStore.getState().initializeLevelState(world, levelData, 1);
-    const run = getRun();
-    setReveal({ run, phase: "revealed" });
-
-    const before = fxCount();
-    const renderer = await ReactThreeTestRenderer.create(
-      <WorldProvider world={world}>
-        <CometStrike />
-      </WorldProvider>
-    );
+  it("does not replay the strike after simulation has completed it", async () => {
+    startReveal();
+    advanceReveal(world, 2);
+    const renderer = await mount();
     try {
-      // No replay: the completed reveal is left alone.
-      expect(fxCount()).toBe(before);
-      expect(getReveal()).toEqual({
-        run,
-        phase: "revealed",
-      });
+      expect(fxCount()).toBe(0);
+      expect(getReveal()?.phase).toBe("revealed");
     } finally {
       await renderer.unmount();
     }
   });
 
   it("does not arm a stale reveal from a previous level after a reset", async () => {
-    // Mounting must not arm a strike for the stale level.
-    useLevelStore.getState().initializeLevelState(world, levelData, 1);
+    startReveal();
     useLevelStore.getState().resetLevelState(world);
     expect(world.queryFirst(IsLevel)).toBeUndefined();
-
-    const before = fxCount();
-    const renderer = await ReactThreeTestRenderer.create(
-      <WorldProvider world={world}>
-        <CometStrike />
-      </WorldProvider>
-    );
+    const renderer = await mount();
     try {
-      expect(getReveal()).toBe(null);
-      expect(fxCount()).toBe(before);
+      expect(getReveal()).toBeNull();
+      expect(fxCount()).toBe(0);
     } finally {
       await renderer.unmount();
     }

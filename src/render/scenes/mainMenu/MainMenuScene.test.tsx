@@ -1,4 +1,3 @@
-import { setTestStatus } from "@/testing/status";
 import { readFileSync } from "node:fs";
 import type { FC } from "react";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
@@ -16,11 +15,14 @@ import {
 
 import { WorldProvider } from "koota/react";
 
+import { useGameBootstrap } from "../../../app/hooks/useGameSystem";
+import { setTestStatus } from "@/testing/status";
 import { SimulationClockProvider } from "../../contexts/SimulationClockContext";
 import { enemyActions } from "../../../game/ecs/actions/enemyActions";
 import { testWorld } from "../../../game/ecs/world";
 import { useLevelStore } from "../../../app/stores/useLevelStore";
-import { CometReveal, IsLevel, LevelRun } from "../../../game/ecs/traits/level";
+import { advanceReveal } from "../../../game/ecs/systems/revealSystem";
+import { CometReveal, IsLevel } from "../../../game/ecs/traits/level";
 import { MainMenuScene } from "./MainMenuScene";
 
 // The scene's visual children are replaced with empty nodes.
@@ -48,7 +50,7 @@ vi.mock("../../entities/effects/CombatJuice", () => ({
     return null;
   },
 }));
-// The spawn-gate test arms the reveal directly in the level store.
+// The simulation advances the reveal even when the effect is absent.
 vi.mock("../../entities/effects/CometStrike", () => ({
   CometStrike: () => null,
 }));
@@ -125,13 +127,18 @@ describe("MainMenuScene shared scene wiring", () => {
     testWorld.queryFirst(IsLevel)?.set(CometReveal, null);
   });
 
+  const MenuWithBootstrap: FC = () => {
+    useGameBootstrap();
+    return <MainMenuScene />;
+  };
+
   const mountScene = async () => {
     setTestStatus("menu");
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
         <SimulationClockProvider>
           <ClockCapture />
-          <MainMenuScene />
+          <MenuWithBootstrap />
         </SimulationClockProvider>
       </WorldProvider>
     );
@@ -179,7 +186,7 @@ describe("MainMenuScene shared scene wiring", () => {
       expect(combatJuiceRendered).toHaveBeenCalled();
       expect(entitiesSystemProps).toHaveBeenCalled();
     } finally {
-      renderer.unmount();
+      await renderer.unmount();
     }
   });
 
@@ -189,29 +196,20 @@ describe("MainMenuScene shared scene wiring", () => {
     try {
       const clock = clockRef.current as Clock;
       clock.elapsedTime = 0;
-      const run = testWorld.queryFirst(IsLevel)?.get(LevelRun)?.run ?? 0;
-
-      // Arm the reveal directly: the comet is in flight, portals not settled.
-      testWorld.queryFirst(IsLevel)?.set(CometReveal, { run, phase: "armed" });
-
-      // Without the gate the menu would already be spawning.
+      expect(testWorld.queryFirst(IsLevel)?.get(CometReveal)?.phase).toBe("armed");
+      advanceReveal(testWorld, 0);
       await advanceTo(renderer, 1);
       expect(enemyActions(testWorld).getLivingEnemyCount()).toBe(0);
 
-      // The portals settle at sim time 4.3 (1.0s rise + 0.3s buffer).
-      testWorld.queryFirst(IsLevel)?.set(CometReveal, {
-        run,
-        phase: "revealed",
-        revealedAt: 3.0,
-      });
-
-      await advanceTo(renderer, 4.2);
+      // The impact is at 1.2s, followed by a 1s rise and 0.3s buffer.
+      advanceReveal(testWorld, 1.2);
+      await advanceTo(renderer, 2.4);
       expect(enemyActions(testWorld).getLivingEnemyCount()).toBe(0);
 
       await advanceTo(renderer, 5);
       expect(enemyActions(testWorld).getLivingEnemyCount()).toBeGreaterThan(0);
     } finally {
-      renderer.unmount();
+      await renderer.unmount();
     }
   });
 });

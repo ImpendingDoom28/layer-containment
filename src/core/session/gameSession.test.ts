@@ -1,18 +1,11 @@
-import { readFileSync } from "node:fs";
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import * as difficultyConfig from "../configs/difficultyConfig";
 import type { LevelConfigData } from "../configs/levelConfig";
-import { worldBaseActions } from "../ecs/actions/baseActions";
 import { effectActions } from "../ecs/actions/effectActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { projectileActions } from "../ecs/actions/projectileActions";
-import { portalActions } from "../ecs/actions/portalActions";
-import { runActions } from "../ecs/actions/runActions";
 import { statsActions } from "../ecs/actions/statsActions";
-import { waveActions } from "../ecs/actions/waveActions";
 import { getEnemySnapshots } from "../ecs/selectors/enemySnapshots";
 import { getLevel } from "../ecs/selectors/level";
 import { isBase } from "../ecs/traits/base";
@@ -39,8 +32,6 @@ import {
 } from "../ecs/traits/event";
 import { getBeatenLevelIndex } from "../levelProgression";
 import { useSaveStore } from "../stores/useSaveStore";
-import { testWorld } from "../ecs/world";
-import { getGameplayEntityIds } from "../ecs/gameplayEntityIds";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
 import { GameEvent } from "../types/enums/events";
@@ -49,143 +40,23 @@ import type {
   EnemyType,
   EnemyUpgradeConfig,
   EnemyUpgradeId,
-  Tower,
-  TowerConfig,
 } from "../types/game";
 import { gameEvents } from "../../utils/eventEmitter";
-import { createGameSession } from "./gameSession";
 import type { SimulationFrame } from "./types";
 
-// `startRun` loads the difficulty config; the test serves the real file.
-const rawDifficultyConfig = readFileSync(
-  "public/configs/difficulty.json",
-  "utf-8"
-);
-
-vi.stubGlobal("fetch", async (url: string): Promise<Response> => {
-  if (String(url) === "/configs/difficulty.json") {
-    return {
-      ok: true,
-      statusText: "OK",
-      json: async () => JSON.parse(rawDifficultyConfig),
-    } as Response;
-  }
-  throw new Error(`Unexpected fetch: ${url}`);
-});
-
-const basicEnemy: EnemyConfig = {
-  id: "basic",
-  name: "Basic",
-  health: 10,
-  speed: 1,
-  reward: 2,
-  color: "#fff",
-  size: 0.4,
-  healthLoss: 1,
-  description: "",
-};
-
-const basicTower: TowerConfig = {
-  id: "basic",
-  name: "Basic",
-  cost: 10,
-  damage: 10,
-  range: 2,
-  fireRate: 1,
-  targeting: "nearest",
-  projectileType: "single",
-  projectileSpeed: 5,
-  color: "#fff",
-  description: "",
-  model: { url: "assets/models/tower_basic.glb", node: "Tower_Basic_ROOT" },
-  muzzle: {
-    turretNode: "Azimuth",
-    barrelNode: "Elevation",
-    muzzle: { x: 0, y: 0.3731, z: 1.071 },
-  },
-};
-
-const makeLevel = (
-  startingHealth = 37,
-  startingMoney = 100,
-  towers: LevelConfigData["towers"] = []
-): LevelConfigData => ({
-  name: "Test",
-  label: "Test",
-  description: "",
-  startingHealth,
-  startingMoney,
-  gridSize: 8,
-  waters: [],
-  canyons: [],
-  pathWaypoints: [
-    [
-      { x: 0, y: 0, z: 0 },
-      { x: 2, y: 0, z: 0 },
-    ],
-  ],
-  waveConfigs: [
-    {
-      spawnCap: 1,
-      enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
-    },
-  ],
-  buildings: [],
-  towers,
-  enemies: [],
-  projectiles: [],
-  quests: [],
-  enemyWeights: null,
-});
-
+import {
+  rawDifficultyConfig,
+  basicEnemy,
+  makeSession,
+  makeLevel,
+} from "../testing/session";
 const frame: SimulationFrame = {
   deltaSeconds: 0.05,
   simulationTimeSeconds: 1,
   canResolveGameplay: true,
 };
 
-const makeSession = (
-  loadLevel = async (_levelId: AnyPlayableLevelId) => makeLevel()
-) => {
-  const session = createGameSession({
-    world: testWorld,
-    loadLevel,
-  });
-  return { session, towerIds: getGameplayEntityIds(testWorld).tower };
-};
-
-const clearWorld = () => {
-  enemyActions(testWorld).clearAllEnemies();
-  projectileActions(testWorld).clearProjectiles();
-  worldBaseActions(testWorld).removeBase();
-  statsActions(testWorld).endRunStats();
-  // Clear the portals first (their `SpawnsFrom` spawns cascade), mirroring
-  // the session's `clearRunState`.
-  runActions(testWorld).endRun();
-  portalActions(testWorld).clearPortals();
-  waveActions(testWorld).resetWaveState();
-  for (const entity of testWorld.query(IsEffect)) entity.destroy();
-  for (const entity of testWorld.query(spawnEffectRequest)) entity.destroy();
-};
-
-beforeEach(() => {
-  clearWorld();
-  useLevelStore.getState().resetLevelState(testWorld);
-  useGameStore.setState({
-    gameStatus: "menu",
-    isGameConfigLoaded: true,
-    isPageVisible: true,
-    tileSize: 1,
-    pathWidth: 1,
-    towerHeight: 1,
-    enemyTypes: { basic: basicEnemy } as Record<EnemyType, EnemyConfig>,
-    towerTypes: { basic: basicTower } as Record<Tower["type"], TowerConfig>,
-    enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
-  });
-});
-
 afterEach(() => {
-  clearWorld();
   vi.restoreAllMocks();
 });
 
@@ -201,7 +72,7 @@ describe("createGameSession lifecycle", () => {
         ],
       },
     ];
-    const { session } = makeSession(async () => level);
+    const { session, world: testWorld } = makeSession(async () => level);
     const pendingQueue = () =>
       Array.from(testWorld.query(IsPendingSpawn, PendingSpawn, SpawnQueue))
         .map((entity) => ({
@@ -232,7 +103,7 @@ describe("createGameSession lifecycle", () => {
       const difficulty = vi
         .spyOn(difficultyConfig, "loadDifficultyConfig")
         .mockResolvedValue(JSON.parse(rawDifficultyConfig));
-      const { session } = makeSession();
+      const { session, world: testWorld } = makeSession();
       if (failure === "difficulty")
         difficulty.mockRejectedValueOnce(new Error("offline difficulty"));
       if (failure === "config") useGameStore.setState({ tileSize: 0 });
@@ -275,7 +146,7 @@ describe("createGameSession lifecycle", () => {
           })
       );
       difficulty.mockResolvedValue(JSON.parse(rawDifficultyConfig));
-      const { session } = makeSession();
+      const { session, world: testWorld } = makeSession();
       const first = session.startRun("level_1");
       await vi.waitFor(() => expect(difficulty).toHaveBeenCalledTimes(1));
       await expect(session.startRun("level_2")).resolves.toBe(true);
@@ -291,7 +162,7 @@ describe("createGameSession lifecycle", () => {
   );
 
   it("starts a fully initialized run through one boundary", async () => {
-    const { session } = makeSession();
+    const { session, world: testWorld } = makeSession();
 
     await expect(session.startRun("level_1")).resolves.toBe(true);
 
@@ -314,7 +185,11 @@ describe("createGameSession lifecycle", () => {
       { id: 1, type: "basic", gridX: 1, gridZ: 1, x: -3, z: -3 },
       { id: 2, type: "basic", gridX: 2, gridZ: 1, x: -2, z: -3 },
     ]);
-    const { session, towerIds } = makeSession(async () => level);
+    const {
+      session,
+      towerIds,
+      world: testWorld,
+    } = makeSession(async () => level);
 
     await session.startRun("level_1");
 
@@ -324,7 +199,7 @@ describe("createGameSession lifecycle", () => {
   });
 
   it("restarts every run-owned store and runtime system", async () => {
-    const { session } = makeSession();
+    const { session, world: testWorld } = makeSession();
     await session.startRun("level_1");
     session.startWave();
     session.tick(frame);
@@ -378,7 +253,7 @@ describe("createGameSession lifecycle", () => {
   it("sweeps the previous run's pending receipts at the run boundary", async () => {
     // A boundary crossed before the next tick must not leak pending receipts
     // into the fresh run.
-    const { session } = makeSession();
+    const { session, world: testWorld } = makeSession();
     await session.startRun("level_1");
     session.startWave();
     expect(testWorld.query(waveStartedReceipt)).toHaveLength(1);
@@ -392,7 +267,7 @@ describe("createGameSession lifecycle", () => {
   });
 
   it("endRun tears down the run but not terminal stats before then", async () => {
-    const { session } = makeSession();
+    const { session, world: testWorld } = makeSession();
     await session.startRun("level_1");
     statsActions(testWorld).markRunEnded();
     expect(testWorld.queryFirst(IsStats)).toBeDefined();
@@ -408,7 +283,7 @@ describe("createGameSession lifecycle", () => {
 
   it("mounts the run (playing status) before the level load settles", async () => {
     let resolveLevel!: (level: LevelConfigData) => void;
-    const { session } = makeSession(
+    const { session, world: testWorld } = makeSession(
       () =>
         new Promise((resolve) => {
           resolveLevel = resolve;
@@ -433,7 +308,7 @@ describe("createGameSession lifecycle", () => {
   });
 
   it("returns to the menu when the level load fails after the run started", async () => {
-    const { session } = makeSession(() =>
+    const { session, world: testWorld } = makeSession(() =>
       Promise.reject(new Error("level fetch failed"))
     );
 
@@ -449,7 +324,7 @@ describe("createGameSession lifecycle", () => {
 
   it("ignores a level load that resolves after the session was disposed", async () => {
     let resolveLevel!: (level: LevelConfigData) => void;
-    const { session } = makeSession(
+    const { session, world: testWorld } = makeSession(
       () =>
         new Promise((resolve) => {
           resolveLevel = resolve;
@@ -468,7 +343,7 @@ describe("createGameSession lifecycle", () => {
   });
 
   it("reports that an unapplied restart left no base behind", async () => {
-    const { session } = makeSession();
+    const { session, world: testWorld } = makeSession();
 
     await expect(session.restartRun()).resolves.toBe(false);
     expect(testWorld.queryFirst(isBase)).toBeUndefined();
@@ -477,7 +352,7 @@ describe("createGameSession lifecycle", () => {
   it("ignores a stale level load after a newer selection", async () => {
     let resolveFirst!: (level: LevelConfigData) => void;
     let resolveSecond!: (level: LevelConfigData) => void;
-    const { session } = makeSession((levelId) =>
+    const { session, world: testWorld } = makeSession((levelId) =>
       levelId === "level_1"
         ? new Promise((resolve) => {
             resolveFirst = resolve;
@@ -504,7 +379,7 @@ describe("createGameSession lifecycle", () => {
 
 describe("createGameSession pipeline integration", () => {
   it("folds terminal receipts and clears RunEnded in the same tick", async () => {
-    const { session } = makeSession();
+    const { session, world: testWorld } = makeSession();
     await session.startRun("level_1");
     testWorld.spawn(moneyEarnedRequest({ amount: 5 }));
     statsActions(testWorld).markRunEnded();
@@ -519,7 +394,7 @@ describe("createGameSession pipeline integration", () => {
   });
 
   it("resolves the final wave's win in the same tick it is raised", async () => {
-    const { session } = makeSession();
+    const { session, world: testWorld } = makeSession();
     const gameWon: unknown[] = [];
     const offWin = gameEvents.on(GameEvent.GAME_WON, (data) =>
       gameWon.push(data)
@@ -548,7 +423,7 @@ describe("createGameSession pipeline integration", () => {
   });
 
   it("applies base damage before raising defeat for the next pass", async () => {
-    const { session } = makeSession();
+    const { session, world: testWorld } = makeSession();
     await session.startRun("level_1");
     testWorld.queryFirst(isBase)!.add(damageRequest({ amount: 37 }));
 
@@ -589,7 +464,7 @@ describe("createGameSession level progression", () => {
 
   it("marks the level beaten on a win", async () => {
     // level_2 (index 1) distinguishes "completed" from the empty state (-1).
-    const { session } = makeSession();
+    const { session, world: testWorld } = makeSession();
     await session.startRun("level_2");
     expect(getBeatenLevelIndex()).toBe(-1); // unchanged before any progress
     session.startWave();
@@ -607,7 +482,7 @@ describe("createGameSession level progression", () => {
   });
 
   it("does not mark the level beaten on a defeat", async () => {
-    const { session } = makeSession();
+    const { session, world: testWorld } = makeSession();
     await session.startRun("level_2");
     testWorld.queryFirst(isBase)!.add(damageRequest({ amount: 37 }));
 
@@ -626,4 +501,13 @@ describe("createGameSession level progression", () => {
     session.tick({ ...frame, simulationTimeSeconds: 2 });
     expect(getBeatenLevelIndex()).toBe(-1);
   });
+});
+
+it("isolates level content and entity namespaces", () => {
+  const level = makeLevel();
+  level.pathWaypoints[0].pop();
+  expect(makeLevel().pathWaypoints[0]).toHaveLength(2);
+  const first = makeSession();
+  first.towerIds.ensureAtLeast(50);
+  expect(makeSession().towerIds.getNextId()).toBe(1);
 });

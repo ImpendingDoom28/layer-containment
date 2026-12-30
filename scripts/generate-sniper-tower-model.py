@@ -20,7 +20,7 @@
 # node toward the target (yaw) and reads `muzzle.muzzle` — the barrel tip in
 # the turret's local rest frame — as the projectile's spawn point; the
 # `Elevation` node carries the barrel for the recoil kick. Both names are
-# runtime-critical (see `isRuntimeCriticalNode` in `src/utils/lod.ts`), so the
+# runtime-critical (see `isRuntimeCriticalNode` in `src/render/graphics/lod.ts`), so the
 # LOD bake must preserve them.
 #
 # The scene's root node is named `Tower_Sniper_ROOT` — the exact name the

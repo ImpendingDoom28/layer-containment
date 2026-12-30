@@ -201,8 +201,7 @@
           "count": 12,
           "spawnInterval": 0.9
         }
-      ],
-      "totalEnemies": 12
+      ]
     },
     {
       "enemies": [
@@ -221,8 +220,7 @@
           "count": 1,
           "spawnInterval": 1
         }
-      ],
-      "totalEnemies": 20
+      ]
     },
     {
       "enemies": [
@@ -236,8 +234,7 @@
           "count": 7,
           "spawnInterval": 0.9
         }
-      ],
-      "totalEnemies": 23
+      ]
     },
     {
       "enemies": [
@@ -261,8 +258,7 @@
           "count": 1,
           "spawnInterval": 1
         }
-      ],
-      "totalEnemies": 30
+      ]
     },
     {
       "enemies": [
@@ -286,8 +282,7 @@
           "count": 2,
           "spawnInterval": 1
         }
-      ],
-      "totalEnemies": 36
+      ]
     },
     {
       "enemies": [
@@ -311,8 +306,7 @@
           "count": 2,
           "spawnInterval": 0.9
         }
-      ],
-      "totalEnemies": 41
+      ]
     },
     {
       "enemies": [
@@ -331,8 +325,7 @@
           "count": 5,
           "spawnInterval": 1.2
         }
-      ],
-      "totalEnemies": 46
+      ]
     },
     {
       "enemies": [
@@ -356,8 +349,7 @@
           "count": 3,
           "spawnInterval": 0.9
         }
-      ],
-      "totalEnemies": 55
+      ]
     },
     {
       "enemies": [
@@ -381,8 +373,7 @@
           "count": 4,
           "spawnInterval": 0.9
         }
-      ],
-      "totalEnemies": 64
+      ]
     }
   ],
   "quests": [
@@ -646,10 +637,6 @@
       "color": "#78716c"
     }
   ],
-  "towers": [],
-  "enemies": [],
-  "projectiles": [],
-  "enemyWeights": null,
   "boss": {
     "name": "The Coil Runner",
     "everyNthWave": 4,

@@ -94,7 +94,7 @@ play. Level 6 Hard (8 HQ HP, 23.5k boss HP) is the tuning risk; if unwinnable, s
    `empowerGoldBonus`, `leakCapAdjustment`, `fullRefundAlways` — values per §2 (easy: 1.33 /
    1.5 / 0.8 / 0.9 / 1.25 / 0.7 / false / +2 / true; normal: all 1.0 / true / 0 / true; hard:
    true / −1 / false).
-2. Zod schema (`src/core/configs/difficultyConfig.ts`), mirroring `levelConfig.ts` conventions.
+2. Zod schema (`src/game/configs/difficultyConfig.ts`), mirroring `levelConfig.ts` conventions.
 3. Load-time transform in the level pipeline (`useLevelStore` / `LevelSystem`): apply multipliers
    to `startingMoney`, `startingHealth`, enemy stats, boss HP, quest leak caps; force
    `rewardMultiplier` to 1 when `empowerGoldBonus` is false. Pure function, unit-tested with the

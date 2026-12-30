@@ -60,6 +60,7 @@ const MIME_TYPES: Record<string, string> = {
   ".ttf": "font/ttf",
   ".otf": "font/otf",
   ".mp3": "audio/mpeg",
+  ".flac": "audio/flac",
   ".wav": "audio/wav",
   ".ogg": "audio/ogg",
   ".map": "application/json; charset=utf-8",

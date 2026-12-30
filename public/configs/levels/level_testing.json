@@ -5,8 +5,6 @@
   "startingHealth": 20,
   "startingMoney": 100,
   "gridSize": 20,
-  "enemyWeights": null,
-  "waveConfigs": [],
   "pathWaypoints": [
     [
       {

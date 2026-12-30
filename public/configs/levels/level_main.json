@@ -3,8 +3,6 @@
   "label": "Main",
   "description": "Background sector rendered behind the main menu.",
   "startingHealth": 20,
-  "buildings": [],
-  "enemies": [],
   "enemySpawning": {
     "maxEnemies": 50,
     "spawnIntervalMax": 2,
@@ -18,7 +16,6 @@
     "tank": 2
   },
   "gridSize": 20,
-  "waters": [],
   "pathWaypoints": [
     [
       {
@@ -129,7 +126,6 @@
       }
     ]
   ],
-  "projectiles": [],
   "startingMoney": 10000,
   "towers": [
     {
@@ -212,6 +208,5 @@
       "x": 2,
       "z": 0
     }
-  ],
-  "waveConfigs": []
+  ]
 }

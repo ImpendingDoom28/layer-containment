@@ -6,51 +6,24 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-// Explicit extension: the Vite config loader resolves it (and the upcoming
-// native loader requires it); vite.config.ts is outside the `src` tsconfig.
-import {
-  LEVEL_CONFIG_CACHE_BUST,
-  LEVEL_CONFIG_FILE_IDS,
-} from "./src/constants/playableLevels.ts";
+import { createAssetManifest, manifestTag } from "./scripts/assetManifest";
 
 const nodeRequire = createRequire(import.meta.url);
-
-// `public/sw.js` ships as a classic (non-module) service worker that can't
-// import the level registry, so the build rewrites its level-id list from
-// `src/constants/playableLevels.ts` — the single source of truth for every
-// level config the SW must precache. `public/` is copied into `dist/` before
-// the bundle is written, so `closeBundle` (after the build) is the earliest
-// safe point where the emitted SW exists and won't be clobbered.
-const injectSwLevelIds: Plugin = {
-  name: "vite:inject-sw-level-ids",
+const manifest = createAssetManifest();
+const offlineAssets: Plugin = {
+  name: "offline-assets",
   apply: "build",
-  closeBundle() {
-    const swPath = path.resolve(import.meta.dirname, "dist", "sw.js");
-    if (!fs.existsSync(swPath)) return;
-    const source = fs.readFileSync(swPath, "utf-8");
-    const listPattern = /const __LEVEL_CONFIG_FILE_IDS__ = \[[^\]]*\]/;
-    if (!listPattern.test(source)) {
-      throw new Error(
-        "sw.js is missing the __LEVEL_CONFIG_FILE_IDS__ list, so the level precache entries can't be regenerated from the level registry"
-      );
-    }
-    const bustPattern = /const __LEVEL_CONFIG_CACHE_BUST__ = \d+/;
-    if (!bustPattern.test(source)) {
-      throw new Error(
-        "sw.js is missing the __LEVEL_CONFIG_CACHE_BUST__ constant, so the level config cache-bust query can't be kept in sync with the registry"
-      );
-    }
-    const injectedList = `[
-${LEVEL_CONFIG_FILE_IDS.map((id) => `  "${id}"`).join(",\n")}
-]`;
+  writeBundle({ dir }, bundle) {
+    const file = path.resolve(dir ?? "dist", "index.html");
+    const html = fs.readFileSync(file, "utf8");
+    if (!html.includes("</head>"))
+      throw new Error("Missing offline manifest insertion point");
     fs.writeFileSync(
-      swPath,
-      source
-        .replace(listPattern, `const __LEVEL_CONFIG_FILE_IDS__ = ${injectedList}`)
-        .replace(
-          bustPattern,
-          `const __LEVEL_CONFIG_CACHE_BUST__ = ${LEVEL_CONFIG_CACHE_BUST}`
-        )
+      file,
+      html.replace(
+        "</head>",
+        manifestTag(manifest, Object.keys(bundle)) + "</head>"
+      )
     );
   },
 };
@@ -60,7 +33,8 @@ export default defineConfig({
   // Relative base so the built app works from file:// (Electron) and from
   // any sub-path; the dev server ignores it for its own URLs.
   base: "./",
-  plugins: [react(), tailwindcss(), injectSwLevelIds],
+  define: { __MODEL_GROUPS__: JSON.stringify(manifest.groups) },
+  plugins: [react(), tailwindcss(), offlineAssets],
   server: {
     port: 5173,
     strictPort: false, // For workspaces so we can run in app in different worktrees
@@ -71,19 +45,6 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
-      "@/ui": path.resolve(import.meta.dirname, "./src/components/ui"),
-    },
-  },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          console.log(id);
-          if (id.includes("node_modules")) {
-            return "vendor";
-          }
-        },
-      },
     },
   },
   test: {
@@ -92,11 +53,7 @@ export default defineConfig({
     // the one vitest test there is the Playwright-config drift guard
     // (`tests/ciOptions.test.ts`), kept out of `tests/e2e/` so Playwright's
     // default testMatch (which also collects `.test.ts`) never picks it up.
-    include: [
-      "src/**/*.test.ts",
-      "src/**/*.test.tsx",
-      "tests/**/*.test.ts",
-    ],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx", "tests/**/*.test.ts"],
     // `three` is a dual package: under vitest the CJS R3F/test-renderer
     // modules load `three.cjs` while tests and components load
     // `three.module.js` — two module instances, i.e. two `Vector3` classes.

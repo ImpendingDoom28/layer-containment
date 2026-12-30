@@ -97,8 +97,6 @@
       "z": 15
     }
   ],
-  "enemies": [],
-  "enemyWeights": null,
   "gridSize": 20,
   "name": "1",
   "label": "Sector 1",
@@ -148,9 +146,7 @@
       }
     ]
   ],
-  "projectiles": [],
   "startingMoney": 150,
-  "towers": [],
   "waters": [
     {
       "color": "#0e7490",
@@ -210,8 +206,7 @@
           "spawnInterval": 1,
           "type": "basic"
         }
-      ],
-      "totalEnemies": 8
+      ]
     },
     {
       "enemies": [
@@ -230,8 +225,7 @@
           "spawnInterval": 1,
           "type": "medic"
         }
-      ],
-      "totalEnemies": 14
+      ]
     },
     {
       "enemies": [
@@ -245,8 +239,7 @@
           "spawnInterval": 1,
           "type": "fast"
         }
-      ],
-      "totalEnemies": 17
+      ]
     },
     {
       "enemies": [
@@ -266,7 +259,7 @@
           "type": "tank"
         }
       ],
-      "totalEnemies": 23
+      "spawnCap": 23
     },
     {
       "enemies": [
@@ -291,7 +284,7 @@
           "spawnInterval": 2.0
         }
       ],
-      "totalEnemies": 30
+      "spawnCap": 30
     },
     {
       "enemies": [
@@ -311,7 +304,7 @@
           "type": "tank"
         }
       ],
-      "totalEnemies": 33
+      "spawnCap": 33
     },
     {
       "enemies": [
@@ -336,7 +329,7 @@
           "spawnInterval": 1.5
         }
       ],
-      "totalEnemies": 42
+      "spawnCap": 42
     }
   ],
   "quests": [

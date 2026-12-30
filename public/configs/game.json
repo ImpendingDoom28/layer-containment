@@ -246,7 +246,7 @@
       "minRange": 2.5,
       "model": {
         "node": "Tower_AOE_ROOT",
-        "url": "assets/models/lod-high/tower_aoe.glb?v=1",
+        "url": "assets/models/tower_aoe.glb?v=1",
         "lod": {
           "mid": "assets/models/lod-mid/tower_aoe.glb?v=1",
           "low": "assets/models/lod-low/tower_aoe.glb?v=1"
@@ -296,7 +296,7 @@
       "id": "basic",
       "model": {
         "node": "Tower_Basic_ROOT",
-        "url": "assets/models/lod-high/tower_basic.glb?v=1",
+        "url": "assets/models/tower_basic.glb?v=1",
         "lod": {
           "mid": "assets/models/lod-mid/tower_basic.glb?v=1",
           "low": "assets/models/lod-low/tower_basic.glb?v=1"
@@ -331,7 +331,7 @@
       "maxChainHops": 3,
       "model": {
         "node": "Tower_Chain_ROOT",
-        "url": "assets/models/lod-high/tower_chain.glb?v=1",
+        "url": "assets/models/tower_chain.glb?v=1",
         "lod": {
           "mid": "assets/models/lod-mid/tower_chain.glb?v=1",
           "low": "assets/models/lod-low/tower_chain.glb?v=1"
@@ -365,7 +365,7 @@
       "maxPierce": 5,
       "model": {
         "node": "Tower_Laser_ROOT",
-        "url": "assets/models/lod-high/tower_laser.glb?v=1",
+        "url": "assets/models/tower_laser.glb?v=1",
         "lod": {
           "mid": "assets/models/lod-mid/tower_laser.glb?v=1",
           "low": "assets/models/lod-low/tower_laser.glb?v=1"
@@ -398,7 +398,7 @@
       "id": "relay",
       "model": {
         "node": "Tower_Relay_ROOT",
-        "url": "assets/models/lod-high/tower_relay.glb?v=1",
+        "url": "assets/models/tower_relay.glb?v=1",
         "lod": {
           "mid": "assets/models/lod-mid/tower_relay.glb?v=1",
           "low": "assets/models/lod-low/tower_relay.glb?v=1"
@@ -430,7 +430,7 @@
       "minRange": 4,
       "model": {
         "node": "Tower_Sniper_ROOT",
-        "url": "assets/models/lod-high/tower_sniper.glb?v=2",
+        "url": "assets/models/tower_sniper.glb?v=2",
         "lod": {
           "mid": "assets/models/lod-mid/tower_sniper.glb?v=3",
           "low": "assets/models/lod-low/tower_sniper.glb?v=3"
@@ -463,7 +463,7 @@
       "id": "slow",
       "model": {
         "node": "Tower_Slow_ROOT",
-        "url": "assets/models/lod-high/tower_slow.glb?v=1",
+        "url": "assets/models/tower_slow.glb?v=1",
         "lod": {
           "mid": "assets/models/lod-mid/tower_slow.glb?v=1",
           "low": "assets/models/lod-low/tower_slow.glb?v=1"

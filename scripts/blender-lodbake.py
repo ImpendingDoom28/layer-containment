@@ -1,11 +1,14 @@
 """Bake a lower-detail LOD variant of a GLB model with Blender.
 
-The runtime decimation path (`SimplifyModifier` in `src/utils/lod.ts`) tears
+The runtime decimation path (`SimplifyModifier` in `src/render/graphics/lod.ts`) tears
 holes into these low-poly hard-surface shells, so the mid/low LOD variants are
 authored offline instead: weld the mesh (collapse duplicate vertices), then
 apply a decimate modifier at the given ratio. The result is exported as a GLB
 that keeps the original node names (including the root node the runtime looks
 up by name), so the runtime can use it as a pre-baked LOD level.
+
+Use the canonical full-detail GLB in public/assets/models as input, and
+write the bakes under lod-mid and lod-low.
 
 Usage (after `--`, Blender passes these to the script):
     Blender --background --python scripts/blender-lodbake.py -- \

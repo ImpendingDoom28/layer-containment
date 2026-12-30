@@ -15,13 +15,6 @@
 // version, and precaches it in the background under a hard timeout. No
 // build-time version constant is shared between the app and the SW.
 //
-// The level-config precache list is generated at build time: the
-// `vite:inject-sw-level-ids` plugin (vite.config.ts) rewrites the
-// __LEVEL_CONFIG_FILE_IDS__ marker below with the ids from the level
-// registry (src/constants/playableLevels.ts). The committed file therefore
-// always holds the placeholder, and every build emits an up-to-date SW —
-// adding a level requires no edit here.
-
 const PREFIX = "lc-";
 const SHELL_PREFIX = `${PREFIX}shell-`;
 const ASSETS_PREFIX = `${PREFIX}assets-`;
@@ -37,126 +30,13 @@ const UPDATE_TIMEOUT_MS = 30000;
 // network.
 const FRESH_QUERY = "src=fresh";
 
-// Level config ids, rewritten at build time by the vite:inject-sw-level-ids
-// plugin from the level registry (src/constants/playableLevels.ts). The
-// committed placeholder below is replaced in the emitted SW, so this list is
-// never edited by hand — adding a level only touches the registry.
-const __LEVEL_CONFIG_FILE_IDS__ = [
-  "level_main",
-  "level_1",
-  "level_2",
-  "level_3",
-  "level_4",
-  "level_5",
-  "level_testing",
-  "stress",
-];
-
-// Level config cache-bust query, rewritten at build time by the same plugin
-// from LEVEL_CONFIG_CACHE_BUST in src/constants/playableLevels.ts. Keep the
-// committed placeholder equal to the registry value so dev builds (which
-// serve this file as-is) and production builds agree.
-const __LEVEL_CONFIG_CACHE_BUST__ = 1;
-
-// Assets the app loads at runtime (not referenced by index.html). Kept in
-// sync with the app's sources: enemy/base/tower model URLs in
-// src/constants/models.ts, tower model URLs in public/configs/game.json
-// (towerTypes.<type>.model.url), the audio files in
-// src/core/audio/gameSoundConfig.ts, and the level configs loaded through
-// src/utils/fileLoader.ts (configs/levels/<id>.json).
-const STATIC_ASSETS = [
-  "configs/difficulty.json",
-  // Enemies (with the same cache-busting version queries the app uses).
-  "assets/models/lod-high/troop.glb?v=1",
-  "assets/models/lod-mid/troop.glb?v=1",
-  "assets/models/lod-low/troop.glb?v=1",
-  "assets/models/lod-high/wraith.glb?v=1",
-  "assets/models/lod-mid/wraith.glb?v=1",
-  "assets/models/lod-low/wraith.glb?v=1",
-  "assets/models/lod-high/medic.glb?v=1",
-  "assets/models/lod-mid/medic.glb?v=1",
-  "assets/models/lod-low/medic.glb?v=1",
-  "assets/models/lod-high/splitter.glb?v=1",
-  "assets/models/lod-mid/splitter.glb?v=1",
-  "assets/models/lod-low/splitter.glb?v=1",
-  "assets/models/lod-high/tankee.glb?v=1",
-  "assets/models/lod-mid/tankee.glb?v=1",
-  "assets/models/lod-low/tankee.glb?v=1",
-  "assets/models/lod-high/phantom.glb?v=1",
-  "assets/models/lod-mid/phantom.glb?v=1",
-  "assets/models/lod-low/phantom.glb?v=1",
-  // The Corrupter enemy (ENEMY_MODELS.corrupter) — lod-high is the model the
-  // runtime loads, with the mid/low variants it requests when LOD is on.
-  "assets/models/lod-high/corrupter.glb?v=2",
-  "assets/models/lod-mid/corrupter.glb?v=2",
-  "assets/models/lod-low/corrupter.glb?v=2",
-  // The Sector 3 boss's body model (level_3.json boss.model) — precached so a
-  // fresh install can render the Coil Runner offline before it spawns. The
-  // mid/low LOD variants ride along: with LOD enabled the runtime requests
-  // them before the boss renders, and a miss would trip the error boundary.
-  "assets/models/coil_runner.glb?v=3",
-  "assets/models/lod-mid/coil_runner.glb?v=1",
-  "assets/models/lod-low/coil_runner.glb?v=1",
-  // The Sector 2 boss's body model (level_2.json boss.model) — precached so a
-  // fresh install can render the Ferryman offline before it spawns (plus its
-  // LOD variants, same reason as the Coil Runner).
-  "assets/models/ferryman.glb?v=4",
-  "assets/models/lod-mid/ferryman.glb?v=2",
-  "assets/models/lod-low/ferryman.glb?v=2",
-  // Terrain rubble props.
-  "assets/models/rubble_1.glb",
-  "assets/models/rubble_2.glb",
-  "assets/models/rubble_3.glb",
-  "assets/models/rubble_4.glb",
-  "assets/models/rubble_5.glb",
-  "assets/models/rubble_6.glb",
-  // Player base.
-  "assets/models/lod-high/player_base.glb?v=1",
-  "assets/models/lod-mid/player_base.glb?v=1",
-  "assets/models/lod-low/player_base.glb?v=1",
-  // Level buildings (procedurally generated kit models).
-  "assets/models/building_box.glb?v=4",
-  "assets/models/building_cylinder.glb?v=4",
-  "assets/models/building_rubble.glb?v=4",
-  // Towers (URLs live in public/configs/game.json, towerTypes.<type>.model).
-  "assets/models/lod-high/tower_basic.glb?v=1",
-  "assets/models/lod-mid/tower_basic.glb?v=1",
-  "assets/models/lod-low/tower_basic.glb?v=1",
-  "assets/models/lod-high/tower_aoe.glb?v=1",
-  "assets/models/lod-mid/tower_aoe.glb?v=1",
-  "assets/models/lod-low/tower_aoe.glb?v=1",
-  "assets/models/lod-high/tower_chain.glb?v=1",
-  "assets/models/lod-mid/tower_chain.glb?v=1",
-  "assets/models/lod-low/tower_chain.glb?v=1",
-  "assets/models/lod-high/tower_laser.glb?v=1",
-  "assets/models/lod-mid/tower_laser.glb?v=1",
-  "assets/models/lod-low/tower_laser.glb?v=1",
-  "assets/models/lod-high/tower_relay.glb?v=1",
-  "assets/models/lod-mid/tower_relay.glb?v=1",
-  "assets/models/lod-low/tower_relay.glb?v=1",
-  "assets/models/lod-high/tower_slow.glb?v=1",
-  "assets/models/lod-mid/tower_slow.glb?v=1",
-  "assets/models/lod-low/tower_slow.glb?v=1",
-  // The sniper ships pre-baked LOD variants (game.json towerTypes.sniper.model);
-  // the runtime requests all three when LOD is enabled, so precache them too.
-  "assets/models/lod-high/tower_sniper.glb?v=2",
-  "assets/models/lod-mid/tower_sniper.glb?v=3",
-  "assets/models/lod-low/tower_sniper.glb?v=3",
-  // Audio (src/core/audio/gameSoundConfig.ts).
-  "assets/audio/laser-shot.wav",
-  "assets/audio/basic-shot.mp3",
-  // Game config (src/core/configs/gameConfig.ts).
-  "configs/game.json",
-  // Level configs: derived from the level registry (rewritten at build
-  // time); loadLevelConfigFile (src/core/configs/levelConfig.ts) loads each
-  // one as configs/levels/<id>.json?v=N. The ?v= query must stay in sync with
-  // LEVEL_CONFIG_CACHE_BUST in src/constants/playableLevels.ts — bump both
-  // when a level config's contents change, or returning clients keep the old
-  // cached copy (the SW version hash covers URLs, not file contents).
-  ...__LEVEL_CONFIG_FILE_IDS__.map(
-    (id) => `configs/levels/${id}.json?v=${__LEVEL_CONFIG_CACHE_BUST__}`
-  ),
-];
+// Read the deployed manifest on each update. An older active worker must
+// cache the new deploy's files, even when their URLs have not changed.
+const readManifest = (html) => {
+ const match=html.match(/<script type="application\/json" id="offline-assets">([\s\S]+?)<\/script>/);
+ if(!match)throw new Error("Missing offline asset manifest");
+ return JSON.parse(match[1]);
+};
 
 // ---- Version hashing -------------------------------------------------------
 
@@ -204,11 +84,11 @@ const computeVersion = async (base = self.location.href, signal) => {
   }
   const html = await response.text();
   const urls = new Set(
-    [...parseAssetUrls(html, root.toString()), ...STATIC_ASSETS].map(
+    [...parseAssetUrls(html, root.toString()), ...readManifest(html).urls].map(
       (url) => new URL(url, root.toString()).toString()
     )
   );
-  return hashString([...urls].sort().join("\n"));
+  return hashString(readManifest(html).revision + [...urls].sort().join("\n"));
 };
 
 // ---- Caches ----------------------------------------------------------------
@@ -256,7 +136,7 @@ const precacheVersion = async (version, signal) => {
     const shellCache = await caches.open(shellCacheName(version));
     const assetsCache = await caches.open(assetsCacheName(version));
     await Promise.all(
-      [...shellUrls, ...STATIC_ASSETS].map((url) => {
+      Array.from(new Set([...shellUrls,...readManifest(html).urls.map(url=>new URL(url,root).toString())])).map((url) => {
         const absolute = new URL(url, root.toString()).toString();
         return fetch(freshUrl(absolute), { cache: "no-store", signal }).then(
           (response) =>

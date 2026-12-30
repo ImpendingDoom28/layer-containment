@@ -4,8 +4,6 @@ import { expect, test } from "./test";
 test("cannot pause while waiting for the next wave, but can pause mid-wave", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
-
   await onOpenGame(page, { waitForTowerShop: true });
 
   // Waiting for the first wave (nextWaveReady): pause is blocked.

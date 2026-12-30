@@ -1,0 +1,115 @@
+import { FC } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Icon } from "../kit/Icon";
+import { UITypography } from "../kit/UITypography";
+import { UICard, UICardContent } from "../kit/UICard";
+import { useBossInfo } from "../../app/hooks/useBossInfo";
+import { useIsMobile } from "../../app/hooks/useIsMobile";
+import { useSimTimeRaf } from "../../app/hooks/useSimTimeRaf";
+import { HUDWrapper } from "./HUDWrapper";
+
+/**
+ * Boss bar shown while a level boss is alive; hides on death and does not block
+ * camera input. A phased boss adds a state/countdown line on the pause-aware
+ * simulation clock (freezes on pause).
+ */
+export const HUDBossBar: FC = () => {
+  const { t } = useTranslation();
+  const isMobile = useIsMobile();
+  const boss = useBossInfo();
+
+  const hasPhase = !!boss?.phase;
+  // The sim-time poll runs only while a phased boss is on the field.
+  const simTime = useSimTimeRaf(hasPhase);
+
+  if (!boss || boss.maxHealth <= 0) return null;
+
+  const percent = Math.max(0, Math.min(1, boss.health / boss.maxHealth));
+  const phase = boss.phase;
+  const secondsToFlip =
+    phase && phase.nextTransitionAt >= 0
+      ? Math.max(0, phase.nextTransitionAt - simTime)
+      : null;
+
+  const bar = (
+    <UICard
+      data-testid="boss-bar"
+      className="w-full max-w-md border-2 border-red-500/60 bg-card/90 shadow-panel backdrop-blur-sm"
+    >
+      <UICardContent className="gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Icon name="Skull" color="red3" size={16} className="shrink-0" />
+            <UITypography
+              variant="medium"
+              className="truncate font-semibold uppercase tracking-[0.14em]"
+            >
+              {boss.name}
+            </UITypography>
+          </div>
+          <UITypography variant="medium" className="shrink-0 tabular-nums">
+            {Math.max(0, Math.ceil(boss.health))} / {boss.maxHealth}
+          </UITypography>
+        </div>
+        <div
+          className="h-3 w-full overflow-hidden rounded-sm bg-black/50"
+          role="progressbar"
+          aria-label={t("bossBar.health")}
+          aria-valuemin={0}
+          aria-valuemax={boss.maxHealth}
+          aria-valuenow={Math.max(0, Math.ceil(boss.health))}
+        >
+          <div
+            className="h-full rounded-sm bg-red-500 transition-[width] duration-150 ease-out"
+            style={{ width: `${percent * 100}%` }}
+          />
+        </div>
+        {hasPhase && phase && (
+          <div className="flex items-center justify-between gap-3">
+            <UITypography
+              variant="small"
+              data-testid="boss-bar-phase-state"
+              className={
+                phase.isPhased
+                  ? "font-semibold uppercase tracking-[0.14em] text-purple-400"
+                  : "text-muted-foreground uppercase tracking-[0.14em]"
+              }
+            >
+              {phase.isPhased
+                ? t("bossBar.phase.phased")
+                : t("bossBar.phase.solid")}
+            </UITypography>
+            {secondsToFlip !== null && (
+              <UITypography
+                variant="small"
+                data-testid="boss-bar-phase-countdown"
+                className="tabular-nums"
+              >
+                {phase.isPhased
+                  ? t("bossBar.phase.countdownPhased", {
+                      seconds: secondsToFlip.toFixed(1),
+                    })
+                  : t("bossBar.phase.countdownSolid", {
+                      seconds: secondsToFlip.toFixed(1),
+                    })}
+              </UITypography>
+            )}
+          </div>
+        )}
+      </UICardContent>
+    </UICard>
+  );
+
+  return (
+    <HUDWrapper
+      className={
+        isMobile
+          ? "pointer-events-none flex items-start justify-center pt-16"
+          : "pointer-events-none flex items-start justify-center pt-4"
+      }
+    >
+      {bar}
+    </HUDWrapper>
+  );
+};

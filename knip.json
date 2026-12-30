@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": [
+    "src/main.tsx",
+    "src/app/workers/*.worker.ts",
+    "src/styles/index.css",
+    "src/**/*.test.{ts,tsx}",
+    "tests/visual/fixture.tsx",
+    "{tests,pwa}/**/*.{test,spec}.ts",
+    "electron/{main,preload}.ts",
+    "scripts/*.{ts,mjs}",
+    "scripts/stress/*.mjs",
+    "{tests/visual,pwa}/*.config.ts",
+    "*.config.{js,mjs,ts}"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}",
+    "{tests,pwa,electron,scripts}/**/*.{ts,tsx,mjs}",
+    "!electron/dist/**"
+  ]
+}

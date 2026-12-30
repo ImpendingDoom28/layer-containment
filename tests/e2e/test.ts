@@ -1,7 +1,7 @@
 import { expect, test as base } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { UPDATE_CHECK_STAND_DOWN_FLAG } from "../../src/core/pwa/updateCheck";
+import { UPDATE_CHECK_STAND_DOWN_FLAG } from "../../src/app/pwa/updateCheck";
 import { watchBrowserErrors } from "./fixtures/browserErrors";
 
 // The PWA suite drives the real update flow on purpose; the stand-down flag is

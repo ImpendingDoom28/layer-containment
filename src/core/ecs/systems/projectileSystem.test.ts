@@ -84,6 +84,48 @@ describe("runProjectiles receipts", () => {
     clearWorld(testWorld);
   });
 
+  it.each(["chain", "beam"] as const)(
+    "defers a paused %s and settles each target once in order",
+    (projectileType) => {
+      for (const id of [1, 2])
+        enemyActions(world).spawnEnemy(baseEnemy(id, 0, 0));
+      projectileActions(world).spawnProjectile({
+        id: 8,
+        towerId: 1,
+        towerType: projectileType === "chain" ? "chain" : "laser",
+        projectileType,
+        startX: 0,
+        startY: 0,
+        startZ: 0,
+        targetX: 0,
+        targetY: 0,
+        targetZ: 0,
+        targetId: 1,
+        damage: 20,
+        speed: 25,
+        range: 5,
+        color: "#fff",
+        chainAdditionalHits: [{ enemyId: 2, damage: 10 }],
+        pierceEnemyIds: [1, 2],
+      });
+      const hits = () =>
+        Array.from(
+          world.query(projectileHitReceipt),
+          (entity) => entity.get(projectileHitReceipt)?.enemyId
+        );
+      runProjectiles(world, { ...frame, canResolveGameplay: false }, config);
+      expect(hits()).toEqual([]);
+      runProjectiles(world, frame, config);
+      expect(hits()).toEqual(projectileType === "chain" ? [1] : [1, 2]);
+      runProjectiles(world, frame, config);
+      expect(hits()).toEqual([1, 2]);
+      expect(world.query(projectileQuery)).toHaveLength(1);
+      for (let i = 0; i < 12; i++) runProjectiles(world, frame, config);
+      expect(hits()).toEqual([1, 2]);
+      expect(world.query(projectileQuery)).toHaveLength(0);
+    }
+  );
+
   it("raises a projectile explosion receipt for a rocket detonation", () => {
     enemyActions(world).spawnEnemy(baseEnemy(1, 3, -2));
     projectileActions(world).spawnProjectile({

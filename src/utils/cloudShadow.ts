@@ -46,12 +46,6 @@ export const CLOUD_DRIFT_START = 0.27;
 // then multiplies by 1 and the surface is untouched).
 export const CLOUD_SHADOW_STRENGTH = 0.8;
 
-// The rim fade: cloud alpha dissolves as the fragment's surface normal turns
-// edge-on to the camera (the shell's silhouette), so the limb reads as a soft
-// cloud rim melting into the atmosphere instead of a hard 96-gon ring.
-export const RIM_FADE_START = 0.0;
-export const RIM_FADE_END = 0.22;
-
 // The camera-proximity fade: the game camera sits at most ~20 units above the
 // board (CAMERA_ZOOM_MAX_HEIGHT 15 plus its 45° offset), and the cloud shell's
 // top is ~12 units above the deck — from the game camera the shell is only a
@@ -114,12 +108,15 @@ uniform vec2 uCloudDriftRotation;
 
 ${CLOUD_NOISE_GLSL}
 
-float cloudDensityAt( vec3 shellPos ) {
-  vec3 direction = normalize( shellPos );
+vec3 cloudWeatherPosition( vec3 shellPos ) {
   float c = uCloudDriftRotation.x;
   float s = uCloudDriftRotation.y;
-  vec2 weatherXY = mat2( c, -s, s, c ) * direction.xy;
-  vec3 samplePos = vec3( weatherXY, direction.z ) * uCloudNoiseScale;
+  vec2 weatherXY = mat2( c, -s, s, c ) * shellPos.xy;
+  return vec3( weatherXY, shellPos.z );
+}
+
+float cloudDensityAt( vec3 shellPos ) {
+  vec3 samplePos = cloudWeatherPosition( normalize( shellPos ) ) * uCloudNoiseScale;
   return smoothstep( uCloudCoverage, uCloudCoverage + uCloudEdgeWidth, cloudFbm3( samplePos ) );
 }
 `;

@@ -2,7 +2,7 @@ import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  DoubleSide,
+  BackSide,
   type Mesh,
   PerspectiveCamera,
   ShaderMaterial,
@@ -101,7 +101,7 @@ describe("PlanetClouds", () => {
     levelActions(testWorld).removeLevelEntity();
   });
 
-  it("mounts a plain cloud shell (no shadow-map caster) at the planet center", async () => {
+  it("mounts the cloud volume at the planet center without a shadow-map caster", async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
         <PlanetClouds />
@@ -110,8 +110,7 @@ describe("PlanetClouds", () => {
 
     try {
       const mesh = getCloudMesh(renderer);
-      // The shell is a sphere scaled to the cloud radius factor above the
-      // planet's surface.
+      // The sphere contains the cloud volume above the planet's surface.
       expect(mesh.geometry).toBeInstanceOf(SphereGeometry);
       // The shell casts no shadow map of its own: the board's cloud shade is
       // projected analytically (see `cloudShadow.ts`), so the mesh is a plain
@@ -157,15 +156,16 @@ describe("PlanetClouds", () => {
     try {
       const mesh = getCloudMesh(renderer);
       const uniforms = getUniforms(mesh);
-      expect((mesh.material as ShaderMaterial).side).toBe(DoubleSide);
+      expect((mesh.material as ShaderMaterial).side).toBe(BackSide);
+      const cloudCamera = uniforms["uCloudCamera"].value as Vector3;
 
       await renderer.advanceFrames(1, 1);
-      expect(uniforms["uInsideCloudShell"].value).toBe(false);
+      expect(cloudCamera.length()).toBeGreaterThan(1);
       expect(uniforms["uViewFade"].value).toBe(1);
 
       camera.position.y = 1;
       await renderer.advanceFrames(1, 1);
-      expect(uniforms["uInsideCloudShell"].value).toBe(true);
+      expect(cloudCamera.length()).toBeLessThan(1);
       expect(uniforms["uViewFade"].value).toBe(1);
     } finally {
       await renderer.unmount();

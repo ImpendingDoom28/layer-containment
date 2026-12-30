@@ -1,14 +1,10 @@
 import { useFrame } from "@react-three/fiber";
 import { useGameStore } from "../../../../core/stores/useGameStore";
 import { useWorld } from "koota/react";
-import {
-  getUpgradeChoiceOptions,
-  upgradeActions,
-} from "../../../../core/ecs/actions/upgradeActions";
+import { upgradeActions } from "../../../../core/ecs/actions/upgradeActions";
 import { GameEvent } from "../../../../core/types/enums/events";
 import { gameEvents } from "../../../../utils/eventEmitter";
 import type { UpgradeGateRequestData } from "../../../../core/ecs/traits/event";
-import { IsRun, UpgradeStack } from "../../../../core/ecs/traits/gameRun";
 import { useEffect, useRef } from "react";
 
 /** Unattended driver: auto-picks gates, auto-starts waves, restarts forever. */
@@ -22,14 +18,14 @@ export const StressAutoDriver = ({
   const world = useWorld();
   // The gate is a view concern: the driver tracks it locally.
   const gateOpenRef = useRef(false);
-  const choicesRef = useRef<UpgradeGateRequestData["upgradeIds"]>([]);
+  const choicesRef = useRef<UpgradeGateRequestData["choices"]>([]);
 
   useEffect(() => {
     const unsubscribe = gameEvents.on<UpgradeGateRequestData>(
       GameEvent.UPGRADE_GATE_OPENED,
       (data) => {
         gateOpenRef.current = true;
-        choicesRef.current = data?.upgradeIds ?? [];
+        choicesRef.current = data?.choices ?? [];
       }
     );
     return () => {
@@ -49,11 +45,7 @@ export const StressAutoDriver = ({
     }
 
     if (gateOpenRef.current) {
-      // Filter the catalog against the current stack before picking.
-      const stack =
-        world.queryFirst(IsRun)?.get(UpgradeStack) ?? [];
-      const choices = getUpgradeChoiceOptions(stack, choicesRef.current);
-      const first = choices[0];
+      const first = choicesRef.current[0];
       if (first) {
         const picked = upgradeActions(world).pickUpgrade(first);
         if (picked) {

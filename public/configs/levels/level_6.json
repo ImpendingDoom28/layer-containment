@@ -546,8 +546,7 @@
           "spawnInterval": 0.9,
           "pathIndex": 2
         }
-      ],
-      "totalEnemies": 32
+      ]
     },
     {
       "enemies": [
@@ -581,8 +580,7 @@
           "spawnInterval": 0.8,
           "pathIndex": 2
         }
-      ],
-      "totalEnemies": 38
+      ]
     },
     {
       "enemies": [
@@ -622,8 +620,7 @@
           "spawnInterval": 0.75,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 42
+      ]
     },
     {
       "enemies": [
@@ -663,8 +660,7 @@
           "spawnInterval": 0.7,
           "pathIndex": 2
         }
-      ],
-      "totalEnemies": 50
+      ]
     },
     {
       "enemies": [
@@ -703,8 +699,7 @@
           "spawnInterval": 0.65,
           "pathIndex": 2
         }
-      ],
-      "totalEnemies": 57
+      ]
     },
     {
       "enemies": [
@@ -749,8 +744,7 @@
           "spawnInterval": 0.6,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 72
+      ]
     },
     {
       "enemies": [
@@ -795,8 +789,7 @@
           "spawnInterval": 0.55,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 86
+      ]
     },
     {
       "enemies": [
@@ -841,8 +834,7 @@
           "spawnInterval": 0.5,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 102
+      ]
     },
     {
       "enemies": [
@@ -887,8 +879,7 @@
           "spawnInterval": 0.45,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 118
+      ]
     },
     {
       "enemies": [
@@ -933,8 +924,7 @@
           "spawnInterval": 0.42,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 138
+      ]
     },
     {
       "enemies": [
@@ -979,8 +969,7 @@
           "spawnInterval": 0.4,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 160
+      ]
     },
     {
       "enemies": [
@@ -1025,8 +1014,7 @@
           "spawnInterval": 0.35,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 186
+      ]
     }
   ],
   "quests": [
@@ -1237,9 +1225,6 @@
       "z": -3.5
     }
   ],
-  "enemies": [],
-  "projectiles": [],
-  "enemyWeights": null,
   "boss": {
     "name": "The Nexus Warden",
     "everyNthWave": 4,

@@ -15,7 +15,6 @@ import {
 
 import { WorldProvider } from "koota/react";
 
-import { EntityIdProvider } from "../../../core/contexts/EntityIdContext";
 import { SimulationClockProvider } from "../../../core/contexts/SimulationClockContext";
 import { enemyActions } from "../../../core/ecs/actions/enemyActions";
 import { testWorld } from "../../../core/ecs/world";
@@ -105,9 +104,7 @@ describe("MainMenuScene shared scene wiring", () => {
       vi.fn(async (url: string) => {
         // Strip the cache-bust query (e.g. ?v=1) — the file on disk is the
         // bare path, like a real static server.
-        const relative = String(url)
-          .replace(/^\/+/, "")
-          .replace(/\?.*$/, "");
+        const relative = String(url).replace(/^\/+/, "").replace(/\?.*$/, "");
         const raw = readFileSync(`public/${relative}`);
         return {
           ok: true,
@@ -132,12 +129,10 @@ describe("MainMenuScene shared scene wiring", () => {
     useGameStore.getState().setGameStatus("menu");
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
-        <EntityIdProvider>
-          <SimulationClockProvider>
-            <ClockCapture />
-            <MainMenuScene />
-          </SimulationClockProvider>
-        </EntityIdProvider>
+        <SimulationClockProvider>
+          <ClockCapture />
+          <MainMenuScene />
+        </SimulationClockProvider>
       </WorldProvider>
     );
     // Wait for the load flag regardless of which effect delivered it.

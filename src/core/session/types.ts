@@ -21,8 +21,9 @@ export type GameSession = {
    *  worker when the tab is hidden. */
   clock: SimClock;
   /** Resolves `false` when the load was invalidated mid-flight (disposed or
-   *  superseded), so callers skip run-specific follow-up. */
-  startRun: (levelId: AnyPlayableLevelId) => Promise<boolean>;
+   *  superseded), so callers skip run-specific follow-up. An explicit unsigned
+   *  32-bit seed is reused on restart. */
+  startRun: (levelId: AnyPlayableLevelId, seed?: number) => Promise<boolean>;
   /** Resolves `false` when there is no run to restart or it was invalidated. */
   restartRun: () => Promise<boolean>;
   endRun: () => void;
@@ -45,11 +46,5 @@ export type GameSessionController = GameSession & {
 
 export type GameSessionDependencies = {
   world: World;
-  getNextTowerId: (reset?: boolean) => number;
-  ensureTowerIdAtLeast: (minId: number) => void;
-  getNextEnemyId: (reset?: boolean) => number;
-  ensureEnemyIdAtLeast: (minId: number) => void;
-  getNextProjectileId: (reset?: boolean) => number;
-  ensureProjectileIdAtLeast: (minId: number) => void;
   loadLevel?: (levelId: AnyPlayableLevelId) => Promise<LevelConfigData>;
 };

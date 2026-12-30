@@ -20,6 +20,7 @@ import {
 import { useLevelEditorStore } from "../../../core/stores/useLevelEditorStore";
 import {
   buildLevelFileName,
+  compactLevelConfig,
   createExportableLevel,
 } from "../../../utils/levelEditor";
 import type { LevelEditorPublishState } from "../../../core/types/editor";
@@ -149,7 +150,7 @@ export const LevelEditorPublishSection = () => {
       return;
     }
 
-    const blob = new Blob([JSON.stringify(parsedLevel.data, null, 2)], {
+    const blob = new Blob([JSON.stringify(compactLevelConfig(parsedLevel.data), null, 2)], {
       type: "application/json",
     });
     const objectUrl = URL.createObjectURL(blob);

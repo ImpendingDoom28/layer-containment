@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  compactLevelConfig,
+  normalizeImportedLevel,
+} from "../../utils/levelEditor";
 import { LEVEL_CONFIG_CACHE_BUST } from "../../constants/playableLevels";
 import {
   loadLevelConfigFile,
@@ -17,7 +21,12 @@ const makeLevel = (
   startingHealth: 20,
   startingMoney: 100,
   gridSize: 5,
-  pathWaypoints: [[{ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 4 }]],
+  pathWaypoints: [
+    [
+      { x: 0, y: 0, z: 0 },
+      { x: 4, y: 0, z: 4 },
+    ],
+  ],
   waveConfigs: [],
   buildings: [],
   towers: [],
@@ -47,6 +56,32 @@ const splitterEnemy = (split?: Record<string, unknown>) => ({
 });
 
 describe("levelConfigSchema", () => {
+  it("round trips omitted defaults and explicit spawn caps", () => {
+    const enemies = [{ type: "basic", count: 4, spawnInterval: 0.5 }];
+    const compact = {
+      name: "Compact",
+      startingMoney: 100,
+      gridSize: 5,
+      pathWaypoints: [],
+      waveConfigs: [{ enemies }, { enemies, spawnCap: 2 }],
+    };
+    const parsed = parseLevelConfigData(compact);
+    if (!parsed.success) throw parsed.error;
+    expect(parsed.data).toMatchObject({
+      buildings: [],
+      towers: [],
+      enemies: [],
+      projectiles: [],
+      enemyWeights: null,
+      waveConfigs: compact.waveConfigs,
+    });
+    const imported = normalizeImportedLevel(parsed.data, 1);
+    const exported = compactLevelConfig(imported);
+    expect(exported.waveConfigs).toEqual(compact.waveConfigs);
+    expect(exported).not.toHaveProperty("projectiles");
+    expect(parseLevelConfigData(exported)).toEqual(parsed);
+  });
+
   it("retains the split config of a pre-spawned splitter enemy", () => {
     const result = parseLevelConfigData(
       makeLevel([splitterEnemy({ minChildren: 2, maxChildren: 4 })])
@@ -61,9 +96,7 @@ describe("levelConfigSchema", () => {
 
   it("parses enemies without a split config as split-undefined", () => {
     const result = parseLevelConfigData(
-      makeLevel([
-        { ...splitterEnemy(), type: "basic", name: "Troop" },
-      ])
+      makeLevel([{ ...splitterEnemy(), type: "basic", name: "Troop" }])
     );
     expect(result.success).toBe(true);
     if (!result.success) return;
@@ -137,7 +170,12 @@ describe("levelConfigSchema", () => {
   it("accepts an enemy speed-ramp config", () => {
     const result = parseLevelConfigData(
       makeLevel([
-        { ...splitterEnemy(), type: "basic", name: "Troop", speedRamp: validRamp },
+        {
+          ...splitterEnemy(),
+          type: "basic",
+          name: "Troop",
+          speedRamp: validRamp,
+        },
       ])
     );
     expect(result.success).toBe(true);
@@ -338,7 +376,9 @@ describe("loadLevelConfigFile", () => {
     vi.unstubAllGlobals();
   });
 
-  const stubFetch = (handler: (url: string) => Response | Promise<Response>) => {
+  const stubFetch = (
+    handler: (url: string) => Response | Promise<Response>
+  ) => {
     const fetchSpy = vi.fn(async (url: string | URL | Request) =>
       handler(String(url))
     );
@@ -353,7 +393,7 @@ describe("loadLevelConfigFile", () => {
       json: async () => data,
     }) as Response;
 
-  it("fetches the cache-busted versioned URL first", async () => {
+  it("fetches the cache-busted versioned URL", async () => {
     const fetchSpy = stubFetch(() => jsonResponse(makeLevel([])));
 
     await loadLevelConfigFile("level_main");
@@ -364,30 +404,12 @@ describe("loadLevelConfigFile", () => {
     );
   });
 
-  it("falls back to the unversioned URL when the versioned load misses", async () => {
-    // Worker-upgrade window: the installed worker only precached the
-    // unversioned URL, so the versioned request fails and the fallback must
-    // retry without the query.
-    const fetchSpy = stubFetch((url) =>
-      url.includes("?v=")
-        ? ({ ok: false, statusText: "Not Found" } as Response)
-        : jsonResponse(makeLevel([]))
-    );
-
-    const data = await loadLevelConfigFile("level_main");
-
-    expect(data.name).toBe("Test");
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(String(fetchSpy.mock.calls[1][0])).toBe(
-      "/configs/levels/level_main.json"
-    );
-  });
-
-  it("throws when both the versioned and unversioned loads fail", async () => {
-    stubFetch(() => ({ ok: false, statusText: "Not Found" }) as Response);
+  it("throws when the versioned load fails", async () => {
+    const fetchSpy = stubFetch(() => ({ ok: false, statusText: "Not Found" }) as Response);
 
     await expect(loadLevelConfigFile("level_main")).rejects.toThrow(
       "Failed to load level configuration file: level_main"
     );
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { expect, it, vi } from "vitest";
 
@@ -84,6 +86,12 @@ it("precaches first-run dependencies before any level opens and serves them offl
       readFileSync(`public/configs/levels/${id}.json`, "utf8")
     );
     if (level.boss?.model) models.push(level.boss.model);
+    for (const entity of [
+      ...(level.enemies ?? []),
+      ...(level.buildings ?? []),
+    ]) {
+      if (entity.model) models.push(entity.model);
+    }
   }
   for (const model of models) {
     expect(worker.STATIC_ASSETS).toContain(model.url);
@@ -112,4 +120,18 @@ it("precaches first-run dependencies before any level opens and serves them offl
     expect(await response.json()).toBeTruthy();
   }
   expect(network).not.toHaveBeenCalled();
+});
+
+it("ships a single copy of each GLB", () => {
+  const seen = new Map<string, string>();
+  for (const file of readdirSync("public/assets/models", {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (!file.isFile() || !file.name.endsWith(".glb")) continue;
+    const path = join(file.parentPath, file.name);
+    const hash = createHash("sha256").update(readFileSync(path)).digest("hex");
+    expect(seen.get(hash), path).toBeUndefined();
+    seen.set(hash, path);
+  }
 });

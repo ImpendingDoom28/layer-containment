@@ -14,7 +14,6 @@ import { GameEvent } from "../../core/types/enums/events";
 import type { UpgradeGateRequestData } from "../../core/ecs/traits/event";
 import { gameEvents } from "../../utils/eventEmitter";
 import { IsRun, UpgradeStack } from "../../core/ecs/traits/gameRun";
-import { getUpgradeChoiceOptions } from "../../core/ecs/actions/upgradeActions";
 import { Icon } from "../ui/Icon";
 import { UIButton } from "@/components/ui/buttons/UIButton";
 import {
@@ -69,16 +68,12 @@ export const HUDUpgradePanel: FC<HUDUpgradePanelProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const stackLengthAtOpenRef = useRef(0);
 
-  // A fresh `UPGRADE_GATE_OPENED` draws the choices and records the offer.
+  // Keep the simulation?s offer across HUD remounts.
   useEffect(() => {
     const onGateOpened = (data: UpgradeGateRequestData | undefined) => {
       if (!data) return;
-      const choices = getUpgradeChoiceOptions(
-        levelEnemyUpgradeStack,
-        data.upgradeIds
-      );
-      useUpgradeGateStore.getState().openGate(data.upgradeIds, choices);
-      setUpgradeChoiceOptions(choices);
+      useUpgradeGateStore.getState().openGate(data.upgradeIds, data.choices);
+      setUpgradeChoiceOptions(data.choices);
       setIsOpen(true);
     };
     const unsubscribe = gameEvents.on<UpgradeGateRequestData>(
@@ -88,8 +83,7 @@ export const HUDUpgradePanel: FC<HUDUpgradePanelProps> = ({
     return () => {
       unsubscribe();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [levelEnemyUpgradeStack]);
+  }, []);
 
   // A remount with a pending offer reopens the panel from the store.
   useEffect(() => {
@@ -133,7 +127,10 @@ export const HUDUpgradePanel: FC<HUDUpgradePanelProps> = ({
 
   const handleCardAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
     // Child animations bubble up, so check the target.
-    if (event.target === event.currentTarget && event.animationName === "exit") {
+    if (
+      event.target === event.currentTarget &&
+      event.animationName === "exit"
+    ) {
       setHasOpened(false);
       setClosing(false);
       // Let view consumers that hide while the gate is up come back.
@@ -274,7 +271,10 @@ export const HUDUpgradePanel: FC<HUDUpgradePanelProps> = ({
 
           {levelEnemyUpgradeStack.length > 0 && (
             <div className="mt-4 pt-3 border-t border-border/70">
-              <UITypography variant="verySmall" className="text-muted-foreground">
+              <UITypography
+                variant="verySmall"
+                className="text-muted-foreground"
+              >
                 {t("upgrade.selected")}
               </UITypography>
               <div className="mt-2 flex flex-row flex-wrap gap-2">

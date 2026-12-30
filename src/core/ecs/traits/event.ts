@@ -186,10 +186,14 @@ export const waveClearedPulseReceipt = trait((): WaveClearedPulseData => ({
  * offer (Unstoppable pre-filtered — it only counters a placed slow tower); the
  * view draws the three choices and the pick lands via `upgradeActions`.
  */
-export type UpgradeGateRequestData = { upgradeIds: EnemyUpgradeId[] };
+export type UpgradeGateRequestData = {
+  upgradeIds: EnemyUpgradeId[];
+  choices: EnemyUpgradeId[];
+};
 
 export const upgradeGateRequest = trait((): UpgradeGateRequestData => ({
   upgradeIds: [],
+  choices: [],
 }));
 
 /**

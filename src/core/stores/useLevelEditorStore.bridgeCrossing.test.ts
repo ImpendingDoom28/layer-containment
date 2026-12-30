@@ -27,7 +27,7 @@ const CROSSING_LEVEL: LevelConfigData = {
   pathWaypoints: [[wp(5, 2), wp(5, 8)]],
   waveConfigs: [
     {
-      totalEnemies: 10,
+      spawnCap: 10,
       enemies: [{ type: "basic", count: 10, spawnInterval: 1 }],
     },
   ],

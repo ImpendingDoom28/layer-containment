@@ -27,7 +27,6 @@ import { clampGridSize } from "../../utils/gridSizeLimits";
 import { validateLevel } from "../../utils/validateLevel";
 import {
   clampWaterToGrid,
-  computeWaveTotalEnemies,
   createCanyonDefaults,
   createEmptyLevelConfig,
   filterCanyonsToGrid,
@@ -1005,7 +1004,6 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
         waveConfigs: [
           ...state.draftLevel.waveConfigs,
           {
-            totalEnemies: 0,
             enemies: [],
           },
         ],
@@ -1034,7 +1032,7 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
             return wave;
           }
 
-          const nextWave = {
+          return {
             ...wave,
             enemies: [
               ...wave.enemies,
@@ -1044,11 +1042,6 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
                 spawnInterval: 1,
               },
             ],
-          };
-
-          return {
-            ...nextWave,
-            totalEnemies: computeWaveTotalEnemies(nextWave),
           };
         }
       );
@@ -1071,7 +1064,7 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
             return wave;
           }
 
-          const nextWave = {
+          return {
             ...wave,
             enemies: wave.enemies.map((enemyGroup, indexInWave) =>
               indexInWave === enemyGroupIndex
@@ -1089,11 +1082,6 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
                   }
                 : enemyGroup
             ),
-          };
-
-          return {
-            ...nextWave,
-            totalEnemies: computeWaveTotalEnemies(nextWave),
           };
         }
       );
@@ -1116,16 +1104,11 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
             return wave;
           }
 
-          const nextWave = {
+          return {
             ...wave,
             enemies: wave.enemies.filter(
               (_enemyGroup, indexInWave) => indexInWave !== enemyGroupIndex
             ),
-          };
-
-          return {
-            ...nextWave,
-            totalEnemies: computeWaveTotalEnemies(nextWave),
           };
         }
       );

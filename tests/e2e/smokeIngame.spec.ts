@@ -70,6 +70,21 @@ test("opens the Almanac from the main menu, switches tabs, and returns", async (
     "true"
   );
 
+  const enemies = page.getByRole("tab", { name: "Enemies" });
+  const upgrades = page.getByRole("tab", { name: "Upgrades" });
+  await expect(enemies).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(upgrades).toBeFocused();
+  await expect(page.getByRole("tabpanel")).toHaveAttribute(
+    "aria-labelledby",
+    "almanac-tab-upgrades"
+  );
+  await page.keyboard.press("Home");
+  await expect(enemies).toBeFocused();
+  await expect(upgrades).toHaveAttribute("tabindex", "-1");
+  await page.keyboard.press("End");
+  await expect(upgrades).toBeFocused();
+
   await page.locator('[data-slot="card-title"] button').first().click();
 
   await expect(page.getByRole("button", { name: "Almanac" })).toBeVisible();

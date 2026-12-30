@@ -188,8 +188,7 @@
           "spawnInterval": 1,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 10
+      ]
     },
     {
       "enemies": [
@@ -223,8 +222,7 @@
           "spawnInterval": 1.1,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 17
+      ]
     },
     {
       "enemies": [
@@ -252,8 +250,7 @@
           "spawnInterval": 1,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 20
+      ]
     },
     {
       "enemies": [
@@ -293,8 +290,7 @@
           "spawnInterval": 2,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 27
+      ]
     },
     {
       "enemies": [
@@ -334,8 +330,7 @@
           "spawnInterval": 1.5,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 33
+      ]
     },
     {
       "enemies": [
@@ -387,8 +382,7 @@
           "spawnInterval": 1,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 41
+      ]
     },
     {
       "enemies": [
@@ -428,8 +422,7 @@
           "spawnInterval": 1,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 41
+      ]
     },
     {
       "enemies": [
@@ -481,8 +474,7 @@
           "spawnInterval": 1.5,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 57
+      ]
     }
   ],
   "quests": [
@@ -627,10 +619,6 @@
       "color": "#57534e"
     }
   ],
-  "towers": [],
-  "enemies": [],
-  "projectiles": [],
-  "enemyWeights": null,
   "boss": {
     "name": "The Ferryman",
     "everyNthWave": 4,

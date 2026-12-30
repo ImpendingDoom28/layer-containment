@@ -1,5 +1,6 @@
 import type { World } from "koota";
 
+import { getGameplayRandom } from "../gameplayRandom";
 import { enemyActions } from "../actions/enemyActions";
 import { GameConfigEnemyTypes } from "../traits/gameConfig";
 import { splitRequest, type SplitRequestData } from "../traits/split";
@@ -26,15 +27,22 @@ const clampChildProgress = (value: number) =>
 const buildSplitChild = (
   id: number,
   request: SplitRequestData,
-  enemyTypes: Record<string, { name: string; hitFlash?: HitFlashConfig }> | null
+  enemyTypes: Record<
+    string,
+    { name: string; hitFlash?: HitFlashConfig }
+  > | null,
+  random: () => number
 ): Enemy => {
   const config = enemyTypes?.[request.type];
   const name = config?.name ?? request.type;
 
-  const health = Math.max(1, Math.round(request.health * CHILD_HEALTH_FRACTION));
+  const health = Math.max(
+    1,
+    Math.round(request.health * CHILD_HEALTH_FRACTION)
+  );
   const size = request.size * CHILD_SIZE_FRACTION;
   const pathProgress = clampChildProgress(
-    request.pathProgress + (Math.random() * 2 - 1) * CHILD_PATH_JITTER
+    request.pathProgress + (random() * 2 - 1) * CHILD_PATH_JITTER
   );
 
   return {
@@ -68,16 +76,21 @@ export const runEnemySplitSystem = (
   const pending = world.query(splitRequest);
   if (pending.length === 0) return;
 
+  const random = getGameplayRandom(world);
   const actions = enemyActions(world);
   // The enemy catalog is published on the world.
   const enemyTypes = world.get(GameConfigEnemyTypes) ?? null;
   for (const entity of pending) {
     const request = entity.get(splitRequest);
     if (request) {
-      const count = randomIntInRange(request.minChildren, request.maxChildren);
+      const count = randomIntInRange(
+        request.minChildren,
+        request.maxChildren,
+        random
+      );
       for (let i = 0; i < count; i += 1) {
         actions.spawnEnemy(
-          buildSplitChild(getNextEnemyId(), request, enemyTypes)
+          buildSplitChild(getNextEnemyId(), request, enemyTypes, random)
         );
       }
     }
@@ -86,8 +99,12 @@ export const runEnemySplitSystem = (
 };
 
 /** Inclusive random integer; `min > max` is normalized. */
-const randomIntInRange = (min: number, max: number): number => {
+const randomIntInRange = (
+  min: number,
+  max: number,
+  random: () => number
+): number => {
   const low = Math.min(min, max);
   const high = Math.max(min, max);
-  return low + Math.floor(Math.random() * (high - low + 1));
+  return low + Math.floor(random() * (high - low + 1));
 };

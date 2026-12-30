@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createIdCounter } from "./useNextId";
+import { createIdCounter } from "./idCounter";
 
 describe("createIdCounter", () => {
   it("seeds the next ID above configured entities", () => {

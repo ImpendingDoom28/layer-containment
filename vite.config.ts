@@ -74,18 +74,6 @@ export default defineConfig({
       "@/ui": path.resolve(import.meta.dirname, "./src/components/ui"),
     },
   },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          console.log(id);
-          if (id.includes("node_modules")) {
-            return "vendor";
-          }
-        },
-      },
-    },
-  },
   test: {
     environment: "node",
     // `tests/` holds the Playwright e2e specs (`.spec.ts`, run by Playwright);

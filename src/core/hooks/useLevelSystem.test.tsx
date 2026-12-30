@@ -16,7 +16,6 @@ import { getTowersFromWorld } from "../ecs/selectors/towerSnapshots";
 import { moneySpentRequest } from "../ecs/traits/stats";
 import { IsRun } from "../ecs/traits/gameRun";
 import { Money, moneyChangedRequest } from "../ecs/traits/money";
-import { EntityIdProvider } from "../contexts/EntityIdContext";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
 import type { TowerConfig, TowerType } from "../types/game";
@@ -139,9 +138,7 @@ beforeEach(() => {
 const renderSystem = async () => {
   const renderer = await ReactThreeTestRenderer.create(
     <WorldProvider world={testWorld}>
-      <EntityIdProvider>
-        <Probe />
-      </EntityIdProvider>
+      <Probe />
     </WorldProvider>
   );
   return renderer;

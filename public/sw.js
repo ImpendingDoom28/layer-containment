@@ -56,7 +56,7 @@ const __LEVEL_CONFIG_FILE_IDS__ = [
 // from LEVEL_CONFIG_CACHE_BUST in src/constants/playableLevels.ts. Keep the
 // committed placeholder equal to the registry value so dev builds (which
 // serve this file as-is) and production builds agree.
-const __LEVEL_CONFIG_CACHE_BUST__ = 1;
+const __LEVEL_CONFIG_CACHE_BUST__ = 3;
 
 // Assets the app loads at runtime (not referenced by index.html). Kept in
 // sync with the app's sources: enemy/base/tower model URLs in
@@ -67,27 +67,27 @@ const __LEVEL_CONFIG_CACHE_BUST__ = 1;
 const STATIC_ASSETS = [
   "configs/difficulty.json",
   // Enemies (with the same cache-busting version queries the app uses).
-  "assets/models/lod-high/troop.glb?v=1",
+  "assets/models/troop.glb?v=1",
   "assets/models/lod-mid/troop.glb?v=1",
   "assets/models/lod-low/troop.glb?v=1",
-  "assets/models/lod-high/wraith.glb?v=1",
+  "assets/models/wraith.glb?v=1",
   "assets/models/lod-mid/wraith.glb?v=1",
   "assets/models/lod-low/wraith.glb?v=1",
-  "assets/models/lod-high/medic.glb?v=1",
+  "assets/models/medic.glb?v=1",
   "assets/models/lod-mid/medic.glb?v=1",
   "assets/models/lod-low/medic.glb?v=1",
-  "assets/models/lod-high/splitter.glb?v=1",
+  "assets/models/splitter.glb?v=1",
   "assets/models/lod-mid/splitter.glb?v=1",
   "assets/models/lod-low/splitter.glb?v=1",
-  "assets/models/lod-high/tankee.glb?v=1",
+  "assets/models/tankee.glb?v=1",
   "assets/models/lod-mid/tankee.glb?v=1",
   "assets/models/lod-low/tankee.glb?v=1",
-  "assets/models/lod-high/phantom.glb?v=1",
+  "assets/models/phantom.glb?v=1",
   "assets/models/lod-mid/phantom.glb?v=1",
   "assets/models/lod-low/phantom.glb?v=1",
   // The Corrupter enemy (ENEMY_MODELS.corrupter) — lod-high is the model the
   // runtime loads, with the mid/low variants it requests when LOD is on.
-  "assets/models/lod-high/corrupter.glb?v=2",
+  "assets/models/corrupter.glb?v=2",
   "assets/models/lod-mid/corrupter.glb?v=2",
   "assets/models/lod-low/corrupter.glb?v=2",
   // The Sector 3 boss's body model (level_3.json boss.model) — precached so a
@@ -111,7 +111,7 @@ const STATIC_ASSETS = [
   "assets/models/rubble_5.glb",
   "assets/models/rubble_6.glb",
   // Player base.
-  "assets/models/lod-high/player_base.glb?v=1",
+  "assets/models/player_base.glb?v=1",
   "assets/models/lod-mid/player_base.glb?v=1",
   "assets/models/lod-low/player_base.glb?v=1",
   // Level buildings (procedurally generated kit models).
@@ -119,31 +119,31 @@ const STATIC_ASSETS = [
   "assets/models/building_cylinder.glb?v=4",
   "assets/models/building_rubble.glb?v=4",
   // Towers (URLs live in public/configs/game.json, towerTypes.<type>.model).
-  "assets/models/lod-high/tower_basic.glb?v=1",
+  "assets/models/tower_basic.glb?v=1",
   "assets/models/lod-mid/tower_basic.glb?v=1",
   "assets/models/lod-low/tower_basic.glb?v=1",
-  "assets/models/lod-high/tower_aoe.glb?v=1",
+  "assets/models/tower_aoe.glb?v=1",
   "assets/models/lod-mid/tower_aoe.glb?v=1",
   "assets/models/lod-low/tower_aoe.glb?v=1",
-  "assets/models/lod-high/tower_chain.glb?v=1",
+  "assets/models/tower_chain.glb?v=1",
   "assets/models/lod-mid/tower_chain.glb?v=1",
   "assets/models/lod-low/tower_chain.glb?v=1",
-  "assets/models/lod-high/tower_laser.glb?v=1",
+  "assets/models/tower_laser.glb?v=1",
   "assets/models/lod-mid/tower_laser.glb?v=1",
   "assets/models/lod-low/tower_laser.glb?v=1",
-  "assets/models/lod-high/tower_relay.glb?v=1",
+  "assets/models/tower_relay.glb?v=1",
   "assets/models/lod-mid/tower_relay.glb?v=1",
   "assets/models/lod-low/tower_relay.glb?v=1",
-  "assets/models/lod-high/tower_slow.glb?v=1",
+  "assets/models/tower_slow.glb?v=1",
   "assets/models/lod-mid/tower_slow.glb?v=1",
   "assets/models/lod-low/tower_slow.glb?v=1",
   // The sniper ships pre-baked LOD variants (game.json towerTypes.sniper.model);
   // the runtime requests all three when LOD is enabled, so precache them too.
-  "assets/models/lod-high/tower_sniper.glb?v=2",
+  "assets/models/tower_sniper.glb?v=2",
   "assets/models/lod-mid/tower_sniper.glb?v=3",
   "assets/models/lod-low/tower_sniper.glb?v=3",
   // Audio (src/core/audio/gameSoundConfig.ts).
-  "assets/audio/laser-shot.wav",
+  "assets/audio/laser-shot.flac",
   "assets/audio/basic-shot.mp3",
   // Game config (src/core/configs/gameConfig.ts).
   "configs/game.json",

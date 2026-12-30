@@ -171,7 +171,7 @@ for w in range(20):
         c = int(total * counts[i])
         if i == len(enemy_type_list) - 1:
             # The last type absorbs the rounding remainder so the group counts
-            # sum exactly to the wave's totalEnemies (the spawn cap).
+            # sum exactly to the intended wave size.
             c = total - sum(g["count"] for g in groups)
         if c > 0:
             # No explicit pathIndex: enemies are split evenly across the four
@@ -183,12 +183,16 @@ for w in range(20):
                     "spawnInterval": max(0.1, 0.5 - w * 0.015),
                 }
             )
-    wave_configs.append({"totalEnemies": total, "enemies": groups})
+    wave_configs.append({"enemies": groups})
 
 print(f"Total waves: {len(wave_configs)}")
-print(f"Wave 0: {wave_configs[0]['totalEnemies']} enemies")
-print(f"Wave 19: {wave_configs[-1]['totalEnemies']} enemies")
-print(f"Total enemies across all waves: {sum(w['totalEnemies'] for w in wave_configs)}")
+def wave_total(wave):
+    return sum(group["count"] for group in wave["enemies"])
+
+
+print(f"Wave 0: {wave_total(wave_configs[0])} enemies")
+print(f"Wave 19: {wave_total(wave_configs[-1])} enemies")
+print(f"Total enemies across all waves: {sum(map(wave_total, wave_configs))}")
 
 # --- Build the level config ---
 level = {
@@ -206,11 +210,7 @@ level = {
     "waters": waters,
     "pathWaypoints": path_waypoints,
     "waveConfigs": wave_configs,
-    "buildings": [],
     "towers": towers,
-    "enemies": [],
-    "projectiles": [],
-    "enemyWeights": None,
 }
 
 # Write

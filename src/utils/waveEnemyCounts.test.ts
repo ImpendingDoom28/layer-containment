@@ -421,7 +421,7 @@ describe("buildWaveSpawnQueue (portal assignment)", () => {
 
 describe("buildWaveQueue (boss)", () => {
   const waveConfigs = Array.from({ length: 4 }, () => ({
-    totalEnemies: 1,
+    spawnCap: 1,
     enemies: [{ type: "basic" as const, count: 1, spawnInterval: 0.5 }],
   }));
 

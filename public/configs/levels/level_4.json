@@ -323,8 +323,7 @@
           "count": 12,
           "spawnInterval": 0.9
         }
-      ],
-      "totalEnemies": 12
+      ]
     },
     {
       "enemies": [
@@ -338,8 +337,7 @@
           "count": 5,
           "spawnInterval": 0.8
         }
-      ],
-      "totalEnemies": 19
+      ]
     },
     {
       "enemies": [
@@ -353,8 +351,7 @@
           "count": 7,
           "spawnInterval": 0.7
         }
-      ],
-      "totalEnemies": 23
+      ]
     },
     {
       "enemies": [
@@ -378,8 +375,7 @@
           "count": 1,
           "spawnInterval": 0.6
         }
-      ],
-      "totalEnemies": 30
+      ]
     },
     {
       "enemies": [
@@ -408,8 +404,7 @@
           "count": 2,
           "spawnInterval": 0.55
         }
-      ],
-      "totalEnemies": 38
+      ]
     },
     {
       "enemies": [
@@ -438,8 +433,7 @@
           "count": 3,
           "spawnInterval": 0.5
         }
-      ],
-      "totalEnemies": 47
+      ]
     },
     {
       "enemies": [
@@ -468,8 +462,7 @@
           "count": 4,
           "spawnInterval": 0.45
         }
-      ],
-      "totalEnemies": 59
+      ]
     },
     {
       "enemies": [
@@ -493,8 +486,7 @@
           "count": 4,
           "spawnInterval": 0.4
         }
-      ],
-      "totalEnemies": 66
+      ]
     }
   ],
   "quests": [
@@ -591,10 +583,6 @@
       "color": "#8b7355"
     }
   ],
-  "towers": [],
-  "enemies": [],
-  "projectiles": [],
-  "enemyWeights": null,
   "boss": {
     "name": "The Gorge Tyrant",
     "everyNthWave": 4,

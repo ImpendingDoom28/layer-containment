@@ -2,6 +2,7 @@ import type { World } from "koota";
 
 import { GameEvent } from "../../types/enums/events";
 import { gameEvents } from "../../../utils/eventEmitter";
+// eslint-disable-next-line no-restricted-syntax -- Folds discovery receipts into the persistent profile at the event boundary.
 import { useSaveStore } from "../../stores/useSaveStore";
 import {
   baseDamageReceipt,
@@ -143,9 +144,7 @@ export const runEventSink = (world: World): void => {
   for (const entity of world.query(upgradeGateRequest)) {
     const d = entity.get(upgradeGateRequest);
     if (d) {
-      gameEvents.emit(GameEvent.UPGRADE_GATE_OPENED, {
-        upgradeIds: d.upgradeIds,
-      });
+      gameEvents.emit(GameEvent.UPGRADE_GATE_OPENED, d);
     }
     entity.destroy();
   }

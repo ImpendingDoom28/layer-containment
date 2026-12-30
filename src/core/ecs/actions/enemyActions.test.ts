@@ -1,5 +1,6 @@
 import { createWorld } from "koota";
 
+import { seedGameplayRandom } from "../gameplayRandom";
 import { describe, expect, it, beforeEach, vi, afterEach } from "vitest";
 
 import { enemyActions } from "./enemyActions";
@@ -364,7 +365,7 @@ describe("enemyActions", () => {
   });
 
   it("a missing-out enemy dodges a hit: no damage, no receipt, dodge receipt raised", () => {
-    vi.spyOn(Math, "random").mockReturnValue(0.01); // below the 5% dodge chance
+    seedGameplayRandom(testWorld, 7); // below the 5% dodge chance
     statsActions(testWorld).startRunStats();
     enemyActions(testWorld).spawnEnemy({
       ...baseEnemy(1, 100),
@@ -383,7 +384,7 @@ describe("enemyActions", () => {
   });
 
   it("a missing-out enemy still takes damage when the dodge roll misses", () => {
-    vi.spyOn(Math, "random").mockReturnValue(0.9); // above the 5% dodge chance
+    seedGameplayRandom(testWorld, 1); // above the 5% dodge chance
     statsActions(testWorld).startRunStats();
     enemyActions(testWorld).spawnEnemy({
       ...baseEnemy(1, 100),

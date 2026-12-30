@@ -38,6 +38,8 @@ Vitest follows module imports. For inputs read directly from disk or fetched at 
 
 For browser setup and known environment limitations, see the [smoke-test handoff](.agents/smoke-test-handoff.md). Playwright uses port 5173 by default; set `PLAYWRIGHT_BASE_URL` to use another port.
 
+For reproducible gameplay rolls, pass a 32-bit seed to `createGameSession(...).startRun(levelId, seed)` and replay the same inputs and simulation timing. Restarting an explicitly seeded run reuses that seed. Visual randomness uses its own source.
+
 ## Documentation
 
 - [Contributor and agent guide](AGENTS.md): architecture, invariants and verification

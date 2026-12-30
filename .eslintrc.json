@@ -17,11 +17,7 @@
       "jsx": true
     }
   },
-  "plugins": [
-    "@typescript-eslint",
-    "react",
-    "react-hooks"
-  ],
+  "plugins": ["@typescript-eslint", "react", "react-hooks"],
   "rules": {
     "react/react-in-jsx-scope": "off",
     "react/prop-types": "off",
@@ -40,5 +36,62 @@
     "react": {
       "version": "detect"
     }
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/core/{ecs,session,configs}/**/*.{ts,tsx}"],
+      "excludedFiles": ["**/*.test.{ts,tsx}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/components",
+                  "**/components/**",
+                  "@/ui",
+                  "@/ui/**",
+                  "**/hooks",
+                  "**/hooks/**",
+                  "**/contexts",
+                  "**/contexts/**"
+                ],
+                "message": "Keep application components, hooks and contexts out of simulation and config modules."
+              },
+              {
+                "group": [
+                  "react",
+                  "react/**",
+                  "react-dom",
+                  "react-dom/**",
+                  "react-i18next",
+                  "koota/react",
+                  "koota/react/**",
+                  "@react-three/*",
+                  "@react-three/*/**",
+                  "three/addons/**",
+                  "three/examples/**"
+                ],
+                "message": "Use plain Koota and Three math in core modules. Keep React and renderer integrations in the view."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/core/ecs/**/*.{ts,tsx}"],
+      "excludedFiles": ["**/*.test.{ts,tsx}"],
+      "rules": {
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": ":matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration, ImportExpression)[source.value=/\\u002Fstores(?:\\u002F|$)/]",
+            "message": "Read simulation state from the ECS world. Keep store integration at the session or event boundary."
+          }
+        ]
+      }
+    }
+  ]
 }

@@ -8,7 +8,6 @@ import { WorldProvider } from "koota/react";
 import { LevelSystem } from "./LevelSystem";
 import { useLevelStore } from "../../core/stores/useLevelStore";
 import { useGameStore } from "../../core/stores/useGameStore";
-import { EntityIdProvider } from "../../core/contexts/EntityIdContext";
 import { world } from "../../core/ecs/world";
 import { getLevel } from "../../core/ecs/selectors/level";
 import type { LevelConfigData } from "../../core/configs/levelConfig";
@@ -88,9 +87,7 @@ describe("LevelSystem load failure", () => {
     root = createRoot(container);
     const element: ReactNode = (
       <WorldProvider world={world}>
-        <EntityIdProvider>
-          <LevelSystem levelName="level_main" />
-        </EntityIdProvider>
+        <LevelSystem levelName="level_main" />
       </WorldProvider>
     );
     act(() => {
@@ -111,9 +108,7 @@ describe("LevelSystem load failure", () => {
     root = createRoot(container);
     const element: ReactNode = (
       <WorldProvider world={world}>
-        <EntityIdProvider>
-          <LevelSystem levelName="level_main" />
-        </EntityIdProvider>
+        <LevelSystem levelName="level_main" />
       </WorldProvider>
     );
     act(() => {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { getWaveSpawnCap } from "../../../utils/waveEnemyCounts";
 import { Icon } from "../../ui/Icon";
 import { useEnemyTypeOptions } from "../../../core/hooks/useEnemyTypeOptions";
 import { useLevelEditorStore } from "../../../core/stores/useLevelEditorStore";
@@ -66,6 +67,7 @@ export const LevelEditorWaveSection = () => {
 
         {draftLevel.waveConfigs.map((wave, waveIndex) => {
           const isCollapsed = collapsedWaves.has(waveIndex);
+          const enemyCount = getWaveSpawnCap(wave);
 
           return (
             <EditorSection key={`wave-${waveIndex}`}>
@@ -85,8 +87,8 @@ export const LevelEditorWaveSection = () => {
                   </UITypography>
                   <UITypography variant="verySmall" className="text-muted-foreground">
                     {t("editor.waveSummary", {
-                      enemies: wave.totalEnemies,
-                      enemiesPlural: t("editor.waveEnemies", { count: wave.totalEnemies }),
+                      enemies: enemyCount,
+                      enemiesPlural: t("editor.waveEnemies", { count: enemyCount }),
                       groups: wave.enemies.length,
                       groupsPlural: t("editor.waveGroups", { count: wave.enemies.length }),
                     })}

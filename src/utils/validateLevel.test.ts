@@ -25,7 +25,7 @@ const makeLevel = (
   ],
   waveConfigs: [
     {
-      totalEnemies: 10,
+      spawnCap: 10,
       enemies: [{ type: "basic", count: 10, spawnInterval: 1 }],
     },
   ],

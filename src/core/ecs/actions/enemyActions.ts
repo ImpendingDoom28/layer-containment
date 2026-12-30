@@ -1,5 +1,6 @@
 import { createActions, type Entity, type World } from "koota";
 
+import { getGameplayRandom } from "../gameplayRandom";
 import { runMoneyActions } from "./moneyActions";
 import { getLevel } from "../selectors/level";
 import type { Enemy, TowerType } from "../../types/game";
@@ -369,7 +370,7 @@ export const enemyActions = createActions((world) => {
       if (
         enemy.health > 0 &&
         enemy.dodgeChance &&
-        Math.random() < enemy.dodgeChance
+        getGameplayRandom(world)() < enemy.dodgeChance
       ) {
         const position = entity.get(Position);
         if (position) {

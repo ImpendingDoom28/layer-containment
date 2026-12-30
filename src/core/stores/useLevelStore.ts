@@ -20,6 +20,7 @@ import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 import { createTileBlockage } from "../../utils/tilePlacement";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { getGameplayEntityIds } from "../ecs/gameplayEntityIds";
 import { levelActions } from "../ecs/actions/levelActions";
 import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
 import { towerActions } from "../ecs/actions/towerActions";
@@ -71,9 +72,7 @@ const DEFAULT_STATE: LevelStoreState = {
   levelEnterRun: 0,
 };
 
-export const getMaxEntityId = (
-  entities: ReadonlyArray<{ id: number }>
-): number =>
+const getMaxEntityId = (entities: ReadonlyArray<{ id: number }>): number =>
   entities.reduce((currentMax, entity) => Math.max(currentMax, entity.id), 0);
 
 export const useLevelStore = create<LevelStore>((set) => ({
@@ -121,7 +120,7 @@ export const useLevelStore = create<LevelStore>((set) => ({
     // path strip all read these waypoints, so they follow automatically.
     const pathWaypoints = buildCanyonBridgePaths(
       rawPathWaypoints,
-      levelData.canyons ?? [],
+      levelData.canyons,
       waters,
       gridSize,
       tileSize
@@ -150,7 +149,7 @@ export const useLevelStore = create<LevelStore>((set) => ({
       pathWidth,
       buildings: levelBuildings,
       waters: levelWaters,
-      canyons: levelData.canyons ?? [],
+      canyons: levelData.canyons,
     });
 
     // Published as a single world entity so the simulation AND the view read it from
@@ -170,10 +169,10 @@ export const useLevelStore = create<LevelStore>((set) => ({
       buildings: levelBuildings,
       enemyWeights: enemyWeights as Record<EnemyType, number> | null,
       waters: levelWaters,
-      canyons: levelData.canyons ?? [],
+      canyons: levelData.canyons,
       blockage: tileBlockage,
       projectiles,
-      quests: quests ?? [],
+      quests,
     });
     // Must run before anything reads the config traits. The store owns the projection
     // (the ECS core takes the config as a parameter instead of reading the store).
@@ -187,10 +186,14 @@ export const useLevelStore = create<LevelStore>((set) => ({
       fullRefund,
     });
 
+    const ids = getGameplayEntityIds(world);
+    ids.tower.ensureAtLeast(getMaxEntityId(towers) + 1);
+    ids.enemy.ensureAtLeast(getMaxEntityId(enemies) + 1);
+    ids.projectile.ensureAtLeast(getMaxEntityId(projectiles) + 1);
+
     const levelEnemies = enemies.map((enemy) => ({
       ...enemyTypes[enemy.type],
       ...enemy,
-      pathIndex: enemy.pathIndex ?? 0,
       maxHealth: enemy.health,
       upgradeStacks: enemy.upgradeStacks ?? getUpgradeStacks(enemy.upgrades),
     }));

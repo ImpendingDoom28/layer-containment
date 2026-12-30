@@ -7,9 +7,9 @@ import { ENEMY_TYPES, ENEMY_UPGRADE_IDS, TOWER_TYPES } from "../contentCatalog";
 import { PLAYABLE_LEVEL_IDS } from "../../constants/playableLevels";
 import { BUILDING_MODELS } from "../../constants/models";
 import {
-  computeWaveTotalEnemies,
   waypointToTileUnclamped,
 } from "../../utils/levelEditor";
+import { getWaveSpawnCap } from "../../utils/waveEnemyCounts";
 import { MIN_GRID_SIZE } from "../../utils/gridSizeLimits";
 import { findBridgeCrossings } from "../../utils/canyonBridges";
 import { isGridTileOnPath } from "../../utils/pathUtils";
@@ -51,11 +51,11 @@ describe("playable level files", () => {
     it(`${id}: every wave spawns at least one enemy`, () => {
       const level = loadLevel(id);
       for (const wave of level.waveConfigs) {
-        expect(Number.isInteger(wave.totalEnemies)).toBe(true);
-        // `totalEnemies` acts as a cap over the group counts.
+        const total = getWaveSpawnCap(wave);
+        expect(Number.isInteger(total)).toBe(true);
         const spawned = Math.min(
-          wave.totalEnemies,
-          computeWaveTotalEnemies(wave)
+          total,
+          wave.enemies.reduce((count, group) => count + group.count, 0)
         );
         expect(spawned).toBeGreaterThanOrEqual(1);
       }
@@ -130,7 +130,7 @@ describe("playable level files", () => {
     it(`${id}: buildings never sit on canyon tiles`, () => {
       const level = loadLevel(id);
       const canyonKeys = new Set(
-        (level.canyons ?? []).map((c) => `${c.gridX},${c.gridZ}`)
+        level.canyons.map((c) => `${c.gridX},${c.gridZ}`)
       );
       for (const building of level.buildings) {
         expect(
@@ -162,7 +162,7 @@ describe("playable level files", () => {
         expect(inBounds(water.gridX)).toBe(true);
         expect(inBounds(water.gridZ)).toBe(true);
       }
-      for (const canyon of level.canyons ?? []) {
+      for (const canyon of level.canyons) {
         expect(inBounds(canyon.gridX)).toBe(true);
         expect(inBounds(canyon.gridZ)).toBe(true);
       }
@@ -170,7 +170,7 @@ describe("playable level files", () => {
 
     it(`${id}: no duplicate canyon tiles`, () => {
       const level = loadLevel(id);
-      const canyonKeys = (level.canyons ?? []).map(
+      const canyonKeys = level.canyons.map(
         (c) => `${c.gridX},${c.gridZ}`
       );
       expect(new Set(canyonKeys).size).toBe(canyonKeys.length);
@@ -180,7 +180,7 @@ describe("playable level files", () => {
       const level = loadLevel(id);
       const crossings = findBridgeCrossings(
         level.pathWaypoints,
-        level.canyons ?? [],
+        level.canyons,
         level.waters,
         level.gridSize,
         TILE_SIZE
@@ -195,7 +195,7 @@ describe("playable level files", () => {
 
     it(`${id}: canyon tiles use integer grid coordinates`, () => {
       const level = loadLevel(id);
-      for (const canyon of level.canyons ?? []) {
+      for (const canyon of level.canyons) {
         expect(
           Number.isInteger(canyon.gridX),
           `canyon ${canyon.id} gridX`
@@ -217,7 +217,7 @@ describe("canyon coordinate schema", () => {
   it("rejects a fractional canyon gridX", () => {
     const mutated: unknown = {
       ...base,
-      canyons: [...(base.canyons ?? []), { id: 999999, gridX: 5.5, gridZ: 3 }],
+      canyons: [...base.canyons, { id: 999999, gridX: 5.5, gridZ: 3 }],
     };
     expect(parseLevelConfigData(mutated).success).toBe(false);
   });
@@ -225,7 +225,7 @@ describe("canyon coordinate schema", () => {
   it("rejects a fractional canyon gridZ", () => {
     const mutated: unknown = {
       ...base,
-      canyons: [...(base.canyons ?? []), { id: 999999, gridX: 3, gridZ: 7.25 }],
+      canyons: [...base.canyons, { id: 999999, gridX: 3, gridZ: 7.25 }],
     };
     expect(parseLevelConfigData(mutated).success).toBe(false);
   });
@@ -233,7 +233,7 @@ describe("canyon coordinate schema", () => {
   it("accepts integer canyon coordinates", () => {
     const mutated: unknown = {
       ...base,
-      canyons: [...(base.canyons ?? []), { id: 999999, gridX: 0, gridZ: 0 }],
+      canyons: [...base.canyons, { id: 999999, gridX: 0, gridZ: 0 }],
     };
     // (0,0) is not a canyon in level_4, so only the integer-ness is under test.
     expect(parseLevelConfigData(mutated).success).toBe(true);
@@ -358,7 +358,7 @@ describe("3D asset showcase level", () => {
       >;
     };
     const model = gameConfig.towerTypes["sniper"]?.model;
-    expect(model?.url).toContain("lod-high/tower_sniper.glb");
+    expect(model?.url).toContain("assets/models/tower_sniper.glb");
     expect(model?.lod?.mid).toContain("lod-mid/tower_sniper.glb");
     expect(model?.lod?.low).toContain("lod-low/tower_sniper.glb");
     for (const url of [model?.url, model?.lod?.mid, model?.lod?.low]) {

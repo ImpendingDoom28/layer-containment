@@ -5,7 +5,6 @@ import { type Clock } from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorldProvider } from "koota/react";
 
-import { EntityIdProvider } from "../../core/contexts/EntityIdContext";
 import { SimulationClockProvider } from "../../core/contexts/SimulationClockContext";
 import { testWorld } from "../../core/ecs/world";
 import { createSimClock } from "../../core/session/simClock";
@@ -27,7 +26,9 @@ vi.mock("../../core/hooks/useInstancedProjectiles", () => ({
 // can switch between the single-tick and sub-ticked paths without reloading.
 vi.mock("../../core/flags/simSpeed", () => ({
   get SIM_SPEED() {
-    return (globalThis as { __SIM_SPEED_TEST__?: number }).__SIM_SPEED_TEST__ ?? 1;
+    return (
+      (globalThis as { __SIM_SPEED_TEST__?: number }).__SIM_SPEED_TEST__ ?? 1
+    );
   },
 }));
 
@@ -65,13 +66,11 @@ describe("GameSessionSystem", () => {
     const { session } = createSession();
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
-        <EntityIdProvider>
-          <SimulationClockProvider>
-            <GameSessionSystem session={session}>
-              <group />
-            </GameSessionSystem>
-          </SimulationClockProvider>
-        </EntityIdProvider>
+        <SimulationClockProvider>
+          <GameSessionSystem session={session}>
+            <group />
+          </GameSessionSystem>
+        </SimulationClockProvider>
       </WorldProvider>
     );
 
@@ -110,14 +109,12 @@ describe("GameSessionSystem", () => {
     useSettingsStore.getState().setPauseWhenTabHidden(true);
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
-        <EntityIdProvider>
-          <SimulationClockProvider>
-            <ClockCapture />
-            <GameSessionSystem session={session}>
-              <group />
-            </GameSessionSystem>
-          </SimulationClockProvider>
-        </EntityIdProvider>
+        <SimulationClockProvider>
+          <ClockCapture />
+          <GameSessionSystem session={session}>
+            <group />
+          </GameSessionSystem>
+        </SimulationClockProvider>
       </WorldProvider>
     );
 
@@ -169,13 +166,11 @@ describe("GameSessionSystem", () => {
     const { session } = createSession();
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
-        <EntityIdProvider>
-          <SimulationClockProvider>
-            <GameSessionSystem session={session}>
-              <group />
-            </GameSessionSystem>
-          </SimulationClockProvider>
-        </EntityIdProvider>
+        <SimulationClockProvider>
+          <GameSessionSystem session={session}>
+            <group />
+          </GameSessionSystem>
+        </SimulationClockProvider>
       </WorldProvider>
     );
 

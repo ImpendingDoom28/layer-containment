@@ -99,6 +99,25 @@ test.describe("PWA", () => {
     }
   });
 
+  test("decodes the precached laser sound offline on first visit", async ({
+    context,
+    page,
+  }) => {
+    await page.goto("/");
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+
+    const decoded = await page.evaluate(async () => {
+      const response = await fetch("/assets/audio/laser-shot.flac");
+      if (!response.ok) throw new Error(`Laser sound HTTP ${response.status}`);
+      const audio = new OfflineAudioContext(2, 1, 44_100);
+      const sound = await audio.decodeAudioData(await response.arrayBuffer());
+      return { channels: sound.numberOfChannels, frames: sound.length };
+    });
+
+    expect(decoded).toEqual({ channels: 2, frames: 114_577 });
+  });
+
   test("service worker registers in a production build", async ({
     context,
     page,
@@ -435,7 +454,7 @@ test.describe("PWA versioned cache and updates", () => {
     test.setTimeout(150_000);
     await bootMenu(page);
 
-    const url = "/assets/models/lod-high/troop.glb";
+    const url = "/assets/models/troop.glb";
     const result = await page.evaluate(async (assetUrl) => {
       try {
         const response = await fetch(assetUrl);

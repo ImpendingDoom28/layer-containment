@@ -8,6 +8,7 @@ Before planning, skim [README.md](README.md). For common changes use [task recip
 - `public/configs/game.json` defines game content; `public/configs/levels/` defines levels. Zod schemas and loaders live in `src/core/configs/`; `src/constants/playableLevels.ts` registers shipped level IDs.
 - `src/core/ecs/` owns the koota world, traits, actions and systems. `src/core/session/gameSession.ts` and `simulationPipeline.ts` coordinate simulation and system ordering; preserve order and the pause-aware simulation clock when changing gameplay. Use koota's `useActions` hook for entity actions.
 - Zustand stores in `src/core/stores/` own UI, session and persisted state as appropriate; inspect the relevant store and ECS traits before adding state. Rendering in `src/components/entities/` and systems should reflect authoritative simulation state rather than duplicate it. Game events connect simulation to view feedback and audio.
+- ESLint keeps presentation imports out of ECS, session, and config modules. ECS reads from world traits. Run status mirroring and discovery persistence have import-level exceptions for their existing adapters.
 - Model specs and preloading are in `src/constants/models.ts`; static UI icons use `src/components/ui/Icon.tsx`.
 
 ## Invariants and style

@@ -30,7 +30,7 @@ export const LEVEL_CONFIG_FILE_IDS = [
 // alive on returning clients until the hash changes. Model URLs in
 // src/constants/models.ts bump per-asset `?v=N` instead, because each asset
 // has its own version history.
-export const LEVEL_CONFIG_CACHE_BUST = 1;
+export const LEVEL_CONFIG_CACHE_BUST = 3;
 
 export type PlayableLevelId = (typeof PLAYABLE_LEVEL_IDS)[number];
 

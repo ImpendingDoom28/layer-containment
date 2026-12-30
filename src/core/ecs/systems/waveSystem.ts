@@ -3,6 +3,8 @@ import type { Entity, World } from "koota";
 import { SLOW_MO_BEAT_SECONDS, SLOW_MO_RATE } from "../../../constants/slowMo";
 import type { EnemyUpgradeId } from "../../types/game";
 import { isRevealSettled } from "../../utils/revealSettle";
+import { getGameplayRandom } from "../gameplayRandom";
+import { getUpgradeChoiceOptions } from "../actions/upgradeActions";
 import { getLevel } from "../selectors/level";
 import { GameConfigEnemyUpgrades } from "../traits/gameConfig";
 import { WaveCounter } from "../traits/runProgress";
@@ -10,7 +12,7 @@ import type { SimulationFrame } from "../../session/types";
 import { enemyActions } from "../actions/enemyActions";
 import { buildNextWaveQueue } from "../actions/waveActions";
 import { spawnLevelEnemy } from "../spawnLevelEnemy";
-import { IsRun, requestWin, RunStatus } from "../traits/gameRun";
+import { IsRun, requestWin, RunStatus, UpgradeStack } from "../traits/gameRun";
 import { IsTower, TowerGrid } from "../traits/tower";
 import { upgradeGateRequest, waveClearedPulseReceipt } from "../traits/event";
 import {
@@ -149,10 +151,14 @@ export const runWaveSystem = (
             Object.keys(enemyUpgrades) as EnemyUpgradeId[]
           ).filter((uid) => uid !== "slowResistance" || hasSlowTower);
           if (allUpgradeIds.length > 0) {
-            // The view draws the choices and picks through
-            // `upgradeActions.pickUpgrade`; the system no longer writes the
-            // upgrade store.
-            world.spawn(upgradeGateRequest({ upgradeIds: [...allUpgradeIds] }));
+            const choices = getUpgradeChoiceOptions(
+              runEntity?.get(UpgradeStack) ?? [],
+              allUpgradeIds,
+              getGameplayRandom(world)
+            );
+            world.spawn(
+              upgradeGateRequest({ upgradeIds: allUpgradeIds, choices })
+            );
           }
         }
       } else {

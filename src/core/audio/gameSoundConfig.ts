@@ -21,7 +21,7 @@ import { GAME_AUDIO_CATEGORIES } from "./useAudioStore";
 export type { WorldPosition };
 
 export const TOWER_FIRE_SRCES = {
-  laser: "assets/audio/laser-shot.wav",
+  laser: "assets/audio/laser-shot.flac",
   basic: "assets/audio/basic-shot.mp3",
   chain: "assets/audio/basic-shot.mp3",
 } as const;

@@ -512,8 +512,7 @@
           "spawnInterval": 0.9,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 20
+      ]
     },
     {
       "enemies": [
@@ -535,8 +534,7 @@
           "spawnInterval": 0.8,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 26
+      ]
     },
     {
       "enemies": [
@@ -558,8 +556,7 @@
           "spawnInterval": 0.75,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 28
+      ]
     },
     {
       "enemies": [
@@ -587,8 +584,7 @@
           "spawnInterval": 0.7,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 28
+      ]
     },
     {
       "enemies": [
@@ -616,8 +612,7 @@
           "spawnInterval": 0.65,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 33
+      ]
     },
     {
       "enemies": [
@@ -651,8 +646,7 @@
           "spawnInterval": 0.6,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 41
+      ]
     },
     {
       "enemies": [
@@ -686,8 +680,7 @@
           "spawnInterval": 0.55,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 50
+      ]
     },
     {
       "enemies": [
@@ -721,8 +714,7 @@
           "spawnInterval": 0.5,
           "pathIndex": 1
         }
-      ],
-      "totalEnemies": 59
+      ]
     },
     {
       "enemies": [
@@ -756,8 +748,7 @@
           "spawnInterval": 0.45,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 68
+      ]
     },
     {
       "enemies": [
@@ -791,8 +782,7 @@
           "spawnInterval": 0.4,
           "pathIndex": 0
         }
-      ],
-      "totalEnemies": 82
+      ]
     }
   ],
   "quests": [
@@ -1139,9 +1129,6 @@
       "z": 6.5
     }
   ],
-  "enemies": [],
-  "projectiles": [],
-  "enemyWeights": null,
   "boss": {
     "name": "The Salt Colossus",
     "everyNthWave": 4,

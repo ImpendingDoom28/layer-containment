@@ -63,7 +63,6 @@ import {
   useGameStore,
 } from "../../core/stores/useGameStore";
 import { WaterClockProvider } from "../../core/contexts/WaterClockContext";
-import { useEntityIds } from "../../core/contexts/EntityIdContext";
 import { createGameSession } from "../../core/session/gameSession";
 import { GameSessionSystem } from "../systems/GameSessionSystem";
 import { AppCanvas } from "../scenes/shared/AppCanvas";
@@ -133,11 +132,7 @@ export const GamePage: FC<GamePageProps> = ({
 
   const baseHealth = useBaseHealth();
   const world = useWorld();
-  const entityIds = useEntityIds();
-  const session = useMemo(
-    () => createGameSession({ world, ...entityIds }),
-    [world, entityIds]
-  );
+  const session = useMemo(() => createGameSession({ world }), [world]);
 
   // Reload into the cached update only from the plain main menu — never
   // mid-run, with a sub-view open, or while a run is starting.

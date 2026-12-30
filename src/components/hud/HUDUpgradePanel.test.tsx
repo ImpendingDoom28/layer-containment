@@ -142,6 +142,7 @@ describe("HUDUpgradePanel", () => {
     act(() => {
       gameEvents.emit(GameEvent.UPGRADE_GATE_OPENED, {
         upgradeIds: ["armored", "swift", "slowResistance"],
+        choices: ["armored", "swift", "slowResistance"],
       });
     });
     flushEffects();

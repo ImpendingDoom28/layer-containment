@@ -68,6 +68,7 @@ import {
   getGameplayEntityIds,
   resetGameplayEntityIds,
 } from "../ecs/gameplayEntityIds";
+import { seedGameplayRandom } from "../ecs/gameplayRandom";
 import { getLevel } from "../ecs/selectors/level";
 import { projectileActions } from "../ecs/actions/projectileActions";
 import { useGameStore } from "../stores/useGameStore";
@@ -88,6 +89,7 @@ export const createGameSession = ({
   world,
   loadLevel = loadLevelConfigFile,
 }: GameSessionDependencies): GameSessionController => {
+  let currentSeed: number | undefined;
   let currentLevelId: AnyPlayableLevelId | null = null;
   let loadGeneration = 0;
   let isRunStarting = false;
@@ -146,7 +148,10 @@ export const createGameSession = ({
     }
   };
 
-  const startRun = async (levelId: AnyPlayableLevelId): Promise<boolean> => {
+  const startRun = async (
+    levelId: AnyPlayableLevelId,
+    seed?: number
+  ): Promise<boolean> => {
     const generation = ++loadGeneration;
 
     // Flip the run state before the load settles: the camera mounts on
@@ -184,6 +189,8 @@ export const createGameSession = ({
 
       isRunStarting = false;
       currentLevelId = levelId;
+      currentSeed = seed;
+      seedGameplayRandom(world, seed);
       statsActions(world).startRunStats();
       questActions(world).startRunQuests();
       runActions(world).startRun();
@@ -218,7 +225,7 @@ export const createGameSession = ({
 
   const restartRun = async (): Promise<boolean> => {
     if (!currentLevelId) return false;
-    return startRun(currentLevelId);
+    return startRun(currentLevelId, currentSeed);
   };
 
   const endRun = () => {

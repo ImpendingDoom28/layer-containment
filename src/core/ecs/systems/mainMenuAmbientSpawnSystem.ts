@@ -74,7 +74,11 @@ export const runMainMenuAmbientSpawnSystem = (
   const enemy = spawnLevelEnemy(
     world,
     getGameplayEntityIds(world).enemy.getNextId,
-    enemyType
+    enemyType,
+    [],
+    undefined,
+    undefined,
+    Math.random
   );
   if (!enemy) return;
 

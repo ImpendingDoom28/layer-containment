@@ -20,6 +20,7 @@ import { damageRequest } from "../ecs/traits/damage";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { IsRun, requestWin, UpgradeStack } from "../ecs/traits/gameRun";
 import { Money } from "../ecs/traits/money";
+import { IsPendingSpawn, PendingSpawn, SpawnQueue } from "../ecs/traits/wave";
 import { WaveCounter } from "../ecs/traits/runProgress";
 import { HealthInfo } from "../ecs/traits/health";
 import { IsTower } from "../ecs/traits/tower";
@@ -189,6 +190,42 @@ afterEach(() => {
 });
 
 describe("createGameSession lifecycle", () => {
+  it("replays the wave queue on seeded restart independently of cosmetic randomness", async () => {
+    const level = makeLevel();
+    level.waveConfigs = [
+      {
+        totalEnemies: 16,
+        enemies: [
+          { type: "basic", count: 8, spawnInterval: 0.5 },
+          { type: "fast", count: 8, spawnInterval: 0.3 },
+        ],
+      },
+    ];
+    const { session } = makeSession(async () => level);
+    const pendingQueue = () =>
+      Array.from(testWorld.query(IsPendingSpawn, PendingSpawn, SpawnQueue))
+        .map((entity) => ({
+          type: entity.get(PendingSpawn)!.type,
+          ...entity.get(SpawnQueue)!,
+        }))
+        .sort((a, b) => a.order - b.order);
+
+    await session.startRun("level_1", 0);
+    session.startWave();
+    const first = pendingQueue();
+    expect(first).toHaveLength(16);
+    for (let i = 0; i < 20; i++) Math.random();
+
+    await session.restartRun();
+    session.startWave();
+    expect(pendingQueue()).toEqual(first);
+
+    await session.startRun("level_1", 1);
+    session.startWave();
+    expect(pendingQueue()).not.toEqual(first);
+    session.endRun();
+  });
+
   it.each(["difficulty", "config", "initialization"])(
     "recovers from %s failure and allows retry",
     async (failure) => {

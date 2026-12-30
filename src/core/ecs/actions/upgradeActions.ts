@@ -8,7 +8,7 @@ import { pickRandomDistinct } from "../../../utils/pickRandomDistinct";
 const CHOICE_COUNT = 3;
 const MAX_PICKS = 3;
 
-// The run's enemy-upgrade actions; the gate's options are derived by the view.
+// The run's enemy-upgrade actions; the view submits a pick.
 export const upgradeActions = createActions((world) => ({
   /** Appends one pick (max three per upgrade). */
   pickUpgrade: (id: EnemyUpgradeId): boolean => {
@@ -24,11 +24,16 @@ export const upgradeActions = createActions((world) => ({
 // The three random distinct choices the gate offers; always a fresh set.
 export const getUpgradeChoiceOptions = (
   stack: readonly EnemyUpgradeId[],
-  allUpgradeIds: readonly EnemyUpgradeId[]
+  allUpgradeIds: readonly EnemyUpgradeId[],
+  random: () => number
 ): EnemyUpgradeId[] => {
   const available = allUpgradeIds.filter(
     (uid) => countUpgradePicks(stack, uid) < MAX_PICKS
   );
   if (available.length === 0) return [];
-  return pickRandomDistinct(available, Math.min(CHOICE_COUNT, available.length));
+  return pickRandomDistinct(
+    available,
+    Math.min(CHOICE_COUNT, available.length),
+    random
+  );
 };

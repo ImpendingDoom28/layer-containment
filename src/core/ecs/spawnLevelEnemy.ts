@@ -1,5 +1,6 @@
 import type { World } from "koota";
 
+import { getGameplayRandom } from "./gameplayRandom";
 import { getPositionAlongMultiplePaths } from "../../utils/pathUtils";
 import { getUpgradeStacks } from "../../utils/upgradeStacks";
 import {
@@ -54,7 +55,8 @@ export const spawnLevelEnemy = (
   enemyType: EnemyType,
   applyUpgrades: EnemyUpgradeId[] = [],
   forcedPathIndex?: number,
-  overrides?: SpawnLevelEnemyOverrides
+  overrides?: SpawnLevelEnemyOverrides,
+  random = getGameplayRandom(world)
 ): Enemy | null => {
   // The level's paths and enemy config come from the world.
   const enemyTypes = world.get(GameConfigEnemyTypes) ?? null;
@@ -70,7 +72,7 @@ export const spawnLevelEnemy = (
     forcedPathIndex >= 0 &&
     forcedPathIndex < pathWaypoints.length
       ? forcedPathIndex
-      : Math.floor(Math.random() * pathWaypoints.length);
+      : Math.floor(random() * pathWaypoints.length);
   const startPosition = getPositionAlongMultiplePaths(
     pathWaypoints,
     pathIndex,

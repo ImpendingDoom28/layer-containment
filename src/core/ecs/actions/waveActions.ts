@@ -1,6 +1,7 @@
 import { createActions, type Entity, type World } from "koota";
 
 import type { EnemyUpgradeId } from "../../types/game";
+import { getGameplayRandom } from "../gameplayRandom";
 import { buildWaveQueue } from "../../../utils/waveEnemyCounts";
 import { waveStartedReceipt } from "../traits/event";
 import { enemyActions } from "./enemyActions";
@@ -59,7 +60,8 @@ export const buildNextWaveQueue = (world: World, targetWave: number): void => {
     pathWaypoints.length,
     boss,
     // The upgrade catalog is published on the world.
-    world.get(GameConfigEnemyUpgrades) ?? null
+    world.get(GameConfigEnemyUpgrades) ?? null,
+    getGameplayRandom(world)
   );
   if (!queue) return;
 

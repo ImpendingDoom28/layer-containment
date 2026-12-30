@@ -143,9 +143,7 @@ export const runEventSink = (world: World): void => {
   for (const entity of world.query(upgradeGateRequest)) {
     const d = entity.get(upgradeGateRequest);
     if (d) {
-      gameEvents.emit(GameEvent.UPGRADE_GATE_OPENED, {
-        upgradeIds: d.upgradeIds,
-      });
+      gameEvents.emit(GameEvent.UPGRADE_GATE_OPENED, d);
     }
     entity.destroy();
   }

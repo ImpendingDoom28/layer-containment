@@ -106,7 +106,7 @@ export const UIModal: FC<UIModalProps> = ({
             <UICardHeader>
               <UICardTitle className="gap-x-2">
                 {icon}
-                <DialogPrimitive.Title>
+                <DialogPrimitive.Title asChild>
                   <UITypography variant="h4" className="text-base">
                     {title}
                   </UITypography>

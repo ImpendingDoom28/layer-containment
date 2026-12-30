@@ -38,8 +38,4 @@ class EventEmitter {
   }
 }
 
-// Singleton instance; the class is exported for testing.
 export const gameEvents = new EventEmitter();
-
-// Export class for testing or multiple instances
-export { EventEmitter };

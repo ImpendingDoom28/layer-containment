@@ -330,27 +330,15 @@ export const migrateLegacySaves = (): void => {
 
 migrateLegacySaves();
 
-export const activeSlotSelector = (state: SaveStore) => state.activeSlot;
 export const slotsSelector = (state: SaveStore) => state.slots;
 export const createProfileSelector = (state: SaveStore) =>
   state.createProfile;
 export const selectSlotSelector = (state: SaveStore) => state.selectSlot;
 export const deleteSlotSelector = (state: SaveStore) => state.deleteSlot;
-export const markLevelBeatenSelector = (state: SaveStore) =>
-  state.markLevelBeaten;
-export const discoverEnemySelector = (state: SaveStore) =>
-  state.discoverEnemy;
-export const resetSaveSelector = (state: SaveStore) => state.resetSave;
 
-// Stable fallbacks so the slot-derived selectors never hand out a fresh
-// object/array when no slot is active (that would re-render subscribers on
-// every store read).
+// A stable fallback avoids re-rendering subscribers when no slot is active.
 const EMPTY_ENEMIES: EnemyType[] = [];
-const NO_SLOT: ProfileSlot | null = null;
 
-/** The active slot's progress, or `null` when no slot is active. */
-export const activeSlotSelectorValue = (state: SaveStore) =>
-  state.slots[state.activeSlot] ?? NO_SLOT;
 export const saveDifficultySelector = (state: SaveStore) =>
   state.slots[state.activeSlot]?.difficulty ?? DEFAULT_DIFFICULTY;
 export const setSaveDifficultySelector = (state: SaveStore) =>

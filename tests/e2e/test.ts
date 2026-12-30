@@ -2,6 +2,7 @@ import { expect, test as base } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { UPDATE_CHECK_STAND_DOWN_FLAG } from "../../src/core/pwa/updateCheck";
+import { watchBrowserErrors } from "./fixtures/browserErrors";
 
 // The PWA suite drives the real update flow on purpose; the stand-down flag is
 // keyed on the port so the PWA suite keeps it.
@@ -22,12 +23,18 @@ export const standDownUpdateCheck = async (
 };
 
 export const test = base.extend({
-  page: async ({ page, baseURL }, use) => {
+  page: async ({ page, baseURL }, runWithPage) => {
     await page.addInitScript((speed) => {
       (window as { __SIM_SPEED__?: number }).__SIM_SPEED__ = speed;
     }, 20);
     await standDownUpdateCheck(page, baseURL);
-    await use(page);
+    const stopWatching = watchBrowserErrors(page);
+    try {
+      await runWithPage(page);
+    } finally {
+      const errors = stopWatching();
+      expect(errors, "Unexpected browser errors during the test").toEqual([]);
+    }
   },
 });
 

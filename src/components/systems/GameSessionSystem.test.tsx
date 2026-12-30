@@ -47,9 +47,8 @@ const createSession = () => {
     isRunStarting: false,
     clock: createSimClock(),
     dispose: vi.fn(),
-    registerTurretNode: vi.fn(),
+    getTurretYaw: vi.fn(() => 0),
     hasTowerTarget: vi.fn(() => false),
-    markTowerDeploying: vi.fn(),
   };
   return { session };
 };

@@ -5,6 +5,8 @@ import {
   type ReactElement,
   type ReactNode,
   useContext,
+  useCallback,
+  useState,
   useMemo,
 } from "react";
 
@@ -21,7 +23,6 @@ type GameSessionRuntimeContextValue = {
   InstancedProjectiles: ReactElement;
   registerTurretNode: (towerId: number, node: Object3D | null) => void;
   hasTowerTarget: (towerId: number) => boolean;
-  markTowerDeploying: (towerId: number, deploying: boolean) => void;
 };
 
 const GameSessionRuntimeContext =
@@ -36,11 +37,6 @@ export const useGameSessionRuntime = (): GameSessionRuntimeContextValue => {
   }
   return value;
 };
-
-// The scene-less variant: scenes without a session get `null` instead of an error.
-export const useGameSessionRuntimeOptional =
-  (): GameSessionRuntimeContextValue | null =>
-    useContext(GameSessionRuntimeContext);
 
 type GameSessionSystemProps = {
   session: GameSessionController;
@@ -58,30 +54,35 @@ export const GameSessionSystem: FC<GameSessionSystemProps> = ({
     projectileSize,
   });
 
+  const [turrets] = useState(() => new Map<number, Object3D>());
+  const registerTurretNode = useCallback(
+    (id: number, node: Object3D | null) => {
+      if (node) turrets.set(id, node);
+      else turrets.delete(id);
+    },
+    [turrets]
+  );
+
   // The session owns its simulation clock; the R3F frame loop only hands it
   // the frame delta and the view clock time.
   useFrame((state, delta) => {
     session.clock.tick(delta, state.clock.elapsedTime, (step) => {
       session.tick(step);
     });
+    for (const [id, node] of turrets) {
+      if (session.hasTowerTarget(id))
+        node.rotation.y = session.getTurretYaw(id);
+    }
   }, -1);
 
-  const registerTurretNode = session.registerTurretNode;
   const hasTowerTarget = session.hasTowerTarget;
-  const markTowerDeploying = session.markTowerDeploying;
   const value = useMemo<GameSessionRuntimeContextValue>(
     () => ({
       InstancedProjectiles,
       registerTurretNode,
       hasTowerTarget,
-      markTowerDeploying,
     }),
-    [
-      InstancedProjectiles,
-      registerTurretNode,
-      hasTowerTarget,
-      markTowerDeploying,
-    ]
+    [InstancedProjectiles, registerTurretNode, hasTowerTarget]
   );
 
   return (

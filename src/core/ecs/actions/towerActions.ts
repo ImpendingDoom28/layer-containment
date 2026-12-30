@@ -1,5 +1,4 @@
 import { createActions, type Entity, type World } from "koota";
-import type { Object3D } from "three";
 
 import { tileToWorldCoordinate } from "../../../utils/levelEditor";
 import { recomputeTowerStatsForWorld } from "../systems/relayBuffSystem";
@@ -12,7 +11,7 @@ import {
   AoE,
   ChainLightning,
   FireRate,
-  IsDeploying,
+  Deployment,
   IsSelectedTower,
   IsTower,
   LastTarget,
@@ -23,7 +22,6 @@ import {
   RepickTime,
   SlowAffecting,
   Targeting,
-  TurretNodeRef,
   TurretYaw,
   TowerEffectiveStats,
   TowerFireState,
@@ -79,7 +77,6 @@ const spawnTowerEntity = (
     // the trait to be present.
     TowerEffectiveStats()
   );
-  entity.add(TurretNodeRef());
 
   if (cfg?.maxPierce) {
     entity.add(Piercing({ maxPierce: cfg.maxPierce }));
@@ -222,6 +219,7 @@ export const towerActions = createActions((world) => {
         placedBetweenWaves
       );
 
+      entity.add(Deployment);
       runMoneyActions(world).spendMoney(cfg.cost);
       // No-op when no run is being tracked.
       statsActions(world).recordTowerPurchase(type, cfg.cost);
@@ -318,38 +316,7 @@ export const towerActions = createActions((world) => {
         entity.set(RepickTime, { value: -1 });
         const targeted = entity.targetFor(Targeting);
         if (targeted) entity.remove(Targeting(targeted));
-        if (entity.has(IsDeploying)) entity.remove(IsDeploying);
-        // Clear the stale reference so the sim does not mirror yaw onto an
-        // unmounted node; the render layer re-registers on re-mount.
-        if (entity.get(TurretNodeRef) !== null)
-          entity.set(TurretNodeRef, () => null);
-      }
-    },
-
-    /** While set, the sim keeps the tower from firing or tracking. */
-    markTowerDeploying: (towerId: number, deploying: boolean): void => {
-      const entity = towerEntitiesById.get(towerId);
-      if (!entity) return;
-      if (deploying) {
-        if (!entity.has(IsDeploying)) entity.add(IsDeploying);
-      } else if (entity.has(IsDeploying)) {
-        entity.remove(IsDeploying);
-      }
-    },
-
-    /**
-     * Registers the turret's live Object3D node: the sim mirrors the logical yaw
-     * onto it. `null` unregisters. Sim and view share the world as the only
-     * communication channel (the old React-callback bridge is gone).
-     */
-    registerTurretNode: (towerId: number, node: Object3D | null): void => {
-      const entity = towerEntitiesById.get(towerId);
-      if (!entity) return;
-      const current = entity.get(TurretNodeRef);
-      if (node) {
-        if (current !== node) entity.set(TurretNodeRef, () => node);
-      } else if (current !== null) {
-        entity.set(TurretNodeRef, () => null);
+        if (entity.has(Deployment)) entity.remove(Deployment);
       }
     },
 

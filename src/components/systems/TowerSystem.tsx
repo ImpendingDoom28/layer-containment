@@ -29,8 +29,6 @@ type TowerSystemProps = {
   playPlacementFX?: boolean;
 };
 
-// Pure render layer; aiming/firing live in the session's combat system. The
-// only render→sim bridge is registering the live turret nodes.
 export const TowerSystem: FC<TowerSystemProps> = memo(
   ({
     onTowerClick,

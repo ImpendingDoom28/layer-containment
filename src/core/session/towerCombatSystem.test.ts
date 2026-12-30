@@ -1,4 +1,3 @@
-import { Object3D } from "three";
 import { type World } from "koota";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -19,6 +18,7 @@ import {
   type ProjectileStateData,
 } from "../ecs/traits/projectile";
 import {
+  Deployment,
   FireRate,
   IsDisabled,
   IsTower,
@@ -30,16 +30,10 @@ import { testWorld } from "../ecs/world";
 const findTowerEntityById = (world: World, towerId: number) =>
   world.query(IsTower).find((e) => e.get(TowerGrid)?.id === towerId);
 import { useGameStore } from "../stores/useGameStore";
-import type {
-  Building,
-  Enemy,
-  Tower,
-  TowerConfig,
-} from "../types/game";
+import type { Building, Enemy, Tower, TowerConfig } from "../types/game";
 import {
   TOWER_TURN_LAMBDA,
   createTowerCombatSystem,
-  normalizeAngleDelta,
   type TowerCombatSystem,
 } from "./towerCombatSystem";
 import { createIdCounter } from "../../utils/idCounter";
@@ -100,11 +94,9 @@ const tick = (simulationTimeSeconds: number, canResolveGameplay = true) =>
 const projectileIds = createIdCounter();
 const shots = (): ProjectileStateData[] => {
   const states: ProjectileStateData[] = [];
-  testWorld
-    .query(IsProjectile, ProjectileState)
-    .readEach(([state]) => {
-      states.push(state);
-    });
+  testWorld.query(IsProjectile, ProjectileState).readEach(([state]) => {
+    states.push(state);
+  });
   return states;
 };
 
@@ -314,27 +306,15 @@ describe("createTowerCombatSystem turret aim", () => {
       canResolveGameplay: true,
     });
 
-  const registerTurretNode = (
-    position: [number, number, number] = [0, 0, 0]
-  ): Object3D => {
-    const node = new Object3D();
-    node.position.set(position[0], position[1], position[2]);
-    towerActions(testWorld).registerTurretNode(tower.id, node);
-    return node;
-  };
-
   it("holds its aim instead of swinging back to rest when the target leaves", () => {
-    const node = registerTurretNode();
     enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0): 90 deg from rest
 
     tick(1);
     expect(combat.getTurretYaw(tower.id)).toBeCloseTo(Math.PI / 2, 2);
-    expect(node.rotation.y).toBeCloseTo(Math.PI / 2, 2);
 
     enemyActions(testWorld).removeEnemy(1);
     tick(2);
     expect(combat.getTurretYaw(tower.id)).toBeCloseTo(Math.PI / 2, 2);
-    expect(node.rotation.y).toBeCloseTo(Math.PI / 2, 2);
   });
 
   it("reports the picked target for the idle-animation scan", () => {
@@ -350,29 +330,7 @@ describe("createTowerCombatSystem turret aim", () => {
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
   });
 
-  it("starts a fresh aim from the node's visible yaw when an idle scan has drifted it", () => {
-    const node = registerTurretNode();
-    node.rotation.y = 0.4;
-
-    enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0): 90 deg away
-    tick(1);
-
-    const expectedFromVisible =
-      0.4 +
-      normalizeAngleDelta(Math.PI / 2 - 0.4) *
-        (1 - Math.exp(-TOWER_TURN_LAMBDA * 1));
-    expect(node.rotation.y).toBeCloseTo(expectedFromVisible, 6);
-    const expectedFromStored =
-      0 +
-      normalizeAngleDelta(Math.PI / 2) * (1 - Math.exp(-TOWER_TURN_LAMBDA * 1));
-    expect(Math.abs(node.rotation.y - expectedFromVisible)).toBeLessThan(
-      Math.abs(node.rotation.y - expectedFromStored)
-    );
-    expect(combat.getTurretYaw(tower.id)).toBeCloseTo(node.rotation.y, 6);
-  });
-
   it("eases the turret toward the target across frames", () => {
-    const node = registerTurretNode();
     enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0): 90 deg from rest
 
     for (let i = 1; i <= 5; i += 1) {
@@ -381,7 +339,6 @@ describe("createTowerCombatSystem turret aim", () => {
     const expectedYaw =
       (Math.PI / 2) * (1 - Math.exp(-TOWER_TURN_LAMBDA * 5 * 0.016));
     expect(combat.getTurretYaw(tower.id)).toBeCloseTo(expectedYaw, 6);
-    expect(node.rotation.y).toBeCloseTo(expectedYaw, 6);
   });
 
   it("does not fire until the barrel is aimed at the target", () => {
@@ -402,117 +359,22 @@ describe("createTowerCombatSystem turret aim", () => {
     expect(fired[0].targetId).toBe(1);
   });
 
-  it("spawns the projectile at the barrel tip once the turret node is registered", () => {
-    const node = registerTurretNode(); // identity, at the origin
+  it("fires from the fitted barrel without a scene or a model", () => {
     enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
-
     tick(1);
-    expect(shots()).toHaveLength(1);
-
-    const muzzle = basicConfig.muzzle.muzzle!;
-    const shot = shots()[0];
-    expect(shot.startX).toBeCloseTo(muzzle.x, 5);
-    expect(shot.startY).toBeCloseTo(muzzle.y, 5);
-    expect(shot.startZ).toBeCloseTo(muzzle.z, 5);
-    const fireWorld = testWorld
-      .queryFirst(towerFireReceipt)
-      ?.get(towerFireReceipt)?.worldPosition;
-    expect(fireWorld).not.toBeNull();
-    expect(fireWorld!.x).toBeCloseTo(muzzle.x, 5);
-    expect(fireWorld!.y).toBeCloseTo(muzzle.y, 5);
-    expect(fireWorld!.z).toBeCloseTo(muzzle.z, 5);
-    expect(node.rotation.y).toBeCloseTo(0, 5);
-  });
-
-  it("bakes the muzzle through the turret node's world transform", () => {
-    // The node carries a rotated, translated world transform (the footing's
-    // surface pose plus the model's fit scale in the live scene). The shot
-    // must spawn at the tip the node's matrix maps the local muzzle to — the
-    // same point the fire flash is parented to.
-    const node = registerTurretNode();
-    node.position.set(3, 7, -2);
-    node.rotation.y = Math.PI / 3;
-    node.updateMatrixWorld(true);
-    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
-
-    // Let the barrel swing onto the target first (the fire gate holds off
-    // until the aim settles), then fire.
-    tick(0.5);
-    tick(1);
-    expect(shots()).toHaveLength(1);
-
-    const muzzle = basicConfig.muzzle.muzzle!;
-    const shot = shots()[0];
-    // The tip rotated by the node's yaw at fire time (the aim pass swung the
-    // barrel onto the target before firing) and lifted by its position: the
-    // exact world point `localToWorld` maps the local muzzle to.
-    const yaw = node.rotation.y;
-    const cos = Math.cos(yaw);
-    const sin = Math.sin(yaw);
-    const expected = {
-      x: cos * muzzle.x + sin * muzzle.z + 3,
-      y: muzzle.y + 7,
-      z: -sin * muzzle.x + cos * muzzle.z - 2,
-    };
-    expect(shot.startX).toBeCloseTo(expected.x, 5);
-    expect(shot.startY).toBeCloseTo(expected.y, 5);
-    expect(shot.startZ).toBeCloseTo(expected.z, 5);
-  });
-
-  it("cancels the menu planet-spin rotation when baking the muzzle tip", () => {
-    // The menu ticks combat with ambient towers inside the `PlanetSpin`
-    // group, whose spin is re-applied by the view when the pools render — a
-    // spin-baked muzzle would leave the barrel tip at a stale angle. The
-    // bake must strip the spin and stay in the flat planet frame.
-    const spin = new Object3D();
-    spin.name = "planet-spin";
-    spin.rotation.y = 0.7;
-    const node = registerTurretNode();
-    spin.add(node);
-    node.position.set(3, 7, -2);
-    node.rotation.y = Math.PI / 3;
-    spin.updateMatrixWorld(true);
-    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 0.5 });
-
-    // Let the barrel swing onto the target first (the fire gate holds off
-    // until the aim settles), then fire.
-    tick(0.5);
-    tick(1);
-    expect(shots()).toHaveLength(1);
-
-    const muzzle = basicConfig.muzzle.muzzle!;
-    const shot = shots()[0];
-    // Same tip as without the spin group: the footing pose and the mirrored
-    // aim yaw, with the spin cancelled out.
-    const yaw = node.rotation.y;
-    const cos = Math.cos(yaw);
-    const sin = Math.sin(yaw);
-    const expected = {
-      x: cos * muzzle.x + sin * muzzle.z + 3,
-      y: muzzle.y + 7,
-      z: -sin * muzzle.x + cos * muzzle.z - 2,
-    };
-    expect(shot.startX).toBeCloseTo(expected.x, 5);
-    expect(shot.startY).toBeCloseTo(expected.y, 5);
-    expect(shot.startZ).toBeCloseTo(expected.z, 5);
-  });
-
-  it("falls back to the tower-centre emitter while the turret node is missing", () => {
-    enemyActions(testWorld).spawnEnemy(makeEnemy(1)); // (0.5, 0)
-
-    tick(1);
-    expect(shots()).toHaveLength(1);
-
     const shot = shots()[0];
     const expected = flatCombatPointToWorldPosition(
-      tower.x,
-      tower.z,
-      0.7, // towerHeight (1) * 0.7
+      0,
+      0,
+      0.342 + 0.9 * 0.3731,
       getPlanetRadius(8, 1)
     );
-    expect(shot.startX).toBeCloseTo(expected.x, 5);
     expect(shot.startY).toBeCloseTo(expected.y, 5);
-    expect(shot.startZ).toBeCloseTo(expected.z, 5);
+    expect(shot.startZ).toBeCloseTo(0.9 * 1.071, 5);
+    expect(
+      testWorld.queryFirst(towerFireReceipt)?.get(towerFireReceipt)
+        ?.worldPosition
+    ).toEqual({ x: shot.startX, y: shot.startY, z: shot.startZ });
   });
 });
 
@@ -554,13 +416,14 @@ describe("createTowerCombatSystem deploy gate", () => {
   it("does not fire or track while a tower is deploying, and resumes when it settles", () => {
     enemyActions(testWorld).spawnEnemy(makeEnemy(1));
 
-    towerActions(testWorld).markTowerDeploying(tower.id, true);
+    findTowerEntityById(testWorld, tower.id)!.add(Deployment);
     tick(1);
     expect(shots()).toHaveLength(0);
     expect(combat.hasTowerTarget(tower.id)).toBe(false);
 
     // The drop settles: the gate clears and the tower can fire again.
-    towerActions(testWorld).markTowerDeploying(tower.id, false);
+    tick(1.59);
+    expect(shots()).toHaveLength(0);
     tick(2);
     expect(shots()).toHaveLength(1);
   });
@@ -582,7 +445,10 @@ describe("createTowerCombatSystem chain lightning", () => {
     color: "#fbbf24",
     description: "",
     model: { url: "assets/models/tower_chain.glb", node: "Tower_Chain_ROOT" },
-    muzzle: { turretNode: "Field_Array", muzzle: { x: -0.0092, y: 0.764, z: 1.0387 } },
+    muzzle: {
+      turretNode: "Field_Array",
+      muzzle: { x: -0.0092, y: 0.764, z: 1.0387 },
+    },
   };
 
   const spawnChainTower = () => {

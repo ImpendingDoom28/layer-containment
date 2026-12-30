@@ -1,3 +1,4 @@
+import { formatTieredUpgradeSummary } from "@/utils/formatTieredUpgradeSummary";
 import { useRuntimeUpgrades } from "@/core/hooks/useRuntimeConfig";
 import {
   FC,
@@ -23,7 +24,6 @@ import {
 } from "@/components/ui/UICard";
 import { UITypography } from "../ui/UITypography";
 import {
-  formatTieredUpgradeSummary,
   getPickTierForUpgrade,
   getStackTierForEnemy,
   getTierRewardBonusPercent,

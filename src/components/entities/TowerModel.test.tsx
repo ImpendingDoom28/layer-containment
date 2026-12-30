@@ -1,3 +1,13 @@
+import { readFileSync } from "node:fs";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+import { muzzlePosition } from "../../core/session/muzzlePosition";
+import { gameConfigSchema } from "../../core/configs/gameConfig";
+import type { TowerType } from "../../core/types/game";
+import {
+  flatFieldToSphereSurface,
+  getSurfaceQuaternion,
+} from "../../utils/planetSurfaceMapping";
 import { describe, expect, it, vi } from "vitest";
 import {
   Box3,
@@ -155,11 +165,16 @@ describe("buildGhostMaterials", () => {
 
   it("preserves the model's per-part colour for a valid preview", () => {
     const source = new Group();
-    const red = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: "#ff0000" }));
+    const red = new Mesh(
+      new BoxGeometry(1, 1, 1),
+      new MeshStandardMaterial({ color: "#ff0000" })
+    );
     source.add(red);
     source.updateWorldMatrix(true, true);
     const ghost = buildGhostMaterials(source, "preview");
-    const mat = (Array.isArray(ghost[0]) ? ghost[0][0] : ghost[0]) as MeshStandardMaterial;
+    const mat = (
+      Array.isArray(ghost[0]) ? ghost[0][0] : ghost[0]
+    ) as MeshStandardMaterial;
     expect(mat.color.getHex()).toBe(0xff0000);
   });
 
@@ -167,7 +182,9 @@ describe("buildGhostMaterials", () => {
     const source = buildSource();
     const ghost = buildGhostMaterials(source, "invalid");
     for (const entry of ghost) {
-      const mat = (Array.isArray(entry) ? entry[0] : entry) as MeshStandardMaterial;
+      const mat = (
+        Array.isArray(entry) ? entry[0] : entry
+      ) as MeshStandardMaterial;
       expect(mat.color.getHex()).toBe(0xff0000);
     }
   });
@@ -204,4 +221,56 @@ describe("buildGhostMaterials", () => {
       expect(m.opacity).toBeCloseTo(0.5, 5);
     }
   });
+});
+
+it("matches every logical muzzle to its fitted model under menu spin", async () => {
+  const { towerTypes, tileSize } = gameConfigSchema.parse(
+    JSON.parse(readFileSync("public/configs/game.json", "utf8"))
+  );
+  const spin = new Group();
+  spin.rotation.y = 1.8;
+  const position = { x: 3, z: -5 };
+  const { surfacePoint, normal } = flatFieldToSphereSurface(
+    position.x,
+    position.z,
+    400
+  );
+  for (const type of Object.keys(towerTypes) as TowerType[]) {
+    if (type === "relay") continue;
+    const { model, muzzle } = towerTypes[type]!;
+    const buffer = readFileSync("public/" + model.url.split("?")[0]);
+    const { scene } = await new GLTFLoader().parseAsync(
+      new Uint8Array(buffer).buffer,
+      ""
+    );
+    const modelGroup = prepareTowerModel(
+      scene.getObjectByName(model.node)!,
+      tileSize * 0.9
+    );
+    const foot = new Group();
+    foot.position.copy(surfacePoint);
+    foot.quaternion.copy(getSurfaceQuaternion(normal));
+    spin.add(foot);
+    foot.add(modelGroup);
+    const turret = modelGroup.getObjectByName(muzzle.turretNode!)!;
+    for (const yaw of [0, 1.2, -2.6]) {
+      turret.rotation.y = yaw;
+      for (const tip of muzzle.muzzleOffsets ?? [muzzle.muzzle!]) {
+        const logical = muzzlePosition(
+          type,
+          tip,
+          yaw,
+          position,
+          400,
+          tileSize,
+          new Vector3()
+        );
+        const visible = turret.localToWorld(new Vector3(tip.x, tip.y, tip.z));
+        expect(
+          spin.localToWorld(logical).distanceTo(visible),
+          type
+        ).toBeLessThan(0.00001);
+      }
+    }
+  }
 });

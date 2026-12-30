@@ -1,6 +1,8 @@
 import { cacheQuery, type Entity, Not, type World } from "koota";
 import { Vector3 } from "three";
 
+import { DEPLOY_DURATION } from "../../constants/towerDeployment";
+import { muzzlePosition } from "./muzzlePosition";
 import { computeChainAdditionalHits } from "../chainLightning";
 import { projectileActions } from "../ecs/actions/projectileActions";
 import { getLivingEnemyList } from "../ecs/selectors/enemySnapshots";
@@ -9,7 +11,7 @@ import {
   AoE,
   ChainLightning,
   FireRate,
-  IsDeploying,
+  Deployment,
   IsDisabled,
   IsTower,
   LastTarget,
@@ -19,7 +21,6 @@ import {
   RepickTime,
   SlowAffecting,
   Targeting,
-  TurretNodeRef,
   TurretYaw,
   TowerEffectiveStats,
   TowerFireState,
@@ -42,10 +43,7 @@ import {
   type LineOfSightObstacle,
 } from "../../utils/mathUtils";
 import { getPositionAlongMultiplePaths } from "../../utils/pathUtils";
-import {
-  flatCombatFrameToWorldPosition,
-  flatCombatPointToWorldPosition,
-} from "../../utils/planetSurfaceMapping";
+import { flatCombatPointToWorldPosition } from "../../utils/planetSurfaceMapping";
 import { isTargetStale, pickTowerTarget } from "../../utils/towerTargeting";
 import { towerActions } from "../ecs/actions/towerActions";
 import { IsLevel } from "../ecs/traits/level";
@@ -93,7 +91,7 @@ const towerQuery = cacheQuery(
 );
 
 // Wrap a yaw difference to the shortest arc in (-PI, PI].
-export const normalizeAngleDelta = (delta: number): number => {
+const normalizeAngleDelta = (delta: number): number => {
   let d = delta % (Math.PI * 2);
   if (d > Math.PI) d -= Math.PI * 2;
   if (d < -Math.PI) d += Math.PI * 2;
@@ -127,7 +125,6 @@ export const createTowerCombatSystem = (
   getNextProjectileId: (reset?: boolean) => number
 ): TowerCombatSystem => {
   // Per-tower state lives in traits; entity destruction is the cleanup.
-  const _muzzleLocal = new Vector3();
   const _muzzleWorld = new Vector3();
   // Cache keeps per-tick reads out of the trait store.
   let cachedTowerTypes: Record<TowerType, TowerConfig> | null = null;
@@ -189,6 +186,14 @@ export const createTowerCombatSystem = (
     const enemies = getLivingEnemyList(world);
     const currentTime = frame.simulationTimeSeconds;
 
+    const deployTime = frame.viewTimeSeconds ?? currentTime;
+    for (const tower of world.query(Deployment)) {
+      const { startedAt } = tower.get(Deployment)!;
+      if (startedAt < 0) tower.set(Deployment, { startedAt: deployTime });
+      else if (deployTime - startedAt >= DEPLOY_DURATION)
+        tower.remove(Deployment);
+    }
+
     world
       .query(towerQuery)
       .updateEach(
@@ -211,7 +216,7 @@ export const createTowerCombatSystem = (
           if (!cfg) return;
 
           // Mid-deploy: does not fire or track.
-          if (entity.has(IsDeploying)) return;
+          if (entity.has(Deployment)) return;
 
           // Disabled: release any held target so `hasTowerTarget` goes false
           // and the re-enabled tower re-selects on its first live frame.
@@ -293,9 +298,7 @@ export const createTowerCombatSystem = (
             repickTime.value = currentTime;
           }
 
-          // The sim mirrors the yaw onto the `TurretNodeRef` node.
-          const node = entity.get(TurretNodeRef);
-          const currentYaw = node ? node.rotation.y : turretYaw.yaw;
+          const currentYaw = turretYaw.yaw;
           let desiredYaw = currentYaw;
           let steppedYaw = currentYaw;
           if (pickedTarget) {
@@ -307,9 +310,6 @@ export const createTowerCombatSystem = (
             );
             steppedYaw = stepYaw(currentYaw, desiredYaw, frame.deltaSeconds);
             turretYaw.yaw = steppedYaw;
-            if (node) {
-              node.rotation.y = steppedYaw;
-            }
           }
 
           if (
@@ -399,20 +399,14 @@ export const createTowerCombatSystem = (
               (muzzleCursor.index + 1) % muzzleOffsets.length;
           }
           const startWorld = _muzzleWorld;
-          const muzzleNode = entity.get(TurretNodeRef);
-          if (muzzleSpec && muzzleNode) {
-            // The muzzle tip lives in the turret node's local frame; baking it
-            // through the node's world matrix gives the exact barrel tip — the
-            // footing's surface pose, the mirrored aim yaw and the model's fit
-            // scale, all live. The bake must stay in the same flat planet frame
-            // as the targets: the menu's `PlanetSpin` group rotates the whole
-            // planet (and the projectile/beam pools inside it), so a spin-baked
-            // point would be rotated a second time in the view and the shot
-            // would leave the barrel tip at a stale angle.
-            _muzzleLocal.set(muzzleSpec.x, muzzleSpec.y, muzzleSpec.z);
-            flatCombatFrameToWorldPosition(
-              _muzzleLocal,
-              muzzleNode,
+          if (muzzleSpec && grid.type !== "relay") {
+            muzzlePosition(
+              grid.type,
+              muzzleSpec,
+              steppedYaw,
+              position,
+              planetRadius,
+              level.tileSize,
               startWorld
             );
           } else {

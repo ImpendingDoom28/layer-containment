@@ -28,13 +28,7 @@ type Strike = {
   flat: { x: number; z: number };
 };
 
-/**
- * The level-load comet strike: on `LEVEL_ENTERED` (raised once per load) a comet
- * strikes each spawn portal's tile. This is the single orchestrator for the reveal:
- * it arms `CometReveal` on the world's `IsLevel` entity (phase `armed`, so the
- * `Path` portals hide) and mounts one `CometStrikeFX` per portal; the first impact
- * flips the reveal to `revealed`. View-side only — the portals read the world trait.
- */
+// Strikes and camera feedback observe the session reveal. Neither controls waves.
 export const CometStrike: FC = () => {
   const { getNextId } = useNextId();
   const world = useWorld();
@@ -46,30 +40,12 @@ export const CometStrike: FC = () => {
     setStrikes((prev) => prev.filter((strike) => strike.id !== id));
   }, []);
 
-  // The armed → revealed flip is the once-per-load guard: later strikes find it
-  // already `revealed`, so the camera punch fires exactly once.
-  const revealOnImpact = useCallback(
-    (impactFlat: { x: number; z: number }, simTime: number) => {
-      const levelEntity = world.queryFirst(IsLevel);
-      const reveal = levelEntity?.get(CometReveal);
-      if (reveal && reveal.phase === "armed") {
-        levelEntity?.set(CometReveal, {
-          run: reveal.run,
-          phase: "revealed",
-          revealedAt: simTime,
-        });
-        if (!punchEmittedRef.current) {
-          punchEmittedRef.current = true;
-          gameEvents.emit(GameEvent.COMET_IMPACT, {
-            worldPosition: impactFlat,
-          });
-        }
-      }
-    },
-    [world]
-  );
+  const revealOnImpact = useCallback((flat: Strike["flat"]) => {
+    if (punchEmittedRef.current) return;
+    punchEmittedRef.current = true;
+    gameEvents.emit(GameEvent.COMET_IMPACT, { worldPosition: flat });
+  }, []);
 
-  // Arms the reveal and mounts one `CometStrikeFX` per spawn portal.
   const playStrikes = useCallback(
     (run: number, flats: { x: number; z: number }[]) => {
       // The level's statics live on the world's `IsLevel` entity.
@@ -79,8 +55,7 @@ export const CometStrike: FC = () => {
       if (flats.length === 0 || gridSize <= 0 || tileSize <= 0) return;
       const radius = getPlanetRadius(gridSize, tileSize);
 
-      // Arm before the FX mounts so the portals are hidden from the first frame.
-      world.queryFirst(IsLevel)?.set(CometReveal, { run, phase: "armed" });
+      if (level?.run !== run) return;
       punchEmittedRef.current = false;
 
       setStrikes(
@@ -122,9 +97,6 @@ export const CometStrike: FC = () => {
       GameEvent.LEVEL_ENTERED,
       onLevelEntered
     );
-    // Do NOT clear the reveal here: a stale reveal can never match a new scene's
-    // level id, and clearing on unmount would wipe the reveal the mount-time
-    // catch-up below just armed (React StrictMode's simulated unmount).
     return () => {
       unsubscribe();
     };
@@ -170,7 +142,8 @@ export const CometStrike: FC = () => {
               strike.quaternion.w
             )
           }
-          onImpact={(simTime) => revealOnImpact(strike.flat, simTime)}
+          onImpact={() => revealOnImpact(strike.flat)}
+          getStartedAt={() => world.queryFirst(IsLevel)?.get(CometReveal)?.startedAt}
           onComplete={() => finishStrike(strike.id)}
         />
       ))}

@@ -1,3 +1,4 @@
+import { armReveal, advanceReveal } from "../ecs/systems/revealSystem";
 import { createLoadGuard } from "./loadGuard";
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import {
@@ -12,7 +13,6 @@ import { portalActions } from "../ecs/actions/portalActions";
 import { questActions } from "../ecs/actions/questActions";
 import { runActions } from "../ecs/actions/runActions";
 import { statsActions } from "../ecs/actions/statsActions";
-import { towerActions } from "../ecs/actions/towerActions";
 import { waveActions } from "../ecs/actions/waveActions";
 import { runApplyEffectSystem } from "../ecs/systems/applyEffectSystem";
 import { runCorrupterAuraSystem } from "../ecs/systems/corrupterAuraSystem";
@@ -56,7 +56,6 @@ import type {
   GameSessionDependencies,
   SimulationFrame,
 } from "./types";
-import type { Object3D } from "three";
 
 export const createGameSession = ({
   world,
@@ -145,6 +144,7 @@ export const createGameSession = ({
         enemyUpgrades: scaledEnemyUpgrades,
         fullRefund,
       });
+      armReveal(world);
       worldBaseActions(world).spawnBase(levelData.startingHealth);
       const level = getLevel(world);
       const pathCount = level ? level.pathWaypoints.length : 0;
@@ -247,6 +247,7 @@ export const createGameSession = ({
   };
 
   const tick = (frame: SimulationFrame) => {
+    if (frame.canResolveGameplay) advanceReveal(world, frame.viewTimeSeconds ?? frame.simulationTimeSeconds);
     runSimulationPipeline(frame, systems);
   };
 
@@ -263,11 +264,7 @@ export const createGameSession = ({
       return isRunStarting;
     },
     dispose,
-    registerTurretNode: (towerId: number, node: Object3D | null) =>
-      towerActions(world).registerTurretNode(towerId, node),
-    hasTowerTarget: (towerId: number) =>
-      towerActions(world).hasTowerTarget(towerId),
-    markTowerDeploying: (towerId: number, deploying: boolean) =>
-      towerActions(world).markTowerDeploying(towerId, deploying),
+    getTurretYaw: towerCombat.getTurretYaw,
+    hasTowerTarget: towerCombat.hasTowerTarget,
   };
 };

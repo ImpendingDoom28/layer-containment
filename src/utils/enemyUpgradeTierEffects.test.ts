@@ -1,10 +1,10 @@
+import { formatTieredUpgradeSummary } from "@/utils/formatTieredUpgradeSummary";
 import { describe, expect, it } from "vitest";
 
 import type { EnemyUpgradeConfig, EnemyUpgradeId } from "../core/types/game";
 
 import {
   countUpgradePicks,
-  formatTieredUpgradeSummary,
   getStackTierForEnemy,
   getTieredUpgradeEffect,
   getTierRewardBonusPercent,

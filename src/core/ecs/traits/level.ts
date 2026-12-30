@@ -90,6 +90,7 @@ export const LevelRun = trait({ run: 0 });
 export type CometReveal = {
   run: number;
   phase: "armed" | "revealed";
+  startedAt?: number;
   revealedAt?: number;
 };
 export const CometReveal = trait((): CometReveal | null => null);

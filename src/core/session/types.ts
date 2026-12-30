@@ -1,5 +1,4 @@
 import type { World } from "koota";
-import type { Object3D } from "three";
 
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import type { LevelConfigData } from "../configs/levelConfig";
@@ -37,13 +36,9 @@ export type GameSession = {
 };
 
 export type GameSessionController = GameSession & {
-  /** The render layer registers each turret's model node so the sim can mirror
-   *  the logical aim onto it. */
-  registerTurretNode: (towerId: number, node: Object3D | null) => void;
+  getTurretYaw: (towerId: number) => number;
   /** True while the sim is driving the turret's yaw. */
   hasTowerTarget: (towerId: number) => boolean;
-  /** While deploying, the sim keeps the tower from firing mid-deploy. */
-  markTowerDeploying: (towerId: number, deploying: boolean) => void;
 };
 
 export type GameSessionDependencies = {

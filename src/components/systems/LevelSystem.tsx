@@ -1,3 +1,4 @@
+import { armReveal } from "../../core/ecs/systems/revealSystem";
 import { createLoadGuard } from "../../core/session/loadGuard";
 import { FC, useEffect, useLayoutEffect, useState } from "react";
 import { useWorld } from "koota/react";
@@ -51,6 +52,7 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
         if (!isCurrent()) return;
 
         initializeLevelState(world, levelData, tileSize);
+        if (levelName === "level_main") armReveal(world);
       } catch (error) {
         if (!isCurrent()) return;
         const message = error instanceof Error ? error.message : String(error);

@@ -53,7 +53,6 @@ import {
   useFrustumCulling,
 } from "../../core/hooks/useFrustumCulling";
 import { useReducedMotion } from "../../core/hooks/useReducedMotion";
-import { useGameSessionRuntimeOptional } from "../systems/GameSessionSystem";
 
 const baseMaterial = new MeshStandardMaterial({ color: "#4b5563" });
 const basePreviewMaterial = new MeshStandardMaterial({
@@ -127,12 +126,6 @@ const TowerContent: FC<TowerContentProps> = memo(
     disabled = false,
   }) => {
     syncSharedMaterials();
-    // Scenes without a game session have no combat system, so the deploy mark
-    // is skipped.
-    const sessionRuntime = useGameSessionRuntimeOptional();
-    const markTowerDeploying = sessionRuntime
-      ? sessionRuntime.markTowerDeploying
-      : undefined;
     const towerBaseRadius = useGameStore(towerBaseRadiusSelector);
     const towerHeight = useGameStore(towerHeightSelector);
     const { gridSize } = useLevelStatics();
@@ -181,15 +174,6 @@ const TowerContent: FC<TowerContentProps> = memo(
         }
       };
     }, []);
-
-    // A layout effect so the deploy mark lands before the next frame's combat
-    // tick — a freshly placed tower can never fire while in the air.
-    const towerId = tower?.id;
-    useLayoutEffect(() => {
-      if (!isDropping || towerId == null || !markTowerDeploying) return;
-      markTowerDeploying(towerId, true);
-      return () => markTowerDeploying(towerId, false);
-    }, [isDropping, towerId, markTowerDeploying]);
 
     const onModelReady = useCallback(
       (object: Object3D | null) => {

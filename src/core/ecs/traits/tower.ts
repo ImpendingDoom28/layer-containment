@@ -1,5 +1,4 @@
 import { relation, trait, type Entity, type TraitRecord } from "koota";
-import type { Object3D } from "three";
 
 import type {
   Tower,
@@ -56,15 +55,9 @@ export const FireRate = trait({ value: 1 });
 export type FireRateData = TraitRecord<typeof FireRate>;
 
 /**
- * The turret's live Object3D node (`null` when unregistered).
- */
-export const TurretNodeRef = trait((): Object3D | null => null);
-export type TurretNodeRefData = Object3D | null;
-
-/**
  * Placement drop in flight: a deploying tower is inert until it settles.
  */
-export const IsDeploying = trait();
+export const Deployment = trait({ startedAt: -1 });
 
 /**
  * Placed during the build phase with no wave started since — fully refundable;

@@ -11,7 +11,7 @@ const COMET_SETTLE_SECONDS = PORTAL_REVEAL_DURATION_S + 0.3;
  * the reveal belongs to an earlier run, or it has been `revealed` for at least
  * `COMET_SETTLE_SECONDS` of simulation time.
  *
- * Reads the world's `IsLevel` entity (the same source `CometStrike` writes), so the
+ * Reads the world's `IsLevel` entity (advanced by the session), so the
  * gate is portable to a plain `testWorld`. Shared by the wave system and the main
  * menu so both gate on the same notion.
  */

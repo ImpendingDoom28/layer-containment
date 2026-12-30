@@ -1,12 +1,10 @@
+import { DROP_DURATION, IMPACT_DURATION } from "../../../constants/towerDeployment";
 import type { Object3D } from "three";
 
 // Placement drop tuning, expressed in the drop group's local space (the
 // surface-normal frame) so it works on the curved planet surface.
 const DROP_HEIGHT_FACTOR = 3.5;
-// Short, so the deploy reads as a snap.
-export const DROP_DURATION = 0.3;
-// Impact: compresses as the mass settles, then returns to rest.
-const IMPACT_DURATION = 0.3;
+export { DROP_DURATION } from "../../../constants/towerDeployment";
 // Compression depth as a fraction of the body's height.
 const IMPACT_SQUASH_DEPTH = 0.2;
 

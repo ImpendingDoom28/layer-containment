@@ -30,13 +30,13 @@ it.each([
     step(0);
     expect(getEffectiveBalance(world)).toBe(gold);
     expect(towerActions(world).placeTower("basic", 0, 0, true)).toBeDefined();
-    step(0.05);
+    step(2.6);
     expect(getEffectiveBalance(world)).toBe(gold - 10);
     session.startWave();
-    step(0.1);
+    step(2.7);
     const first = getEnemySnapshots(world)[0];
     expect(first).toBeDefined();
-    step(0.15);
+    step(2.75);
     expect(getEnemySnapshots(world)[0].x).toBeGreaterThan(first.x);
     expect(world.queryFirst(IsRun)?.get(WaveCounter)?.currentWave).toBe(1);
   }

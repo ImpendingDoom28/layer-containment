@@ -23,6 +23,7 @@ const RIPPLE_RADIUS = 2.1;
 const RIPPLE_OPACITY = 0.2;
 
 type CometStrikeFXProps = {
+  getStartedAt?: () => number | undefined;
   position: [number, number, number];
   quaternion: Quaternion;
   /** Called once when the comet reaches the surface; receives the simulation
@@ -38,7 +39,7 @@ type CometStrikeFXProps = {
  * `prefers-reduced-motion` the comet flight is skipped; the impact flash +
  * ripple still mark the portal's location. */
 export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
-  ({ position, quaternion, onImpact, onComplete, seed }) => {
+  ({ position, quaternion, onImpact, onComplete, seed, getStartedAt }) => {
     const { getSimulationTime } = useSimulationClock();
     const reducedMotion = useReducedMotion();
 
@@ -109,7 +110,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
 
     useFrame((state) => {
       if (doneRef.current) return;
-      startTimeRef.current ??= getSimulationTime(state.clock.elapsedTime);
+      startTimeRef.current ??= getStartedAt?.() ?? getSimulationTime(state.clock.elapsedTime);
       const elapsed =
         getSimulationTime(state.clock.elapsedTime) - startTimeRef.current;
       if (elapsed < 0) return;

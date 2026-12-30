@@ -38,7 +38,7 @@ import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
 import { GameEvent } from "../types/enums/events";
 import { gameEvents } from "../../utils/eventEmitter";
-import type { SimulationFrame } from "./types";
+import type { GameSession, SimulationFrame } from "./types";
 
 import {
   rawDifficultyConfig,
@@ -49,6 +49,16 @@ const frame: SimulationFrame = {
   deltaSeconds: 0.05,
   simulationTimeSeconds: 1,
   canResolveGameplay: true,
+};
+
+const settleReveal = (session: GameSession) => {
+  for (const viewTimeSeconds of [0, 2.6])
+    session.tick({
+      ...frame,
+      simulationTimeSeconds: 0,
+      deltaSeconds: 0,
+      viewTimeSeconds,
+    });
 };
 
 afterEach(() => {
@@ -77,16 +87,19 @@ describe("createGameSession lifecycle", () => {
         .sort((a, b) => a.order - b.order);
 
     await session.startRun("level_1", 0);
+    settleReveal(session);
     session.startWave();
     const first = pendingQueue();
     expect(first).toHaveLength(16);
     for (let i = 0; i < 20; i++) Math.random();
 
     await session.restartRun();
+    settleReveal(session);
     session.startWave();
     expect(pendingQueue()).toEqual(first);
 
     await session.startRun("level_1", 1);
+    settleReveal(session);
     session.startWave();
     expect(pendingQueue()).not.toEqual(first);
     session.endRun();
@@ -166,6 +179,7 @@ describe("createGameSession lifecycle", () => {
     });
     expect(testWorld.queryFirst(IsStats)).toBeDefined();
 
+    settleReveal(session);
     session.startWave();
     session.tick(frame);
     expect(getEnemySnapshots(testWorld)).toHaveLength(1);
@@ -192,6 +206,7 @@ describe("createGameSession lifecycle", () => {
   it("restarts every run-owned store and runtime system", async () => {
     const { session, world: testWorld } = makeSession();
     await session.startRun("level_1");
+    settleReveal(session);
     session.startWave();
     session.tick(frame);
     const firstRunEnemyId = getEnemySnapshots(testWorld)[0].id;
@@ -236,6 +251,7 @@ describe("createGameSession lifecycle", () => {
       currentHealth: 37,
     });
 
+    settleReveal(session);
     session.startWave();
     session.tick(frame);
     expect(getEnemySnapshots(testWorld)[0].id).toBe(firstRunEnemyId);
@@ -246,6 +262,7 @@ describe("createGameSession lifecycle", () => {
     // into the fresh run.
     const { session, world: testWorld } = makeSession();
     await session.startRun("level_1");
+    settleReveal(session);
     session.startWave();
     expect(testWorld.query(waveStartedReceipt)).toHaveLength(1);
 
@@ -391,6 +408,7 @@ describe("createGameSession pipeline integration", () => {
       gameWon.push(data)
     );
     await session.startRun("level_1");
+    settleReveal(session);
     session.startWave();
     session.tick(frame); // the single enemy spawns
 
@@ -458,6 +476,7 @@ describe("createGameSession level progression", () => {
     const { session, world: testWorld } = makeSession();
     await session.startRun("level_2");
     expect(getBeatenLevelIndex()).toBe(-1); // unchanged before any progress
+    settleReveal(session);
     session.startWave();
     session.tick(frame); // the single enemy spawns
 
@@ -515,18 +534,45 @@ it("rolls back failed preparation and accepts a fresh run", async () => {
 });
 
 it("keeps menu and pause transitions local even while loading", async () => {
-  const {world,session} = makeSession();
+  const { world, session } = makeSession();
   const other = makeSession();
   const starting = session.startRun("level_1");
   const actions = runActions(world);
   actions.setRunStatus("gameMenu");
   await starting;
   expect(getRunStatus(world)).toBe("gameMenu");
-  for (const status of ["playing","paused","gameMenu","paused","playing"] as const) {
+  for (const status of [
+    "playing",
+    "paused",
+    "gameMenu",
+    "paused",
+    "playing",
+  ] as const) {
     actions.setRunStatus(status);
     expect(getRunStatus(world)).toBe(status);
     expect(getRunStatus(other.world)).toBe("menu");
   }
   session.endRun();
   expect(getRunStatus(world)).toBe("menu");
+});
+
+it("holds the first wave through flight, pause and portal rise without a renderer", async () => {
+  const { world, session } = makeSession();
+  await session.startRun("level_1");
+  for (const [time, running] of [
+    [0, true],
+    [10, false],
+    [2.49, true],
+    [2.51, true],
+  ] as const) {
+    session.tick({
+      ...frame,
+      simulationTimeSeconds: time,
+      canResolveGameplay: running,
+    });
+    session.startWave();
+    expect(world.queryFirst(IsRun)?.get(WaveCounter)?.currentWave).toBe(
+      time === 2.51 ? 1 : 0
+    );
+  }
 });

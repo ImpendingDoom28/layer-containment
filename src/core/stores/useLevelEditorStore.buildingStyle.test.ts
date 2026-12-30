@@ -32,7 +32,7 @@ const makeLevel = (
   canyons: [],
   pathWaypoints: [[wp(0, 0), wp(9, 0)]],
   waveConfigs: [
-    { totalEnemies: 1, enemies: [{ type: "basic", count: 1, spawnInterval: 1 }] },
+    { spawnCap: 1, enemies: [{ type: "basic", count: 1, spawnInterval: 1 }] },
   ],
   buildings,
   towers: [],

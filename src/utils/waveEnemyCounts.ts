@@ -13,12 +13,8 @@ import {
   getTieredUpgradeEffect,
 } from "./enemyUpgradeTierEffects";
 
-export const computeWaveTotalEnemies = (wave: Pick<WaveConfig, "enemies">) => {
-  return wave.enemies.reduce(
-    (total, enemyGroup) => total + enemyGroup.count,
-    0
-  );
-};
+export const getWaveSpawnCap = (wave: WaveConfig) =>
+  wave.spawnCap ?? wave.enemies.reduce((total, group) => total + group.count, 0);
 
 export const getWaveCountMultiplierForStack = (
   stack: readonly EnemyUpgradeId[],
@@ -209,7 +205,7 @@ export const buildWaveQueue = (
     ),
     waveUpgrades,
     enemyUpgrades,
-    waveConfig.totalEnemies
+    getWaveSpawnCap(waveConfig)
   ).groups;
 
   const queue: WaveQueuePlanItem[] = buildWaveSpawnQueue(

@@ -16,7 +16,7 @@ These are navigation checklists for this branch, not a substitute for reading th
 
 ## Add a level
 
-1. Create a JSON file under `public/configs/levels/` using an existing level and `src/core/configs/levelConfig.ts` as references. Define paths, waves, layout, metadata and optional boss; the editor at `/editor` can help author it.
+1. Create a JSON file under `public/configs/levels/` using an existing level and `src/core/configs/levelConfig.ts` as references. Define paths, waves, layout, metadata and optional boss; the editor at `/editor` can help author it. Wave caps default to the sum of the group counts. Set `spawnCap` to override the cap.
 2. Register its ID in `src/constants/playableLevels.ts` (playable or non-playable as appropriate). The loader and service-worker precache derive IDs from that registry. Bump `LEVEL_CONFIG_CACHE_BUST` when changing existing level contents so returning clients receive the update.
 3. Run `npm run lint:configs` and the level-file tests. Check path geometry, bounds, obstacles, wave assignments, picker and gameplay. See [sector descriptions](features.md#levels) for examples.
 

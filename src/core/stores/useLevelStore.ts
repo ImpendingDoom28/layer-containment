@@ -120,7 +120,7 @@ export const useLevelStore = create<LevelStore>((set) => ({
     // path strip all read these waypoints, so they follow automatically.
     const pathWaypoints = buildCanyonBridgePaths(
       rawPathWaypoints,
-      levelData.canyons ?? [],
+      levelData.canyons,
       waters,
       gridSize,
       tileSize
@@ -149,7 +149,7 @@ export const useLevelStore = create<LevelStore>((set) => ({
       pathWidth,
       buildings: levelBuildings,
       waters: levelWaters,
-      canyons: levelData.canyons ?? [],
+      canyons: levelData.canyons,
     });
 
     // Published as a single world entity so the simulation AND the view read it from
@@ -169,10 +169,10 @@ export const useLevelStore = create<LevelStore>((set) => ({
       buildings: levelBuildings,
       enemyWeights: enemyWeights as Record<EnemyType, number> | null,
       waters: levelWaters,
-      canyons: levelData.canyons ?? [],
+      canyons: levelData.canyons,
       blockage: tileBlockage,
       projectiles,
-      quests: quests ?? [],
+      quests,
     });
     // Must run before anything reads the config traits. The store owns the projection
     // (the ECS core takes the config as a parameter instead of reading the store).
@@ -194,7 +194,6 @@ export const useLevelStore = create<LevelStore>((set) => ({
     const levelEnemies = enemies.map((enemy) => ({
       ...enemyTypes[enemy.type],
       ...enemy,
-      pathIndex: enemy.pathIndex ?? 0,
       maxHealth: enemy.health,
       upgradeStacks: enemy.upgradeStacks ?? getUpgradeStacks(enemy.upgrades),
     }));

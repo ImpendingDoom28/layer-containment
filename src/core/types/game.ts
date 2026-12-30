@@ -333,7 +333,7 @@ export type BossConfig = {
 };
 
 export type WaveConfig = {
-  totalEnemies: number;
+  spawnCap?: number;
   enemies: WaveEnemyGroup[];
 };
 

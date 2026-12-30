@@ -12,7 +12,6 @@ import {
   LEVEL_CONFIG_FILE_IDS,
 } from "../../constants/playableLevels";
 import { loadFile } from "../../utils/fileLoader";
-import { computeWaveTotalEnemies } from "../../utils/waveEnemyCounts";
 import { MAX_GRID_SIZE, MIN_GRID_SIZE } from "../../utils/gridSizeLimits";
 import type {
   BossConfig,
@@ -68,16 +67,9 @@ const projectileTypeSchema = z.enum(PROJECTILE_TYPES);
 const waterShapeSchema = z.enum(["box", "cylinder"]);
 const buildingShapeSchema = z.enum(["box", "cylinder", "rubble"]);
 
-// Older editor exports may still refer to the former full-detail directory.
-const modelUrlSchema = z
-  .string()
-  .transform((url) =>
-    url.replace(/^((?:\.\/|\/)?assets\/models\/)lod-high\//, "$1")
-  );
-
 // Shared `{ url, node }` GLB override.
 export const modelSchema = z.object({
-  url: modelUrlSchema,
+  url: z.string(),
   node: z.string(),
 });
 
@@ -155,7 +147,7 @@ const waveEnemyGroupSchema = z.object({
 // parses `enemyTypes.<type>.model` with the same shape (the plain `modelSchema`
 // would strip the `lod` key on parse).
 export const enemyModelSchema = z.object({
-  url: modelUrlSchema,
+  url: z.string(),
   node: z.string(),
   lod: z
     .object({
@@ -196,16 +188,11 @@ const bossConfigSchema: z.ZodType<
   hitFlash: hitFlashConfigSchema.optional(),
 });
 
-const waveConfigSchema = z
-  .object({
-    /** Optional spawn cap. Legacy levels may specify it on every wave. */
-    totalEnemies: z.number().optional(),
-    enemies: z.array(waveEnemyGroupSchema),
-  })
-  .transform(({ totalEnemies, enemies }) => ({
-    enemies,
-    totalEnemies: totalEnemies ?? computeWaveTotalEnemies({ enemies }),
-  }));
+const waveConfigSchema = z.object({
+  enemies: z.array(waveEnemyGroupSchema),
+  /** Overrides the default cap, which is the sum of the enemy group sizes. */
+  spawnCap: z.number().optional(),
+});
 
 // A quest is built from exactly one live counter; the schema rejects zero or several.
 const questCountersSchema = z
@@ -385,18 +372,10 @@ export const loadLevelConfigFile = async (levelName: LevelConfigFiles) => {
   // content cache-buster: bump LEVEL_CONFIG_CACHE_BUST when a level config's
   // contents change, so returning clients get the fresh file instead of the
   // old cached copy.
-  let data = await loadFile(
+  const data = await loadFile(
     `/configs/levels/${levelName}`,
     `?v=${LEVEL_CONFIG_CACHE_BUST}`
   );
-  if (!data) {
-    // Worker-upgrade window: the installed (old) worker only precached the
-    // unversioned URL, so an offline ?v= load misses its cache. Retry the
-    // unversioned URL вЂ” online it fetches the fresh file (the query is a
-    // cache-buster, not a different file), offline it serves the old copy
-    // the old worker still has.
-    data = await loadFile(`/configs/levels/${levelName}`);
-  }
   if (!data) {
     throw new Error(`Failed to load level configuration file: ${levelName}`);
   }

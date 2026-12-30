@@ -7,7 +7,6 @@ import {
 import { LEVEL_CONFIG_CACHE_BUST } from "../../constants/playableLevels";
 import {
   loadLevelConfigFile,
-  enemyModelSchema,
   parseLevelConfigData,
   waterBodyConfigSchema,
   waterBodySchema,
@@ -57,33 +56,14 @@ const splitterEnemy = (split?: Record<string, unknown>) => ({
 });
 
 describe("levelConfigSchema", () => {
-  it("resolves a legacy full-detail model path in editor imports", () => {
-    const model = {
-      url: "assets/models/lod-high/troop.glb?v=1",
-      node: "Enemy_ROOT",
-      lod: {
-        mid: "assets/models/lod-mid/troop.glb?v=1",
-        low: "assets/models/lod-low/troop.glb?v=1",
-      },
-    };
-    expect(enemyModelSchema.parse(model)).toEqual({
-      ...model,
-      url: "assets/models/troop.glb?v=1",
-    });
-    const customUrl = "https://example.com/assets/models/lod-high/custom.glb";
-    expect(enemyModelSchema.parse({ ...model, url: customUrl }).url).toBe(
-      customUrl
-    );
-  });
-
-  it("round trips omitted defaults, derived wave counts, and explicit caps", () => {
+  it("round trips omitted defaults and explicit spawn caps", () => {
     const enemies = [{ type: "basic", count: 4, spawnInterval: 0.5 }];
     const compact = {
       name: "Compact",
       startingMoney: 100,
       gridSize: 5,
       pathWaypoints: [],
-      waveConfigs: [{ enemies }, { enemies, totalEnemies: 2 }],
+      waveConfigs: [{ enemies }, { enemies, spawnCap: 2 }],
     };
     const parsed = parseLevelConfigData(compact);
     if (!parsed.success) throw parsed.error;
@@ -93,7 +73,7 @@ describe("levelConfigSchema", () => {
       enemies: [],
       projectiles: [],
       enemyWeights: null,
-      waveConfigs: [{ totalEnemies: 4 }, { totalEnemies: 2 }],
+      waveConfigs: compact.waveConfigs,
     });
     const imported = normalizeImportedLevel(parsed.data, 1);
     const exported = compactLevelConfig(imported);
@@ -413,7 +393,7 @@ describe("loadLevelConfigFile", () => {
       json: async () => data,
     }) as Response;
 
-  it("fetches the cache-busted versioned URL first", async () => {
+  it("fetches the cache-busted versioned URL", async () => {
     const fetchSpy = stubFetch(() => jsonResponse(makeLevel([])));
 
     await loadLevelConfigFile("level_main");
@@ -424,30 +404,12 @@ describe("loadLevelConfigFile", () => {
     );
   });
 
-  it("falls back to the unversioned URL when the versioned load misses", async () => {
-    // Worker-upgrade window: the installed worker only precached the
-    // unversioned URL, so the versioned request fails and the fallback must
-    // retry without the query.
-    const fetchSpy = stubFetch((url) =>
-      url.includes("?v=")
-        ? ({ ok: false, statusText: "Not Found" } as Response)
-        : jsonResponse(makeLevel([]))
-    );
-
-    const data = await loadLevelConfigFile("level_main");
-
-    expect(data.name).toBe("Test");
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(String(fetchSpy.mock.calls[1][0])).toBe(
-      "/configs/levels/level_main.json"
-    );
-  });
-
-  it("throws when both the versioned and unversioned loads fail", async () => {
-    stubFetch(() => ({ ok: false, statusText: "Not Found" }) as Response);
+  it("throws when the versioned load fails", async () => {
+    const fetchSpy = stubFetch(() => ({ ok: false, statusText: "Not Found" }) as Response);
 
     await expect(loadLevelConfigFile("level_main")).rejects.toThrow(
       "Failed to load level configuration file: level_main"
     );
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

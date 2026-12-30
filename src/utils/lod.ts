@@ -281,7 +281,7 @@ const bakedLodCache = new WeakMap<Object3D, { mid: Object3D; low: Object3D; lod:
 
 /**
  * Returns the `LOD` template for a model whose lower levels are **pre-baked
- * GLB variants** (`lod-high`/`lod-mid`/`lod-low` folders) instead of runtime
+ * GLB variants** (`lod-mid` and `lod-low`) instead of runtime
  * decimation: every level is the variant's root node baked the same way the
  * runtime path bakes level 0 (same-material meshes merged, runtime-critical
  * nodes kept), and the renderer switches between them by camera distance with

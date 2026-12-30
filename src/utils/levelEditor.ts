@@ -16,7 +16,6 @@ import {
   type WaterBodyConfig,
 } from "../core/types/game";
 import type { TileData } from "../core/types/utils";
-import { computeWaveTotalEnemies } from "./waveEnemyCounts";
 
 const DEFAULT_LEVEL_NAME = "custom";
 const DEFAULT_STARTING_MONEY = 1000;
@@ -254,14 +253,11 @@ export const normalizeImportedLevel = (
   level: LevelConfigData,
   tileSize: number
 ): LevelConfigData => {
-  const watersFiltered = filterWatersToGrid(level.waters ?? [], level.gridSize);
-  const canyonsFiltered = filterCanyonsToGrid(
-    level.canyons ?? [],
-    level.gridSize
-  );
+  const watersFiltered = filterWatersToGrid(level.waters, level.gridSize);
+  const canyonsFiltered = filterCanyonsToGrid(level.canyons, level.gridSize);
   return {
     ...level,
-    name: level.name?.trim() || DEFAULT_LEVEL_NAME,
+    name: level.name.trim() || DEFAULT_LEVEL_NAME,
     waters: watersFiltered,
     canyons: canyonsFiltered,
     buildings: level.buildings.map((building) =>
@@ -295,15 +291,7 @@ export const compactLevelConfig = (
     ...(enemies.length ? { enemies } : {}),
     ...(projectiles.length ? { projectiles } : {}),
     ...(enemyWeights !== null ? { enemyWeights } : {}),
-    ...(waveConfigs.length
-      ? {
-          waveConfigs: waveConfigs.map(({ enemies, totalEnemies }) =>
-            totalEnemies === computeWaveTotalEnemies({ enemies })
-              ? { enemies }
-              : { enemies, totalEnemies }
-          ),
-        }
-      : {}),
+    ...(waveConfigs.length ? { waveConfigs } : {}),
   };
 };
 
@@ -311,11 +299,8 @@ export const createExportableLevel = (
   level: LevelConfigData,
   tileSize: number
 ): LevelConfigData => {
-  const watersFiltered = filterWatersToGrid(level.waters ?? [], level.gridSize);
-  const canyonsFiltered = filterCanyonsToGrid(
-    level.canyons ?? [],
-    level.gridSize
-  );
+  const watersFiltered = filterWatersToGrid(level.waters, level.gridSize);
+  const canyonsFiltered = filterCanyonsToGrid(level.canyons, level.gridSize);
   return {
     ...level,
     name: level.name.trim(),

@@ -139,11 +139,11 @@ const colossusBoss = {
 
 const defaultWaveConfigs: WaveConfig[] = [
   {
-    totalEnemies: 3,
+    spawnCap: 3,
     enemies: [{ type: "basic", count: 3, spawnInterval: 0.5 }],
   },
   {
-    totalEnemies: 1,
+    spawnCap: 1,
     enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
   },
 ];
@@ -336,7 +336,7 @@ describe("runWaveSystem", () => {
   it("requests the win (ECS) only after the final wave has started and cleared", () => {
     spawnLevelPlan([
       {
-        totalEnemies: 1,
+        spawnCap: 1,
         enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
       },
     ]);
@@ -356,7 +356,7 @@ describe("runWaveSystem", () => {
   it("still requests the win when the final wave clears within 0.3s of its first spawn", () => {
     spawnLevelPlan([
       {
-        totalEnemies: 1,
+        spawnCap: 1,
         enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
       },
     ]);
@@ -377,11 +377,11 @@ describe("runWaveSystem", () => {
     // A single-enemy first wave so it spawns and clears quickly.
     spawnLevelPlan([
       {
-        totalEnemies: 1,
+        spawnCap: 1,
         enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
       },
       {
-        totalEnemies: 1,
+        spawnCap: 1,
         enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
       },
     ]);
@@ -413,11 +413,11 @@ describe("runWaveSystem", () => {
     // queue — spawning wave 2's enemies twice.
     spawnLevelPlan([
       {
-        totalEnemies: 0,
+        spawnCap: 0,
         enemies: [],
       },
       {
-        totalEnemies: 1,
+        spawnCap: 1,
         enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
       },
     ]);
@@ -466,11 +466,11 @@ describe("runWaveSystem", () => {
     // A single-enemy first wave so it spawns and clears quickly.
     spawnLevelPlan([
       {
-        totalEnemies: 1,
+        spawnCap: 1,
         enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
       },
       {
-        totalEnemies: 1,
+        spawnCap: 1,
         enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
       },
     ]);
@@ -581,11 +581,11 @@ describe("runWaveSystem", () => {
 
       spawnLevelPlan([
         {
-          totalEnemies: 1,
+          spawnCap: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         },
         {
-          totalEnemies: 1,
+          spawnCap: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         },
       ]);
@@ -626,11 +626,11 @@ describe("runWaveSystem", () => {
       });
       spawnLevelPlan([
         {
-          totalEnemies: 1,
+          spawnCap: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         },
         {
-          totalEnemies: 1,
+          spawnCap: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         },
       ]);
@@ -673,11 +673,11 @@ describe("runWaveSystem", () => {
 
       spawnLevelPlan([
         {
-          totalEnemies: 1,
+          spawnCap: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         },
         {
-          totalEnemies: 1,
+          spawnCap: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         },
       ]);
@@ -791,7 +791,7 @@ describe("runWaveSystem", () => {
     it("spawns the boss alongside the regular wave every 4th wave", () => {
       spawnLevelPlan(
         Array.from({ length: 8 }, () => ({
-          totalEnemies: 1,
+          spawnCap: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         })),
         colossusBoss
@@ -816,7 +816,7 @@ describe("runWaveSystem", () => {
     it("scales the boss health per later appearance", () => {
       spawnLevelPlan(
         Array.from({ length: 8 }, () => ({
-          totalEnemies: 1,
+          spawnCap: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         })),
         colossusBoss
@@ -831,7 +831,7 @@ describe("runWaveSystem", () => {
     it("applies the player's upgrade stack to the boss like a regular enemy", () => {
       spawnLevelPlan(
         Array.from({ length: 8 }, () => ({
-          totalEnemies: 1,
+          spawnCap: 1,
           enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
         })),
         colossusBoss

@@ -126,7 +126,7 @@ const makeLevel = (
   ],
   waveConfigs: [
     {
-      totalEnemies: 1,
+      spawnCap: 1,
       enemies: [{ type: "basic", count: 1, spawnInterval: 0.5 }],
     },
   ],
@@ -194,7 +194,7 @@ describe("createGameSession lifecycle", () => {
     const level = makeLevel();
     level.waveConfigs = [
       {
-        totalEnemies: 16,
+        spawnCap: 16,
         enemies: [
           { type: "basic", count: 8, spawnInterval: 0.5 },
           { type: "fast", count: 8, spawnInterval: 0.3 },

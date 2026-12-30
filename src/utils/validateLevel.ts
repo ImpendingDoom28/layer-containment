@@ -60,7 +60,7 @@ export const validateLevel = (
   });
 
   const portalCount = level.pathWaypoints.length;
-  (level.waveConfigs ?? []).forEach((wave, waveIndex) => {
+  level.waveConfigs.forEach((wave, waveIndex) => {
     wave.enemies.forEach((group, groupIndex) => {
       if (
         group.pathIndex !== undefined &&
@@ -74,8 +74,8 @@ export const validateLevel = (
     });
   });
 
-  const waters = level.waters ?? [];
-  const canyons = level.canyons ?? [];
+  const waters = level.waters;
+  const canyons = level.canyons;
 
   // Two paths crossing the same bridgeable tile at a right angle would draw
   // overlapping decks (a collinear merge shares one deck and is fine).

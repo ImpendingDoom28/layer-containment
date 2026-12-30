@@ -19,7 +19,10 @@ import {
 import { EnemyConfig, EnemyType } from "../../core/types/game";
 import { useTranslationInCanvas } from "../../core/i18n/useTranslationInCanvas";
 import { bossHealthWithUpgrades, isBossWave } from "../../utils/bossHp";
-import { applyEnemyUpgradeCounts } from "../../utils/waveEnemyCounts";
+import {
+  applyEnemyUpgradeCounts,
+  getWaveSpawnCap,
+} from "../../utils/waveEnemyCounts";
 import { useQueryFirst, useTrait } from "koota/react";
 
 import { IsRun } from "../../core/ecs/traits/gameRun";
@@ -151,7 +154,7 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
       nextWaveConfig.enemies,
       levelEnemyUpgradeStack,
       enemyUpgrades,
-      nextWaveConfig.totalEnemies
+      getWaveSpawnCap(nextWaveConfig)
     );
     const portalCount = pathWaypoints.length;
     const byType = new Map<EnemyType, number>();

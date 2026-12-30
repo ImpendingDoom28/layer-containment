@@ -22,7 +22,7 @@
 #
 # The scene's root node is named `Enemy_Phantom_ROOT` — the exact name the
 # app's `ModelLoader` extracts from the GLB (see `ENEMY_MODELS` in
-# `src/constants/models.ts`).
+# `src/render/assets/models.ts`).
 #
 # Run from the repo root: `python3 scripts/generate-phantom-model.py`.
 # The output is committed; re-run only to regenerate it.

@@ -1,9 +1,9 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
   "aliases": {
-    "components": "@/components",
-    "ui": "@/components/ui",
-    "utils": "@/ui/lib/twUtils"
+    "components": "@/ui",
+    "ui": "@/ui/kit",
+    "utils": "@/ui/kit/lib/twUtils"
   },
   "iconLibrary": "lucide",
   "menuAccent": "subtle",

@@ -19,13 +19,13 @@ enemy of that wave gets. The pieces:
 
 | Piece | File | What it does |
 |---|---|---|
-| `IsBoss` trait | `src/core/ecs/traits/enemy.ts` | Tags the boss entity. The HUD boss bar watches for the first live entity carrying it (at most one at a time). |
-| Boss spawn | `src/core/session/waveSystem.ts` (`initializeWave`) | On a boss wave, unshifts a `tank`-type spawn at `t=0` carrying `boss` base stats + the `IsBoss` tag. The regular wave is otherwise unchanged. |
-| HP scaling | `src/utils/bossHp.ts` (`bossHealthForWave`) | First appearance = raw base HP; each later appearance = base HP × `hpGrowthPerAppearance`^(appearance−1). |
-| Upgrade inheritance | `src/core/ecs/spawnLevelEnemy.ts` | The boss spawns with the player's **full current upgrade stack** (Armored, Swift, Regenerating, Reinforcements, Missing Out, …) like any other enemy — base stats overridden, then the stack applied additively. |
-| Boss bar | `src/components/hud/HUDBossBar.tsx` (via `useBossInfo`) | Big name + health bar; shows while alive, hides on death. |
-| Boss banner | `src/components/hud/HUDBossWaveBanner.tsx` | One-shot "BOSS WAVE" flash when a boss wave starts. |
-| Preview | `src/components/gui/GUINextWavePreview.tsx` (`bossHealthWithUpgrades`) | Red skull row above the per-portal list, showing the boss's upgrade-scaled HP for the upcoming boss wave. |
+| `IsBoss` trait | `src/game/ecs/traits/enemy.ts` | Tags the boss entity. The HUD boss bar watches for the first live entity carrying it (at most one at a time). |
+| Boss spawn | `src/game/session/waveSystem.ts` (`initializeWave`) | On a boss wave, unshifts a `tank`-type spawn at `t=0` carrying `boss` base stats + the `IsBoss` tag. The regular wave is otherwise unchanged. |
+| HP scaling | `src/game/mechanics/bossHp.ts` (`bossHealthForWave`) | First appearance = raw base HP; each later appearance = base HP × `hpGrowthPerAppearance`^(appearance−1). |
+| Upgrade inheritance | `src/game/ecs/spawnLevelEnemy.ts` | The boss spawns with the player's **full current upgrade stack** (Armored, Swift, Regenerating, Reinforcements, Missing Out, …) like any other enemy — base stats overridden, then the stack applied additively. |
+| Boss bar | `src/ui/hud/HUDBossBar.tsx` (via `useBossInfo`) | Big name + health bar; shows while alive, hides on death. |
+| Boss banner | `src/ui/hud/HUDBossWaveBanner.tsx` | One-shot "BOSS WAVE" flash when a boss wave starts. |
+| Preview | `src/ui/gui/GUINextWavePreview.tsx` (`bossHealthWithUpgrades`) | Red skull row above the per-portal list, showing the boss's upgrade-scaled HP for the upcoming boss wave. |
 | Config | `public/configs/levels/level_2.json` → `boss` | `name`, `everyNthWave`, `baseStats { health, speed, size, healthLoss, reward }`, `hpGrowthPerAppearance`. |
 
 The level-2 config **already** carries a placeholder boss ("The Convergence Warden", 1200 HP, speed

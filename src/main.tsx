@@ -1,17 +1,17 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { i18n } from "./core/i18n/i18n";
+import { i18n } from "./app/i18n/i18n";
 import "./styles/index.css";
 import { App } from "./App";
-import { registerServiceWorker } from "./core/pwa/registerServiceWorker";
-import { runUpdateCheck } from "./core/pwa/updateCheck";
-import { useUpdateStore } from "./core/pwa/useUpdateStore";
-import { AppRouter } from "./core/router";
+import { registerServiceWorker } from "./app/pwa/registerServiceWorker";
+import { runUpdateCheck } from "./app/pwa/updateCheck";
+import { useUpdateStore } from "./app/pwa/useUpdateStore";
+import { AppRouter } from "./app/router";
 // Import order matters: the save store migrates the legacy progress keys into
 // the save file at module load, and it must run before the settings store
 // hydrates (the migration copies the legacy difficulty out of `-settings-v1`).
-import "./core/stores/useSaveStore";
-import { useSettingsStore } from "./core/stores/useSettingsStore";
+import "./app/stores/useSaveStore";
+import { useSettingsStore } from "./app/stores/useSettingsStore";
 
 // AppRouter picks BrowserRouter (http) or HashRouter (file://) by protocol.
 const Game = () => {

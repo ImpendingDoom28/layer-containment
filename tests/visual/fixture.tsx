@@ -3,13 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Quaternion } from "three";
 
-import { EnemyModel } from "../../src/components/entities/EnemyModel";
-import { UpgradeEffect } from "../../src/components/entities/effects/UpgradeEffect";
-import { CometStrikeFX } from "../../src/components/entities/effects/CometStrikeFX";
-import { loadGameConfig } from "../../src/core/configs/gameConfig";
-import { SimulationClockProvider } from "../../src/core/contexts/SimulationClockContext";
-import { useGameStore } from "../../src/core/stores/useGameStore";
-import { createSimClock } from "../../src/core/session/simClock";
+import { EnemyModel } from "../../src/render/entities/EnemyModel";
+import { UpgradeEffect } from "../../src/render/entities/effects/UpgradeEffect";
+import { CometStrikeFX } from "../../src/render/entities/effects/CometStrikeFX";
+import { loadGameConfig } from "../../src/game/configs/gameConfig";
+import { SimulationClockProvider } from "../../src/render/contexts/SimulationClockContext";
+import { useGameStore } from "../../src/app/stores/useGameStore";
+import { createSimClock } from "../../src/app/simClock";
 
 const impact = location.search === "?impact";
 const clock = {

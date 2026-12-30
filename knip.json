@@ -2,7 +2,7 @@
   "$schema": "./node_modules/knip/schema.json",
   "entry": [
     "src/main.tsx",
-    "src/core/workers/*.worker.ts",
+    "src/app/workers/*.worker.ts",
     "src/styles/index.css",
     "src/**/*.test.{ts,tsx}",
     "tests/visual/fixture.tsx",

@@ -1,6 +1,6 @@
 """Bake a lower-detail LOD variant of a GLB model with Blender.
 
-The runtime decimation path (`SimplifyModifier` in `src/utils/lod.ts`) tears
+The runtime decimation path (`SimplifyModifier` in `src/render/graphics/lod.ts`) tears
 holes into these low-poly hard-surface shells, so the mid/low LOD variants are
 authored offline instead: weld the mesh (collapse duplicate vertices), then
 apply a decimate modifier at the given ratio. The result is exported as a GLB

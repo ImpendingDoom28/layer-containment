@@ -14,9 +14,6 @@
       "@/*": [
         "./src/*"
       ],
-      "@/ui/*": [
-        "./src/components/ui/*"
-      ],
     },
     /* Bundler mode */
     "moduleResolution": "bundler",

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { createHeadlessRun, type Command } from "../src/core/testing/headless";
+import { createHeadlessRun, type Command } from "../src/testing/headless";
 
 const input = process.argv[2]
   ? JSON.parse(readFileSync(process.argv[2], "utf8"))

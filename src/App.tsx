@@ -3,27 +3,27 @@ import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { WorldProvider } from "koota/react";
 import { useTranslation } from "react-i18next";
 
-import { HUDLoading } from "./components/hud/HUDLoading";
-import { GamePage } from "./components/pages/GamePage";
-import { useGameAudioSystem } from "./core/audio/useGameAudioSystem";
-import { isDebugFlag } from "./core/flags/isDebugFlag";
-import { useGameBootstrap } from "./core/hooks/useGameSystem";
-import { world } from "./core/ecs/world";
+import { HUDLoading } from "./ui/hud/HUDLoading";
+import { GamePage } from "./app/pages/GamePage";
+import { useGameAudioSystem } from "./app/audio/useGameAudioSystem";
+import { isDebugFlag } from "./app/flags/isDebugFlag";
+import { useGameBootstrap } from "./app/hooks/useGameSystem";
+import { world } from "./game/ecs/world";
 
 const LevelEditorPage = lazy(() =>
-  import("./components/pages/LevelEditorPage").then((mod) => ({
+  import("./app/pages/LevelEditorPage").then((mod) => ({
     default: mod.LevelEditorPage,
   }))
 );
 
 const TestingLevelPage = lazy(() =>
-  import("./components/pages/TestingLevelPage").then((mod) => ({
+  import("./app/pages/TestingLevelPage").then((mod) => ({
     default: mod.TestingLevelPage,
   }))
 );
 
 const StressLevelPage = lazy(() =>
-  import("./components/pages/StressLevelPage").then((mod) => ({
+  import("./app/pages/StressLevelPage").then((mod) => ({
     default: mod.StressLevelPage,
   }))
 );

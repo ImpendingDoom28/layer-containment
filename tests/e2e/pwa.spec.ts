@@ -4,7 +4,7 @@ import {
   type Route,
 } from "@playwright/test";
 
-import { PLAYABLE_LEVEL_IDS } from "../../src/constants/playableLevels";
+import { PLAYABLE_LEVEL_IDS } from "../../src/game/configs/playableLevels";
 import { CONTROLS_INTRO_SEEN_KEY } from "./fixtures/navigation";
 import { CI_EXPECT_TIMEOUT_MS } from "./ciOptions";
 import { expect, test } from "./test";

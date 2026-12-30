@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { settleModelLoads } from "./models";
+import { assetGroups } from "./assetGroups";
+import { modelsForScene, settleModelLoads } from "./modelLoading";
 
 // A fake for the outside-React `useGLTF(url)` lookup (each is a thunk, exactly
 // as `getAreModelsLoaded` builds them): a "cached" lookup returns its value
@@ -31,7 +32,7 @@ describe("settleModelLoads", () => {
 
     // Not settled until both in-flight loads resolve.
     expect(await Promise.race([settled, Promise.resolve("pending")])).toBe(
-      "pending",
+      "pending"
     );
     resolveA!({ ok: true });
     await expect(settled).resolves.toBe("done");
@@ -40,7 +41,7 @@ describe("settleModelLoads", () => {
   it("still resolves when a load fails (it degrades to the fallback)", async () => {
     const promise = settleModelLoads(
       [cached, failed, inFlight(Promise.resolve({}))],
-      1000,
+      1000
     );
     await expect(promise).resolves.toBeUndefined();
   });
@@ -58,4 +59,19 @@ describe("settleModelLoads", () => {
     const promise = settleModelLoads([cached, cached], 500);
     await expect(promise).resolves.toBeUndefined();
   });
+});
+
+it("defers unused combat models and warms only the selected boss variants", () => {
+  const menu = modelsForScene("level_main");
+  expect(menu.length).toBeLessThan(assetGroups.standard.length);
+  expect(menu.some((url) => url.includes("sniper"))).toBe(false);
+  expect(menu.some((url) => url.includes("tower_basic"))).toBe(true);
+  expect(
+    modelsForScene("level_2").filter((url) => url.includes("ferryman"))
+  ).toHaveLength(3);
+  expect(
+    modelsForScene("level_1").some((url) => url.includes("ferryman"))
+  ).toBe(false);
+  expect(modelsForScene("editor")).toEqual(assetGroups.all);
+  expect(modelsForScene("level_testing")).toEqual(assetGroups.all);
 });

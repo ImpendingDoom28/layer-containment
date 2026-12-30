@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useSceneModels } from "../../core/hooks/useSceneModels";
 import { HUDLoading } from "../hud/HUDLoading";
 import { HUDTestingLevel } from "../hud/HUDTestingLevel";
 import { TestingLevelScene } from "../scenes/testingLevel/TestingLevelScene";
@@ -20,6 +21,8 @@ type TestingLevelPageProps = {
 export const TestingLevelPage = ({ onBackToMenu }: TestingLevelPageProps) => {
   const { t } = useTranslation();
   const { isGameConfigLoaded } = useGameSystem();
+  const modelsReady = useSceneModels("level_testing");
+  const ready = isGameConfigLoaded && modelsReady;
 
   // The showcase inspects the full-detail models by default; the toggle flips
   // the scene to the distance-based LOD so the baked mid/low variants (and the
@@ -32,7 +35,7 @@ export const TestingLevelPage = ({ onBackToMenu }: TestingLevelPageProps) => {
     isShowing: isShowingLoading,
     isClosing: isClosingLoading,
     onExited: handleLoadingExited,
-  } = useLoadingTransition(isGameConfigLoaded);
+  } = useLoadingTransition(ready);
 
   const onNavigateBack = useCallback(() => {
     onBackToMenu();
@@ -53,7 +56,7 @@ export const TestingLevelPage = ({ onBackToMenu }: TestingLevelPageProps) => {
           <WaterClockProvider>
             <LodProvider mode={lodMode}>
               <Suspense fallback={null}>
-                {isGameConfigLoaded ? <TestingLevelScene /> : null}
+                {ready ? <TestingLevelScene /> : null}
               </Suspense>
 
               <PostFX />
@@ -62,7 +65,7 @@ export const TestingLevelPage = ({ onBackToMenu }: TestingLevelPageProps) => {
         </SimulationClockProvider>
       </AppCanvas>
 
-      {isGameConfigLoaded ? (
+      {ready ? (
         <HUDTestingLevel
           onBackToGame={onNavigateBack}
           lodMode={lodMode}

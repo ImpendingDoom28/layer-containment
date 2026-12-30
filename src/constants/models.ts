@@ -1,5 +1,3 @@
-import { useGLTF } from "@react-three/drei";
-
 import type { BuildingShape, EnemyType } from "../core/types/game";
 
 // Relative URLs (matching the audio assets): Vite's `base: "./"` keeps these
@@ -17,9 +15,7 @@ export type EnemyModelSpec = {
   lod?: { mid: string; low: string };
 };
 
-// The `?v=` cache-buster matters: the PWA service worker serves assets
-// cache-first, so a re-released model must bump its query or returning installs
-// keep the old bytes.
+// Bump the URL for browser caches. The offline manifest also hashes the file bytes.
 export const ENEMY_MODELS = {
   basic: {
     url: "assets/models/troop.glb?v=1",
@@ -129,102 +125,4 @@ export const BUILDING_MODELS: Record<BuildingShape, BuildingModelSpec> = {
     url: "assets/models/building_rubble.glb?v=4",
     node: "Building_Rubble_ROOT",
   },
-};
-
-// Tower model URLs live in the game config, unknown at module load — they are
-// awaited via `getAreModelsLoaded` once the config has loaded.
-//
-// Boss models preload at boot but are deliberately NOT part of the readiness
-// gate: a boss only spawns at wave 4, and gating on it would hold every level
-// (even boss-free ones) on a stalled download.
-const BOSS_MODEL_URLS = [
-  "assets/models/ferryman.glb?v=4",
-  "assets/models/coil_runner.glb?v=3",
-] as const;
-
-// What the readiness gate waits on: all static assets, so the level editor
-// (which has no loading gate) never shows primitive fallbacks.
-const BOOT_MODEL_URLS = [
-  ...Object.values(ENEMY_MODELS).flatMap((model) =>
-    model.lod ? [model.url, model.lod.mid, model.lod.low] : [model.url]
-  ),
-  ...(BASE_MODEL.lod
-    ? [BASE_MODEL.url, BASE_MODEL.lod.mid, BASE_MODEL.lod.low]
-    : [BASE_MODEL.url]),
-  ...RUBBLE_MODELS.map((model) => model.url),
-  ...Object.values(BUILDING_MODELS).map((model) => model.url),
-];
-
-const PRELOAD_MODEL_URLS = [...BOOT_MODEL_URLS, ...BOSS_MODEL_URLS];
-
-// Kick off downloads at module evaluation (app boot, outside the Canvas) so no
-// scene suspend pulls the loading screen back up. Guarded for the node test
-// environment (no network).
-if (!import.meta.env["VITEST"]) {
-  for (const url of PRELOAD_MODEL_URLS) {
-    useGLTF.preload(url);
-  }
-}
-
-// Hard cap so a stalled download can never hang the loading overlay.
-const MODEL_LOAD_TIMEOUT_MS = 15_000;
-
-let modelLoad: Promise<void> | null = null;
-
-/**
- * Resolves once every model load has settled — loaded, failed, or timed out.
- * `lookups` are called like `useGLTF(url)` outside React: they either return
- * the cached parse or throw the in-flight load's promise (or a settled error).
- * `allSettled` absorbs failures — one broken model degrades to its fallback.
- */
-export const settleModelLoads = (
-  lookups: Array<() => unknown>,
-  timeoutMs: number,
-): Promise<void> => {
-  const loads: Promise<unknown>[] = lookups.map((lookup) => {
-    try {
-      lookup();
-      return Promise.resolve();
-    } catch (error) {
-      // The throw is either the in-flight load's promise or a settled error.
-      if (error && typeof (error as Promise<unknown>).then === "function") {
-        return error as Promise<unknown>;
-      }
-      return Promise.reject(error);
-    }
-  });
-
-  const timeout = new Promise<void>((resolve) =>
-    setTimeout(resolve, timeoutMs),
-  );
-
-  return Promise.race([
-    Promise.allSettled(loads).then(() => undefined),
-    timeout,
-  ]);
-};
-
-/**
- * Resolves once every model GLB has finished loading (or failed/timed out);
- * the loading screen waits on this so the first frame is fully populated.
- * `towerModelUrls` come from the async game config, so this is called with
- * them once it has loaded. Readiness is tracked via the same `useGLTF` call
- * the scene will make: outside React it returns the cached parse or throws the
- * in-flight load's promise.
- */
-export const getAreModelsLoaded = (towerModelUrls: string[]): Promise<void> => {
-  if (modelLoad) return modelLoad;
-
-  if (import.meta.env["VITEST"]) {
-    // Node tests: no network, never mounts the scene — treat as ready.
-    modelLoad = Promise.resolve();
-    return modelLoad;
-  }
-
-  const allModelUrls = [...BOOT_MODEL_URLS, ...towerModelUrls];
-  modelLoad = settleModelLoads(
-    allModelUrls.map((url) => () => useGLTF(url)),
-    MODEL_LOAD_TIMEOUT_MS,
-  );
-  return modelLoad;
 };

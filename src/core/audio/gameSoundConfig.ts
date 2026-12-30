@@ -4,6 +4,7 @@ import {
   type WorldPosition,
 } from "@webgamedevkit/audio-engine";
 
+import { TOWER_FIRE_SRCES } from "../../constants/audioAssets";
 import { GameEvent } from "../../core/types/enums/events";
 import type { CameraMove } from "../../core/keybindingsConstants";
 import type {
@@ -19,12 +20,6 @@ import type {
 import { GAME_AUDIO_CATEGORIES } from "./useAudioStore";
 
 export type { WorldPosition };
-
-export const TOWER_FIRE_SRCES = {
-  laser: "assets/audio/laser-shot.flac",
-  basic: "assets/audio/basic-shot.mp3",
-  chain: "assets/audio/basic-shot.mp3",
-} as const;
 
 export type TowerFireSrcKey = keyof typeof TOWER_FIRE_SRCES;
 

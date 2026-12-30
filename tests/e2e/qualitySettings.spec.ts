@@ -11,6 +11,7 @@ import { expect, test } from "./test";
 const SETTINGS_STORAGE_KEY = "containment-layer-settings-v1";
 
 const openSettings = async (page: Page) => {
+  // onOpenMainMenu navigates to a fresh document on every call.
   await onOpenMainMenu(page);
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByText("Quality")).toBeVisible();
@@ -46,9 +47,6 @@ test("shows the Quality section with bloom and shadows, defaulting to on", async
 test("toggling shadows off persists the setting and the toggle reflects it", async ({
   page,
 }) => {
-  // Two full app boots (initial load + reload); on software WebGL each boot
-  // alone can eat most of the default 30s budget.
-  test.setTimeout(90_000);
   await openSettings(page);
 
   const shadows = page.getByLabel("Shadows");
@@ -58,8 +56,6 @@ test("toggling shadows off persists the setting and the toggle reflects it", asy
     .poll(() => readQualityState(page), { timeout: 5_000 })
     .toEqual(expect.objectContaining({ shadowsEnabled: false }));
 
-  // A fresh settings open reflects the persisted state.
-  await page.reload();
   await openSettings(page);
   await expect(page.getByLabel("Shadows")).not.toBeChecked();
 });
@@ -67,7 +63,6 @@ test("toggling shadows off persists the setting and the toggle reflects it", asy
 test("toggling bloom off persists the setting and the toggle reflects it", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
   await openSettings(page);
 
   const bloom = page.getByLabel("Bloom (glow)");
@@ -77,7 +72,6 @@ test("toggling bloom off persists the setting and the toggle reflects it", async
     .poll(() => readQualityState(page), { timeout: 5_000 })
     .toEqual(expect.objectContaining({ bloomEnabled: false }));
 
-  await page.reload();
   await openSettings(page);
   await expect(page.getByLabel("Bloom (glow)")).not.toBeChecked();
 });

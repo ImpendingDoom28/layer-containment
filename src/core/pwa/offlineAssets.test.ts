@@ -15,13 +15,15 @@ import {
   LEVEL_CONFIG_FILE_IDS,
 } from "../../constants/playableLevels";
 
-const root = "https://game.test/";
-// Apply the same registry substitution as vite:inject-sw-level-ids without building.
-const source = readFileSync("public/sw.js", "utf8").replace(
-  /const __LEVEL_CONFIG_FILE_IDS__ = \[[\s\S]*?\];/,
-  `const __LEVEL_CONFIG_FILE_IDS__ = ${JSON.stringify(LEVEL_CONFIG_FILE_IDS)};`
-);
+import {
+  createAssetManifest,
+  manifestTag,
+} from "../../../scripts/assetManifest";
 
+const root = "https://game.test/";
+const manifest = createAssetManifest();
+const html = manifestTag(manifest, ["assets/font.woff2", "assets/editor.js"]);
+const source = readFileSync("public/sw.js", "utf8");
 type WorkerApi = {
   STATIC_ASSETS: string[];
   precacheVersion: (version: string) => Promise<void>;
@@ -33,14 +35,15 @@ it("precaches first-run dependencies before any level opens and serves them offl
   const network = vi.fn(async (input: string | Request) => {
     const url = new URL(typeof input === "string" ? input : input.url);
     const file = url.pathname.slice(1);
-    if (!file) return new Response('<script src="/app.js"></script>');
+    if (!file) return new Response(html);
     if (file.endsWith(".json"))
       return new Response(readFileSync(`public/${file}`, "utf8"));
     return new Response("asset");
   });
   const worker = runInNewContext(
-    `${source}\n;({ STATIC_ASSETS, precacheVersion, serveAsset })`,
+    `${source}\n;({ STATIC_ASSETS:readManifest(html).urls, precacheVersion, serveAsset })`,
     {
+      html,
       URL,
       Response,
       Request,
@@ -62,10 +65,14 @@ it("precaches first-run dependencies before any level opens and serves them offl
     }
   ) as WorkerApi;
   // Every committed runtime entry must exist, including its exact cache key.
-  for (const asset of worker.STATIC_ASSETS) {
+  expect(worker.STATIC_ASSETS).toContain(
+    "fonts/jetbrains-mono-title.typeface.json"
+  );
+  expect(worker.STATIC_ASSETS).toContain("assets/font.woff2");
+  for (const asset of manifest.assets) {
     expect(existsSync(`public/${asset.split("?")[0]}`), asset).toBe(true);
   }
-  const audioSource = readFileSync("src/core/audio/gameSoundConfig.ts", "utf8");
+  const audioSource = readFileSync("src/constants/audioAssets.ts", "utf8");
   for (const match of audioSource.matchAll(/"(assets\/audio\/[^"\n]+)"/g)) {
     expect(worker.STATIC_ASSETS).toContain(match[1]);
   }
@@ -134,4 +141,16 @@ it("ships a single copy of each GLB", () => {
     expect(seen.get(hash), path).toBeUndefined();
     seen.set(hash, path);
   }
+});
+
+it("refreshes a content-only deploy from the next index", async () => {
+  let index = html;
+  const compute = runInNewContext(`${source}\n;computeVersion`, {
+    URL,
+    self: { location: { href: root }, addEventListener: () => {} },
+    fetch: async () => new Response(index),
+  }) as () => Promise<string>;
+  const first = await compute();
+  index = html.replace(manifest.revision, "next-revision");
+  expect(await compute()).not.toBe(first);
 });

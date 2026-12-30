@@ -401,3 +401,26 @@ describe("lod", () => {
     expect(countMeshes(highLeg!)).toBe(1);
   });
 });
+
+it("applies identical shadow and transition policy to overrides and baked assets", () => {
+  const fallback = buildLod(buildSource());
+  const baked = buildBakedLod({
+    high: buildSource(),
+    mid: buildSource(),
+    low: buildSource(),
+  });
+  for (const lod of [fallback, baked]) {
+    expect(
+      lod.levels.map(({ distance, hysteresis }) => [distance, hysteresis])
+    ).toEqual([
+      [0, 0],
+      [12, 0.08],
+      [20, 0.08],
+    ]);
+    for (const { object } of lod.levels)
+      object.traverse((child) => {
+        if (child instanceof Mesh)
+          expect(child.castShadow && child.receiveShadow).toBe(true);
+      });
+  }
+});

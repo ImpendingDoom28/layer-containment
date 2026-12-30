@@ -12,9 +12,7 @@ export type GetTimeScale = () => number;
  * R3F frame loop, shared through `useSimulationClock`. The pause opens from
  * the store flag, not a frame (the browser suspends rAF when hidden).
  */
-export const usePauseClock = (
-  shouldStopMovement: boolean
-): [GetSimulationTime, GetTimeScale] => {
+export const usePauseClock = (): [GetSimulationTime, GetTimeScale] => {
   const [engine] = useState(() => createPauseClockEngine());
   const reducedMotion = useReducedMotion();
 
@@ -27,8 +25,6 @@ export const usePauseClock = (
   useEffect(() => {
     engine.setReducedMotion(reducedMotion);
   }, [engine, reducedMotion]);
-
-  void shouldStopMovement;
 
   useFrame((state, delta) => {
     engine.beginFrame(delta, state.clock.elapsedTime);

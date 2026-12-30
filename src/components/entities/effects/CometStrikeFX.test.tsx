@@ -6,7 +6,8 @@ import { Quaternion, Vector3 } from "three";
 import { SimulationClockProvider } from "../../../core/contexts/SimulationClockContext";
 import { useGameStore } from "../../../core/stores/useGameStore";
 import { useSettingsStore } from "../../../core/stores/useSettingsStore";
-import { CometStrikeFX, sampleCometIncoming } from "./CometStrikeFX";
+import { sampleCometIncoming } from "./cometFlight";
+import { CometStrikeFX } from "./CometStrikeFX";
 
 // Mocked with a mutable flag so a test can opt into reduced motion.
 const { reduced } = vi.hoisted(() => ({ reduced: { value: false } }));
@@ -36,10 +37,12 @@ const QUAT = new Quaternion().setFromUnitVectors(
   new Vector3(0.5, 0.866, 0).normalize()
 );
 
-const createHarness = async (props: {
-  onImpact?: (simTime: number) => void;
-  onComplete?: () => void;
-} = {}) => {
+const createHarness = async (
+  props: {
+    onImpact?: (simTime: number) => void;
+    onComplete?: () => void;
+  } = {}
+) => {
   const { onImpact, onComplete } = props;
   const renderer = await ReactThreeTestRenderer.create(
     <SimulationClockProvider>
@@ -140,19 +143,17 @@ describe("CometStrikeFX", () => {
       await advanceTo(renderer, 0);
       await advanceTo(renderer, 0.6);
       const sprites = collect(renderer, "Sprite");
-      expect(
-        sprites.some((s) => s.visible && positionMagnitude(s) > 5)
-      ).toBe(true);
+      expect(sprites.some((s) => s.visible && positionMagnitude(s) > 5)).toBe(
+        true
+      );
 
       // Mid-flight the head sits above the impact's local +Y.
-      expect(
-        sprites.some((s) => s.visible && s.position.y > 1)
-      ).toBe(true);
+      expect(sprites.some((s) => s.visible && s.position.y > 1)).toBe(true);
 
       const meshes = collect(renderer, "Mesh");
-      expect(
-        meshes.some((m) => m.visible && positionMagnitude(m) > 5)
-      ).toBe(true);
+      expect(meshes.some((m) => m.visible && positionMagnitude(m) > 5)).toBe(
+        true
+      );
       expect(meshes.some((m) => m.visible && m.position.y > 1)).toBe(true);
 
       // No impact yet: the ripple is still collapsed.

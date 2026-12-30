@@ -1,6 +1,7 @@
 import { Suspense, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useSceneModels } from "../../core/hooks/useSceneModels";
 import { HUDLoading } from "../hud/HUDLoading";
 import { HUDLevelEditor } from "../hud/HUDLevelEditor";
 import { LevelEditorScene } from "../scenes/editor/LevelEditorScene";
@@ -19,6 +20,8 @@ type LevelEditorPageProps = {
 export const LevelEditorPage = ({ onBackToGame }: LevelEditorPageProps) => {
   const { t } = useTranslation();
   const { isGameConfigLoaded } = useGameSystem();
+  const modelsReady = useSceneModels("editor");
+  const ready = isGameConfigLoaded && modelsReady;
 
   // Loading stays mounted while its text slides out; only the finished
   // animation (or the reduced-motion path) unmounts it.
@@ -26,7 +29,7 @@ export const LevelEditorPage = ({ onBackToGame }: LevelEditorPageProps) => {
     isShowing: isShowingLoading,
     isClosing: isClosingLoading,
     onExited: handleLoadingExited,
-  } = useLoadingTransition(isGameConfigLoaded);
+  } = useLoadingTransition(ready);
 
   const onNavigateBack = useCallback(() => {
     onBackToGame();
@@ -46,7 +49,7 @@ export const LevelEditorPage = ({ onBackToGame }: LevelEditorPageProps) => {
         <SimulationClockProvider>
           <WaterClockProvider>
             <Suspense fallback={null}>
-              {isGameConfigLoaded ? <LevelEditorScene /> : null}
+              {ready ? <LevelEditorScene /> : null}
             </Suspense>
 
             <PostFX />
@@ -54,9 +57,7 @@ export const LevelEditorPage = ({ onBackToGame }: LevelEditorPageProps) => {
         </SimulationClockProvider>
       </AppCanvas>
 
-      {isGameConfigLoaded ? (
-        <HUDLevelEditor onBackToGame={onNavigateBack} />
-      ) : null}
+      {ready ? <HUDLevelEditor onBackToGame={onNavigateBack} /> : null}
     </PageWrapper>
   );
 };

@@ -45,6 +45,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Check dead code and production size
+        run: npm run check:quality
+
       # `e2e` and `pwa` serve this `dist/` with `vite preview` instead of
       # the dev server (whose on-demand transforms are a big share of each
       # page load on the SwiftShader runner) — and the PWA suite no longer
@@ -97,9 +100,8 @@ jobs:
     # smokeGameplay), and `PWTEST_SHARD_WEIGHTS` below tells each shard how
     # many *tests* to take so the slices balance by measured duration instead
     # of raw count (weights 3:2:2:3 → ~9/10/7/8 min, no file over ~7 min).
-    # Keep the 45-min budget: the smoke tests' flaky 90 s-timeout tests retry
-    # on CI (retries=2), and a flaky test costs ~3× its timeout, so the clean
-    # ~10-min shard estimate inflates well past 30 under retry churn.
+    # Leave room for two retries on slow software-rendered scenes. Individual
+    # tests inherit the SwiftShader budget from the Playwright config.
     timeout-minutes: 45
     needs: build
     env:
@@ -256,6 +258,17 @@ jobs:
       # (production + secure origin) holds.
       - name: PWA E2E tests
         run: npm run test:e2e:pwa
+
+      - name: Compare deterministic scenes
+        run: npm run test:visual
+
+      - name: Upload visual differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-differences
+          path: test-results/visual/
+          if-no-files-found: ignore
 
       - name: Upload Playwright report
         if: failure()

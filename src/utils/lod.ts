@@ -1,9 +1,4 @@
-import {
-  BufferGeometry,
-  LOD,
-  Mesh,
-  type Object3D,
-} from "three";
+import { BufferGeometry, LOD, Mesh, type Object3D } from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { SimplifyModifier } from "three/addons/modifiers/SimplifyModifier.js";
 
@@ -93,6 +88,25 @@ export const isRuntimeCriticalNode = (object: Object3D): boolean => {
     node = node.parent;
   }
   return false;
+};
+
+// Overrides without baked variants use the same shadow and switching policy.
+const assembleLevels = (...levels: [Object3D, Object3D, Object3D]) => {
+  const lod = new LOD();
+  levels.forEach((level, index) => {
+    level.traverse((child) => {
+      if ((child as Mesh).isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+    lod.addLevel(
+      level,
+      LEVEL_DISTANCES[index],
+      index === 0 ? 0 : LOD_HYSTERESIS
+    );
+  });
+  return lod;
 };
 
 // The generated-level cache: the parsed GLTF node is shared by every instance
@@ -185,10 +199,7 @@ const decimateGeometry = (
  * kit's standard materials read), so no material clone is needed and the
  * per-type material caches keep working. The source is never mutated.
  */
-const buildDecimatedLevel = (
-  source: Object3D,
-  ratio: number
-): Object3D => {
+const buildDecimatedLevel = (source: Object3D, ratio: number): Object3D => {
   const clone = source.clone(true);
   clone.traverse((child) => {
     const mesh = child as Partial<Mesh>;
@@ -221,33 +232,11 @@ export const buildLodTemplate = (source: Object3D): LOD => {
   const cached = lodCache.get(source);
   if (cached !== undefined) return cached;
 
-  // Level 0: the full-detail model, baked the same way the non-LOD path bakes
-  // it (same-material meshes merged, runtime-critical nodes excluded).
-  // `bakeStaticModel` caches its result per source node, so repeated calls
-  // are a cheap clone.
-  const full = bakeStaticModel(source, isRuntimeCriticalNode);
-  full.traverse((child) => {
-    if ((child as Partial<Mesh>).isMesh) {
-      const mesh = child as Mesh;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-    }
-  });
-
-  const lod = new LOD();
-  lod.addLevel(full, LEVEL_DISTANCES[0], 0);
-  for (let i = 1; i < LEVEL_TRIANGLE_RATIOS.length; i++) {
-    const level = buildDecimatedLevel(source, LEVEL_TRIANGLE_RATIOS[i]);
-    level.traverse((child) => {
-      if ((child as Partial<Mesh>).isMesh) {
-        const mesh = child as Mesh;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-      }
-    });
-    lod.addLevel(level, LEVEL_DISTANCES[i], LOD_HYSTERESIS);
-  }
-
+  const lod = assembleLevels(
+    bakeStaticModel(source, isRuntimeCriticalNode),
+    buildDecimatedLevel(source, LEVEL_TRIANGLE_RATIOS[1]),
+    buildDecimatedLevel(source, LEVEL_TRIANGLE_RATIOS[2])
+  );
   lodCache.set(source, lod);
   return lod;
 };
@@ -277,7 +266,10 @@ export type BakedLodSources = {
 // and low sources of the call, so the bake runs once per (high, mid, low)
 // triple: two specs sharing the high node but differing in a lower variant
 // must not reuse each other's template.
-const bakedLodCache = new WeakMap<Object3D, { mid: Object3D; low: Object3D; lod: LOD }>();
+const bakedLodCache = new WeakMap<
+  Object3D,
+  { mid: Object3D; low: Object3D; lod: LOD }
+>();
 
 /**
  * Returns the `LOD` template for a model whose lower levels are **pre-baked
@@ -293,9 +285,7 @@ const bakedLodCache = new WeakMap<Object3D, { mid: Object3D; low: Object3D; lod:
  * caller receives a *clone* (the instances must not share one scene-graph
  * node); the clone only references the shared geometry/materials.
  */
-export const buildBakedLodTemplate = (
-  sources: BakedLodSources
-): LOD => {
+export const buildBakedLodTemplate = (sources: BakedLodSources): LOD => {
   const cached = bakedLodCache.get(sources.high);
   if (
     cached !== undefined &&
@@ -305,28 +295,11 @@ export const buildBakedLodTemplate = (
     return cached.lod;
   }
 
-  const lod = new LOD();
-  const levels: Array<[Object3D, number]> = [
-    [sources.high, LEVEL_DISTANCES[0]],
-    [sources.mid, LEVEL_DISTANCES[1]],
-    [sources.low, LEVEL_DISTANCES[2]],
-  ];
-  for (const [source, distance] of levels) {
-    const level = bakeStaticModel(source, isRuntimeCriticalNode);
-    level.traverse((child) => {
-      if ((child as Partial<Mesh>).isMesh) {
-        const mesh = child as Mesh;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-      }
-    });
-    lod.addLevel(
-      level,
-      distance,
-      distance === LEVEL_DISTANCES[0] ? 0 : LOD_HYSTERESIS
-    );
-  }
-
+  const lod = assembleLevels(
+    bakeStaticModel(sources.high, isRuntimeCriticalNode),
+    bakeStaticModel(sources.mid, isRuntimeCriticalNode),
+    bakeStaticModel(sources.low, isRuntimeCriticalNode)
+  );
   bakedLodCache.set(sources.high, {
     mid: sources.mid,
     low: sources.low,

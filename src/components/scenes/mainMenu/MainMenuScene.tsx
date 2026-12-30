@@ -1,3 +1,4 @@
+import { SceneEnvironment, PlanetSurface } from "../shared/SceneEnvironment";
 import { FC, useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useWorld } from "koota/react";
@@ -14,21 +15,18 @@ import {
   useGameStore,
 } from "../../../core/stores/useGameStore";
 import { runMainMenuAmbientSpawnSystem } from "../../../core/ecs/systems/mainMenuAmbientSpawnSystem";
-import { AmbientSpawnState, IsAmbientSpawner } from "../../../core/ecs/traits/ambient";
+import {
+  AmbientSpawnState,
+  IsAmbientSpawner,
+} from "../../../core/ecs/traits/ambient";
 import { Path } from "../../entities/Path";
 import { Grid } from "../../entities/Grid";
 import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
 import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
-import { PlanetVeins } from "../../entities/effects/PlanetVeins";
-import { PlanetAtmosphere } from "../../entities/effects/PlanetAtmosphere";
-import { PlanetClouds } from "../../entities/effects/PlanetClouds";
 import { PlanetTitleText } from "../../entities/effects/PlanetTitleText";
 import { MainMenuCamera } from "./MainMenuCamera";
 import { PlanetSpin } from "./PlanetSpin";
-import { Ground } from "../shared/Ground";
-import { Skybox } from "../shared/Skybox";
-import { Light } from "../shared/Light";
 import { useTileOccupancyMasks } from "../../../core/hooks/utils/useTileOccupancyMasks";
 import {
   getPlanetRadius,
@@ -102,8 +100,7 @@ export const MainMenuScene: FC = () => {
     <>
       <LevelSystem levelName="level_main" />
 
-      <Skybox introGate />
-      <Light />
+      <SceneEnvironment introGate />
       {/* The title text as real 3D geometry: the DOM logo hands over to this
           plane once the flight starts, and the camera flies through it (see
           PlanetTitleText). It disposes itself after the flight lands. */}
@@ -120,24 +117,7 @@ export const MainMenuScene: FC = () => {
           deliberately OUTSIDE it (it is camera-facing scenery, not part of
           the planet). */}
       <PlanetSpin planetCenter={planetCenter}>
-        <Ground />
-        {/* The menu's planet ring carries the same living energy veins as the
-            in-game scene, so the backdrop behind the ambient enemies stays
-            alive. The veins turn with the ground so the crack network the
-            pulses light stays aligned with the surface as it rotates. */}
-        <PlanetVeins />
-        {/* The atmosphere shell: the scene's green horizon aura, attached to
-            the planet instead of the camera — clear air in front, haze toward
-            the horizon (see PlanetAtmosphere). It lives inside the spin group
-            so the shell rides the planet's transform like the rest of the
-            planet (its haze is rotationally symmetric, so the spin does not
-            change how it reads, but the attachment keeps it part of the
-            planet). */}
-        <PlanetAtmosphere />
-        {/* The cloud layer: rides the spin group like the rest of the planet,
-            so the weather (and its shadow on the board) turns with the world
-            (see PlanetClouds). */}
-        <PlanetClouds />
+        <PlanetSurface />
 
         {pathWaypoints.map((_, index) => (
           <Path key={index} pathIndex={index} />
@@ -148,7 +128,9 @@ export const MainMenuScene: FC = () => {
             rock props) behind the ambient enemies. Tower placement is
             impossible in the menu, so the tiles are purely visual and get
             no-op interaction wiring. */}
-        <Grid placeTower={noopPlaceTower} occupancy={occupancy}
+        <Grid
+          placeTower={noopPlaceTower}
+          occupancy={occupancy}
           canyonBBox={null}
         />
 

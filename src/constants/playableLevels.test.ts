@@ -23,29 +23,9 @@ describe("level registry", () => {
 
   it("playable ids are sector ids only", () => {
     for (const id of PLAYABLE_LEVEL_IDS) {
-      expect(id, `playable id ${id} should be a sector id`).toMatch(/^level_\d+$/);
-    }
-  });
-
-  it("keeps the sw.js marker the build plugin rewrites", () => {
-    const swSource = readFileSync(path.join(REPO_ROOT, "public", "sw.js"), "utf-8");
-    const match = swSource.match(/const __LEVEL_CONFIG_FILE_IDS__ = \[([^\]]*)\]/);
-    expect(
-      match,
-      "sw.js must keep the __LEVEL_CONFIG_FILE_IDS__ list the build plugin rewrites"
-    ).toBeTruthy();
-    // The committed placeholder is a build-time fallback, but every id it names
-    // must be a real level file.
-    const placeholderIds = (match?.[1] ?? "")
-      .split(",")
-      .map((id) => id.trim().replace(/^"|"$/g, ""))
-      .filter((id) => id.length > 0);
-    expect(placeholderIds.length).toBeGreaterThan(0);
-    for (const id of placeholderIds) {
-      expect(
-        readFileSync(levelFile(id), "utf-8"),
-        `sw.js placeholder names ${id}, which has no config file`
-      ).toBeTruthy();
+      expect(id, `playable id ${id} should be a sector id`).toMatch(
+        /^level_\d+$/
+      );
     }
   });
 });

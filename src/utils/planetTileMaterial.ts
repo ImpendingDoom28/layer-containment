@@ -1,3 +1,8 @@
+import {
+  REGOLITH_UNIFORMS,
+  REGOLITH_NORMAL,
+  REGOLITH_ROUGHNESS,
+} from "./regolithShader";
 import { Color, MeshStandardMaterial, Vector2 } from "three";
 
 import { getCssColorValue } from "../components/ui/lib/cssUtils";
@@ -103,8 +108,7 @@ export const createPlanetTileMaterial = (
   mat.onBeforeCompile = (shader) => {
     shader.uniforms["uTileHalfHeight"] = { value: halfH };
     shader.uniforms["uBoardSampleOffset"] = {
-      value:
-        params.boardSampleOffset ?? new Vector2(0, 0),
+      value: params.boardSampleOffset ?? new Vector2(0, 0),
     };
     shader.uniforms["uRegolithHighlight"] = {
       value: new Color(params.regolithHighlight),
@@ -162,12 +166,7 @@ vPlanetLocalY = transformed.y;`
       "#include <common>",
       `#include <common>
 uniform float uTileHalfHeight;
-uniform vec3 uRegolithHighlight;
-uniform vec3 uRegolithShadow;
-uniform vec3 uCrackColor;
-uniform float uCrackWidth;
-uniform float uCrackDarkness;
-uniform float uReliefStrength;
+${REGOLITH_UNIFORMS}
 varying float vPlanetTop;
 varying vec3 vPlanetWorldPos;
 varying float vPlanetLocalY;
@@ -237,19 +236,14 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
     // GROUND_POLE_EPSILON) — the same center the path material uses.
     "vec3( 0.0, -uPlanetRadius - 0.2, 0.0 )"
   )}`
-     );
+    );
 
     // Roughness: matte regolith whose grain breathes the specular slightly;
     // the cracks read rougher still (the recesses scatter light, not
     // reflect it).
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <roughnessmap_fragment>",
-      `#include <roughnessmap_fragment>
-{
-	float rGrain = terrainFbm( vPlanetWorldPos.xz * 5.0 );
-	roughnessFactor *= 0.92 + 0.08 * ( 0.5 + rGrain * 0.5 );
-	roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );
-}`
+      REGOLITH_ROUGHNESS
     );
 
     // Bump: tilt the fragment normal against two height fields — the coarse
@@ -261,15 +255,7 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
     // the minus is what makes light travel across the surface.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
-      `#include <normal_fragment_maps>
-{
-	vec2 bp = vPlanetWorldPos.xz;
-	vec3 reliefWorldGrad = terrainFbmGradient( bp * 0.35 + vec2( 4.7, 9.1 ) ) * 0.35;
-	vec3 reliefViewGrad = ( viewMatrix * vec4( reliefWorldGrad, 0.0 ) ).xyz;
-	vec3 grainWorldGrad = terrainFbmGradient( bp * 5.0 ) * 5.0;
-	vec3 grainViewGrad = ( viewMatrix * vec4( grainWorldGrad, 0.0 ) ).xyz;
-	normal = normalize( normal - uReliefStrength * reliefViewGrad - 0.06 * grainViewGrad );
-}`
+      REGOLITH_NORMAL
     );
   };
 

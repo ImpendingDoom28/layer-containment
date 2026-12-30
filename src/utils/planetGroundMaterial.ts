@@ -1,3 +1,8 @@
+import {
+  REGOLITH_UNIFORMS,
+  REGOLITH_NORMAL,
+  REGOLITH_ROUGHNESS,
+} from "./regolithShader";
 import { Color, MeshStandardMaterial } from "three";
 
 import {
@@ -128,12 +133,7 @@ vPlanetWorldPos = transformed;`
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <common>",
       `#include <common>
-uniform vec3 uRegolithHighlight;
-uniform vec3 uRegolithShadow;
-uniform vec3 uCrackColor;
-uniform float uCrackWidth;
-uniform float uCrackDarkness;
-uniform float uReliefStrength;
+${REGOLITH_UNIFORMS}
 varying vec3 vPlanetWorldPos;
 ${TERRAIN_NOISE_GLSL}
 ${CLOUD_SHADOW_DECL_GLSL}`
@@ -204,12 +204,7 @@ ${cloudShadowProjection("vPlanetWorldPos", "vec3( 0.0 )")}`
     // cracks read rougher still (the recesses scatter light, not reflect it).
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <roughnessmap_fragment>",
-      `#include <roughnessmap_fragment>
-{
-	float rGrain = terrainFbm( vPlanetWorldPos.xz * 5.0 );
-	roughnessFactor *= 0.92 + 0.08 * ( 0.5 + rGrain * 0.5 );
-	roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );
-}`
+      REGOLITH_ROUGHNESS
     );
 
     // Bump: tilt the fragment normal against two height fields — the coarse
@@ -221,15 +216,7 @@ ${cloudShadowProjection("vPlanetWorldPos", "vec3( 0.0 )")}`
     // the surface.
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",
-      `#include <normal_fragment_maps>
-{
-	vec2 bp = vPlanetWorldPos.xz;
-	vec3 reliefWorldGrad = terrainFbmGradient( bp * 0.35 + vec2( 4.7, 9.1 ) ) * 0.35;
-	vec3 reliefViewGrad = ( viewMatrix * vec4( reliefWorldGrad, 0.0 ) ).xyz;
-	vec3 grainWorldGrad = terrainFbmGradient( bp * 5.0 ) * 5.0;
-	vec3 grainViewGrad = ( viewMatrix * vec4( grainWorldGrad, 0.0 ) ).xyz;
-	normal = normalize( normal - uReliefStrength * reliefViewGrad - 0.06 * grainViewGrad );
-}`
+      REGOLITH_NORMAL
     );
   };
 

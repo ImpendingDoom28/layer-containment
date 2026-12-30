@@ -27,7 +27,7 @@ export const CLOUD_SHELL_RADIUS_FACTOR = 1.03;
 export const CLOUD_COLOR = "#e2ecef";
 
 const CLOUD_COVERAGE = 0.07;
-const CLOUD_EDGE_WIDTH = 0.18;
+const CLOUD_EDGE_WIDTH = 0.16;
 export const CLOUD_MAX_ALPHA = 0.85;
 const CLOUD_NOISE_SCALE = 14;
 

@@ -22,7 +22,7 @@ export type EnemyModelSpec = {
 // keep the old bytes.
 export const ENEMY_MODELS = {
   basic: {
-    url: "assets/models/lod-high/troop.glb?v=1",
+    url: "assets/models/troop.glb?v=1",
     node: "Enemy_Basic_ROOT",
     lod: {
       mid: "assets/models/lod-mid/troop.glb?v=1",
@@ -30,7 +30,7 @@ export const ENEMY_MODELS = {
     },
   },
   fast: {
-    url: "assets/models/lod-high/wraith.glb?v=1",
+    url: "assets/models/wraith.glb?v=1",
     node: "Enemy_Fast_ROOT",
     lod: {
       mid: "assets/models/lod-mid/wraith.glb?v=1",
@@ -38,7 +38,7 @@ export const ENEMY_MODELS = {
     },
   },
   medic: {
-    url: "assets/models/lod-high/medic.glb?v=1",
+    url: "assets/models/medic.glb?v=1",
     node: "Enemy_Medic_ROOT",
     lod: {
       mid: "assets/models/lod-mid/medic.glb?v=1",
@@ -46,7 +46,7 @@ export const ENEMY_MODELS = {
     },
   },
   splitter: {
-    url: "assets/models/lod-high/splitter.glb?v=1",
+    url: "assets/models/splitter.glb?v=1",
     node: "Enemy_Splitter_ROOT",
     lod: {
       mid: "assets/models/lod-mid/splitter.glb?v=1",
@@ -54,7 +54,7 @@ export const ENEMY_MODELS = {
     },
   },
   tank: {
-    url: "assets/models/lod-high/tankee.glb?v=1",
+    url: "assets/models/tankee.glb?v=1",
     node: "Enemy_Tank_ROOT",
     lod: {
       mid: "assets/models/lod-mid/tankee.glb?v=1",
@@ -62,7 +62,7 @@ export const ENEMY_MODELS = {
     },
   },
   phantom: {
-    url: "assets/models/lod-high/phantom.glb?v=1",
+    url: "assets/models/phantom.glb?v=1",
     node: "Enemy_Phantom_ROOT",
     lod: {
       mid: "assets/models/lod-mid/phantom.glb?v=1",
@@ -70,7 +70,7 @@ export const ENEMY_MODELS = {
     },
   },
   corrupter: {
-    url: "assets/models/lod-high/corrupter.glb?v=2",
+    url: "assets/models/corrupter.glb?v=2",
     node: "Enemy_Corrupter_ROOT",
     lod: {
       mid: "assets/models/lod-mid/corrupter.glb?v=2",
@@ -102,7 +102,7 @@ export const RUBBLE_MODELS: readonly RubbleModelSpec[] = [
 // Rest transform is already the scene's (grounded at y = 0, centered on x/z),
 // so `EndBuilding` renders it as-is.
 export const BASE_MODEL: EnemyModelSpec = {
-  url: "assets/models/lod-high/player_base.glb?v=1",
+  url: "assets/models/player_base.glb?v=1",
   node: "Player_Base_ROOT",
   lod: {
     mid: "assets/models/lod-mid/player_base.glb?v=1",

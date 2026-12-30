@@ -7,6 +7,7 @@ import {
 import { LEVEL_CONFIG_CACHE_BUST } from "../../constants/playableLevels";
 import {
   loadLevelConfigFile,
+  enemyModelSchema,
   parseLevelConfigData,
   waterBodyConfigSchema,
   waterBodySchema,
@@ -56,6 +57,25 @@ const splitterEnemy = (split?: Record<string, unknown>) => ({
 });
 
 describe("levelConfigSchema", () => {
+  it("resolves a legacy full-detail model path in editor imports", () => {
+    const model = {
+      url: "assets/models/lod-high/troop.glb?v=1",
+      node: "Enemy_ROOT",
+      lod: {
+        mid: "assets/models/lod-mid/troop.glb?v=1",
+        low: "assets/models/lod-low/troop.glb?v=1",
+      },
+    };
+    expect(enemyModelSchema.parse(model)).toEqual({
+      ...model,
+      url: "assets/models/troop.glb?v=1",
+    });
+    const customUrl = "https://example.com/assets/models/lod-high/custom.glb";
+    expect(enemyModelSchema.parse({ ...model, url: customUrl }).url).toBe(
+      customUrl
+    );
+  });
+
   it("round trips omitted defaults, derived wave counts, and explicit caps", () => {
     const enemies = [{ type: "basic", count: 4, spawnInterval: 0.5 }];
     const compact = {

@@ -68,9 +68,16 @@ const projectileTypeSchema = z.enum(PROJECTILE_TYPES);
 const waterShapeSchema = z.enum(["box", "cylinder"]);
 const buildingShapeSchema = z.enum(["box", "cylinder", "rubble"]);
 
+// Older editor exports may still refer to the former full-detail directory.
+const modelUrlSchema = z
+  .string()
+  .transform((url) =>
+    url.replace(/^((?:\.\/|\/)?assets\/models\/)lod-high\//, "$1")
+  );
+
 // Shared `{ url, node }` GLB override.
 export const modelSchema = z.object({
-  url: z.string(),
+  url: modelUrlSchema,
   node: z.string(),
 });
 
@@ -148,7 +155,7 @@ const waveEnemyGroupSchema = z.object({
 // parses `enemyTypes.<type>.model` with the same shape (the plain `modelSchema`
 // would strip the `lod` key on parse).
 export const enemyModelSchema = z.object({
-  url: z.string(),
+  url: modelUrlSchema,
   node: z.string(),
   lod: z
     .object({

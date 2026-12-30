@@ -358,7 +358,7 @@ describe("3D asset showcase level", () => {
       >;
     };
     const model = gameConfig.towerTypes["sniper"]?.model;
-    expect(model?.url).toContain("lod-high/tower_sniper.glb");
+    expect(model?.url).toContain("assets/models/tower_sniper.glb");
     expect(model?.lod?.mid).toContain("lod-mid/tower_sniper.glb");
     expect(model?.lod?.low).toContain("lod-low/tower_sniper.glb");
     for (const url of [model?.url, model?.lod?.mid, model?.lod?.low]) {

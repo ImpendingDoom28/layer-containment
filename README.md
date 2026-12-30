@@ -91,3 +91,5 @@ Use `createHeadlessRun` in [the runner](src/core/testing/headless.ts) for tests.
 ### Balance scenarios
 
 Run `npm run balance` for one JSON line per shipped sector and difficulty, or add `-- --waves` for per-wave health, balance, kills and step counts. The policy uses seed 91, 15 simulation ticks per second, path coverage, a fixed purchase order and a preferred upgrade order. Each wave has a four-minute simulation budget. The suite checks the economy, wave and quest counters, terminal outcomes, and an undefended loss. Seeded wins must still win. Losses set minimum progress for this policy only and do not establish that a sector is unwinnable.
+
+Editor draft operations in `src/core/editor/` return immutable patches. The Zustand adapter resolves theme colors and applies the patches. Wave edits preserve explicit spawn caps and leave omitted caps implicit for legacy files.

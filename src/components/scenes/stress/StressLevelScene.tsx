@@ -22,7 +22,7 @@ import { AppCanvas } from "../shared/AppCanvas";
 import { GameScene } from "../game/GameScene";
 import { ShaderReadyGate } from "../../systems/ShaderReadyGate";
 import { GameSessionSystem } from "../../systems/GameSessionSystem";
-import { getAreModelsLoaded } from "../../../constants/modelLoading";
+import { warmSceneModels } from "../../../constants/modelLoading";
 import { worldBaseActions } from "../../../core/ecs/actions/baseActions";
 import { SimulationClockProvider } from "../../../core/contexts/SimulationClockContext";
 import { WaterClockProvider } from "../../../core/contexts/WaterClockContext";
@@ -102,7 +102,7 @@ export const StressLevelScene = () => {
   // The heavy scene must not render before every 3D model (all 5 enemy types,
   // the base, and all 6 tower types from the game config) has loaded: while a
   // GLB is still streaming, `ModelLoader` shows a primitive placeholder. Gating
-  // on `getAreModelsLoaded` (the same mechanism `GamePage` uses) means the first
+  // on `warmSceneModels` (the same mechanism `GamePage` uses) means the first
   // rendered frame is a fully-populated scene with no fallback primitives.
   const [areModelsReady, setAreModelsReady] = useState(false);
   const statsRef = useRef<FrameStats>(createFrameStats());
@@ -115,8 +115,6 @@ export const StressLevelScene = () => {
     setAreShadersReady(ready);
   }, []);
 
-  // Tower model URLs live in the async game config; enemy/base models are
-  // preloaded at boot (constants/models).
   const towerTypes = useGameStore(towerTypesSelector);
   useEffect(() => {
     if (!towerTypes) return;
@@ -126,7 +124,7 @@ export const StressLevelScene = () => {
         ? [tower.model.url, tower.model.lod.mid, tower.model.lod.low]
         : [tower.model.url]
     );
-    getAreModelsLoaded(towerModelUrls).then(async () => {
+    warmSceneModels("stress").then(async () => {
       if (!active) return;
       // Keep checking the actual cache entries until every model has settled —
       // a run on primitive fallbacks is not a valid baseline.

@@ -32,6 +32,23 @@ export const createAssetManifest = () => {
   const levels = Object.fromEntries(
     LEVEL_CONFIG_FILE_IDS.map((id, i) => [id, unique(glbs(config(configs[i])))])
   );
+  const menu = config("configs/levels/level_main.json");
+  const ambient = unique(
+    glbs([
+      menu,
+      BASE_MODEL,
+      BUILDING_MODELS,
+      RUBBLE_MODELS,
+      ...Object.keys(menu.enemyWeights ?? { basic: 1 }).map(
+        (type) =>
+          game.enemyTypes[type]?.model ??
+          ENEMY_MODELS[type as keyof typeof ENEMY_MODELS]
+      ),
+      ...menu.towers.map(
+        ({ type }: { type: string }) => game.towerTypes[type].model
+      ),
+    ])
+  );
   const standard = unique(
     glbs([BASE_MODEL, BUILDING_MODELS, RUBBLE_MODELS, ENEMY_MODELS, game])
   );
@@ -49,7 +66,7 @@ export const createAssetManifest = () => {
   const hash = createHash("sha256");
   for (const url of assets) hash.update(url).update(read(url));
   return {
-    groups: { standard, levels, all },
+    groups: { ambient, standard, levels, all },
     assets,
     revision: hash.digest("hex"),
   };

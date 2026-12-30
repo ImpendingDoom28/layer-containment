@@ -45,7 +45,8 @@ import {
   markControlsIntroSeen,
 } from "../../core/hasSeenControlsIntro";
 import { PageWrapper } from "./PageWrapper";
-import { getAreModelsLoaded } from "../../constants/modelLoading";
+import { useSceneModels } from "../../core/hooks/useSceneModels";
+import { warmSceneModels } from "../../constants/modelLoading";
 import { useMainMenuIntroStore } from "../../core/stores/useMainMenuIntroStore";
 
 import {
@@ -59,7 +60,6 @@ import {
   showLevelPickerSelector,
   showProfilesSelector,
   showSettingsSelector,
-  towerTypesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
 import { WaterClockProvider } from "../../core/contexts/WaterClockContext";
@@ -81,30 +81,11 @@ export const GamePage: FC<GamePageProps> = ({
   const { t } = useTranslation();
   const [activePlayableLevel, setActivePlayableLevel] =
     useState<PlayableLevelId>(PLAYABLE_LEVEL_IDS[0]);
+  const [loadingLevel, setLoadingLevel] = useState<PlayableLevelId>(
+    PLAYABLE_LEVEL_IDS[0]
+  );
   const [areShadersReady, setAreShadersReady] = useState(false);
-  const [areModelsReady, setAreModelsReady] = useState(false);
-
   useMenuParallax();
-
-  // The tower model URLs live in the async game config; the loading screen waits
-  // so the first visible frame is fully populated.
-  const towerTypes = useGameStore(towerTypesSelector);
-  useEffect(() => {
-    if (!towerTypes) return;
-    let active = true;
-    const towerModelUrls = Object.values(towerTypes).flatMap((tower) =>
-      tower.model.lod
-        ? [tower.model.url, tower.model.lod.mid, tower.model.lod.low]
-        : [tower.model.url]
-    );
-    getAreModelsLoaded(towerModelUrls).then(() => {
-      if (active) setAreModelsReady(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [towerTypes]);
-
   const {
     shouldDisableControls,
     gameStatus,
@@ -176,6 +157,7 @@ export const GamePage: FC<GamePageProps> = ({
     async (level: PlayableLevelId) => {
       // Commit only once the run started; a failed load must not desync the picker.
       try {
+        setLoadingLevel(level);
         if (await session.startRun(level)) {
           setActivePlayableLevel(level);
         }
@@ -206,6 +188,11 @@ export const GamePage: FC<GamePageProps> = ({
 
   const remainingEnemies = getRemainingEnemiesInWave();
   const isMenu = gameStatus === "menu";
+  const areModelsReady = useSceneModels(isMenu ? "level_main" : loadingLevel);
+  useEffect(() => {
+    if (showLevelPicker) void warmSceneModels(PLAYABLE_LEVEL_IDS[0]);
+    if (gameStatus === "won" && nextLevelId) void warmSceneModels(nextLevelId);
+  }, [showLevelPicker, gameStatus, nextLevelId]);
 
   // The title screen (logo + "press any key") shows until the player
   // dismisses it and the intro camera flight lands; only then does the main

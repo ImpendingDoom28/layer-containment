@@ -51,3 +51,5 @@ For reproducible gameplay rolls, pass a 32-bit seed to `createGameSession(...).s
 The project uses [React Three Fiber](https://r3f.docs.pmnd.rs/), [three.js](https://threejs.org/), [koota](https://github.com/pmndrs/koota), [Zustand](https://zustand.docs.pmnd.rs/), [Zod](https://zod.dev/), [Vitest](https://vitest.dev/) and [Playwright](https://playwright.dev/).
 
 The Vite build derives model groups and the offline manifest from the model and audio catalogs, game configuration and registered levels. It fingerprints public content and includes emitted fonts, styles, workers and lazy chunks. Restart Vite after changing catalog inputs.
+
+The menu warms its ambient roster (36 GLBs, 2,917,504 uncompressed bytes at introduction). Opening the sector picker warms standard gameplay models, and selecting a sector loads its overrides, including boss LODs. The editor and showcase wait for the full catalog. Offline installation still caches all 60 GLBs.

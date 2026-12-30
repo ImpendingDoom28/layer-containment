@@ -12,6 +12,7 @@ import {
   LEVEL_CONFIG_FILE_IDS,
 } from "../../constants/playableLevels";
 import { loadFile } from "../../utils/fileLoader";
+import { computeWaveTotalEnemies } from "../../utils/waveEnemyCounts";
 import { MAX_GRID_SIZE, MIN_GRID_SIZE } from "../../utils/gridSizeLimits";
 import type {
   BossConfig,
@@ -27,7 +28,6 @@ import type {
   SpeedRampConfig,
   WaterBody,
   WaterBodyConfig,
-  WaveConfig,
 } from "../types/game";
 import type { QuestConfig } from "../types/quests";
 
@@ -189,10 +189,16 @@ const bossConfigSchema: z.ZodType<
   hitFlash: hitFlashConfigSchema.optional(),
 });
 
-const waveConfigSchema: z.ZodType<WaveConfig> = z.object({
-  totalEnemies: z.number(),
-  enemies: z.array(waveEnemyGroupSchema),
-});
+const waveConfigSchema = z
+  .object({
+    /** Optional spawn cap. Legacy levels may specify it on every wave. */
+    totalEnemies: z.number().optional(),
+    enemies: z.array(waveEnemyGroupSchema),
+  })
+  .transform(({ totalEnemies, enemies }) => ({
+    enemies,
+    totalEnemies: totalEnemies ?? computeWaveTotalEnemies({ enemies }),
+  }));
 
 // A quest is built from exactly one live counter; the schema rejects zero or several.
 const questCountersSchema = z
@@ -342,7 +348,7 @@ export const levelConfigSchema = z.object({
   /** Non-buildable canyon tiles; a path crossing them is bridged. */
   canyons: z.array(canyonConfigSchema).default([]),
   pathWaypoints: z.array(z.array(pathWaypointSchema)),
-  waveConfigs: z.array(waveConfigSchema),
+  waveConfigs: z.array(waveConfigSchema).default([]),
   /** Declarative quest definitions. */
   quests: z
     .array(questConfigSchema)
@@ -354,11 +360,11 @@ export const levelConfigSchema = z.object({
     ),
   /** Per-level boss definition. */
   boss: bossConfigSchema.optional(),
-  buildings: z.array(buildingSchema),
-  towers: z.array(towerSchema),
-  enemies: z.array(enemySchema),
-  projectiles: z.array(projectileSchema),
-  enemyWeights: z.record(enemyTypeSchema, z.number()).nullable(),
+  buildings: z.array(buildingSchema).default([]),
+  towers: z.array(towerSchema).default([]),
+  enemies: z.array(enemySchema).default([]),
+  projectiles: z.array(projectileSchema).default([]),
+  enemyWeights: z.record(enemyTypeSchema, z.number()).nullable().default(null),
 });
 
 export type LevelConfigData = z.infer<typeof levelConfigSchema>;
@@ -379,7 +385,7 @@ export const loadLevelConfigFile = async (levelName: LevelConfigFiles) => {
   if (!data) {
     // Worker-upgrade window: the installed (old) worker only precached the
     // unversioned URL, so an offline ?v= load misses its cache. Retry the
-    // unversioned URL — online it fetches the fresh file (the query is a
+    // unversioned URL вЂ” online it fetches the fresh file (the query is a
     // cache-buster, not a different file), offline it serves the old copy
     // the old worker still has.
     data = await loadFile(`/configs/levels/${levelName}`);

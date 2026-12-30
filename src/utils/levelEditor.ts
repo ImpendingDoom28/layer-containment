@@ -1,6 +1,9 @@
+import type { z } from "zod";
+
 import {
   DEFAULT_STARTING_HEALTH,
   type LevelConfigData,
+  type levelConfigSchema,
 } from "../core/configs/levelConfig";
 import {
   DEFAULT_WATER_BODY_DEPTH,
@@ -11,9 +14,9 @@ import {
   type PathWaypoint,
   type WaterBody,
   type WaterBodyConfig,
-  type WaveConfig,
 } from "../core/types/game";
 import type { TileData } from "../core/types/utils";
+import { computeWaveTotalEnemies } from "./waveEnemyCounts";
 
 const DEFAULT_LEVEL_NAME = "custom";
 const DEFAULT_STARTING_MONEY = 1000;
@@ -232,22 +235,6 @@ export const createEmptyLevelConfig = (
   };
 };
 
-export const computeWaveTotalEnemies = (wave: WaveConfig) => {
-  return wave.enemies.reduce(
-    (total, enemyGroup) => total + enemyGroup.count,
-    0
-  );
-};
-
-export const withRecomputedWaveTotals = (
-  waveConfigs: WaveConfig[]
-): WaveConfig[] => {
-  return waveConfigs.map((wave) => ({
-    ...wave,
-    totalEnemies: computeWaveTotalEnemies(wave),
-  }));
-};
-
 export const sanitizeLevelFileName = (name: string) => {
   const normalized = name.trim().toLowerCase();
   const safeName = normalized
@@ -277,10 +264,46 @@ export const normalizeImportedLevel = (
     name: level.name?.trim() || DEFAULT_LEVEL_NAME,
     waters: watersFiltered,
     canyons: canyonsFiltered,
-    waveConfigs: withRecomputedWaveTotals(level.waveConfigs),
     buildings: level.buildings.map((building) =>
       withRecalculatedBuildingCoordinates(building, level.gridSize, tileSize)
     ),
+  };
+};
+
+export const compactLevelConfig = (
+  level: LevelConfigData
+): z.input<typeof levelConfigSchema> => {
+  const {
+    waters,
+    canyons,
+    quests,
+    buildings,
+    towers,
+    enemies,
+    projectiles,
+    waveConfigs,
+    enemyWeights,
+    ...required
+  } = level;
+  return {
+    ...required,
+    ...(waters.length ? { waters } : {}),
+    ...(canyons.length ? { canyons } : {}),
+    ...(quests.length ? { quests } : {}),
+    ...(buildings.length ? { buildings } : {}),
+    ...(towers.length ? { towers } : {}),
+    ...(enemies.length ? { enemies } : {}),
+    ...(projectiles.length ? { projectiles } : {}),
+    ...(enemyWeights !== null ? { enemyWeights } : {}),
+    ...(waveConfigs.length
+      ? {
+          waveConfigs: waveConfigs.map(({ enemies, totalEnemies }) =>
+            totalEnemies === computeWaveTotalEnemies({ enemies })
+              ? { enemies }
+              : { enemies, totalEnemies }
+          ),
+        }
+      : {}),
   };
 };
 
@@ -298,7 +321,6 @@ export const createExportableLevel = (
     name: level.name.trim(),
     waters: watersFiltered,
     canyons: canyonsFiltered,
-    waveConfigs: withRecomputedWaveTotals(level.waveConfigs),
     buildings: level.buildings.map((building) =>
       withRecalculatedBuildingCoordinates(building, level.gridSize, tileSize)
     ),

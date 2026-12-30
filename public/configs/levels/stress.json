@@ -5161,7 +5161,6 @@
   ],
   "waveConfigs": [
     {
-      "totalEnemies": 80,
       "enemies": [
         {
           "type": "basic",
@@ -5191,7 +5190,6 @@
       ]
     },
     {
-      "totalEnemies": 94,
       "enemies": [
         {
           "type": "basic",
@@ -5221,7 +5219,6 @@
       ]
     },
     {
-      "totalEnemies": 108,
       "enemies": [
         {
           "type": "basic",
@@ -5251,7 +5248,6 @@
       ]
     },
     {
-      "totalEnemies": 122,
       "enemies": [
         {
           "type": "basic",
@@ -5281,7 +5277,6 @@
       ]
     },
     {
-      "totalEnemies": 136,
       "enemies": [
         {
           "type": "basic",
@@ -5311,7 +5306,6 @@
       ]
     },
     {
-      "totalEnemies": 150,
       "enemies": [
         {
           "type": "basic",
@@ -5341,7 +5335,6 @@
       ]
     },
     {
-      "totalEnemies": 164,
       "enemies": [
         {
           "type": "basic",
@@ -5371,7 +5364,6 @@
       ]
     },
     {
-      "totalEnemies": 178,
       "enemies": [
         {
           "type": "basic",
@@ -5401,7 +5393,6 @@
       ]
     },
     {
-      "totalEnemies": 192,
       "enemies": [
         {
           "type": "basic",
@@ -5431,7 +5422,6 @@
       ]
     },
     {
-      "totalEnemies": 206,
       "enemies": [
         {
           "type": "basic",
@@ -5461,7 +5451,6 @@
       ]
     },
     {
-      "totalEnemies": 220,
       "enemies": [
         {
           "type": "basic",
@@ -5491,7 +5480,6 @@
       ]
     },
     {
-      "totalEnemies": 234,
       "enemies": [
         {
           "type": "basic",
@@ -5521,7 +5509,6 @@
       ]
     },
     {
-      "totalEnemies": 248,
       "enemies": [
         {
           "type": "basic",
@@ -5551,7 +5538,6 @@
       ]
     },
     {
-      "totalEnemies": 262,
       "enemies": [
         {
           "type": "basic",
@@ -5581,7 +5567,6 @@
       ]
     },
     {
-      "totalEnemies": 276,
       "enemies": [
         {
           "type": "basic",
@@ -5611,7 +5596,6 @@
       ]
     },
     {
-      "totalEnemies": 290,
       "enemies": [
         {
           "type": "basic",
@@ -5641,7 +5625,6 @@
       ]
     },
     {
-      "totalEnemies": 304,
       "enemies": [
         {
           "type": "basic",
@@ -5671,7 +5654,6 @@
       ]
     },
     {
-      "totalEnemies": 318,
       "enemies": [
         {
           "type": "basic",
@@ -5701,7 +5683,6 @@
       ]
     },
     {
-      "totalEnemies": 332,
       "enemies": [
         {
           "type": "basic",
@@ -5731,7 +5712,6 @@
       ]
     },
     {
-      "totalEnemies": 346,
       "enemies": [
         {
           "type": "basic",
@@ -5761,7 +5741,6 @@
       ]
     }
   ],
-  "buildings": [],
   "towers": [
     {
       "id": 1,
@@ -6963,8 +6942,5 @@
       "x": 18.5,
       "z": 31.5
     }
-  ],
-  "enemies": [],
-  "projectiles": [],
-  "enemyWeights": null
+  ]
 }

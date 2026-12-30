@@ -22,12 +22,12 @@ import {
   type TileBlockage,
 } from "../../utils/tilePlacement";
 import { findBridgeCrossings } from "../../utils/canyonBridges";
+import { computeWaveTotalEnemies } from "../../utils/waveEnemyCounts";
 import { withCache } from "../../utils/withCache";
 import { clampGridSize } from "../../utils/gridSizeLimits";
 import { validateLevel } from "../../utils/validateLevel";
 import {
   clampWaterToGrid,
-  computeWaveTotalEnemies,
   createCanyonDefaults,
   createEmptyLevelConfig,
   filterCanyonsToGrid,
@@ -1048,7 +1048,10 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
 
           return {
             ...nextWave,
-            totalEnemies: computeWaveTotalEnemies(nextWave),
+            totalEnemies:
+              wave.totalEnemies === computeWaveTotalEnemies(wave)
+                ? computeWaveTotalEnemies(nextWave)
+                : wave.totalEnemies,
           };
         }
       );
@@ -1093,7 +1096,10 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
 
           return {
             ...nextWave,
-            totalEnemies: computeWaveTotalEnemies(nextWave),
+            totalEnemies:
+              wave.totalEnemies === computeWaveTotalEnemies(wave)
+                ? computeWaveTotalEnemies(nextWave)
+                : wave.totalEnemies,
           };
         }
       );
@@ -1125,7 +1131,10 @@ export const useLevelEditorStore = create<LevelEditorStore>((set, get) => ({
 
           return {
             ...nextWave,
-            totalEnemies: computeWaveTotalEnemies(nextWave),
+            totalEnemies:
+              wave.totalEnemies === computeWaveTotalEnemies(wave)
+                ? computeWaveTotalEnemies(nextWave)
+                : wave.totalEnemies,
           };
         }
       );

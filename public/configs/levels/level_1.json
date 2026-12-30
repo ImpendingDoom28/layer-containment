@@ -97,8 +97,6 @@
       "z": 15
     }
   ],
-  "enemies": [],
-  "enemyWeights": null,
   "gridSize": 20,
   "name": "1",
   "label": "Sector 1",
@@ -148,9 +146,7 @@
       }
     ]
   ],
-  "projectiles": [],
   "startingMoney": 150,
-  "towers": [],
   "waters": [
     {
       "color": "#0e7490",
@@ -210,8 +206,7 @@
           "spawnInterval": 1,
           "type": "basic"
         }
-      ],
-      "totalEnemies": 8
+      ]
     },
     {
       "enemies": [
@@ -230,8 +225,7 @@
           "spawnInterval": 1,
           "type": "medic"
         }
-      ],
-      "totalEnemies": 14
+      ]
     },
     {
       "enemies": [
@@ -245,8 +239,7 @@
           "spawnInterval": 1,
           "type": "fast"
         }
-      ],
-      "totalEnemies": 17
+      ]
     },
     {
       "enemies": [

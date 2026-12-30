@@ -56,7 +56,7 @@ const __LEVEL_CONFIG_FILE_IDS__ = [
 // from LEVEL_CONFIG_CACHE_BUST in src/constants/playableLevels.ts. Keep the
 // committed placeholder equal to the registry value so dev builds (which
 // serve this file as-is) and production builds agree.
-const __LEVEL_CONFIG_CACHE_BUST__ = 1;
+const __LEVEL_CONFIG_CACHE_BUST__ = 2;
 
 // Assets the app loads at runtime (not referenced by index.html). Kept in
 // sync with the app's sources: enemy/base/tower model URLs in

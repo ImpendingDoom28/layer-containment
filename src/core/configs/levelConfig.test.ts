@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  compactLevelConfig,
+  normalizeImportedLevel,
+} from "../../utils/levelEditor";
 import { LEVEL_CONFIG_CACHE_BUST } from "../../constants/playableLevels";
 import {
   loadLevelConfigFile,
@@ -17,7 +21,12 @@ const makeLevel = (
   startingHealth: 20,
   startingMoney: 100,
   gridSize: 5,
-  pathWaypoints: [[{ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 4 }]],
+  pathWaypoints: [
+    [
+      { x: 0, y: 0, z: 0 },
+      { x: 4, y: 0, z: 4 },
+    ],
+  ],
   waveConfigs: [],
   buildings: [],
   towers: [],
@@ -47,6 +56,32 @@ const splitterEnemy = (split?: Record<string, unknown>) => ({
 });
 
 describe("levelConfigSchema", () => {
+  it("round trips omitted defaults, derived wave counts, and explicit caps", () => {
+    const enemies = [{ type: "basic", count: 4, spawnInterval: 0.5 }];
+    const compact = {
+      name: "Compact",
+      startingMoney: 100,
+      gridSize: 5,
+      pathWaypoints: [],
+      waveConfigs: [{ enemies }, { enemies, totalEnemies: 2 }],
+    };
+    const parsed = parseLevelConfigData(compact);
+    if (!parsed.success) throw parsed.error;
+    expect(parsed.data).toMatchObject({
+      buildings: [],
+      towers: [],
+      enemies: [],
+      projectiles: [],
+      enemyWeights: null,
+      waveConfigs: [{ totalEnemies: 4 }, { totalEnemies: 2 }],
+    });
+    const imported = normalizeImportedLevel(parsed.data, 1);
+    const exported = compactLevelConfig(imported);
+    expect(exported.waveConfigs).toEqual(compact.waveConfigs);
+    expect(exported).not.toHaveProperty("projectiles");
+    expect(parseLevelConfigData(exported)).toEqual(parsed);
+  });
+
   it("retains the split config of a pre-spawned splitter enemy", () => {
     const result = parseLevelConfigData(
       makeLevel([splitterEnemy({ minChildren: 2, maxChildren: 4 })])
@@ -61,9 +96,7 @@ describe("levelConfigSchema", () => {
 
   it("parses enemies without a split config as split-undefined", () => {
     const result = parseLevelConfigData(
-      makeLevel([
-        { ...splitterEnemy(), type: "basic", name: "Troop" },
-      ])
+      makeLevel([{ ...splitterEnemy(), type: "basic", name: "Troop" }])
     );
     expect(result.success).toBe(true);
     if (!result.success) return;
@@ -137,7 +170,12 @@ describe("levelConfigSchema", () => {
   it("accepts an enemy speed-ramp config", () => {
     const result = parseLevelConfigData(
       makeLevel([
-        { ...splitterEnemy(), type: "basic", name: "Troop", speedRamp: validRamp },
+        {
+          ...splitterEnemy(),
+          type: "basic",
+          name: "Troop",
+          speedRamp: validRamp,
+        },
       ])
     );
     expect(result.success).toBe(true);
@@ -338,7 +376,9 @@ describe("loadLevelConfigFile", () => {
     vi.unstubAllGlobals();
   });
 
-  const stubFetch = (handler: (url: string) => Response | Promise<Response>) => {
+  const stubFetch = (
+    handler: (url: string) => Response | Promise<Response>
+  ) => {
     const fetchSpy = vi.fn(async (url: string | URL | Request) =>
       handler(String(url))
     );

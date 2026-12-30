@@ -7,9 +7,9 @@ import { ENEMY_TYPES, ENEMY_UPGRADE_IDS, TOWER_TYPES } from "../contentCatalog";
 import { PLAYABLE_LEVEL_IDS } from "../../constants/playableLevels";
 import { BUILDING_MODELS } from "../../constants/models";
 import {
-  computeWaveTotalEnemies,
   waypointToTileUnclamped,
 } from "../../utils/levelEditor";
+import { computeWaveTotalEnemies } from "../../utils/waveEnemyCounts";
 import { MIN_GRID_SIZE } from "../../utils/gridSizeLimits";
 import { findBridgeCrossings } from "../../utils/canyonBridges";
 import { isGridTileOnPath } from "../../utils/pathUtils";

@@ -2,6 +2,8 @@ import { FC, memo, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   Color,
+  DoubleSide,
+  FrontSide,
   MathUtils,
   Mesh,
   ShaderMaterial,
@@ -64,6 +66,9 @@ uniform float uMaxAlpha;
 uniform float uRimFadeStart;
 uniform float uRimFadeEnd;
 uniform float uViewFade;
+#ifdef CLOUD_FLY_THROUGH
+  uniform bool uInsideCloudShell;
+#endif
 
 varying vec3 vLocalPos;
 varying vec3 vWorldNormal;
@@ -74,6 +79,10 @@ ${CLOUD_FIELD_GLSL}
 void main() {
   if ( uViewFade <= 0.001 ) discard;
 
+#ifdef CLOUD_FLY_THROUGH
+  if ( !gl_FrontFacing && !uInsideCloudShell ) discard;
+#endif
+
   float density = cloudDensityAt( vLocalPos );
 
   // The rim fade: as the surface turns edge-on to the camera (the shell's
@@ -82,6 +91,13 @@ void main() {
   vec3 viewDir = normalize( vWorldPos - cameraPosition );
   float facing = abs( dot( vWorldNormal, viewDir ) );
   float rimFade = smoothstep( uRimFadeStart, uRimFadeEnd, facing );
+
+#ifdef CLOUD_FLY_THROUGH
+  // The interior has no visible silhouette. Soften the close pass where
+  // the camera crosses the shell and its polygons approach the near plane.
+  if ( uInsideCloudShell ) rimFade = 1.0;
+  rimFade *= smoothstep( 0.2, 3.0, distance( vWorldPos, cameraPosition ) );
+#endif
 
   float alpha = density * uMaxAlpha * rimFade * uViewFade;
   if ( alpha <= 0.001 ) discard;
@@ -119,7 +135,11 @@ void main() {
  * group), so the clouds and their shadows stay glued to the world. Purely
  * view-side — no simulation, raycast-disabled.
  */
-export const PlanetClouds: FC = memo(() => {
+type PlanetCloudsProps = {
+  flyThrough?: boolean;
+};
+
+export const PlanetClouds: FC<PlanetCloudsProps> = memo(({ flyThrough = false }) => {
   const { gridSize } = useLevelStatics();
   const tileSize = useGameStore(tileSizeSelector);
 
@@ -143,10 +163,12 @@ export const PlanetClouds: FC = memo(() => {
   // analytical shade does not read it, so the board keeps its cloud shade at
   // any camera height.
   const viewFadeUniform = useMemo(() => ({ value: 1 }), []);
+  const insideShellUniform = useMemo(() => ({ value: false }), []);
 
   const material = useMemo(
     () =>
       new ShaderMaterial({
+        defines: flyThrough ? { CLOUD_FLY_THROUGH: 1 } : {},
         uniforms: {
           uCloudColor: { value: new Color(CLOUD_COLOR) },
           uCloudLightDir: cloudShadowUniforms.uCloudLightDir,
@@ -156,14 +178,16 @@ export const PlanetClouds: FC = memo(() => {
           uRimFadeStart: { value: RIM_FADE_START },
           uRimFadeEnd: { value: RIM_FADE_END },
           uViewFade: viewFadeUniform,
+          uInsideCloudShell: insideShellUniform,
         },
         vertexShader: CLOUDS_VERTEX_SHADER,
         fragmentShader: CLOUDS_FRAGMENT_SHADER,
         transparent: true,
         depthWrite: false,
-        side: 0, // FrontSide: the far wall (behind the planet) never blends.
+        side: flyThrough ? DoubleSide : FrontSide,
+        forceSinglePass: true,
       }),
-    [viewFadeUniform]
+    [flyThrough, insideShellUniform, viewFadeUniform]
   );
 
   // The analytical shade's on/off gate: the shell writes the shared strength
@@ -191,7 +215,7 @@ export const PlanetClouds: FC = memo(() => {
   }, [material]);
 
   const meshRef = useRef<Mesh>(null);
-  const shellTopRef = useRef(new Vector3());
+  const cameraInShell = useMemo(() => new Vector3(), []);
   useFrame((state) => {
     const mesh = meshRef.current;
     if (!mesh) return;
@@ -209,19 +233,21 @@ export const PlanetClouds: FC = memo(() => {
       Math.sin(angle)
     );
 
-    // Camera-proximity fade: measure the camera's distance to the shell's top
-    // (the point of the sphere nearest the camera side), so both the game rig
-    // (a few units from the shell) and the menu's title pose (~385 units up)
-    // fade correctly regardless of orbit position.
-    const shellTop = shellTopRef.current
-      .set(0, planetRadius * CLOUD_SHELL_RADIUS_FACTOR, 0)
-      .applyMatrix4(mesh.matrixWorld);
-    const viewFade = MathUtils.smoothstep(
-      state.camera.position.distanceTo(shellTop),
+    state.camera.getWorldPosition(cameraInShell).applyMatrix4(worldToLocal);
+    const shellRadius = planetRadius * CLOUD_SHELL_RADIUS_FACTOR;
+    if (flyThrough) {
+      insideShellUniform.value = cameraInShell.lengthSq() < shellRadius ** 2;
+      viewFadeUniform.value = 1;
+      return;
+    }
+
+    // The gameplay camera fades the layer as it approaches the board's pole.
+    cameraInShell.y -= shellRadius;
+    viewFadeUniform.value = MathUtils.smoothstep(
+      cameraInShell.length(),
       CLOUD_VIEW_FADE_OUT_DISTANCE,
       CLOUD_VIEW_FADE_IN_DISTANCE
     );
-    viewFadeUniform.value = viewFade;
   });
 
   if (!ready || !geometry) return null;

@@ -2,7 +2,9 @@ import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  DoubleSide,
   type Mesh,
+  PerspectiveCamera,
   ShaderMaterial,
   SphereGeometry,
   type Vector2,
@@ -137,6 +139,34 @@ describe("PlanetClouds", () => {
       expect(cloudShadowUniforms.uCloudShadowStrength.value).toBe(
         CLOUD_SHADOW_STRENGTH
       );
+    } finally {
+      await renderer.unmount();
+    }
+  });
+
+  it("keeps the menu cloud layer visible when the camera descends below it", async () => {
+    const camera = new PerspectiveCamera();
+    camera.position.set(0, 10, 0);
+    const renderer = await ReactThreeTestRenderer.create(
+      <WorldProvider world={testWorld}>
+        <PlanetClouds flyThrough />
+      </WorldProvider>,
+      { camera }
+    );
+
+    try {
+      const mesh = getCloudMesh(renderer);
+      const uniforms = getUniforms(mesh);
+      expect((mesh.material as ShaderMaterial).side).toBe(DoubleSide);
+
+      await renderer.advanceFrames(1, 1);
+      expect(uniforms["uInsideCloudShell"].value).toBe(false);
+      expect(uniforms["uViewFade"].value).toBe(1);
+
+      camera.position.y = 1;
+      await renderer.advanceFrames(1, 1);
+      expect(uniforms["uInsideCloudShell"].value).toBe(true);
+      expect(uniforms["uViewFade"].value).toBe(1);
     } finally {
       await renderer.unmount();
     }

@@ -140,7 +140,7 @@ export const MainMenuScene: FC = () => {
         {/* The cloud layer: rides the spin group like the rest of the planet,
             so the weather (and its shadow on the board) turns with the world
             (see PlanetClouds). */}
-        <PlanetClouds />
+        <PlanetClouds flyThrough />
 
         {pathWaypoints.map((_, index) => (
           <Path key={index} pathIndex={index} />

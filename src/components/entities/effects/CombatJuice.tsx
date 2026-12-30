@@ -4,6 +4,13 @@ import { Quaternion } from "three";
 import { useGameStore } from "../../../core/stores/useGameStore";
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import { gameEvents } from "../../../utils/eventEmitter";
+import type {
+  EnemyKilledData,
+  EnemyDodgedData,
+  TowerPlacedData,
+  TowerSoldData,
+  ProjectileHitData,
+} from "../../../core/ecs/traits/event";
 import { GameEvent } from "../../../core/types/enums/events";
 import {
   getPlanetRadius,
@@ -83,11 +90,7 @@ export const CombatJuice = memo(
     const dustColor = useMemo(() => getCssColorValue(DUST_COLOR_TOKEN), []);
 
     useEffect(() => {
-      const onEnemyKilled = (data: {
-        reward: number;
-        worldPosition: { x: number; y: number; z: number };
-        color: string;
-      }) => {
+      const onEnemyKilled = (data: EnemyKilledData) => {
         const position = flatCombatPointToWorldPosition(
           data.worldPosition.x,
           data.worldPosition.z,
@@ -112,10 +115,7 @@ export const CombatJuice = memo(
         ]);
       };
 
-      const onTowerSold = (data: {
-        sellPrice: number;
-        worldPosition: { x: number; y: number; z: number };
-      }) => {
+      const onTowerSold = (data: TowerSoldData) => {
         const position = flatCombatPointToWorldPosition(
           data.worldPosition.x,
           data.worldPosition.z,
@@ -139,9 +139,7 @@ export const CombatJuice = memo(
         ]);
       };
 
-      const onEnemyDodged = (data: {
-        worldPosition: { x: number; y: number; z: number };
-      }) => {
+      const onEnemyDodged = (data: EnemyDodgedData) => {
         const position = flatCombatPointToWorldPosition(
           data.worldPosition.x,
           data.worldPosition.z,
@@ -155,12 +153,7 @@ export const CombatJuice = memo(
         );
       };
 
-      const onProjectileHit = (data: {
-        projectileType: string;
-        aoeRadius?: number;
-        color?: string;
-        worldPosition: { x: number; y: number; z: number };
-      }) => {
+      const onProjectileHit = (data: ProjectileHitData) => {
         // Only the BRL rocket gets the ground-blast area of effect.
         if (data.projectileType !== "rocket" || !data.aoeRadius) return;
         const position = flatCombatPointToWorldPosition(
@@ -186,9 +179,7 @@ export const CombatJuice = memo(
         ]);
       };
 
-      const onTowerPlaced = (data: {
-        worldPosition: { x: number; y: number; z: number };
-      }) => {
+      const onTowerPlaced = (data: TowerPlacedData) => {
         // Delayed by the drop duration so the dust lands as the tower hits ground.
         const position = flatCombatPointToWorldPosition(
           data.worldPosition.x,
@@ -212,19 +203,15 @@ export const CombatJuice = memo(
         ]);
       };
 
-      gameEvents.on(GameEvent.ENEMY_KILLED, onEnemyKilled);
-      gameEvents.on(GameEvent.ENEMY_DODGED, onEnemyDodged);
-      gameEvents.on(GameEvent.PROJECTILE_HIT, onProjectileHit);
-      gameEvents.on(GameEvent.TOWER_PLACED, onTowerPlaced);
-      gameEvents.on(GameEvent.TOWER_SOLD, onTowerSold);
-      return () => {
-        gameEvents.off(GameEvent.ENEMY_KILLED, onEnemyKilled);
-        gameEvents.off(GameEvent.ENEMY_DODGED, onEnemyDodged);
-        gameEvents.off(GameEvent.PROJECTILE_HIT, onProjectileHit);
-        gameEvents.off(GameEvent.TOWER_PLACED, onTowerPlaced);
-        gameEvents.off(GameEvent.TOWER_SOLD, onTowerSold);
-      };
-    }, [planetRadius, t, showRewardText]);
+      const unsubscribe = [
+        gameEvents.on(GameEvent.ENEMY_KILLED, onEnemyKilled),
+        gameEvents.on(GameEvent.ENEMY_DODGED, onEnemyDodged),
+        gameEvents.on(GameEvent.PROJECTILE_HIT, onProjectileHit),
+        gameEvents.on(GameEvent.TOWER_PLACED, onTowerPlaced),
+        gameEvents.on(GameEvent.TOWER_SOLD, onTowerSold),
+      ];
+      return () => unsubscribe.forEach((off) => off());
+    }, [planetRadius, t, showRewardText, getNextId]);
 
     const onBurstComplete = (id: number) => {
       setBursts((prev) => prev.filter((burst) => burst.id !== id));

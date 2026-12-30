@@ -21,7 +21,7 @@ import { waveActions } from "../ecs/actions/waveActions";
 import { runApplyEffectSystem } from "../ecs/systems/applyEffectSystem";
 import { runCorrupterAuraSystem } from "../ecs/systems/corrupterAuraSystem";
 import { runDamageSystem } from "../ecs/systems/damageSystem";
-import { runEventSink } from "../ecs/systems/eventSinkSystem";
+import { discardRunEvents, runEventSink } from "../ecs/systems/eventSinkSystem";
 import { runEnemyDeathSystem } from "../ecs/systems/enemyDeathSystem";
 import { runEnemyMovementSystem } from "../ecs/systems/enemyMovementSystem";
 import { runEnemyRegenerationSystem } from "../ecs/systems/enemyRegenerationSystem";
@@ -42,24 +42,6 @@ import { runStatsSystem } from "../ecs/systems/statsSystem";
 import { runWaveSystem } from "../ecs/systems/waveSystem";
 import { isBase, requestBaseDefeat } from "../ecs/traits/base";
 import { getLevelIndex, markLevelBeaten } from "../levelProgression";
-import {
-  baseDamageReceipt,
-  enemyDodgedReceipt,
-  enemyDiscoveredReceipt,
-  waveClearedPulseReceipt,
-  enemyKilledReceipt,
-  enemyReachedEndReceipt,
-  gameOverReceipt,
-  gameWonReceipt,
-  projectileExplosionReceipt,
-  projectileHitReceipt,
-  towerFireReceipt,
-  towerPlacedReceipt,
-  towerSoldReceipt,
-  uiActionDeniedReceipt,
-  upgradeGateRequest,
-  waveStartedReceipt,
-} from "../ecs/traits/event";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { IsRun, RunStatus } from "../ecs/traits/gameRun";
 import { isDead } from "../ecs/traits/health";
@@ -101,32 +83,7 @@ export const createGameSession = ({
   const towerCombat = createTowerCombatSystem(world, ids.projectile.getNextId);
 
   const clearRunState = () => {
-    // Sweep pending receipts before fresh entities come up: a boundary
-    // crossed mid-frame would otherwise leave receipts the new run counts as
-    // its own.
-    for (const receipt of [
-      enemyDiscoveredReceipt,
-      waveClearedPulseReceipt,
-      enemyKilledReceipt,
-      enemyReachedEndReceipt,
-      enemyDodgedReceipt,
-      towerFireReceipt,
-      projectileHitReceipt,
-      projectileExplosionReceipt,
-      baseDamageReceipt,
-      waveStartedReceipt,
-      towerPlacedReceipt,
-      towerSoldReceipt,
-      gameWonReceipt,
-      gameOverReceipt,
-      upgradeGateRequest,
-      uiActionDeniedReceipt,
-    ]) {
-      for (const entity of world.query(receipt)) {
-        entity.destroy();
-      }
-    }
-
+    discardRunEvents(world);
     projectileActions(world).clearProjectiles();
     towerCombat.reset();
     // Clearing portals cascades to their spawns (`SpawnsFrom` autoDestroy).

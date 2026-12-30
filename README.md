@@ -45,6 +45,7 @@ For reproducible gameplay rolls, pass a 32-bit seed to `createGameSession(...).s
 - [Contributor and agent guide](AGENTS.md): architecture, invariants and verification
 - [Task recipes](docs/task-recipes.md): towers, enemies, levels, effects and upgrades
 - [Feature reference](docs/features.md): detailed behavior and sectors
+- [Model and texture refresh](docs/model-refresh.md) with the roster, triangle targets and instructions for each session
 - [Effects and assets](.agents/rules/effects-and-assets.md), [React Three Fiber rules](.agents/rules/react-three-fiber.md), and [LOD baking](docs/lod-baking.md)
 - [Difficulty design](docs/difficulty-design.md) and [Sector 2 boss design](docs/level-2-boss-design.md)
 

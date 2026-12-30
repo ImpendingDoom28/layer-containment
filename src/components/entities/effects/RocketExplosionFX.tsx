@@ -2,7 +2,6 @@ import { FC, memo, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   AdditiveBlending,
-  CanvasTexture,
   Color,
   DoubleSide,
   MeshBasicMaterial,
@@ -14,6 +13,7 @@ import {
   type Mesh,
 } from "three";
 
+import { getGlowTexture } from "./primitives/glowTextures";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
 
@@ -29,25 +29,6 @@ const RING_OPACITY = 0.1;
 
 // Shared radial-gradient glow. Lazily created so DOM-less (node) tests never
 // touch `document`.
-let glowTexture: CanvasTexture | null = null;
-const getGlowTexture = (): CanvasTexture | null => {
-  if (glowTexture) return glowTexture;
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, "rgba(255,255,255,1)");
-  gradient.addColorStop(0.3, "rgba(255,255,255,0.7)");
-  gradient.addColorStop(0.7, "rgba(255,255,255,0.22)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 64, 64);
-  glowTexture = new CanvasTexture(canvas);
-  return glowTexture;
-};
 
 type RocketExplosionFXProps = {
   position: [number, number, number];

@@ -1,15 +1,7 @@
-import {
-  FC,
-  memo,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { FC, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   AdditiveBlending,
-  CanvasTexture,
   Color,
   DoubleSide,
   IcosahedronGeometry,
@@ -24,6 +16,7 @@ import {
   type Quaternion,
 } from "three";
 
+import { getGlowTexture } from "./primitives/glowTextures";
 import {
   COMET_FLIGHT_DURATION_S,
   COMET_IMPACT_DURATION_S,
@@ -73,25 +66,6 @@ const IMPACT_COLOR = new Color("#ffd9a0");
 
 // Shared radial-gradient glow. Lazily created so importing in a DOM-less
 // (node) test environment never touches `document`.
-let glowTexture: CanvasTexture | null = null;
-const getGlowTexture = (): CanvasTexture | null => {
-  if (glowTexture) return glowTexture;
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, "rgba(255,255,255,1)");
-  gradient.addColorStop(0.3, "rgba(255,255,255,0.7)");
-  gradient.addColorStop(0.7, "rgba(255,255,255,0.22)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 64, 64);
-  glowTexture = new CanvasTexture(canvas);
-  return glowTexture;
-};
 
 // Shared thin-band ring geometry for the impact ripple.
 const sharedRingGeometry = new RingGeometry(0.92, 1, 32);
@@ -110,7 +84,9 @@ const makeRockGeometry = (): IcosahedronGeometry => {
       0.4 *
         Math.abs(
           Math.sin(
-            position.getX(i) * 7.1 + position.getY(i) * 5.3 + position.getZ(i) * 9.7
+            position.getX(i) * 7.1 +
+              position.getY(i) * 5.3 +
+              position.getZ(i) * 9.7
           )
         );
     position.setXYZ(
@@ -346,10 +322,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
         getSimulationTime(state.clock.elapsedTime) - startTimeRef.current;
       if (elapsed < 0) return;
 
-      const flightProgress = Math.min(
-        elapsed / COMET_FLIGHT_DURATION_S,
-        1
-      );
+      const flightProgress = Math.min(elapsed / COMET_FLIGHT_DURATION_S, 1);
       const impactElapsed = elapsed - COMET_FLIGHT_DURATION_S;
       const impactProgress =
         impactElapsed < 0
@@ -402,11 +375,7 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
               incoming.z * distance
             );
             // Steady tumble so facets catch the light.
-            body.rotation.set(
-              elapsed * 0.5,
-              elapsed * 0.8,
-              elapsed * 0.3
-            );
+            body.rotation.set(elapsed * 0.5, elapsed * 0.8, elapsed * 0.3);
             body.scale.setScalar(COMET_BODY_RADIUS);
           }
           const flicker = 0.85 + 0.15 * Math.sin(elapsed * 22);
@@ -479,15 +448,18 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
         const fbEase = 1 - (1 - fb) ** 2;
         if (fireballRef.current) {
           fireballRef.current.visible = true;
-          fireballRef.current.scale.setScalar(0.5 + RIPPLE_RADIUS * 1.4 * fbEase);
+          fireballRef.current.scale.setScalar(
+            0.5 + RIPPLE_RADIUS * 1.4 * fbEase
+          );
           fireballMaterial.opacity = (1 - fb) * 0.95;
         }
 
         const ease = 1 - (1 - impactProgress) ** 3;
         if (rippleRef.current) {
-          rippleRef.current.scale.setScalar(Math.max(RIPPLE_RADIUS * ease, 1e-4));
-          rippleMaterial.opacity =
-            (1 - impactProgress) ** 1.5 * RIPPLE_OPACITY;
+          rippleRef.current.scale.setScalar(
+            Math.max(RIPPLE_RADIUS * ease, 1e-4)
+          );
+          rippleMaterial.opacity = (1 - impactProgress) ** 1.5 * RIPPLE_OPACITY;
         }
 
         if (!reducedMotion) {
@@ -552,7 +524,12 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
         ))}
 
         {/* Impact fireball */}
-        <sprite ref={fireballRef} material={fireballMaterial} visible={false} raycast={() => null} />
+        <sprite
+          ref={fireballRef}
+          material={fireballMaterial}
+          visible={false}
+          raycast={() => null}
+        />
 
         {/* Impact ripple */}
         <mesh

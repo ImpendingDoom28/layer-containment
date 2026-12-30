@@ -28,6 +28,7 @@ import {
   type Mesh,
   type Points,
 } from "three";
+import { getRegenGlowTexture } from "./primitives/glowTextures";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // Inlined as a data URL so the veil works offline (hashed assets miss the SW precache).
 import ghostVeilSilhouetteUrl from "./assets/ghost-veil-silhouette.png?inline";
@@ -190,10 +191,7 @@ const getGhostVeilMist = (): CanvasTexture | null => {
       const rawMist =
         bandNoise(u * 4, v * 12) * 0.7 + detailNoise(u * 12, v * 12) * 0.3;
       // Even across the tile (the shape masks it): just needs to vary as drifting vapor.
-      const field = Math.max(
-        0,
-        Math.min(1, rawMist * 1.15 - 0.08)
-      );
+      const field = Math.max(0, Math.min(1, rawMist * 1.15 - 0.08));
       // Ghost hue in rgb, mist amount in alpha; the shader multiplies
       // shape x (base + mist) x opacity, staying linear in alpha — no hot spots.
       const index = (py * size + px) * 4;
@@ -320,25 +318,6 @@ const getEmissiveMaterial = (
 
 // One soft radial-gradient sprite shared by every regen glow point. Lazily
 // created so DOM-less (node) tests never touch `document`.
-let regenGlowTexture: CanvasTexture | null = null;
-const getRegenGlowTexture = (): CanvasTexture | null => {
-  if (regenGlowTexture) return regenGlowTexture;
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, "rgba(255,255,255,1)");
-  gradient.addColorStop(0.35, "rgba(255,255,255,0.65)");
-  gradient.addColorStop(0.7, "rgba(255,255,255,0.2)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 64, 64);
-  regenGlowTexture = new CanvasTexture(canvas);
-  return regenGlowTexture;
-};
 
 // Billboarding point sprites instead of faceted spheres (the old low-poly
 // SphereGeometry read as chunky dots): additively blended so overlapping
@@ -402,10 +381,7 @@ const createRegenPointGeometry = (): BufferGeometry => {
   const positions = new Float32Array(REGEN_POINT_MAX * 3);
   const progress = new Float32Array(REGEN_POINT_MAX);
   const geometry = new BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new Float32BufferAttribute(positions, 3)
-  );
+  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
   geometry.setAttribute("aProgress", new BufferAttribute(progress, 1));
   // Static conservative bounds for the largest stream; the points are
   // `frustumCulled={false}`, so these only feed the enemy group's own
@@ -730,11 +706,11 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
             (index - (tier - 1) / 2) * enemySize * 0.6,
           ] as [number, number, number],
           rotation: [Math.PI / 2, 0, 0] as [number, number, number],
-          scale: [
-            2.6 * enemySize,
-            0.55 * enemySize,
-            1,
-          ] as [number, number, number],
+          scale: [2.6 * enemySize, 0.55 * enemySize, 1] as [
+            number,
+            number,
+            number,
+          ],
         }))
       );
     }, [layout.hasSwift, layout.swiftTier, enemySize]);
@@ -828,9 +804,8 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
         // The crest travels around the ring on the simulation clock.
         if (regenWaveRef.current) {
           regenWaveRef.current.scale.setScalar(enemySize * ringScale * pulse);
-          const wavePositions = regenWaveGeometry?.getAttribute(
-            "position"
-          ) as BufferAttribute | undefined;
+          const wavePositions = regenWaveGeometry?.getAttribute("position") as
+            BufferAttribute | undefined;
           if (wavePositions) {
             for (let i = 0; i < REGEN_WAVE_SEGMENTS; i += 1) {
               wavePositions.setY(
@@ -860,10 +835,8 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
             const progress = (time * 0.8 + i / particleCount) % 1;
             // Each point spirals as it climbs, so the stream reads as
             // emanating from the ring.
-            const angle =
-              i * ((Math.PI * 2) / particleCount) + time * 0.25;
-            const radius =
-              enemySize * ringScale * (0.98 + progress * 0.12);
+            const angle = i * ((Math.PI * 2) / particleCount) + time * 0.25;
+            const radius = enemySize * ringScale * (0.98 + progress * 0.12);
             posArray[i * 3] = Math.cos(angle) * radius;
             posArray[i * 3 + 1] = enemySize * (0.05 + progress * 1.4);
             posArray[i * 3 + 2] = Math.sin(angle) * radius;
@@ -893,7 +866,9 @@ export const UpgradeEffect: FC<UpgradeEffectProps> = memo(
                 material={getEmissiveMaterial(layout.shieldColor, 0.95, 0.9)}
               />
             )}
-            {strapGeometry && <mesh geometry={strapGeometry} material={getStrapMaterial()} />}
+            {strapGeometry && (
+              <mesh geometry={strapGeometry} material={getStrapMaterial()} />
+            )}
           </group>
         )}
 

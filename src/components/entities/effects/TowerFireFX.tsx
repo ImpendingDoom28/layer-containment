@@ -2,7 +2,6 @@ import { FC, useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   AdditiveBlending,
-  CanvasTexture,
   Color,
   Sprite,
   SpriteMaterial,
@@ -11,6 +10,7 @@ import {
   type Object3D,
 } from "three";
 
+import { getFlashTexture } from "./primitives/glowTextures";
 import type { Tower as TowerInstance } from "../../../core/types/game";
 import { gameEvents } from "../../../utils/eventEmitter";
 import { GameEvent } from "../../../core/types/enums/events";
@@ -43,25 +43,6 @@ const RECOIL_MIN_SCALE = 0.95;
 
 // Shared radial-gradient texture. Lazily created so importing in a DOM-less
 // (node) test environment never touches `document`.
-let flashTexture: CanvasTexture | null = null;
-const getFlashTexture = (): CanvasTexture | null => {
-  if (flashTexture) return flashTexture;
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, "rgba(255,255,255,1)");
-  gradient.addColorStop(0.25, "rgba(255,255,255,0.9)");
-  gradient.addColorStop(0.6, "rgba(255,255,255,0.35)");
-  gradient.addColorStop(1, "rgba(255,255,255,0)");
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 64, 64);
-  flashTexture = new CanvasTexture(canvas);
-  return flashTexture;
-};
 
 type TowerFireFXProps = {
   tower: TowerInstance;
@@ -283,11 +264,11 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
           position: barrel.position.clone(),
           scale: barrel.scale.x,
         };
-          barrelRestRef.current = rest;
-          if (muzzle) {
-            // Recoil pulls the tip back toward its own pivot (base): the
-            // tip → base direction is `rest.position − muzzle`.
-            const toTip = new Vector3(
+        barrelRestRef.current = rest;
+        if (muzzle) {
+          // Recoil pulls the tip back toward its own pivot (base): the
+          // tip → base direction is `rest.position − muzzle`.
+          const toTip = new Vector3(
             muzzle.x - rest.position.x,
             muzzle.y - rest.position.y,
             muzzle.z - rest.position.z

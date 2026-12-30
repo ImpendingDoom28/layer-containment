@@ -5,13 +5,13 @@ These are navigation checklists for this branch, not a substitute for reading th
 ## Add a tower
 
 1. Add its definition under `towerTypes` in `public/configs/game.json`, following a similar tower. Check ID unions and Zod enums in `src/game/types/game.ts`, `src/game/configs/gameConfig.ts` and `src/game/configs/levelConfig.ts`; update each affected consumer rather than assuming the config alone registers a new type.
-2. Trace placement and combat through `src/game/ecs/actions/towerActions.ts` and `src/game/session/towerCombatSystem.ts`. For novel behavior, update the relevant simulation path and tests. Check shop, almanac, translations (`src/app/i18n/locales/`) and targeting UI for type-specific assumptions.
+2. Trace placement and combat through `src/game/ecs/actions/towerActions.ts` and `src/game/ecs/systems/towerCombatSystem.ts`. For novel behavior, update the relevant simulation path and tests. Check shop, almanac, translations (`src/app/i18n/locales/`) and targeting UI for type-specific assumptions.
 3. Wire model, pivots and muzzle settings using existing examples; inspect `src/render/entities/TowerModel.tsx` and `src/render/assets/models.ts`. Add new assets to the showcase and roster test; use [LOD baking](lod-baking.md) when applicable. Test config, behavior and visible placement/fire in the live game.
 
 ## Add an enemy
 
 1. Add an `enemyTypes` entry in `public/configs/game.json`; update ID types and enums in `src/game/types/game.ts`, `src/game/configs/gameConfig.ts` and `src/game/configs/levelConfig.ts`. Add it to appropriate level waves.
-2. Trace spawn and traits through `src/game/ecs/spawnLevelEnemy.ts` and `src/game/ecs/actions/enemyActions.ts`; add systems and tests for new mechanics. Check almanac, editor choices and translations.
+2. Trace spawn and traits through `spawnLevelEnemy` in `src/game/ecs/actions/enemyActions.ts`; add systems and tests for new mechanics. Check almanac, editor choices and translations.
 3. Wire the model in `src/render/assets/models.ts` and `src/render/entities/EnemyModel.tsx`; use `src/game/constants/enemyLocomotion.ts` for locomotion where applicable. Add assets to the showcase and roster test, and inspect in-game. See [LOD baking](lod-baking.md) for baked variants.
 
 ## Add a level

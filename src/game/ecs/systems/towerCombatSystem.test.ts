@@ -4,19 +4,19 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   flatCombatPointToWorldPosition,
   getPlanetRadius,
-} from "../level/planetSurfaceMapping";
-import { enemyActions } from "../ecs/actions/enemyActions";
-import { levelActions } from "../ecs/actions/levelActions";
-import { projectileActions } from "../ecs/actions/projectileActions";
-import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
-import { runActions } from "../ecs/actions/runActions";
-import { towerActions } from "../ecs/actions/towerActions";
-import { towerFireReceipt } from "../ecs/traits/event";
+} from "../../level/planetSurfaceMapping";
+import { enemyActions } from "../actions/enemyActions";
+import { levelActions } from "../actions/levelActions";
+import { projectileActions } from "../actions/projectileActions";
+import { publishGameConfigToWorld } from "../publishGameConfig";
+import { runActions } from "../actions/runActions";
+import { towerActions } from "../actions/towerActions";
+import { towerFireReceipt } from "../traits/event";
 import {
   IsProjectile,
   ProjectileState,
   type ProjectileStateData,
-} from "../ecs/traits/projectile";
+} from "../traits/projectile";
 import {
   Deployment,
   FireRate,
@@ -24,19 +24,19 @@ import {
   IsTower,
   TowerGrid,
   TowerTargeting as TowerTargetingTrait,
-} from "../ecs/traits/tower";
-import { testWorld } from "../ecs/world";
+} from "../traits/tower";
+import { testWorld } from "../world";
 
 const findTowerEntityById = (world: World, towerId: number) =>
   world.query(IsTower).find((e) => e.get(TowerGrid)?.id === towerId);
-import { useGameStore } from "../../app/stores/useGameStore";
-import type { Building, Enemy, Tower, TowerConfig } from "../types/game";
+import { useGameStore } from "../../../app/stores/useGameStore";
+import type { Building, Enemy, Tower, TowerConfig } from "../../types/game";
 import {
   TOWER_TURN_LAMBDA,
   createTowerCombatSystem,
   type TowerCombatSystem,
 } from "./towerCombatSystem";
-import { createIdCounter } from "../../shared/idCounter";
+import { createIdCounter } from "../../../shared/idCounter";
 
 const basicConfig: TowerConfig = {
   id: "basic",

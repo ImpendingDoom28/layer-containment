@@ -51,7 +51,7 @@ import { seedGameplayRandom } from "../ecs/gameplayRandom";
 import { getLevel } from "../ecs/selectors/level";
 import { projectileActions } from "../ecs/actions/projectileActions";
 import { runSimulationPipeline } from "./simulationPipeline";
-import { createTowerCombatSystem } from "./towerCombatSystem";
+import { createTowerCombatSystem } from "../ecs/systems/towerCombatSystem";
 import type {
   GameSessionController,
   GameSessionDependencies,

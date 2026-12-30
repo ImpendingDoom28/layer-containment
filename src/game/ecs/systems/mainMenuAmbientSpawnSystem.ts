@@ -6,7 +6,6 @@ import type { EnemyType } from "../../types/game";
 import { enemyActions } from "../actions/enemyActions";
 import { getLevel } from "../selectors/level";
 import { getGameplayEntityIds } from "../gameplayEntityIds";
-import { spawnLevelEnemy } from "../spawnLevelEnemy";
 import { AmbientSpawnState, IsAmbientSpawner } from "../traits/ambient";
 
 const selectWeightedEnemyType = (
@@ -71,8 +70,7 @@ export const runMainMenuAmbientSpawnSystem = (
   // A level with no weights falls back to a single type.
   const level = getLevel(world);
   const enemyType = selectWeightedEnemyType(level?.enemyWeights ?? null);
-  const enemy = spawnLevelEnemy(
-    world,
+  const enemy = enemyActions(world).spawnLevelEnemy(
     getGameplayEntityIds(world).enemy.getNextId,
     enemyType,
     [],

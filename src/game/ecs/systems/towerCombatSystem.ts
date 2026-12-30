@@ -1,12 +1,12 @@
 import { cacheQuery, type Entity, Not, type World } from "koota";
 import { Vector3 } from "three";
 
-import { DEPLOY_DURATION } from "../constants/towerDeployment";
-import { muzzlePosition } from "./muzzlePosition";
-import { computeChainAdditionalHits } from "../mechanics/chainLightning";
-import { projectileActions } from "../ecs/actions/projectileActions";
-import { getLivingEnemyList } from "../ecs/selectors/enemySnapshots";
-import { EnemyState, IsEnemy } from "../ecs/traits/enemy";
+import { DEPLOY_DURATION } from "../../constants/towerDeployment";
+import { muzzlePosition } from "../../mechanics/muzzlePosition";
+import { computeChainAdditionalHits } from "../../mechanics/chainLightning";
+import { projectileActions } from "../actions/projectileActions";
+import { getLivingEnemyList } from "../selectors/enemySnapshots";
+import { EnemyState, IsEnemy } from "../traits/enemy";
 import {
   AoE,
   ChainLightning,
@@ -27,28 +27,28 @@ import {
   TowerGrid,
   TowerTargeting as TowerTargetingTrait,
   toTowerSnapshot,
-} from "../ecs/traits/tower";
-import { Position } from "../ecs/traits/position";
-import { IsRun, RunStatus } from "../ecs/traits/gameRun";
+} from "../traits/tower";
+import { Position } from "../traits/position";
+import { IsRun, RunStatus } from "../traits/gameRun";
 import {
   GameConfigScalars,
   GameConfigTowerTypes,
-} from "../ecs/traits/gameConfig";
-import type { Enemy, TowerConfig, TowerType } from "../types/game";
-import { towerFireReceipt } from "../ecs/traits/event";
+} from "../traits/gameConfig";
+import type { Enemy, TowerConfig, TowerType } from "../../types/game";
+import { towerFireReceipt } from "../traits/event";
 import {
   findEnemiesInLine,
   getRayObstacleClipDistance,
   segmentCrossesObstacles,
   type LineOfSightObstacle,
-} from "../mechanics/mathUtils";
-import { getPositionAlongMultiplePaths } from "../level/pathUtils";
-import { flatCombatPointToWorldPosition } from "../level/planetSurfaceMapping";
-import { isTargetStale, pickTowerTarget } from "../mechanics/towerTargeting";
-import { towerActions } from "../ecs/actions/towerActions";
-import { IsLevel } from "../ecs/traits/level";
-import { getLevel } from "../ecs/selectors/level";
-import type { SimulationFrame } from "./types";
+} from "../../mechanics/mathUtils";
+import { getPositionAlongMultiplePaths } from "../../level/pathUtils";
+import { flatCombatPointToWorldPosition } from "../../level/planetSurfaceMapping";
+import { isTargetStale, pickTowerTarget } from "../../mechanics/towerTargeting";
+import { towerActions } from "../actions/towerActions";
+import { IsLevel } from "../traits/level";
+import { getLevel } from "../selectors/level";
+import type { SimulationFrame } from "../../session/types";
 
 // The `Targeting` relation must point at the enemy *entity*.
 const findEnemyEntityById = (

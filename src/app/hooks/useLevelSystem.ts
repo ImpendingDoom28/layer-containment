@@ -20,7 +20,7 @@ import {
 } from "../../game/ecs/gameplayEntityIds";
 import { towerActions } from "../../game/ecs/actions/towerActions";
 import { getEffectiveBalance } from "../../game/ecs/actions/moneyActions";
-import { spawnLevelEnemy } from "../../game/ecs/spawnLevelEnemy";
+import { enemyActions } from "../../game/ecs/actions/enemyActions";
 import {
   selectedTowerTypeToPlaceSelector,
   setSelectedTowerTypeToPlaceSelector,
@@ -58,7 +58,7 @@ export const useLevelSystem = () => {
     selectTower,
   } = useActions(towerActions);
 
-  // `addEnemy` spawns through a plain helper that takes the world directly.
+  const { spawnLevelEnemy } = useActions(enemyActions);
   const world = useWorld();
 
   const placeTower = useCallback(
@@ -119,13 +119,12 @@ export const useLevelSystem = () => {
       forcedPathIndex?: number
     ): Enemy | null =>
       spawnLevelEnemy(
-        world,
         getGameplayEntityIds(world).enemy.getNextId,
         enemyType,
         applyUpgrades,
         forcedPathIndex
       ),
-    [world]
+    [spawnLevelEnemy, world]
   );
 
   const resetState = useCallback(() => {

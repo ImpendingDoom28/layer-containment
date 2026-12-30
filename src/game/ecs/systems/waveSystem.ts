@@ -11,7 +11,6 @@ import { WaveCounter } from "../traits/runProgress";
 import type { SimulationFrame } from "../../session/types";
 import { enemyActions } from "../actions/enemyActions";
 import { buildNextWaveQueue } from "../actions/waveActions";
-import { spawnLevelEnemy } from "../spawnLevelEnemy";
 import {
   IsRun,
   PendingUpgrade,
@@ -212,8 +211,7 @@ export const runWaveSystem = (
     timeSinceWaveStart >= bestEntity.get(SpawnQueue)!.delaySeconds
   ) {
     const data = bestEntity.get(PendingSpawn)!;
-    spawnLevelEnemy(
-      world,
+    enemyActions(world).spawnLevelEnemy(
       getNextEnemyId,
       data.type,
       data.upgrades,

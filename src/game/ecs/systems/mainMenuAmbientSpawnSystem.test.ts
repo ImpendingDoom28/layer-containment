@@ -15,7 +15,6 @@ import type {
 } from "../../types/game";
 import { AmbientSpawnState, IsAmbientSpawner } from "../traits/ambient";
 import { CometReveal, IsLevel, LevelRun } from "../traits/level";
-import { spawnLevelEnemy } from "../spawnLevelEnemy";
 import { runMainMenuAmbientSpawnSystem } from "./mainMenuAmbientSpawnSystem";
 
 const basicConfig: EnemyConfig = {
@@ -115,8 +114,7 @@ describe("runMainMenuAmbientSpawnSystem", () => {
   it("holds the living count at the maximum", () => {
     const max = 50;
     for (let i = 0; i < max; i++) {
-      spawnLevelEnemy(
-        testWorld,
+      enemyActions(testWorld).spawnLevelEnemy(
         getGameplayEntityIds(testWorld).enemy.getNextId,
         "basic"
       );

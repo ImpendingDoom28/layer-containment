@@ -3,14 +3,32 @@ import { createActions, type Entity, type World } from "koota";
 import { getGameplayRandom } from "../gameplayRandom";
 import { runMoneyActions } from "./moneyActions";
 import { getLevel } from "../selectors/level";
-import type { Enemy, TowerType } from "../../types/game";
+import type {
+  Enemy,
+  EnemyConfig,
+  EnemyType,
+  EnemyUpgradeId,
+  TowerType,
+} from "../../types/game";
+import { getUpgradeStacks } from "../../mechanics/upgradeStacks";
+import {
+  getStackTierForEnemy,
+  getTieredUpgradeEffect,
+  getTotalRewardMultiplierFromStack,
+  getUniqueUpgradeIdsInStackOrder,
+} from "../../mechanics/enemyUpgradeTierEffects";
+import {
+  GameConfigEnemyTypes,
+  GameConfigEnemyUpgrades,
+} from "../traits/gameConfig";
+import { PathSwap } from "../traits/pathSwap";
 import {
   enemyDiscoveredReceipt,
   enemyDodgedReceipt,
   enemyKilledReceipt,
   enemyReachedEndReceipt,
 } from "../traits/event";
-import { getPathDirection } from "../../level/pathUtils";
+import { getPathDirection, getPositionAlongMultiplePaths } from "../../level/pathUtils";
 import {
   IsStats,
   damageDealtRequest,
@@ -20,6 +38,7 @@ import {
   EnemyMotion,
   EnemyState,
   IsEnemy,
+  IsBoss,
   requestEnemyDeath,
   toEnemySnapshot,
   type EnemyMotionData,
@@ -43,6 +62,31 @@ import { slowRequest } from "../traits/slow";
 import { EnemyPhase } from "../traits/phase";
 import { EnemyRegeneration } from "../traits/regeneration";
 import { SpeedRamp } from "../traits/speedRamp";
+
+/** Base-stat overrides for a spawn; the upgrade stack is still applied on top. */
+type SpawnLevelEnemyOverrides = Partial<
+  Pick<
+    EnemyConfig,
+    | "health"
+    | "speed"
+    | "size"
+    | "healthLoss"
+    | "reward"
+    | "name"
+    | "color"
+    | "phase"
+    | "speedRamp"
+    | "model"
+    | "hitFlash"
+  >
+> & {
+  /** Tags the spawned entity with `IsBoss`. */
+  isBoss?: boolean;
+  /** Grants the `PathSwap` ability; absent = no path-swap. */
+  pathSwap?: {
+    swaps: { atProgress: number; targetPathIndex: number }[];
+  };
+};
 
 /**
  * Fields mutable on a *live* enemy through `updateEnemy`. The renderer
@@ -149,6 +193,178 @@ const handleEnemyDeath = (world: World, enemy: Enemy): void => {
 
 export const enemyActions = createActions((world) => {
   const enemyEntitiesById = new Map<number, Entity>();
+  const spawnEnemy = (enemyData: Enemy): Entity => {
+    const existingEntity = enemyEntitiesById.get(enemyData.id);
+    if (existingEntity) {
+      // Re-spawn: any slow on the old entity does not carry over.
+      existingEntity.destroy();
+    }
+
+    const entity = world.spawn(
+      IsEnemy,
+      EnemyState,
+      EnemyMotion,
+      Position,
+      FacingDirection
+    );
+    entity.set(EnemyState, enemyToState(enemyData));
+    entity.set(EnemyMotion, enemyToMotion(enemyData));
+    entity.set(Position, enemyToPosition(enemyData));
+    entity.set(FacingDirection, enemyToFacing(world, enemyData));
+    entity.add(EnemyLocomotion(enemyToLocomotion(enemyData)));
+    // Only enemies whose config defines a `phase` carry the cycle; the trait
+    // is the "has the behavior" marker.
+    if (enemyData.phase) {
+      entity.add(EnemyPhase);
+    }
+    // Same for regeneration: the trait is added when either heal source is
+    // present — the percent rate or the flat HP/s rate.
+    const hasFlatRate =
+      enemyData.regenFlat !== undefined && enemyData.regenFlat > 0;
+    if (hasFlatRate) {
+      entity.add(EnemyRegeneration);
+    }
+    // Same for the speed ramp.
+    if (enemyData.speedRamp) {
+      entity.add(
+        SpeedRamp({
+          config: enemyData.speedRamp,
+          steps: 0,
+        })
+      );
+    }
+
+    enemyEntitiesById.set(enemyData.id, entity);
+
+    // The run's live status is the source of truth for the almanac discovery
+    // gate; the spawn raises a receipt instead of writing the store (the
+    // almanac is a persisted view-layer record).
+    if ((world.queryFirst(IsRun)?.get(RunStatus) ?? "menu") === "playing") {
+      world.spawn(enemyDiscoveredReceipt({ enemyType: enemyData.type }));
+    }
+
+    return entity;
+  };
+
+  const spawnLevelEnemy = (
+    getNextEnemyId: () => number,
+    enemyType: EnemyType,
+    applyUpgrades: EnemyUpgradeId[] = [],
+    forcedPathIndex?: number,
+    overrides?: SpawnLevelEnemyOverrides,
+    random = getGameplayRandom(world)
+  ): Enemy | null => {
+    // The level's paths and enemy config come from the world.
+    const enemyTypes = world.get(GameConfigEnemyTypes) ?? null;
+    const enemyUpgrades = world.get(GameConfigEnemyUpgrades) ?? null;
+    const level = getLevel(world);
+    if (!level) return null;
+    const pathWaypoints = level.pathWaypoints;
+    const enemyConfig = enemyTypes?.[enemyType];
+    if (!enemyConfig || pathWaypoints.length === 0) return null;
+
+    const pathIndex =
+      forcedPathIndex !== undefined &&
+      forcedPathIndex >= 0 &&
+      forcedPathIndex < pathWaypoints.length
+        ? forcedPathIndex
+        : Math.floor(random() * pathWaypoints.length);
+    const startPosition = getPositionAlongMultiplePaths(
+      pathWaypoints,
+      pathIndex,
+      0
+    );
+
+    // Base stats: the enemy type's, overridden by `overrides`.
+    const baseHealth = overrides?.health ?? enemyConfig.health;
+    const baseSpeed = overrides?.speed ?? enemyConfig.speed;
+    const baseReward = overrides?.reward ?? enemyConfig.reward;
+    const baseSize = overrides?.size ?? enemyConfig.size;
+    const baseHealthLoss = overrides?.healthLoss ?? enemyConfig.healthLoss;
+
+    let health = baseHealth;
+    let speed = baseSpeed;
+    let regenFlat: number | undefined;
+    let slowResistance: number | undefined;
+    let dodgeChance: number | undefined;
+
+    const reward = Math.round(
+      baseReward * getTotalRewardMultiplierFromStack(applyUpgrades, enemyUpgrades)
+    );
+
+    const uniqueUpgradeIds = getUniqueUpgradeIdsInStackOrder(applyUpgrades);
+    for (const upgradeId of uniqueUpgradeIds) {
+      const upgrade = enemyUpgrades?.[upgradeId];
+      if (!upgrade) continue;
+
+      const stackTier = getStackTierForEnemy(upgradeId, applyUpgrades);
+      const effect = getTieredUpgradeEffect(upgrade, stackTier);
+
+      if (effect.healthMultiplier) {
+        health = Math.round(health * effect.healthMultiplier);
+      }
+      if (effect.speedMultiplier) {
+        speed *= effect.speedMultiplier;
+      }
+      if (effect.regenFlat !== undefined) {
+        regenFlat = effect.regenFlat;
+      }
+      if (effect.slowResistance !== undefined) {
+        slowResistance = Math.max(slowResistance ?? 0, effect.slowResistance);
+      }
+      if (effect.dodgeChance !== undefined) {
+        dodgeChance = Math.max(dodgeChance ?? 0, effect.dodgeChance);
+      }
+    }
+
+    const enemy: Enemy = {
+      ...enemyConfig,
+      id: getNextEnemyId(),
+      type: enemyType,
+      name: overrides?.name ?? enemyConfig.name,
+      color: overrides?.color ?? enemyConfig.color,
+      health,
+      maxHealth: health,
+      speed,
+      reward,
+      size: baseSize,
+      healthLoss: baseHealthLoss,
+      pathProgress: 0,
+      pathIndex,
+      x: startPosition.x,
+      z: startPosition.z,
+      upgrades: uniqueUpgradeIds,
+      upgradeStacks: getUpgradeStacks(applyUpgrades),
+      regenFlat,
+      slowResistance,
+      dodgeChance,
+      // A boss can carry its own phase cycle even when the base type does not.
+      phase: overrides?.phase ?? enemyConfig.phase,
+      // Same for the speed ramp.
+      speedRamp: overrides?.speedRamp ?? enemyConfig.speedRamp,
+      // Same for the body model.
+      model: overrides?.model ?? enemyConfig.model,
+      // Same for the hit-flash tuning.
+      hitFlash: overrides?.hitFlash ?? enemyConfig.hitFlash,
+    };
+
+    const entity = spawnEnemy(enemy);
+    if (overrides?.isBoss) {
+      entity.add(IsBoss);
+    }
+    if (overrides?.pathSwap) {
+      entity.add(
+        PathSwap({
+          swaps: overrides.pathSwap.swaps,
+          nextSwap: 0,
+          telegraphReadyAt: 0,
+          lastCrossAt: 0,
+        })
+      );
+    }
+    return enemy;
+  };
+
   return {
     /** Alive-enemy count without building snapshot objects (the wave system
      * checks "is the field clear" up to three times per frame). */
@@ -184,58 +400,8 @@ export const enemyActions = createActions((world) => {
       return count;
     },
 
-    spawnEnemy: (enemyData: Enemy): Entity => {
-      const existingEntity = enemyEntitiesById.get(enemyData.id);
-      if (existingEntity) {
-        // Re-spawn: any slow on the old entity does not carry over.
-        existingEntity.destroy();
-      }
-
-      const entity = world.spawn(
-        IsEnemy,
-        EnemyState,
-        EnemyMotion,
-        Position,
-        FacingDirection
-      );
-      entity.set(EnemyState, enemyToState(enemyData));
-      entity.set(EnemyMotion, enemyToMotion(enemyData));
-      entity.set(Position, enemyToPosition(enemyData));
-      entity.set(FacingDirection, enemyToFacing(world, enemyData));
-      entity.add(EnemyLocomotion(enemyToLocomotion(enemyData)));
-      // Only enemies whose config defines a `phase` carry the cycle; the trait
-      // is the "has the behavior" marker.
-      if (enemyData.phase) {
-        entity.add(EnemyPhase);
-      }
-      // Same for regeneration: the trait is added when either heal source is
-      // present — the percent rate or the flat HP/s rate.
-      const hasFlatRate =
-        enemyData.regenFlat !== undefined && enemyData.regenFlat > 0;
-      if (hasFlatRate) {
-        entity.add(EnemyRegeneration);
-      }
-      // Same for the speed ramp.
-      if (enemyData.speedRamp) {
-        entity.add(
-          SpeedRamp({
-            config: enemyData.speedRamp,
-            steps: 0,
-          })
-        );
-      }
-
-      enemyEntitiesById.set(enemyData.id, entity);
-
-      // The run's live status is the source of truth for the almanac discovery
-      // gate; the spawn raises a receipt instead of writing the store (the
-      // almanac is a persisted view-layer record).
-      if ((world.queryFirst(IsRun)?.get(RunStatus) ?? "menu") === "playing") {
-        world.spawn(enemyDiscoveredReceipt({ enemyType: enemyData.type }));
-      }
-
-      return entity;
-    },
+    spawnEnemy,
+    spawnLevelEnemy,
 
     updateEnemy: (enemyId: number, updates: EnemyRuntimeUpdates): boolean => {
       const entity = enemyEntitiesById.get(enemyId);

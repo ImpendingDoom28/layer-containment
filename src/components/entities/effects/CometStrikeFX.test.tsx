@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
@@ -107,7 +108,8 @@ const positionMagnitude = (o: SceneObject): number =>
 
 beforeEach(() => {
   reduced.value = false;
-  useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+  setTestStatus("playing");
+  useGameStore.setState({ isPageVisible: true });
   useSettingsStore.setState({ pauseWhenTabHidden: false });
 });
 

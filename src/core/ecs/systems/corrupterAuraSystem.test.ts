@@ -80,7 +80,6 @@ beforeEach(() => {
   for (const entity of testWorld.query(IsTower)) entity.destroy();
   spawnLevel();
   useGameStore.setState({
-    gameStatus: "menu",
     towerTypes: { basic: basicConfig } as Record<Tower["type"], TowerConfig>,
   });
 });

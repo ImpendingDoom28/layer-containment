@@ -1,7 +1,7 @@
+import { useRunStatus } from "@/core/hooks/useRunStatus";
 import { FC, useEffect, useRef } from "react";
 
 import { useBaseHealth } from "../../core/hooks/useBaseHealth";
-import { useGameStore } from "../../core/stores/useGameStore";
 
 // Red vignette spiking and decaying on base damage; driven by rAF mutations on
 // a persistent element (no React state per hit).
@@ -13,7 +13,7 @@ const FLASH_DECAY_LAMBDA = 4;
  * "playing"` and on health actually dropping, and skips reduced motion.
  */
 export const HUDBaseDamageFlash: FC = () => {
-  const gameStatus = useGameStore((state) => state.gameStatus);
+  const gameStatus = useRunStatus();
   const baseHealth = useBaseHealth();
   const elementRef = useRef<HTMLDivElement | null>(null);
   const flashLevelRef = useRef(0);

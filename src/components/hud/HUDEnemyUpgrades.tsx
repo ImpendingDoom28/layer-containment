@@ -1,12 +1,9 @@
+import { useRuntimeUpgrades } from "@/core/hooks/useRuntimeConfig";
 import { FC, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryFirst, useTrait } from "koota/react";
 
 import { Icon } from "../ui/Icon";
-import {
-  enemyUpgradesSelector,
-  useGameStore,
-} from "../../core/stores/useGameStore";
 import { IsRun, UpgradeStack } from "../../core/ecs/traits/gameRun";
 import {
   getStackTierForEnemy,
@@ -21,7 +18,7 @@ export const HUDEnemyUpgrades: FC = () => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
 
-  const enemyUpgrades = useGameStore(enemyUpgradesSelector);
+  const enemyUpgrades = useRuntimeUpgrades();
   // The run's upgrade pick stack lives on the `IsRun` entity now; the button
   // reads it through `useTrait`.
   const runEntity = useQueryFirst(IsRun);

@@ -1,7 +1,7 @@
 import { createActions } from "koota";
 
 import type { EnemyUpgradeId } from "../../types/game";
-import { IsRun, UpgradeStack } from "../traits/gameRun";
+import { IsRun, PendingUpgrade, UpgradeStack } from "../traits/gameRun";
 import { countUpgradePicks } from "../../../utils/enemyUpgradeTierEffects";
 import { pickRandomDistinct } from "../../../utils/pickRandomDistinct";
 
@@ -15,8 +15,11 @@ export const upgradeActions = createActions((world) => ({
     const run = world.queryFirst(IsRun);
     const stack = run?.get(UpgradeStack);
     if (!run || !stack) return false;
+    const offer = run.get(PendingUpgrade);
+    if (offer && !offer.includes(id)) return false;
     if (countUpgradePicks(stack, id) >= MAX_PICKS) return false;
     run.set(UpgradeStack, [...stack, id]);
+    if (offer) run.remove(PendingUpgrade);
     return true;
   },
 }));

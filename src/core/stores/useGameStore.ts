@@ -30,7 +30,6 @@ type GameStoreState = {
   projectileSize: number;
 
   isGameConfigLoaded: boolean;
-  gameStatus: GameStatus;
   previousStatus: GameStatus | null;
   debug: boolean;
   showSettings: boolean;
@@ -46,12 +45,10 @@ type GameStoreActions = {
   setShowLevelPicker: (show: boolean) => void;
   setShowProfiles: (show: boolean) => void;
   initializeGameState: (config: GameConfigData) => void;
-  setGameStatus: (status: GameStore["gameStatus"]) => void;
   setPreviousStatus: (status: GameStore["previousStatus"]) => void;
   setSelectedTowerTypeToPlace: (type: TowerType | null) => void;
   setDebug: (debug: boolean) => void;
-  resetGameState: () => void;
-  startNewRun: () => void;
+  resetRunUI: () => void;
   setIsPageVisible: (visible: boolean) => void;
 };
 
@@ -65,7 +62,6 @@ const DEFAULT_STATE: GameStoreState = {
 
   isGameConfigLoaded: false,
   previousStatus: null,
-  gameStatus: "menu",
   debug: false,
   showSettings: false,
   showAlmanac: false,
@@ -133,10 +129,6 @@ export const useGameStore = create<GameStore>((set) => ({
     set({ showProfiles: show });
   },
 
-  setGameStatus: (status) => {
-    set({ gameStatus: status });
-  },
-
   setPreviousStatus: (status) => {
     set({ previousStatus: status });
   },
@@ -149,22 +141,14 @@ export const useGameStore = create<GameStore>((set) => ({
     set({ debug });
   },
 
-  resetGameState: () => {
-    set({
-      ...DEFAULT_STATE,
-      isPageVisible: getIsDocumentVisible(),
-    });
-  },
-
-  startNewRun: () => {
+  resetRunUI: () => {
     set({
       selectedTowerTypeToPlace: null,
       previousStatus: null,
       showSettings: false,
       showAlmanac: false,
       showLevelPicker: false,
-          showProfiles: false,
-      gameStatus: "playing",
+      showProfiles: false,
     });
   },
 
@@ -203,7 +187,6 @@ export const selectedTowerTypeToPlaceSelector = (state: GameStore) =>
   state.selectedTowerTypeToPlace;
 export const setSelectedTowerTypeToPlaceSelector = (state: GameStore) =>
   state.setSelectedTowerTypeToPlace;
-export const gameStatusSelector = (state: GameStore) => state.gameStatus;
 export const previousStatusSelector = (state: GameStore) =>
   state.previousStatus;
 export const isGameConfigLoadedSelector = (state: GameStore) =>

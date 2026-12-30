@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { readFileSync } from "node:fs";
 import type { FC } from "react";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
@@ -19,7 +20,6 @@ import { SimulationClockProvider } from "../../../core/contexts/SimulationClockC
 import { enemyActions } from "../../../core/ecs/actions/enemyActions";
 import { testWorld } from "../../../core/ecs/world";
 import { useLevelStore } from "../../../core/stores/useLevelStore";
-import { useGameStore } from "../../../core/stores/useGameStore";
 import { CometReveal, IsLevel, LevelRun } from "../../../core/ecs/traits/level";
 import { MainMenuScene } from "./MainMenuScene";
 
@@ -126,7 +126,7 @@ describe("MainMenuScene shared scene wiring", () => {
   });
 
   const mountScene = async () => {
-    useGameStore.getState().setGameStatus("menu");
+    setTestStatus("menu");
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
         <SimulationClockProvider>

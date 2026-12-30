@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
@@ -113,7 +114,7 @@ const advance = async (
 
 beforeEach(() => {
   useLevelStore.getState().resetLevelState(world);
-  useGameStore.getState().setGameStatus("playing");
+  setTestStatus("playing");
   enemyActions(world).clearAllEnemies();
   projectileActions(world).clearProjectiles();
   // The sim reads statics from the `IsLevel` entity; a zero-sized level maps every flat point to the pole.

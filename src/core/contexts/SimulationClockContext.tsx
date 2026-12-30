@@ -1,3 +1,4 @@
+import { useRunStatus } from "@/core/hooks/useRunStatus";
 import { createContext, FC, ReactNode, useContext, useMemo } from "react";
 
 import {
@@ -8,7 +9,6 @@ import {
 import type { SimClock } from "../session/simClock";
 import { getShouldStopMovement } from "../getShouldStopMovement";
 import {
-  gameStatusSelector,
   isPageVisibleSelector,
   useGameStore,
 } from "../stores/useGameStore";
@@ -71,7 +71,7 @@ const StandaloneClock: FC<Props> = ({ children }) => {
 const ClockValue: FC<
   Props & Pick<SimulationClockValue, "getSimulationTime" | "getTimeScale">
 > = ({ getSimulationTime, getTimeScale, children }) => {
-  const gameStatus = useGameStore(gameStatusSelector);
+  const gameStatus = useRunStatus();
   const isPageVisible = useGameStore(isPageVisibleSelector);
   const pauseWhenTabHidden = useSettingsStore(pauseWhenTabHiddenSelector);
   const shouldDisableControls =

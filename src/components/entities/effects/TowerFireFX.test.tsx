@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { useThree } from "@react-three/fiber";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -112,7 +113,8 @@ const emitFire = (towerId: number) =>
   gameEvents.emit(GameEvent.TOWER_FIRE, { towerId });
 
 beforeEach(() => {
-  useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+  setTestStatus("playing");
+  useGameStore.setState({ isPageVisible: true });
   useSettingsStore.setState({ pauseWhenTabHidden: false });
 });
 

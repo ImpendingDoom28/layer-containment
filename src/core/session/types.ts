@@ -3,6 +3,8 @@ import type { Object3D } from "three";
 
 import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import type { LevelConfigData } from "../configs/levelConfig";
+import type { GameConfigRuntimeData } from "../ecs/publishGameConfig";
+import type { DifficultyConfig } from "../configs/difficultyConfig";
 import type { SimClock } from "./simClock";
 
 export type SimulationFrame = {
@@ -46,5 +48,26 @@ export type GameSessionController = GameSession & {
 
 export type GameSessionDependencies = {
   world: World;
+  clock: SimClock;
+  getConfig: () => Pick<
+    GameConfigRuntimeData,
+    "tileSize" | "enemyTypes" | "enemyUpgrades"
+  >;
+  loadDifficulty: () => Promise<DifficultyConfig>;
+  resetLevel: (world: World) => void;
+  initializeLevel: (
+    world: World,
+    data: LevelConfigData,
+    tileSize: number,
+    runtime: {
+      enemyTypes: NonNullable<GameConfigRuntimeData["enemyTypes"]>;
+      enemyUpgrades: NonNullable<GameConfigRuntimeData["enemyUpgrades"]>;
+      fullRefund: boolean;
+    }
+  ) => void;
+  onStart?: () => void;
+  onEnd?: () => void;
+  onWin?: (id: AnyPlayableLevelId) => void;
+  drainEvents: (world: World) => void;
   loadLevel?: (levelId: AnyPlayableLevelId) => Promise<LevelConfigData>;
 };

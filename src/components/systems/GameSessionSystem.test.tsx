@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useFrame } from "@react-three/fiber";
 import { type FC } from "react";
@@ -57,7 +58,7 @@ describe("GameSessionSystem", () => {
   beforeEach(() => {
     // Default to the production single-tick path.
     (globalThis as { __SIM_SPEED_TEST__?: number }).__SIM_SPEED_TEST__ = 1;
-    useGameStore.getState().setGameStatus("playing");
+    setTestStatus("playing");
     useGameStore.getState().setIsPageVisible(true);
     useSettingsStore.getState().setPauseWhenTabHidden(false);
   });

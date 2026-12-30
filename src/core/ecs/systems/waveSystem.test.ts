@@ -10,7 +10,7 @@ import { getEnemySnapshots } from "../selectors/enemySnapshots";
 import { getTowersFromWorld } from "../selectors/towerSnapshots";
 import { EnemyState, IsBoss, type EnemyStateData } from "../traits/enemy";
 import { CometReveal, IsLevel, LevelRun } from "../traits/level";
-import { IsRun, requestWin, UpgradeStack } from "../traits/gameRun";
+import { IsRun, PendingUpgrade, requestWin, UpgradeStack } from "../traits/gameRun";
 import {
   IsPendingSpawn,
   IsPortal,
@@ -692,6 +692,10 @@ describe("runWaveSystem", () => {
         0
       );
 
+      // The offer blocks the next wave until a pick is accepted.
+      startWave();
+      expect(getCurrentWave()).toBe(1);
+      expect(upgradeActions(testWorld).pickUpgrade("swift")).toBe(true);
       // The second wave gets its own beat when it clears.
       startWave();
       tick(2);
@@ -765,12 +769,15 @@ describe("runWaveSystem", () => {
     // Advances to `targetWave` (1-based), ending with its first spawn done.
     const reachWave = (targetWave: number, baseTime: number) => {
       let time = baseTime;
-      while (getCurrentWave() < targetWave) {
+      for (let ticks = 0; getCurrentWave() < targetWave; ticks++) {
+        if (ticks > 10 * targetWave) throw new Error("Boss wave stalled");
         for (const e of getEnemySnapshots(testWorld)) {
           enemyActions(testWorld).removeEnemy(e.id, false);
         }
         time += 1;
         tick(time);
+        const offer = testWorld.queryFirst(IsRun)?.get(PendingUpgrade);
+        if (offer) expect(upgradeActions(testWorld).pickUpgrade(offer[0])).toBe(true);
         startWave();
         time += 0.05;
       }
@@ -836,6 +843,7 @@ describe("runWaveSystem", () => {
         })),
         colossusBoss
       );
+      reachWave(3, 1);
       // Armored I: +50% HP → the boss's 1000 base becomes 1500.
       useGameStore.setState({
         enemyUpgrades: { armored: armoredUpgrade } as never,
@@ -856,9 +864,7 @@ describe("runWaveSystem", () => {
         towerHeight: 1,
         fullRefund: true,
       });
-      upgradeActions(testWorld).pickUpgrade("armored");
-
-      reachWave(4, 1);
+      reachWave(4, 5);
       const boss = getBossState();
       expect(boss!.health).toBe(1500);
       expect(boss!.maxHealth).toBe(1500);

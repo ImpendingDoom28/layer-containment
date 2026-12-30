@@ -1,11 +1,8 @@
+import { getRunStatus } from "@/core/ecs/selectors/runStatus";
 import { useFrame } from "@react-three/fiber";
-import { useGameStore } from "../../../../core/stores/useGameStore";
 import { useWorld } from "koota/react";
 import { upgradeActions } from "../../../../core/ecs/actions/upgradeActions";
-import { GameEvent } from "../../../../core/types/enums/events";
-import { gameEvents } from "../../../../utils/eventEmitter";
-import type { UpgradeGateRequestData } from "../../../../core/ecs/traits/event";
-import { useEffect, useRef } from "react";
+import { IsRun, PendingUpgrade } from "../../../../core/ecs/traits/gameRun";
 
 /** Unattended driver: auto-picks gates, auto-starts waves, restarts forever. */
 export const StressAutoDriver = ({
@@ -16,25 +13,8 @@ export const StressAutoDriver = ({
   restart: () => void;
 }) => {
   const world = useWorld();
-  // The gate is a view concern: the driver tracks it locally.
-  const gateOpenRef = useRef(false);
-  const choicesRef = useRef<UpgradeGateRequestData["choices"]>([]);
-
-  useEffect(() => {
-    const unsubscribe = gameEvents.on<UpgradeGateRequestData>(
-      GameEvent.UPGRADE_GATE_OPENED,
-      (data) => {
-        gateOpenRef.current = true;
-        choicesRef.current = data?.choices ?? [];
-      }
-    );
-    return () => {
-      unsubscribe();
-    };
-  }, []);
-
   useFrame(() => {
-    const gameStatus = useGameStore.getState().gameStatus;
+    const gameStatus = getRunStatus(world);
 
     if (gameStatus === "won" || gameStatus === "gameOver") {
       restart();
@@ -44,19 +24,9 @@ export const StressAutoDriver = ({
       return;
     }
 
-    if (gateOpenRef.current) {
-      const first = choicesRef.current[0];
-      if (first) {
-        const picked = upgradeActions(world).pickUpgrade(first);
-        if (picked) {
-          gateOpenRef.current = false;
-          choicesRef.current = [];
-          return;
-        }
-      }
-      // Unblock the gate so the driver does not stall.
-      gateOpenRef.current = false;
-      choicesRef.current = [];
+    const first = world.queryFirst(IsRun)?.get(PendingUpgrade)?.[0];
+    if (first) {
+      upgradeActions(world).pickUpgrade(first);
       return;
     }
 

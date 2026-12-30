@@ -1,3 +1,5 @@
+import { getRunStatus } from "../ecs/selectors/runStatus";
+import { runActions } from "../ecs/actions/runActions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as difficultyConfig from "../configs/difficultyConfig";
@@ -111,7 +113,7 @@ describe("createGameSession lifecycle", () => {
       }
       await expect(session.startRun("level_1")).rejects.toThrow();
       expect(session.isRunStarting).toBe(false);
-      expect(useGameStore.getState().gameStatus).toBe("menu");
+      expect(getRunStatus(testWorld)).toBe("menu");
       expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
       expect(testWorld.queryFirst(IsRun)).toBeUndefined();
       expect(testWorld.queryFirst(isBase)).toBeUndefined();
@@ -144,7 +146,7 @@ describe("createGameSession lifecycle", () => {
       else reject(new Error("old offline failure"));
       await expect(first).resolves.toBe(false);
       expect(testWorld.queryFirst(isBase)).toBe(base);
-      expect(useGameStore.getState().gameStatus).toBe("playing");
+      expect(getRunStatus(testWorld)).toBe("playing");
       expect(session.isRunStarting).toBe(false);
       session.dispose();
     }
@@ -155,7 +157,7 @@ describe("createGameSession lifecycle", () => {
 
     await expect(session.startRun("level_1")).resolves.toBe(true);
 
-    expect(useGameStore.getState().gameStatus).toBe("playing");
+    expect(getRunStatus(testWorld)).toBe("playing");
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(true);
     expect(testWorld.queryFirst(IsRun)?.get(Money)?.balance).toBe(100);
     expect(testWorld.queryFirst(isBase)?.get(HealthInfo)).toMatchObject({
@@ -263,8 +265,8 @@ describe("createGameSession lifecycle", () => {
 
     session.endRun();
 
-    expect(useGameStore.getState().gameStatus).toBe("menu");
-    expect(useGameStore.getState().isGameConfigLoaded).toBe(false);
+    expect(getRunStatus(testWorld)).toBe("menu");
+    expect(useGameStore.getState().isGameConfigLoaded).toBe(true);
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
     expect(testWorld.queryFirst(IsStats)).toBeUndefined();
     expect(testWorld.queryFirst(isBase)).toBeUndefined();
@@ -283,7 +285,7 @@ describe("createGameSession lifecycle", () => {
 
     // The scene mounts on "playing" while the level store is still reset.
     expect(session.isRunStarting).toBe(true);
-    expect(useGameStore.getState().gameStatus).toBe("playing");
+    expect(getRunStatus(testWorld)).toBe("playing");
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
     expect(testWorld.queryFirst(isBase)).toBeUndefined();
 
@@ -306,7 +308,7 @@ describe("createGameSession lifecycle", () => {
     );
 
     expect(session.isRunStarting).toBe(false);
-    expect(useGameStore.getState().gameStatus).toBe("menu");
+    expect(getRunStatus(testWorld)).toBe("menu");
     expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
     expect(testWorld.queryFirst(isBase)).toBeUndefined();
   });
@@ -400,7 +402,7 @@ describe("createGameSession pipeline integration", () => {
     session.tick({ ...frame, simulationTimeSeconds: 2 });
     offWin();
 
-    expect(useGameStore.getState().gameStatus).toBe("won");
+    expect(getRunStatus(testWorld)).toBe("won");
     expect(testWorld.queryFirst(IsRun)?.has(requestWin)).toBe(false); // consumed by the win system
     expect(testWorld.queryFirst(IsStats, RunEnded)).toBeUndefined(); // run end flushed the terminal tag
     // No tower hit, so no kill is attributed.
@@ -420,10 +422,10 @@ describe("createGameSession pipeline integration", () => {
     expect(testWorld.queryFirst(isBase)?.get(HealthInfo)?.currentHealth).toBe(
       0
     );
-    expect(useGameStore.getState().gameStatus).toBe("playing");
+    expect(getRunStatus(testWorld)).toBe("playing");
 
     session.tick({ ...frame, simulationTimeSeconds: 2 });
-    expect(useGameStore.getState().gameStatus).toBe("gameOver");
+    expect(getRunStatus(testWorld)).toBe("gameOver");
     expect(testWorld.queryFirst(IsStats)).toBeDefined();
   });
 });
@@ -466,7 +468,7 @@ describe("createGameSession level progression", () => {
     session.tick({ ...frame, simulationTimeSeconds: 1.4 });
     session.tick({ ...frame, simulationTimeSeconds: 2 });
 
-    expect(useGameStore.getState().gameStatus).toBe("won");
+    expect(getRunStatus(testWorld)).toBe("won");
     expect(getBeatenLevelIndex()).toBe(1);
   });
 
@@ -478,7 +480,7 @@ describe("createGameSession level progression", () => {
     session.tick(frame);
     session.tick({ ...frame, simulationTimeSeconds: 2 });
 
-    expect(useGameStore.getState().gameStatus).toBe("gameOver");
+    expect(getRunStatus(testWorld)).toBe("gameOver");
     expect(getBeatenLevelIndex()).toBe(-1);
   });
 
@@ -507,7 +509,24 @@ it("rolls back failed preparation and accepts a fresh run", async () => {
   useGameStore.setState({ towerTypes: null });
   await expect(session.startRun("level_1")).rejects.toThrow();
   expect(world.query(IsRun)).toHaveLength(0);
-  expect(useGameStore.getState().gameStatus).toBe("menu");
+  expect(getRunStatus(world)).toBe("menu");
   useGameStore.setState(config);
   expect(await session.startRun("level_1")).toBe(true);
+});
+
+it("keeps menu and pause transitions local even while loading", async () => {
+  const {world,session} = makeSession();
+  const other = makeSession();
+  const starting = session.startRun("level_1");
+  const actions = runActions(world);
+  actions.setRunStatus("gameMenu");
+  await starting;
+  expect(getRunStatus(world)).toBe("gameMenu");
+  for (const status of ["playing","paused","gameMenu","paused","playing"] as const) {
+    actions.setRunStatus(status);
+    expect(getRunStatus(world)).toBe(status);
+    expect(getRunStatus(other.world)).toBe("menu");
+  }
+  session.endRun();
+  expect(getRunStatus(world)).toBe("menu");
 });

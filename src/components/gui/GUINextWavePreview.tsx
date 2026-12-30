@@ -1,14 +1,10 @@
+import { useRuntimeEnemies, useRuntimeUpgrades } from "@/core/hooks/useRuntimeConfig";
 import { FC, useMemo } from "react";
 
 import { Icon } from "../ui/Icon";
 import { UICard, UICardContent, UICardHeader } from "../ui/UICard";
 import { UITypography } from "../ui/UITypography";
 import { GUIWrapper } from "./GUIWrapper";
-import {
-  enemyTypesSelector,
-  enemyUpgradesSelector,
-  useGameStore,
-} from "../../core/stores/useGameStore";
 import { useLevelStatics } from "../../core/hooks/useLevelStatics";
 import { IsLevel, LevelBoss, LevelWaves } from "../../core/ecs/traits/level";
 import { UpgradeStack } from "../../core/ecs/traits/gameRun";
@@ -124,8 +120,8 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
   const currentWave = waveCounter?.currentWave ?? 0;
   const boss = useTrait(levelEntity, LevelBoss) ?? null;
 
-  const enemyTypes = useGameStore(enemyTypesSelector);
-  const enemyUpgrades = useGameStore(enemyUpgradesSelector);
+  const enemyTypes = useRuntimeEnemies();
+  const enemyUpgrades = useRuntimeUpgrades();
 
   const levelEnemyUpgradeStack = useTrait(runEntity, UpgradeStack) ?? [];
 

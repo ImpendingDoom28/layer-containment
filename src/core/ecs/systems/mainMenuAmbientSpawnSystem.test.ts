@@ -41,7 +41,6 @@ describe("runMainMenuAmbientSpawnSystem", () => {
     for (const entity of testWorld.query(IsAmbientSpawner)) entity.destroy();
     useLevelStore.getState().resetLevelState(testWorld);
     useGameStore.setState({
-      gameStatus: "menu",
       enemyTypes: {
         basic: basicConfig,
       } as Record<EnemyType, EnemyConfig>,

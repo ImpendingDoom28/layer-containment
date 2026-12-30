@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -53,12 +54,14 @@ const advanceFrame = async (renderer: Renderer, rawTime: number) => {
 
 describe("RangeFadeWall", () => {
   beforeEach(() => {
-    useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+    setTestStatus("playing");
+    useGameStore.setState({ isPageVisible: true });
     useSettingsStore.setState({ pauseWhenTabHidden: false });
   });
 
   afterEach(() => {
-    useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+    setTestStatus("playing");
+    useGameStore.setState({ isPageVisible: true });
     useSettingsStore.setState({ pauseWhenTabHidden: false });
   });
 
@@ -137,7 +140,7 @@ describe("RangeFadeWall", () => {
       expect(y0).toBeLessThanOrEqual(0.75 + 1e-6);
       expect(y2).toBeLessThanOrEqual(0.75 + 1e-6);
 
-      useGameStore.setState({ gameStatus: "paused" });
+      setTestStatus("paused");
       await advanceFrame(renderer, 3);
       const y3 = crestY();
       await advanceFrame(renderer, 6);

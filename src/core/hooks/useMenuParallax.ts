@@ -1,6 +1,7 @@
+import { getRunStatus, subscribeRunStatus } from "@/core/ecs/selectors/runStatus";
+import { world } from "../ecs/world";
 import { useEffect } from "react";
 
-import { useGameStore } from "../stores/useGameStore";
 import type { GameStatus } from "../types/game";
 
 const PARALLAX_MAX_OFFSET_PX = 6;
@@ -32,7 +33,7 @@ export const useMenuParallax = () => {
     const syncEnabled = () => {
       const next =
         !reducedMotion.matches &&
-        PARALLAX_STATUSES.has(useGameStore.getState().gameStatus);
+        PARALLAX_STATUSES.has(getRunStatus(world));
       if (next === enabled) return;
       enabled = next;
       // The CSS gates the parallax transforms on this root class.
@@ -81,7 +82,7 @@ export const useMenuParallax = () => {
 
     root.addEventListener("pointermove", onPointerMove);
     reducedMotion.addEventListener("change", syncEnabled);
-    const unsubscribe = useGameStore.subscribe(syncEnabled);
+    const unsubscribe = subscribeRunStatus(world, syncEnabled);
     syncEnabled();
 
     return () => {

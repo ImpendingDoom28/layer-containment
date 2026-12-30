@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { setTestStatus } from "@/core/testing/status";
 import { createRoot } from "react-dom/client";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,6 @@ import { testWorld } from "../../core/ecs/world";
 import { worldBaseActions } from "../../core/ecs/actions/baseActions";
 import { isBase } from "../../core/ecs/traits/base";
 import { HealthInfo } from "../../core/ecs/traits/health";
-import { useGameStore } from "../../core/stores/useGameStore";
 import { HUDBaseDamageFlash } from "./HUDBaseDamageFlash";
 
 (globalThis as unknown as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] =
@@ -41,7 +41,7 @@ describe("HUDBaseDamageFlash", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     worldBaseActions(testWorld).spawnBase(20);
-    useGameStore.getState().setGameStatus("playing");
+    setTestStatus("playing");
   });
 
   afterEach(() => {
@@ -53,7 +53,7 @@ describe("HUDBaseDamageFlash", () => {
       root = null;
     }
     worldBaseActions(testWorld).removeBase();
-    useGameStore.getState().setGameStatus("menu");
+    setTestStatus("menu");
     vi.runOnlyPendingTimers();
     vi.useRealTimers();
     container.remove();
@@ -101,7 +101,7 @@ describe("HUDBaseDamageFlash", () => {
   });
 
   it("does not flash when the base is hit outside of playing", () => {
-    useGameStore.getState().setGameStatus("paused");
+    setTestStatus("paused");
     mount();
     const flash = getFlash(container);
 

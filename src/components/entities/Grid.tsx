@@ -1,3 +1,4 @@
+import { useRunStatus } from "@/core/hooks/useRunStatus";
 import { FC, memo, useCallback } from "react";
 import { useActions } from "koota/react";
 
@@ -8,7 +9,6 @@ import { WaterSurface } from "./WaterSurface";
 import { CanyonTile } from "./CanyonTile";
 import { BoardPickSurface } from "../scenes/shared/BoardPickSurface";
 import {
-  gameStatusSelector,
   selectedTowerTypeToPlaceSelector,
   tileSizeSelector,
   useGameStore,
@@ -30,7 +30,7 @@ export const Grid: FC<GridProps> = memo(({ placeTower, occupancy, canyonBBox }) 
   const selectedTowerTypeToPlace = useGameStore(
     selectedTowerTypeToPlaceSelector
   );
-  const gameStatus = useGameStore(gameStatusSelector);
+  const gameStatus = useRunStatus();
   const selectedTower = useSelectedTower();
   const tileSize = useGameStore(tileSizeSelector);
   const { selectTower } = useActions(towerActions);

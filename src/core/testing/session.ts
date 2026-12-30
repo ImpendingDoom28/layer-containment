@@ -5,9 +5,8 @@ import type { LevelConfigData } from "../configs/levelConfig";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
 import { useSaveStore } from "../stores/useSaveStore";
-import { useUpgradeGateStore } from "../stores/useUpgradeGateStore";
 import { getGameplayEntityIds } from "../ecs/gameplayEntityIds";
-import { createGameSession } from "../session/gameSession";
+import { createAppSession } from "../appSession";
 import type { GameSessionDependencies } from "../session/types";
 import { makeWorld } from "./world";
 import type {
@@ -97,8 +96,7 @@ export const makeSession = (
   const world = makeWorld();
   const game = useGameStore.getState(),
     level = useLevelStore.getState(),
-    save = useSaveStore.getState(),
-    gate = useUpgradeGateStore.getState();
+    save = useSaveStore.getState();
   vi.stubGlobal("fetch", async (url: string): Promise<Response> => {
     if (String(url) === "/configs/difficulty.json") {
       return {
@@ -111,7 +109,6 @@ export const makeSession = (
   });
 
   useGameStore.setState({
-    gameStatus: "menu",
     isGameConfigLoaded: true,
     isPageVisible: true,
     tileSize: 1,
@@ -127,12 +124,11 @@ export const makeSession = (
     >,
     enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
   });
-  const session = createGameSession({ world, loadLevel });
+  const session = createAppSession({ world, loadLevel });
   onTestFinished(() => {
     session.dispose();
     useGameStore.setState(game, true);
     useLevelStore.setState(level, true);
-    useUpgradeGateStore.setState(gate, true);
     useSaveStore.setState(save, true);
     vi.unstubAllGlobals();
   });

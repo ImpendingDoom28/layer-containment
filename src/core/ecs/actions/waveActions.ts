@@ -8,7 +8,7 @@ import { enemyActions } from "./enemyActions";
 import { getLevel } from "../selectors/level";
 import { runPortalNextEnemySizeSystem } from "../systems/portalNextEnemySizeSystem";
 import { GameConfigEnemyUpgrades } from "../traits/gameConfig";
-import { IsRun, UpgradeStack } from "../traits/gameRun";
+import { IsRun, PendingUpgrade, UpgradeStack } from "../traits/gameRun";
 import { CometReveal, IsLevel, LevelRun } from "../traits/level";
 import { WaveCounter } from "../traits/runProgress";
 import { IsTower, PlacedBetweenWaves } from "../traits/tower";
@@ -99,6 +99,7 @@ export const waveActions = createActions((world) => ({
     if (!level) return;
     const { totalWaves, pathWaypoints } = level;
     const runEntity = world.queryFirst(IsRun);
+    if (runEntity?.has(PendingUpgrade)) return;
     const currentWave = runEntity?.get(WaveCounter)?.currentWave ?? 0;
     if (currentWave >= totalWaves) return;
     // Hold wave 1 until the comet reveal has settled on the ground.

@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { useThree } from "@react-three/fiber";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -296,12 +297,14 @@ const advanceFrame = async (renderer: Renderer, rawTime: number) => {
 
 describe("TowerIdleAnimation driver", () => {
   beforeEach(() => {
-    useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+    setTestStatus("playing");
+    useGameStore.setState({ isPageVisible: true });
     useSettingsStore.setState({ pauseWhenTabHidden: false });
   });
 
   afterEach(() => {
-    useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+    setTestStatus("playing");
+    useGameStore.setState({ isPageVisible: true });
     for (const id of [...getTowerIdleRigs().keys()]) {
       unregisterTowerIdleAnimation(id);
     }
@@ -337,7 +340,7 @@ describe("TowerIdleAnimation driver", () => {
       expect(movedA).not.toBeCloseTo(movedB, 6);
 
       await ReactThreeTestRenderer.act(async () => {
-        useGameStore.setState({ gameStatus: "paused" });
+        setTestStatus("paused");
       });
       await advanceFrame(renderer, 2);
       const frozenA = topA.position.y;

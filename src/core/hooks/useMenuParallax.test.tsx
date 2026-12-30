@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
+import { setTestStatus } from "@/core/testing/status";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useGameStore } from "../stores/useGameStore";
 import { useMenuParallax } from "./useMenuParallax";
 
 // React 19's act needs this flag.
@@ -84,7 +84,7 @@ const mount = () => {
 beforeEach(() => {
   setPropertySpy.mockClear();
   mediaQuery.matches = false;
-  useGameStore.setState({ gameStatus: "menu" });
+  setTestStatus("menu");
 });
 
 describe("useMenuParallax", () => {
@@ -156,7 +156,7 @@ describe("useMenuParallax", () => {
     const unmountProbe = mount();
 
     try {
-      useGameStore.setState({ gameStatus: "playing" });
+      setTestStatus("playing");
 
       dispatchPointerMove(400, 300);
       runFrames();

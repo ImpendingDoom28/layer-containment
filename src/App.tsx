@@ -7,6 +7,7 @@ import { HUDLoading } from "./components/hud/HUDLoading";
 import { GamePage } from "./components/pages/GamePage";
 import { useGameAudioSystem } from "./core/audio/useGameAudioSystem";
 import { isDebugFlag } from "./core/flags/isDebugFlag";
+import { useGameBootstrap } from "./core/hooks/useGameSystem";
 import { world } from "./core/ecs/world";
 
 const LevelEditorPage = lazy(() =>
@@ -31,6 +32,7 @@ const AppRoutes: FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
+  useGameBootstrap();
   useGameAudioSystem();
 
   const onOpenLevelEditor = () => navigate("/editor");

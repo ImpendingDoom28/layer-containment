@@ -1,13 +1,9 @@
 import { createLoadGuard } from "./loadGuard";
-import type {
-  AnyPlayableLevelId,
-  PlayableLevelId,
-} from "../../constants/playableLevels";
+import type { AnyPlayableLevelId } from "../../constants/playableLevels";
 import {
   loadLevelConfigFile,
   type LevelConfigData,
 } from "../configs/levelConfig";
-import { loadDifficultyConfig } from "../configs/difficultyConfig";
 import { applyDifficulty } from "../configs/difficultyTransform";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
@@ -21,7 +17,7 @@ import { waveActions } from "../ecs/actions/waveActions";
 import { runApplyEffectSystem } from "../ecs/systems/applyEffectSystem";
 import { runCorrupterAuraSystem } from "../ecs/systems/corrupterAuraSystem";
 import { runDamageSystem } from "../ecs/systems/damageSystem";
-import { discardRunEvents, runEventSink } from "../ecs/systems/eventSinkSystem";
+import { discardRunEvents } from "../ecs/systems/eventSinkSystem";
 import { runEnemyDeathSystem } from "../ecs/systems/enemyDeathSystem";
 import { runEnemyMovementSystem } from "../ecs/systems/enemyMovementSystem";
 import { runEnemyRegenerationSystem } from "../ecs/systems/enemyRegenerationSystem";
@@ -41,7 +37,6 @@ import { runSpeedRampSystem } from "../ecs/systems/speedRampSystem";
 import { runStatsSystem } from "../ecs/systems/statsSystem";
 import { runWaveSystem } from "../ecs/systems/waveSystem";
 import { isBase, requestBaseDefeat } from "../ecs/traits/base";
-import { getLevelIndex, markLevelBeaten } from "../levelProgression";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { IsRun, RunStatus } from "../ecs/traits/gameRun";
 import { isDead } from "../ecs/traits/health";
@@ -54,12 +49,7 @@ import {
 import { seedGameplayRandom } from "../ecs/gameplayRandom";
 import { getLevel } from "../ecs/selectors/level";
 import { projectileActions } from "../ecs/actions/projectileActions";
-import { useGameStore } from "../stores/useGameStore";
-import { useLevelStore } from "../stores/useLevelStore";
-import { saveDifficultySelector, useSaveStore } from "../stores/useSaveStore";
-import { useUpgradeGateStore } from "../stores/useUpgradeGateStore";
 import { runSimulationPipeline } from "./simulationPipeline";
-import { createSimClock } from "./simClock";
 import { createTowerCombatSystem } from "./towerCombatSystem";
 import type {
   GameSessionController,
@@ -71,14 +61,20 @@ import type { Object3D } from "three";
 export const createGameSession = ({
   world,
   loadLevel = loadLevelConfigFile,
+  clock,
+  getConfig,
+  loadDifficulty,
+  onStart,
+  onEnd,
+  onWin,
+  resetLevel,
+  initializeLevel,
+  drainEvents,
 }: GameSessionDependencies): GameSessionController => {
   let currentSeed: number | undefined;
   let currentLevelId: AnyPlayableLevelId | null = null;
   const loads = createLoadGuard();
   let isRunStarting = false;
-  // The sim owns its time (pure TS); driven by the frame loop / background worker.
-  const clock = createSimClock();
-
   const ids = getGameplayEntityIds(world);
   const towerCombat = createTowerCombatSystem(world, ids.projectile.getNextId);
 
@@ -90,8 +86,7 @@ export const createGameSession = ({
     runActions(world).endRun();
     portalActions(world).clearPortals();
     waveActions(world).resetWaveState();
-    useUpgradeGateStore.getState().resetGate();
-    useLevelStore.getState().resetLevelState(world);
+    resetLevel(world);
     resetGameplayEntityIds(world);
     worldBaseActions(world).removeBase();
 
@@ -114,32 +109,27 @@ export const createGameSession = ({
     // first would change its framing.
     clearRunState();
     isRunStarting = true;
-    useGameStore.getState().startNewRun();
+    onStart?.();
+    runActions(world).startRun();
 
     try {
       let levelData: LevelConfigData = await loadLevel(levelId);
       if (!isCurrent()) return false;
 
-      const { tileSize, enemyTypes, enemyUpgrades } = useGameStore.getState();
+      const { tileSize, enemyTypes, enemyUpgrades } = getConfig();
       if (tileSize <= 0 || !enemyTypes || !enemyUpgrades) {
         throw new Error("Cannot start a run before the game config is loaded.");
       }
 
       // The single seam between the raw level config and the run.
-      const difficultyId = saveDifficultySelector(useSaveStore.getState());
-      const difficultyConfigs = await loadDifficultyConfig();
+      const difficulty = await loadDifficulty();
       if (!isCurrent()) return false;
       const {
         levelData: scaledLevelData,
         enemyTypes: scaledEnemyTypes,
         enemyUpgrades: scaledEnemyUpgrades,
         fullRefund,
-      } = applyDifficulty(
-        levelData,
-        enemyTypes,
-        enemyUpgrades,
-        difficultyConfigs[difficultyId]
-      );
+      } = applyDifficulty(levelData, enemyTypes, enemyUpgrades, difficulty);
       levelData = scaledLevelData;
 
       isRunStarting = false;
@@ -148,16 +138,13 @@ export const createGameSession = ({
       seedGameplayRandom(world, seed);
       statsActions(world).startRunStats();
       questActions(world).startRunQuests();
-      runActions(world).startRun();
       // Stamped before the level data loads so the first frame has a balance.
       runMoneyActions(world).startRunMoney(levelData.startingMoney);
-      useLevelStore
-        .getState()
-        .initializeLevelState(world, levelData, tileSize, {
-          enemyTypes: scaledEnemyTypes,
-          enemyUpgrades: scaledEnemyUpgrades,
-          fullRefund,
-        });
+      initializeLevel(world, levelData, tileSize, {
+        enemyTypes: scaledEnemyTypes,
+        enemyUpgrades: scaledEnemyUpgrades,
+        fullRefund,
+      });
       worldBaseActions(world).spawnBase(levelData.startingHealth);
       const level = getLevel(world);
       const pathCount = level ? level.pathWaypoints.length : 0;
@@ -184,8 +171,7 @@ export const createGameSession = ({
     clearRunState();
     statsActions(world).endRunStats();
     questActions(world).endRunQuests();
-    useGameStore.getState().resetGameState();
-    useGameStore.getState().setGameStatus("menu");
+    onEnd?.();
   };
 
   const dispose = () => {
@@ -244,8 +230,7 @@ export const createGameSession = ({
       runWinSystem(world);
       const after = world.queryFirst(IsRun)?.get(RunStatus) ?? "menu";
       if (before === "playing" && after === "won" && currentLevelId) {
-        const index = getLevelIndex(currentLevelId as PlayableLevelId);
-        if (index >= 0) markLevelBeaten(index);
+        onWin?.(currentLevelId);
       }
     },
     resolveBaseDefeat: () => runBaseDefeatSystem(world),
@@ -258,7 +243,7 @@ export const createGameSession = ({
     // Runs every tick (outside the gameplay guard) so build-phase receipts
     // settle within a frame.
     foldQuests: () => runQuestSystem(world),
-    eventSink: () => runEventSink(world),
+    eventSink: () => drainEvents(world),
   };
 
   const tick = (frame: SimulationFrame) => {

@@ -1,8 +1,8 @@
+import { getRunStatus } from "@/core/ecs/selectors/runStatus";
 import { useActions } from "koota/react";
 import { useEffect, useRef } from "react";
 
 import { enemyActions } from "../../../../core/ecs/actions/enemyActions";
-import { useGameStore } from "../../../../core/stores/useGameStore";
 import { IsRun } from "../../../../core/ecs/traits/gameRun";
 import { IsLevel, LevelProjectiles, LevelWaves } from "../../../../core/ecs/traits/level";
 import { WaveCounter } from "../../../../core/ecs/traits/runProgress";
@@ -49,7 +49,7 @@ export const StressOverlay = ({
     let raf = 0;
     const tick = () => {
       const s = statsRef.current;
-      const gameStatus = useGameStore.getState().gameStatus;
+      const gameStatus = getRunStatus(world);
       // Level statics and the wave counter live on the world.
       const levelEntity = world.queryFirst(IsLevel);
       const levelWaves = levelEntity?.get(LevelWaves);

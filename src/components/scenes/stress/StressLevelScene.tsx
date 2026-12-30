@@ -28,7 +28,7 @@ import { SimulationClockProvider } from "../../../core/contexts/SimulationClockC
 import { WaterClockProvider } from "../../../core/contexts/WaterClockContext";
 import { useGameSystem } from "../../../core/hooks/useGameSystem";
 import { useLevelSystem } from "../../../core/hooks/useLevelSystem";
-import { createGameSession } from "../../../core/session/gameSession";
+import { createAppSession } from "../../../core/appSession";
 import {
   towerTypesSelector,
   useGameStore,
@@ -148,7 +148,7 @@ export const StressLevelScene = () => {
   const { sellTower, isLevelConfigLoaded } = useLevelSystem();
 
   const world = useWorld();
-  const session = useMemo(() => createGameSession({ world }), [world]);
+  const session = useMemo(() => createAppSession({ world }), [world]);
   // Leaving the scene tears down the whole run and invalidates in-flight starts.
   useEffect(
     () => () => {

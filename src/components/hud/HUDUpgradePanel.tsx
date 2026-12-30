@@ -1,7 +1,7 @@
+import { useRuntimeUpgrades } from "@/core/hooks/useRuntimeConfig";
 import {
   FC,
   useEffect,
-  useRef,
   useMemo,
   useState,
   type AnimationEvent,
@@ -11,9 +11,8 @@ import { useQueryFirst, useTrait } from "koota/react";
 
 import type { EnemyUpgradeId } from "../../core/types/game";
 import { GameEvent } from "../../core/types/enums/events";
-import type { UpgradeGateRequestData } from "../../core/ecs/traits/event";
 import { gameEvents } from "../../utils/eventEmitter";
-import { IsRun, UpgradeStack } from "../../core/ecs/traits/gameRun";
+import { IsRun, PendingUpgrade, UpgradeStack } from "../../core/ecs/traits/gameRun";
 import { Icon } from "../ui/Icon";
 import { UIButton } from "@/components/ui/buttons/UIButton";
 import {
@@ -23,15 +22,6 @@ import {
   UICardTitle,
 } from "@/components/ui/UICard";
 import { UITypography } from "../ui/UITypography";
-import {
-  enemyUpgradesSelector,
-  useGameStore,
-} from "../../core/stores/useGameStore";
-import {
-  pendingGateCatalogSelector,
-  pendingGateChoicesSelector,
-  useUpgradeGateStore,
-} from "../../core/stores/useUpgradeGateStore";
 import {
   formatTieredUpgradeSummary,
   getPickTierForUpgrade,
@@ -54,45 +44,12 @@ export const HUDUpgradePanel: FC<HUDUpgradePanelProps> = ({
   onEnemyUpgradePick,
 }) => {
   const { t } = useTranslation();
-  const enemyUpgrades = useGameStore(enemyUpgradesSelector);
+  const enemyUpgrades = useRuntimeUpgrades();
   // The gate and the pick stack live on the world.
   const runEntity = useQueryFirst(IsRun);
   const levelEnemyUpgradeStack = useTrait(runEntity, UpgradeStack) ?? [];
-  // The pending offer lives in a view-side store so a remount can reopen the
-  // same unpicked offer after an unmount.
-  const pendingGateCatalog = useUpgradeGateStore(pendingGateCatalogSelector);
-  const pendingGateChoices = useUpgradeGateStore(pendingGateChoicesSelector);
-  const [upgradeChoiceOptions, setUpgradeChoiceOptions] = useState<
-    EnemyUpgradeId[]
-  >([]);
-  const [isOpen, setIsOpen] = useState(false);
-  const stackLengthAtOpenRef = useRef(0);
-
-  // Keep the simulation?s offer across HUD remounts.
-  useEffect(() => {
-    const onGateOpened = (data: UpgradeGateRequestData | undefined) => {
-      if (!data) return;
-      useUpgradeGateStore.getState().openGate(data.upgradeIds, data.choices);
-      setUpgradeChoiceOptions(data.choices);
-      setIsOpen(true);
-    };
-    const unsubscribe = gameEvents.on<UpgradeGateRequestData>(
-      GameEvent.UPGRADE_GATE_OPENED,
-      onGateOpened
-    );
-    return () => {
-      unsubscribe();
-    };
-  }, []);
-
-  // A remount with a pending offer reopens the panel from the store.
-  useEffect(() => {
-    if (pendingGateCatalog && !isOpen) {
-      setUpgradeChoiceOptions(pendingGateChoices ?? []);
-      setIsOpen(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingGateCatalog]);
+  const upgradeChoiceOptions = useTrait(runEntity, PendingUpgrade);
+  const isOpen = !!upgradeChoiceOptions;
 
   // Keep the panel mounted through its exit animation.
   const [hasOpened, setHasOpened] = useState(false);
@@ -105,25 +62,12 @@ export const HUDUpgradePanel: FC<HUDUpgradePanelProps> = ({
       setHasOpened(true);
       setClosing(false);
       setFrozenChoices(upgradeChoiceOptions);
-      // Snapshot the stack so the growth check only reacts to picks made
-      // while this gate is open.
-      stackLengthAtOpenRef.current = levelEnemyUpgradeStack.length;
     } else if (hasOpened) {
       setClosing(true);
     }
   }, [isOpen, hasOpened, upgradeChoiceOptions]);
 
   const displayChoices = isOpen ? upgradeChoiceOptions : frozenChoices;
-
-  // When the stack grows while the gate is open, close it; clear the spent
-  // offer from the store.
-  useEffect(() => {
-    if (!isOpen) return;
-    if (levelEnemyUpgradeStack.length > stackLengthAtOpenRef.current) {
-      useUpgradeGateStore.getState().closeGate();
-      setIsOpen(false);
-    }
-  }, [isOpen, levelEnemyUpgradeStack]);
 
   const handleCardAnimationEnd = (event: AnimationEvent<HTMLDivElement>) => {
     // Child animations bubble up, so check the target.

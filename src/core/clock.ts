@@ -1,3 +1,5 @@
+import { world as appWorld } from "./ecs/world";
+import { getRunStatus, subscribeRunStatus } from "./ecs/selectors/runStatus";
 import { SLOW_MO_BEAT_SECONDS, SLOW_MO_RATE } from "../constants/slowMo";
 import { getShouldStopMovement } from "./getShouldStopMovement";
 import {
@@ -49,7 +51,7 @@ const DILATION_DURATION = 0.2;
 
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
-export const createPauseClockEngine = (): PauseClockEngine => {
+export const createPauseClockEngine = (world = appWorld): PauseClockEngine => {
   const pauseClock: PauseClock = createPauseClock();
   let hasRunFrame = false;
   let pendingResume = false;
@@ -68,7 +70,8 @@ export const createPauseClockEngine = (): PauseClockEngine => {
   let subscribed = false;
 
   const isStopped = (): boolean => {
-    const { gameStatus, isPageVisible } = useGameStore.getState();
+    const gameStatus = getRunStatus(world);
+    const { isPageVisible } = useGameStore.getState();
     const { pauseWhenTabHidden } = useSettingsStore.getState();
     return getShouldStopMovement(
       gameStatus,
@@ -117,7 +120,11 @@ export const createPauseClockEngine = (): PauseClockEngine => {
     }
 
     // Open a requested beat on this frame.
-    if (pendingSlowMo && !isStopped() && pauseClock.slowMoSegmentStart === null) {
+    if (
+      pendingSlowMo &&
+      !isStopped() &&
+      pauseClock.slowMoSegmentStart === null
+    ) {
       beginSlowMoSegment(pauseClock, rawNow, SLOW_MO_RATE);
       slowMoEnd = rawNow + SLOW_MO_BEAT_SECONDS;
       pendingSlowMo = false;
@@ -164,7 +171,12 @@ export const createPauseClockEngine = (): PauseClockEngine => {
     subscribe: () => {
       if (subscribed) return;
       subscribed = true;
-      unsubscribeState = useGameStore.subscribe(onStateChange);
+      const offVisibility = useGameStore.subscribe(onStateChange);
+      const offStatus = subscribeRunStatus(world, onStateChange);
+      unsubscribeState = () => {
+        offVisibility();
+        offStatus();
+      };
       unsubscribeSettings = useSettingsStore.subscribe(onStateChange);
       unsubscribeWave = gameEvents.on(GameEvent.WAVE_CLEARED, onWaveCleared);
     },

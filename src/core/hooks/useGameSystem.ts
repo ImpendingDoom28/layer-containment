@@ -5,7 +5,6 @@ import {
 } from "../getShouldStopMovement";
 import {
   debugSelector,
-  gameStatusSelector,
   initializeGameStateSelector,
   isGameConfigLoadedSelector,
   isPageVisibleSelector,
@@ -24,40 +23,30 @@ import {
 } from "../stores/useSettingsStore";
 import { useActions, useQueryFirst, useTrait } from "koota/react";
 
+import { IsRun, RunStatus, type RunStatusData } from "../ecs/traits/gameRun";
 import { runActions } from "../ecs/actions/runActions";
 import { IsWaveState, WaveReadiness } from "../ecs/traits/wave";
 import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 
 export const useGameSystem = () => {
-  const gameStatus = useGameStore(gameStatusSelector);
+  const gameStatus = (useTrait(useQueryFirst(IsRun), RunStatus) ??
+    "menu") as RunStatusData;
   const previousStatus = useGameStore(previousStatusSelector);
   const debug = useGameStore(debugSelector);
   const isGameConfigLoaded = useGameStore(isGameConfigLoadedSelector);
   const isPageVisible = useGameStore(isPageVisibleSelector);
   const setPreviousStatus = useGameStore(setPreviousStatusSelector);
   const setDebug = useGameStore(setDebugSelector);
-  const initializeGameState = useGameStore(initializeGameStateSelector);
-  const setIsPageVisible = useGameStore(setIsPageVisibleSelector);
   const setShowSettings = useGameStore(setShowSettingsSelector);
 
   const pauseWhenTabHidden = useSettingsStore(pauseWhenTabHiddenSelector);
 
-  // `setRunStatus` writes the world trait and mirrors it onto the store in one call.
   const { setRunStatus } = useActions(runActions);
 
   const waveStateEntity = useQueryFirst(IsWaveState);
   const waveReadiness = useTrait(waveStateEntity, WaveReadiness);
   const nextWaveReady = waveReadiness?.nextWaveReady ?? true;
-
-  useLayoutEffect(() => {
-    const onVisibilityChange = () => {
-      setIsPageVisible(document.visibilityState === "visible");
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [setIsPageVisible]);
 
   const shouldDisableControls =
     gameStatus === "gameOver" ||
@@ -73,17 +62,6 @@ export const useGameSystem = () => {
   const shouldLockCamera =
     shouldDisableControls ||
     shouldPauseForTabHidden(isPageVisible, pauseWhenTabHidden);
-
-  useEffect(() => {
-    if (isGameConfigLoaded) return;
-
-    const loadConfig = async () => {
-      const config = await loadGameConfig();
-      initializeGameState(config);
-    };
-
-    loadConfig();
-  }, [isGameConfigLoaded, initializeGameState]);
 
   const canPause = getCanPause(gameStatus, nextWaveReady);
 
@@ -133,3 +111,32 @@ export const useGameSystem = () => {
 };
 
 export type GameState = ReturnType<typeof useGameSystem>;
+
+export const useGameBootstrap = () => {
+  const isGameConfigLoaded = useGameStore(isGameConfigLoadedSelector);
+  const initializeGameState = useGameStore(initializeGameStateSelector);
+  const setIsPageVisible = useGameStore(setIsPageVisibleSelector);
+  useLayoutEffect(() => {
+    const onVisibilityChange = () => {
+      setIsPageVisible(document.visibilityState === "visible");
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [setIsPageVisible]);
+
+  useEffect(() => {
+    if (isGameConfigLoaded) return;
+
+    let active = true;
+    const loadConfig = async () => {
+      const config = await loadGameConfig();
+      if (active) initializeGameState(config);
+    };
+
+    void loadConfig();
+    return () => {
+      active = false;
+    };
+  }, [isGameConfigLoaded, initializeGameState]);
+};

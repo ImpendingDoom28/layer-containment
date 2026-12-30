@@ -5,11 +5,7 @@ import type { EnemyUpgradeId, GameStatus } from "../../types/game";
 // Tags the per-run game entity (spawned at run start, destroyed at run end).
 export const IsRun = trait();
 
-/**
- * The run's live status (AoS): the simulation's source of truth for "may the
- * systems resolve gameplay". The DOM view layer keeps its own `gameStatus`;
- * the simulation never reads it.
- */
+// No run means menu. The entity exists throughout asynchronous startup.
 export const RunStatus = trait((): GameStatus => "menu");
 export type RunStatusData = GameStatus;
 
@@ -20,3 +16,5 @@ export type UpgradeStackData = EnemyUpgradeId[];
 
 // Raised by the wave system when the final wave's completion budget elapses.
 export const requestWin = trait();
+
+export const PendingUpgrade = trait((): EnemyUpgradeId[] => []);

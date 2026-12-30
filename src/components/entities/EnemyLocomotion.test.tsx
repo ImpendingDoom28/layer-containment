@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { useRef } from "react";
 import { useThree } from "@react-three/fiber";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
@@ -78,13 +79,15 @@ const advanceFrame = async (renderer: Renderer, time: number) => {
 
 afterEach(() => {
   reducedMotion = false;
-  useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+  setTestStatus("playing");
+  useGameStore.setState({ isPageVisible: true });
   useSettingsStore.setState({ pauseWhenTabHidden: false });
 });
 
 describe("EnemyLocomotion walking", () => {
   it("advances opposed leg swings and freezes them on pause", async () => {
-    useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+    setTestStatus("playing");
+    useGameStore.setState({ isPageVisible: true });
     useSettingsStore.setState({ pauseWhenTabHidden: false });
     const entity = makeEntity();
     const { model, leftLeg, rightLeg } = makeModel();
@@ -102,7 +105,7 @@ describe("EnemyLocomotion walking", () => {
       expect(rightLeg.rotation.x).toBe(-leftLeg.rotation.x);
 
       await ReactThreeTestRenderer.act(async () => {
-        useGameStore.setState({ gameStatus: "paused" });
+        setTestStatus("paused");
       });
       await advanceFrame(renderer, 0.2);
       const pausedPitch = leftLeg.rotation.x;

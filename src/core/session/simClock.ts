@@ -1,3 +1,5 @@
+import type { World } from "koota";
+
 import { SIM_SPEED } from "../flags/simSpeed";
 import { createPauseClockEngine } from "../clock";
 import { clampFrameDelta, MAX_FRAME_DELTA } from "../../utils/gameDelta";
@@ -32,7 +34,7 @@ export type SimClock = {
   dispose: () => void;
 };
 
-export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
+export const createSimClock = (options?: { frozen?: boolean; world?: World }): SimClock => {
   if (options?.frozen) {
     return {
       now: () => 0,
@@ -49,7 +51,7 @@ export const createSimClock = (options?: { frozen?: boolean }): SimClock => {
     };
   }
 
-  const engine = createPauseClockEngine();
+  const engine = createPauseClockEngine(options?.world);
   // Fast-forward accumulator; unused at SIM_SPEED 1.
   let simTime = 0;
   // Raw clock time at the last tick; the domain pause/slow-mo segments anchor in.

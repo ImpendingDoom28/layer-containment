@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { beforeEach, describe, expect, it } from "vitest";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
@@ -108,7 +109,8 @@ const findShards = (renderer: Renderer): SceneObject[] => {
 };
 
 beforeEach(() => {
-  useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+  setTestStatus("playing");
+  useGameStore.setState({ isPageVisible: true });
   useSettingsStore.setState({ pauseWhenTabHidden: false });
 });
 

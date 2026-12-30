@@ -12,7 +12,13 @@ import type { SimulationFrame } from "../../session/types";
 import { enemyActions } from "../actions/enemyActions";
 import { buildNextWaveQueue } from "../actions/waveActions";
 import { spawnLevelEnemy } from "../spawnLevelEnemy";
-import { IsRun, requestWin, RunStatus, UpgradeStack } from "../traits/gameRun";
+import {
+  IsRun,
+  PendingUpgrade,
+  requestWin,
+  RunStatus,
+  UpgradeStack,
+} from "../traits/gameRun";
 import { IsTower, TowerGrid } from "../traits/tower";
 import { upgradeGateRequest, waveClearedPulseReceipt } from "../traits/event";
 import {
@@ -56,8 +62,6 @@ export const runWaveSystem = (
 
   const level = getLevel(world);
   const runEntity = world.queryFirst(IsRun);
-  // The `IsRun` entity's `RunStatus` is the simulation's source of truth;
-  // the store's `gameStatus` is the view layer's mirror.
   if ((runEntity?.get(RunStatus) ?? "menu") !== "playing") return;
   const currentWave = runEntity?.get(WaveCounter)?.currentWave ?? 0;
   const totalWaves = level?.totalWaves ?? 0;
@@ -84,7 +88,10 @@ export const runWaveSystem = (
   // the comet is still in flight.
   const revealSettled =
     currentWave === 0
-      ? isRevealSettled(world, frame.viewTimeSeconds ?? frame.simulationTimeSeconds)
+      ? isRevealSettled(
+          world,
+          frame.viewTimeSeconds ?? frame.simulationTimeSeconds
+        )
       : true;
   // Published on the wave-state entity; written only on change so
   // `useTrait` subscribers do not re-render on idle ticks.
@@ -138,8 +145,7 @@ export const runWaveSystem = (
         0.3 + SLOW_MO_COMPLETION_BUDGET_SECONDS
     ) {
       if (currentWave < totalWaves) {
-        const enemyUpgrades =
-          world.get(GameConfigEnemyUpgrades) ?? null;
+        const enemyUpgrades = world.get(GameConfigEnemyUpgrades) ?? null;
         if (enemyUpgrades && Object.keys(enemyUpgrades).length > 0) {
           // Only offer slow-resistance when a slow tower is placed, so the
           // player is never rewarded for countering a tower they never built.
@@ -156,9 +162,12 @@ export const runWaveSystem = (
               allUpgradeIds,
               getGameplayRandom(world)
             );
-            world.spawn(
-              upgradeGateRequest({ upgradeIds: allUpgradeIds, choices })
-            );
+            if (choices.length) {
+              runEntity?.add(PendingUpgrade(choices));
+              world.spawn(
+                upgradeGateRequest({ upgradeIds: allUpgradeIds, choices })
+              );
+            }
           }
         }
       } else {
@@ -221,9 +230,7 @@ export const runWaveSystem = (
             ...(data.boss.pathSwap
               ? { pathSwap: { swaps: data.boss.pathSwap } }
               : {}),
-            ...(data.boss.speedRamp
-              ? { speedRamp: data.boss.speedRamp }
-              : {}),
+            ...(data.boss.speedRamp ? { speedRamp: data.boss.speedRamp } : {}),
             ...(data.boss.model ? { model: data.boss.model } : {}),
             ...(data.boss.hitFlash ? { hitFlash: data.boss.hitFlash } : {}),
           }

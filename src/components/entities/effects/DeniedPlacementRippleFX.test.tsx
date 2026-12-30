@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
@@ -116,7 +117,8 @@ const findPlane = (renderer: Renderer): SceneObject => {
 
 beforeEach(() => {
   reducedMotion = false;
-  useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+  setTestStatus("playing");
+  useGameStore.setState({ isPageVisible: true });
   useSettingsStore.setState({ pauseWhenTabHidden: false });
 });
 
@@ -210,7 +212,7 @@ describe("DeniedPlacementRippleFX", () => {
     });
     try {
       const plane = findPlane(renderer);
-      useGameStore.setState({ gameStatus: "paused" });
+      setTestStatus("paused");
 
       await advanceFrame(renderer, 0.01);
       await advanceFrame(renderer, 0.3);

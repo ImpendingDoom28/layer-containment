@@ -1,3 +1,4 @@
+import { getRunStatus } from "@/core/ecs/selectors/runStatus";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useActions, useWorld } from "koota/react";
 import { useEffect, useRef } from "react";
@@ -25,10 +26,9 @@ export const StressDebugBridge = () => {
     const w = window as unknown as Record<string, unknown>;
     w["__stressScene"] = scene;
     w["__stressGl"] = gl;
-    w["__stressGameStore"] = useGameStore;
+    w["__stressGameStore"] = {getState: () => ({...useGameStore.getState(), gameStatus: getRunStatus(world)})};
     w["__stressLevelStore"] = useLevelStore;
     w["__stressLivingCount"] = getLivingEnemyCount;
-    // `setRunStatus` is the single projection (world + store mirror).
     w["__stressSetRunStatus"] = (
       status: Parameters<typeof setRunStatus>[0]
     ) => {
@@ -47,7 +47,7 @@ export const StressDebugBridge = () => {
       }
       return killed;
     };
-  }, [scene, gl, getLivingEnemyCount, world]);
+  }, [scene, gl, getLivingEnemyCount, world, setRunStatus]);
   useFrame(() => {
     if (shadowDisabledRef.current) return;
     const light = scene.getObjectByName("shadow-light");

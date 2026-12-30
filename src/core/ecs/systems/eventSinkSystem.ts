@@ -1,9 +1,8 @@
 import type { Trait, TraitRecord, World } from "koota";
 
+import type { EnemyType } from "../../types/game";
 import { GameEvent } from "../../types/enums/events";
 import { gameEvents } from "../../../utils/eventEmitter";
-// eslint-disable-next-line no-restricted-syntax -- Folds discovery receipts into the persistent profile at the event boundary.
-import { useSaveStore } from "../../stores/useSaveStore";
 import {
   baseDamageReceipt,
   enemyDodgedReceipt,
@@ -84,13 +83,18 @@ const receipts = [
       worldPosition: data.worldPosition ?? undefined,
     })
   ),
-  register(enemyDiscoveredReceipt, (data) =>
-    useSaveStore.getState().discoverEnemy(data.enemyType)
-  ),
 ];
-export const runEventSink = (world: World) => {
+export const runEventSink = (
+  world: World,
+  discover?: (type: EnemyType) => void
+) => {
   for (const drain of receipts) drain(world, true);
+  register(enemyDiscoveredReceipt, (data) => discover?.(data.enemyType))(
+    world,
+    true
+  );
 };
 export const discardRunEvents = (world: World) => {
   for (const drain of receipts) drain(world, false);
+  for (const entity of world.query(enemyDiscoveredReceipt)) entity.destroy();
 };

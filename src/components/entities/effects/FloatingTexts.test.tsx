@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { createRef } from "react";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { describe, expect, it } from "vitest";
@@ -12,7 +13,8 @@ import { FloatingTexts, type FloatingTextsHandle } from "./FloatingTexts";
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 // A visible "playing" world keeps the time scale at 1 so the text keeps rising.
-useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+setTestStatus("playing");
+useGameStore.setState({ isPageVisible: true });
 useSettingsStore.setState({ pauseWhenTabHidden: false });
 
 const advance = async (

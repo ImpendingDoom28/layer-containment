@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { useThree } from "@react-three/fiber";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { describe, expect, it, vi } from "vitest";
@@ -62,12 +63,13 @@ const advanceFrame = async (renderer: Renderer) => {
 
 const setGameStatus = async (status: "playing" | "paused") => {
   await ReactThreeTestRenderer.act(async () => {
-    useGameStore.getState().setGameStatus(status);
+    setTestStatus(status);
   });
 };
 
 const setupStores = () => {
-  useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+  setTestStatus("playing");
+  useGameStore.setState({ isPageVisible: true });
   useSettingsStore.setState({ pauseWhenTabHidden: false });
 };
 

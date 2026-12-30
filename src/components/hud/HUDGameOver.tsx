@@ -1,10 +1,10 @@
+import { useRuntimeEnemies } from "@/core/hooks/useRuntimeConfig";
 import { FC, useEffect, useState, type AnimationEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { EnemyType, GameStatus, TowerType } from "../../core/types/game";
 import type { RunStatsSnapshot } from "../../core/ecs/selectors/runStats";
 import {
-  enemyTypesSelector,
   towerTypesSelector,
   useGameStore,
 } from "../../core/stores/useGameStore";
@@ -63,7 +63,7 @@ export const HUDGameOver: FC<HUDGameOverProps> = ({
 
   // Types come from the game config.
   const towerTypes = useGameStore(towerTypesSelector);
-  const enemyTypes = useGameStore(enemyTypesSelector);
+  const enemyTypes = useRuntimeEnemies();
   // The level's statics live on the world's `IsLevel` entity.
   const levelEntity = useQueryFirst(IsLevel);
   const levelWaves = useTrait(levelEntity, LevelWaves);

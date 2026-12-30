@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useFrame } from "@react-three/fiber";
 import { type FC } from "react";
@@ -52,7 +53,7 @@ describe("usePauseClock slow-mo beat", () => {
     holder.clock = null;
     holder.simTime = null;
     holder.timeScale = null;
-    useGameStore.getState().setGameStatus("playing");
+    setTestStatus("playing");
     useGameStore.getState().setIsPageVisible(true);
     useSettingsStore.getState().setPauseWhenTabHidden(false);
   });
@@ -118,7 +119,7 @@ describe("usePauseClock slow-mo beat", () => {
 
       // Pausing mid-beat folds the beat up and freezes simulation time at 0.05.
       await ReactThreeTestRenderer.act(async () => {
-        useGameStore.getState().setGameStatus("paused");
+        setTestStatus("paused");
       });
       await step(0.1);
       expect(holder.simTime!(holder.clock!.elapsedTime)).toBeCloseTo(0.05, 5);
@@ -140,7 +141,7 @@ describe("usePauseClock slow-mo beat", () => {
     try {
       await step(0);
       await ReactThreeTestRenderer.act(async () => {
-        useGameStore.getState().setGameStatus("paused");
+        setTestStatus("paused");
       });
       // The clock engine listens on the event bus (the test emits it directly).
       gameEvents.emit(GameEvent.WAVE_CLEARED, { clearedAt: 0 });
@@ -150,7 +151,7 @@ describe("usePauseClock slow-mo beat", () => {
       // Only the pause (0 → 0.25) is excluded: a leaked dropped beat would add an
       // extra SLOW_MO_BEAT_SECONDS × (1 − rate) of loss.
       await ReactThreeTestRenderer.act(async () => {
-        useGameStore.getState().setGameStatus("playing");
+        setTestStatus("playing");
       });
       for (const t of [0.25, 0.3, 0.35, 0.4, 0.45]) await step(t);
       const wall = holder.clock!.elapsedTime;
@@ -174,7 +175,7 @@ it("reads the session view directly without a second frame advance", async () =>
   try {
     expect(holder.simTime).toBe(clock.viewTime);
     expect(holder.timeScale).toBe(clock.timeScale);
-    useGameStore.getState().setGameStatus("playing");
+    setTestStatus("playing");
     clock.tick(STEP, 1, () => {});
     gameEvents.emit(GameEvent.WAVE_CLEARED, { clearedAt: 1 });
     clock.tick(STEP, 1 + STEP, () => {});

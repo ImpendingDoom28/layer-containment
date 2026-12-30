@@ -2,8 +2,6 @@ import { createActions } from "koota";
 
 import { IsRun, RunStatus, UpgradeStack } from "../traits/gameRun";
 import { WaveCounter } from "../traits/runProgress";
-// eslint-disable-next-line no-restricted-syntax -- Preserves the status mirror during async startup before there is a run entity.
-import { useGameStore } from "../../stores/useGameStore";
 import type { GameStatus } from "../../types/game";
 
 /**
@@ -25,17 +23,8 @@ export const runActions = createActions((world) => ({
     );
   },
 
-  /**
-   * Sets the run's live status and mirrors it onto the game store in the same
-   * call. When no run entity exists yet (the async load window), the mirror is
-   * written directly so startup menu requests aren't dropped.
-   */
   setRunStatus: (status: GameStatus): void => {
-    const run = world.queryFirst(IsRun);
-    if (run) {
-      run.set(RunStatus, status);
-    }
-    useGameStore.getState().setGameStatus(status);
+    world.queryFirst(IsRun)?.set(RunStatus, status);
   },
 
   endRun: (): void => {

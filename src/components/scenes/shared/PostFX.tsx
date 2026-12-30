@@ -1,3 +1,4 @@
+import { useRunStatus } from "@/core/hooks/useRunStatus";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import { useFrame, useThree } from "@react-three/fiber";
 import { FC, useMemo, useRef } from "react";
@@ -9,10 +10,6 @@ import {
   motionBlurEnabledSelector,
   useSettingsStore,
 } from "../../../core/stores/useSettingsStore";
-import {
-  gameStatusSelector,
-  useGameStore,
-} from "../../../core/stores/useGameStore";
 import {
   introFinishedSelector,
   introStartedSelector,
@@ -48,7 +45,7 @@ export const PostFX: FC = () => {
   // game-camera pan/turn feedback — off once the menu camera has landed. The
   // intro flight (still `menu`, flight not yet landed) keeps it: the descent
   // is a real camera move the smear should follow.
-  const isMenu = useGameStore(gameStatusSelector) === "menu";
+  const isMenu = useRunStatus() === "menu";
   const introStarted = useMainMenuIntroStore(introStartedSelector);
   const introFinished = useMainMenuIntroStore(introFinishedSelector);
   const menuBlurOff = isMenu && (!introStarted || introFinished);

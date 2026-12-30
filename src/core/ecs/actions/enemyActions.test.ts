@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { createWorld } from "koota";
 
 import { seedGameplayRandom } from "../gameplayRandom";
@@ -107,7 +108,7 @@ describe("enemyActions", () => {
     runActions(testWorld).endRun();
     sweepStatsReceipts(testWorld);
     vi.restoreAllMocks();
-    useGameStore.setState({ gameStatus: "menu" });
+    setTestStatus("menu");
     // Drop the level entity the facing tests publish.
     levelActions(testWorld).removeLevelEntity();
   });

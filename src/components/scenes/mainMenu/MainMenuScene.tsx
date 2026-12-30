@@ -7,7 +7,6 @@ import { Vector3 } from "three";
 import { LevelSystem } from "../../systems/LevelSystem";
 import { useLevelStatics } from "../../../core/hooks/useLevelStatics";
 import { EntitiesSystem } from "../../systems/EntitiesSystem";
-import { useGameSystem } from "../../../core/hooks/useGameSystem";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import {
   pathWidthSelector,
@@ -42,7 +41,6 @@ export const MainMenuScene: FC = () => {
   // consumes its effect callbacks (those are now ECS entities), but the
   // config-loading side effect is still required for the ambient spawns
   // (enemy types) and the level to initialize.
-  useGameSystem();
 
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);

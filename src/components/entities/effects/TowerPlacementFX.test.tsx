@@ -1,3 +1,4 @@
+import { setTestStatus } from "@/core/testing/status";
 import { beforeEach, describe, expect, it } from "vitest";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
@@ -48,7 +49,8 @@ const createHarness = async (onDone: () => void = () => {}) => {
 };
 
 beforeEach(() => {
-  useGameStore.setState({ gameStatus: "playing", isPageVisible: true });
+  setTestStatus("playing");
+  useGameStore.setState({ isPageVisible: true });
   useSettingsStore.setState({ pauseWhenTabHidden: false });
 });
 
@@ -109,7 +111,7 @@ describe("TowerPlacementFX", () => {
       expect(midFallY).toBeLessThan(DROP_HEIGHT);
 
       await ReactThreeTestRenderer.act(async () => {
-        useGameStore.setState({ gameStatus: "paused" });
+        setTestStatus("paused");
       });
       await advanceFrame(renderer, 0.2);
       const frozenY = dropGroup.position.y;

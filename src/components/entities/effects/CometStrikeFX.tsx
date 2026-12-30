@@ -8,6 +8,7 @@ import {
 } from "../../../constants/cometReveal";
 import { useSimulationClock } from "../../../core/contexts/SimulationClockContext";
 import { useReducedMotion } from "../../../core/hooks/useReducedMotion";
+import { createRandomStream } from "../../../utils/randomStream";
 import { sampleCometIncoming, animateFlight } from "./cometFlight";
 import { animateDebris, makeShardSeeds } from "./cometDebris";
 import {
@@ -29,6 +30,7 @@ type CometStrikeFXProps = {
    * the wave system can hold wave 1 until the portal settles. */
   onImpact?: (simTime: number) => void;
   onComplete?: () => void;
+  seed?: number;
 };
 
 /** Level-load comet strike. Flight and impact animate on the pause-aware
@@ -36,7 +38,7 @@ type CometStrikeFXProps = {
  * `prefers-reduced-motion` the comet flight is skipped; the impact flash +
  * ripple still mark the portal's location. */
 export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
-  ({ position, quaternion, onImpact, onComplete }) => {
+  ({ position, quaternion, onImpact, onComplete, seed }) => {
     const { getSimulationTime } = useSimulationClock();
     const reducedMotion = useReducedMotion();
 
@@ -55,7 +57,14 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
     const impactFiredRef = useRef(false);
 
     // Sampled once so the whole flight shares one incoming line.
-    const incoming = useMemo(() => sampleCometIncoming(), []);
+    const { incoming, seeds } = useMemo(() => {
+      const random =
+        seed === undefined ? Math.random : createRandomStream(seed);
+      return {
+        incoming: sampleCometIncoming(undefined, random),
+        seeds: makeShardSeeds(random),
+      };
+    }, [seed]);
 
     // Lie the group flat on the surface; applied imperatively because the
     // group's quaternion is a read-only property.
@@ -72,7 +81,6 @@ export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
       rippleMaterial,
       shardMaterial,
     } = useCometMaterials();
-    const seeds = useMemo(() => makeShardSeeds(), []);
 
     // Reset the transform if unmounted mid-flight (scene transition) so no
     // leftover pose leaks into the next scene.

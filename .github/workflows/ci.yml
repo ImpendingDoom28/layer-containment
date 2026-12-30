@@ -257,6 +257,17 @@ jobs:
       - name: PWA E2E tests
         run: npm run test:e2e:pwa
 
+      - name: Compare deterministic scenes
+        run: npm run test:visual
+
+      - name: Upload visual differences
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-differences
+          path: test-results/visual/
+          if-no-files-found: ignore
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

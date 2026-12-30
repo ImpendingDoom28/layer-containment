@@ -8,9 +8,6 @@ const SHARD_RISE_MAX = 0.45;
 const SHARD_SIZE_MIN = 0.07;
 const SHARD_SIZE_MAX = 0.16;
 
-const rand = (min: number, max: number): number =>
-  min + Math.random() * (max - min);
-
 type ShardSeed = {
   angle: number;
   travel: number;
@@ -20,8 +17,11 @@ type ShardSeed = {
   phase: number;
 };
 
-export const makeShardSeeds = (): ShardSeed[] =>
-  Array.from({ length: SHARD_COUNT }, () => ({
+export const makeShardSeeds = (random = Math.random): ShardSeed[] => {
+  const rand = (min: number, max: number): number =>
+    min + random() * (max - min);
+
+  return Array.from({ length: SHARD_COUNT }, () => ({
     angle: rand(0, Math.PI * 2),
     travel: rand(SHARD_TRAVEL_MIN, SHARD_TRAVEL_MAX),
     rise: rand(SHARD_RISE_MIN, SHARD_RISE_MAX),
@@ -29,6 +29,7 @@ export const makeShardSeeds = (): ShardSeed[] =>
     spin: rand(3, 8),
     phase: rand(0, Math.PI * 2),
   }));
+};
 
 export const animateDebris = (
   shards: (Mesh | null)[],

@@ -53,3 +53,9 @@ The project uses [React Three Fiber](https://r3f.docs.pmnd.rs/), [three.js](http
 The Vite build derives model groups and the offline manifest from the model and audio catalogs, game configuration and registered levels. It fingerprints public content and includes emitted fonts, styles, workers and lazy chunks. Restart Vite after changing catalog inputs.
 
 The menu warms its ambient roster (36 GLBs, 2,917,504 uncompressed bytes at introduction). Opening the sector picker warms standard gameplay models, and selecting a sector loads its overrides, including boss LODs. The editor and showcase wait for the full catalog. Offline installation still caches all 60 GLBs.
+
+### Visual regression tests
+
+Run `npx playwright install chromium` once and `npm run test:visual` to compare the armored troop and comet impact against [reviewed images](tests/visual/baselines). The suite starts an isolated Vite server on port 5388 (override with `VISUAL_PORT`). Chromium uses SwiftShader, sRGB, a fixed viewport and no text. The fixtures seed randomness, wait for the GLB, and advance the scene clock manually. A difference above 0.2% of pixels at Playwright threshold 0.12 fails the test.
+
+Review the expected, actual and difference images in `test-results/visual` or the CI artifact. For intentional changes, run `npm run test:visual -- --update-snapshots=all`, inspect both PNGs, rerun without the flag and commit approved images with the change. The fixtures are development pages outside the production entry.

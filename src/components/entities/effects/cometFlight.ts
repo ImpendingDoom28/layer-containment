@@ -8,10 +8,13 @@ const COMET_START_DISTANCE = 26;
 const COMET_DIVE_MIN = 0.35;
 const COMET_DIVE_MAX = 0.6;
 
-export const sampleCometIncoming = (out = new Vector3()): Vector3 => {
-  const up = COMET_DIVE_MIN + Math.random() * (COMET_DIVE_MAX - COMET_DIVE_MIN);
+export const sampleCometIncoming = (
+  out = new Vector3(),
+  random = Math.random
+): Vector3 => {
+  const up = COMET_DIVE_MIN + random() * (COMET_DIVE_MAX - COMET_DIVE_MIN);
   const horizontal = Math.sqrt(1 - up * up);
-  const bearing = Math.random() * Math.PI * 2;
+  const bearing = random() * Math.PI * 2;
   return out.set(
     Math.cos(bearing) * horizontal,
     up,

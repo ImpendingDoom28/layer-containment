@@ -1,6 +1,7 @@
 import { Mesh } from "three";
 import { expect, it } from "vitest";
 
+import { createRandomStream } from "../../../utils/randomStream";
 import { animateDebris, makeShardSeeds } from "./cometDebris";
 
 it("moves each mounted shard along its seeded bearing", () => {
@@ -14,4 +15,10 @@ it("moves each mounted shard along its seeded bearing", () => {
   expect(shard.rotation.x).toBeCloseTo(seeds[1].spin * 0.5 + seeds[1].phase);
   shard.geometry.dispose();
   if (!Array.isArray(shard.material)) shard.material.dispose();
+});
+
+it("reproduces the impact independently of other random draws", () => {
+  const initial = makeShardSeeds(createRandomStream(42));
+  expect(makeShardSeeds(createRandomStream(43))).not.toEqual(initial);
+  expect(makeShardSeeds(createRandomStream(42))).toEqual(initial);
 });

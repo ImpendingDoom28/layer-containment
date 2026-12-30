@@ -143,7 +143,7 @@ const STATIC_ASSETS = [
   "assets/models/lod-mid/tower_sniper.glb?v=3",
   "assets/models/lod-low/tower_sniper.glb?v=3",
   // Audio (src/core/audio/gameSoundConfig.ts).
-  "assets/audio/laser-shot.wav",
+  "assets/audio/laser-shot.flac",
   "assets/audio/basic-shot.mp3",
   // Game config (src/core/configs/gameConfig.ts).
   "configs/game.json",

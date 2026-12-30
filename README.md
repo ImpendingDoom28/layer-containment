@@ -59,3 +59,11 @@ The menu warms its ambient roster (36 GLBs, 2,917,504 uncompressed bytes at intr
 Run `npx playwright install chromium` once and `npm run test:visual` to compare the armored troop and comet impact against [reviewed images](tests/visual/baselines). The suite starts an isolated Vite server on port 5388 (override with `VISUAL_PORT`). Chromium uses SwiftShader, sRGB, a fixed viewport and no text. The fixtures seed randomness, wait for the GLB, and advance the scene clock manually. A difference above 0.2% of pixels at Playwright threshold 0.12 fails the test.
 
 Review the expected, actual and difference images in `test-results/visual` or the CI artifact. For intentional changes, run `npm run test:visual -- --update-snapshots=all`, inspect both PNGs, rerun without the flag and commit approved images with the change. The fixtures are development pages outside the production entry.
+
+### Dead code and bundle size
+
+Run `npm run build` and then `npm run check:quality`. CI reuses the web build. Knip compares unused files, exported values and runtime dependencies with the [reviewed baseline](scripts/quality-baseline.json). Check the [entry points](knip.json) for tooling, tests, desktop preload and workers before removing code. A new finding fails even when an old finding disappears.
+
+The check gzips each JavaScript and CSS file separately, including lazy routes and workers. Total JavaScript and the largest script allow 3% growth. CSS and the raw size of other shipped files (including models, fonts and generated assets) allow 5%. Source maps are excluded. Inspect the chunk table and the contents of `dist` for regressions.
+
+For intentional changes, build again, run `npm run check:quality -- --update`, inspect the baseline diff for unexpected findings or growth, and commit the reviewed baseline with the change.

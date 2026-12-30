@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { onTestFinished, vi } from "vitest";
+
 import type { LevelConfigData } from "../configs/levelConfig";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
@@ -17,7 +18,8 @@ import type {
   Tower,
   TowerConfig,
 } from "../types/game";
-export const basicEnemy: EnemyConfig = {
+
+const basicEnemy: EnemyConfig = {
   id: "basic",
   name: "Basic",
   health: 10,

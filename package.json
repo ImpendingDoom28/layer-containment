@@ -46,7 +46,8 @@
     "cleanup:worktrees": "node scripts/cleanup-worktrees.mjs",
     "visual:check": "node scripts/visual-check.mjs",
     "verify:fast": "npm run typecheck -- --incremental --tsBuildInfoFile node_modules/.cache/tsconfig.app.tsbuildinfo && npm run lint:configs",
-    "verify": "npm run build && npm run test:unit && npm run test:e2e"
+    "verify": "npm run build && npm run test:unit && npm run test:e2e",
+    "check:quality": "tsx scripts/check-quality.ts"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.2.8",
@@ -96,6 +97,7 @@
     "globals": "^17.0.0",
     "husky": "^9.1.7",
     "jsdom": "^29.0.1",
+    "knip": "^5.88.1",
     "postcss": "^8.4.32",
     "prettier": "^3.2.5",
     "tsx": "^4.23.15",

@@ -6,9 +6,8 @@ import {
 import { Color, MeshStandardMaterial } from "three";
 
 import {
-  CLOUD_SHADOW_DECL_GLSL,
-  cloudShadowProjection,
-  cloudShadowUniforms,
+  CLOUD_SHADOW_PROJECTION_GLSL,
+  bindCloudShadow,
   configureCloudShadowUniforms,
 } from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
@@ -102,14 +101,7 @@ export const createPlanetGroundMaterial = (
     if (params.planetRadius != null && params.planetRadius > 0) {
       configureCloudShadowUniforms(params.planetRadius);
     }
-    shader.uniforms["uCloudCoverage"] = cloudShadowUniforms.uCloudCoverage;
-    shader.uniforms["uCloudNoiseScale"] = cloudShadowUniforms.uCloudNoiseScale;
-    shader.uniforms["uCloudDrift"] = cloudShadowUniforms.uCloudDrift;
-    shader.uniforms["uCloudShellRadius"] =
-      cloudShadowUniforms.uCloudShellRadius;
-    shader.uniforms["uPlanetRadius"] = cloudShadowUniforms.uPlanetRadius;
-    shader.uniforms["uCloudShadowStrength"] =
-      cloudShadowUniforms.uCloudShadowStrength;
+    bindCloudShadow(shader);
 
     // The regolith field is sampled in the sphere's OWN (object) space, not
     // world space: the surface texture then turns WITH the sphere when it
@@ -135,8 +127,7 @@ vPlanetWorldPos = transformed;`
       `#include <common>
 ${REGOLITH_UNIFORMS}
 varying vec3 vPlanetWorldPos;
-${TERRAIN_NOISE_GLSL}
-${CLOUD_SHADOW_DECL_GLSL}`
+${TERRAIN_NOISE_GLSL}`
     );
 
     // Color: the tile regolith field at the sphere's own (object) position —
@@ -197,7 +188,7 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.1 );
 	reg = mix( reg, reg * ( 1.0 - uCrackDarkness ) + uCrackColor * 0.08, crackMask );
 	diffuseColor.rgb = reg;
 }
-${cloudShadowProjection("vPlanetWorldPos", "vec3( 0.0 )")}`
+${CLOUD_SHADOW_PROJECTION_GLSL}`
     );
 
     // Roughness: matte stone whose grain breathes the specular slightly; the

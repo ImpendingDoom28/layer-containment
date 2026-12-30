@@ -16,7 +16,10 @@ import {
   useGameStore,
 } from "../../../app/stores/useGameStore";
 import { isSoftwareRenderer } from "../../graphics/isSoftwareRenderer";
-import { getKeyLightScale } from "../../../game/level/planetSurfaceMapping";
+import {
+  getKeyLightScale,
+  KEY_LIGHT_POSITION,
+} from "../../../game/level/planetSurfaceMapping";
 import { CLOUD_SHELL_RADIUS_FACTOR } from "../../graphics/cloudShadow";
 
 // The shadow camera's ortho box is a fixed margin around the level board, so
@@ -119,9 +122,9 @@ export const Light: FC = () => {
     CLOUD_SHELL_RADIUS_FACTOR
   );
   const lightPosition: [number, number, number] = [
-    10 * lightScale,
-    16 * lightScale,
-    6 * lightScale,
+    KEY_LIGHT_POSITION[0] * lightScale,
+    KEY_LIGHT_POSITION[1] * lightScale,
+    KEY_LIGHT_POSITION[2] * lightScale,
   ];
   const shadowCameraFar = 80 * lightScale;
 

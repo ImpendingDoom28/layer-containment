@@ -1,17 +1,16 @@
+import { Color, MeshStandardMaterial, Vector2 } from "three";
+
+import { getCssColorValue } from "../../ui/kit/lib/cssUtils";
+import {
+  CLOUD_SHADOW_PROJECTION_GLSL,
+  bindCloudShadow,
+  configureCloudShadowUniforms,
+} from "./cloudShadow";
 import {
   REGOLITH_UNIFORMS,
   REGOLITH_NORMAL,
   REGOLITH_ROUGHNESS,
 } from "./regolithShader";
-import { Color, MeshStandardMaterial, Vector2 } from "three";
-
-import { getCssColorValue } from "../../ui/kit/lib/cssUtils";
-import {
-  CLOUD_SHADOW_DECL_GLSL,
-  cloudShadowProjection,
-  cloudShadowUniforms,
-  configureCloudShadowUniforms,
-} from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 export type PlanetTileMaterialParams = {
@@ -135,14 +134,7 @@ export const createPlanetTileMaterial = (
     if (params.planetRadius != null && params.planetRadius > 0) {
       configureCloudShadowUniforms(params.planetRadius);
     }
-    shader.uniforms["uCloudCoverage"] = cloudShadowUniforms.uCloudCoverage;
-    shader.uniforms["uCloudNoiseScale"] = cloudShadowUniforms.uCloudNoiseScale;
-    shader.uniforms["uCloudDrift"] = cloudShadowUniforms.uCloudDrift;
-    shader.uniforms["uCloudShellRadius"] =
-      cloudShadowUniforms.uCloudShellRadius;
-    shader.uniforms["uPlanetRadius"] = cloudShadowUniforms.uPlanetRadius;
-    shader.uniforms["uCloudShadowStrength"] =
-      cloudShadowUniforms.uCloudShadowStrength;
+    bindCloudShadow(shader);
 
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
@@ -170,8 +162,7 @@ ${REGOLITH_UNIFORMS}
 varying float vPlanetTop;
 varying vec3 vPlanetWorldPos;
 varying float vPlanetLocalY;
-${TERRAIN_NOISE_GLSL}
-${CLOUD_SHADOW_DECL_GLSL}`
+${TERRAIN_NOISE_GLSL}`
     );
 
     // Color: the shared regolith field, sampled in the tile's own XZ so
@@ -228,14 +219,7 @@ float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );
 	float sideDark = 0.82 + 0.18 * ( 1.0 - sideGrad );
  	diffuseColor.rgb = reg * mix( 1.0, sideGrain * sideDark, side );
  }
-  ${cloudShadowProjection(
-    "vPlanetWorldPos",
-    // The varying is the tile's board-frame position (the slab's local XZ
-    // shifted by the board offset), so the planet center in this frame is
-    // `(0, -(R + epsilon), 0)` down (see planetSurfaceMapping's
-    // GROUND_POLE_EPSILON) — the same center the path material uses.
-    "vec3( 0.0, -uPlanetRadius - 0.2, 0.0 )"
-  )}`
+  ${CLOUD_SHADOW_PROJECTION_GLSL}`
     );
 
     // Roughness: matte regolith whose grain breathes the specular slightly;

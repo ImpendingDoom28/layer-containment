@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   CLOUD_SHADOW_DECL_GLSL,
   applyCloudShadowToObject,
-  cloudShadowProjection,
+  CLOUD_SHADOW_PROJECTION_GLSL,
   cloudShadowUniforms,
   restoreCloudShadowOnClones,
 } from "./cloudShadow";
@@ -84,27 +84,21 @@ describe("applyCloudShadowToObject", () => {
     expect(shadowed.customProgramCacheKey()).toBe("cloud_shadow_model");
 
     // The board scalars land in the shared uniform objects the shell writes.
-    expect(cloudShadowUniforms.uPlanetRadius.value).toBe(20);
     expect(cloudShadowUniforms.uCloudShellRadius.value).toBeCloseTo(
       20 * 1.03,
       6
     );
 
     const shader = compileHook(shadowed);
-    expect(shader.vertexShader).toContain("varying vec3 vCloudWorldPos;");
+    expect(shader.vertexShader).toContain("varying vec3 vCloudLocalPos;");
     expect(shader.vertexShader).toContain(
-      "vCloudWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;"
+      "vCloudLocalPos = ( uCloudWorldToLocal * ( modelMatrix * cloudVertex ) ).xyz;"
     );
     expect(shader.fragmentShader).toContain(CLOUD_SHADOW_DECL_GLSL);
-    expect(shader.fragmentShader).toContain(
-      cloudShadowProjection(
-        "vCloudWorldPos",
-        "vec3( 0.0, -uPlanetRadius - 0.2, 0.0 )"
-      )
-    );
+    expect(shader.fragmentShader).toContain(CLOUD_SHADOW_PROJECTION_GLSL);
     // The module-singleton uniforms are bound by reference, so the shell's
     // per-frame drift and on/off gate reach the model without a copy.
-    expect(shader.uniforms["uCloudDrift"]).toBe(cloudShadowUniforms.uCloudDrift);
+    expect(shader.uniforms["uCloudDriftRotation"]).toBe(cloudShadowUniforms.uCloudDriftRotation);
     expect(shader.uniforms["uCloudShadowStrength"]).toBe(
       cloudShadowUniforms.uCloudShadowStrength
     );

@@ -16,12 +16,16 @@ export const SceneEnvironment = ({
   </>
 );
 
+type PlanetSurfaceProps = Pick<GroundProps, "waters"> & {
+  cloudFlyThrough?: boolean;
+};
+
 // Keep these under the menu spin group. The editor supplies its own draft terrain.
-export const PlanetSurface = ({ waters }: Pick<GroundProps, "waters">) => (
+export const PlanetSurface = ({ waters, cloudFlyThrough }: PlanetSurfaceProps) => (
   <>
     <Ground waters={waters} />
     <PlanetVeins />
     <PlanetAtmosphere />
-    <PlanetClouds />
+    <PlanetClouds flyThrough={cloudFlyThrough} />
   </>
 );

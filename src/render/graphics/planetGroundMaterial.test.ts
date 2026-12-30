@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createPlanetGroundMaterial } from "./planetGroundMaterial";
 import {
   CLOUD_SHADOW_DECL_GLSL,
-  cloudShadowProjection,
+  CLOUD_SHADOW_PROJECTION_GLSL,
 } from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
@@ -139,13 +139,11 @@ describe("createPlanetGroundMaterial", () => {
     // along the key-light direction to the cloud shell — no shadow map, no
     // depth pass. The whole walk is gated by the shared strength uniform.
     expect(shader.fragmentShader).toContain(CLOUD_SHADOW_DECL_GLSL);
-    expect(shader.fragmentShader).toContain(
-      cloudShadowProjection("vPlanetWorldPos", "vec3( 0.0 )")
-    );
+    expect(shader.fragmentShader).toContain(CLOUD_SHADOW_PROJECTION_GLSL);
     expect(shader.fragmentShader).toContain(
       "if ( uCloudShadowStrength > 0.0 )"
     );
-    expect(shader.uniforms["uCloudDrift"]).toBeDefined();
+    expect(shader.uniforms["uCloudDriftRotation"]).toBeDefined();
     expect(shader.uniforms["uCloudShadowStrength"]).toBeDefined();
   });
 

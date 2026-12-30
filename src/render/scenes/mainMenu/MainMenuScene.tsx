@@ -115,7 +115,7 @@ export const MainMenuScene: FC = () => {
           deliberately OUTSIDE it (it is camera-facing scenery, not part of
           the planet). */}
       <PlanetSpin planetCenter={planetCenter}>
-        <PlanetSurface />
+        <PlanetSurface cloudFlyThrough />
 
         {pathWaypoints.map((_, index) => (
           <Path key={index} pathIndex={index} />

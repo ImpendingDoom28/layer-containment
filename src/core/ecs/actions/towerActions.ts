@@ -398,5 +398,3 @@ export const towerActions = createActions((world) => {
     },
   };
 });
-
-export type TowerActions = ReturnType<typeof towerActions>;

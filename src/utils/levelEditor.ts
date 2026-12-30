@@ -164,15 +164,6 @@ export const filterWatersToGrid = (
   return out;
 };
 
-export const clampCanyonToGrid = (
-  canyon: CanyonConfig,
-  gridSize: number
-): CanyonConfig => ({
-  id: canyon.id,
-  gridX: Math.max(0, Math.min(gridSize - 1, canyon.gridX)),
-  gridZ: Math.max(0, Math.min(gridSize - 1, canyon.gridZ)),
-});
-
 export const filterCanyonsToGrid = (
   canyons: CanyonConfig[],
   gridSize: number

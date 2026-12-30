@@ -20,6 +20,8 @@ Open the Vite URL printed in the terminal. On Windows, use `npm.cmd` if PowerShe
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start the Vite development server |
+| `npm run verify:fast` | Check application TypeScript with a local cache and validate game and level configs |
+| `npm run test:changed` | Run unit tests related to staged, unstaged and untracked files |
 | `npm run test:unit` | Run Vitest and React Three Test Renderer tests |
 | `npm run test:e2e` | Run Playwright browser tests; starts a dev server if needed |
 | `npm run typecheck` | Check application TypeScript |
@@ -29,6 +31,10 @@ Open the Vite URL printed in the terminal. On Windows, use `npm.cmd` if PowerShe
 | `npm run typecheck:desktop` | Check Electron TypeScript |
 
 GitHub Actions runs the build, unit tests, browser suites, and web and Electron TypeScript checks on pull requests. The commands above are available for targeted local troubleshooting.
+
+For a quick iteration, run `npm run verify:fast` and `npm run test:changed`.
+Use `npm run test:changed -- origin/master` to include branch commits since the merge base.
+Vitest follows module imports. For inputs read directly from disk or fetched at runtime, run the relevant test file explicitly or run the full unit suite.
 
 For browser setup and known environment limitations, see the [smoke-test handoff](.agents/smoke-test-handoff.md). Playwright uses port 5173 by default; set `PLAYWRIGHT_BASE_URL` to use another port.
 

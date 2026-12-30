@@ -216,8 +216,5 @@ export const towerSellPriceMultiplierSelector = (state: GameStore) =>
 export const setPreviousStatusSelector = (state: GameStore) =>
   state.setPreviousStatus;
 export const setDebugSelector = (state: GameStore) => state.setDebug;
-export const resetGameStateSelector = (state: GameStore) =>
-  state.resetGameState;
-export const startNewRunSelector = (state: GameStore) => state.startNewRun;
 export const setIsPageVisibleSelector = (state: GameStore) =>
   state.setIsPageVisible;

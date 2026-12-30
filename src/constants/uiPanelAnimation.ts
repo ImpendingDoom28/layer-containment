@@ -13,5 +13,4 @@ export const UI_PANEL_SLIDE_OUT_DURATION_MS = 150;
 
 export const UI_PANEL_SLIDE_OUT_EASING = "ease-in";
 
-export const UI_PANEL_SLIDE_IN_ANIMATION_NAME = "ui-panel-slide-in";
 export const UI_PANEL_SLIDE_OUT_ANIMATION_NAME = "ui-panel-slide-out";

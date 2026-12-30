@@ -1,10 +1,8 @@
-import { type Page } from "@playwright/test";
+import { errors, type Page } from "@playwright/test";
 
 import { gamePlacementPoints } from "./canvasPoints";
 
-export const MONEY_AFTER_FIRST_BASIC_TOWER = 100;
-
-export const onPlaceBasicTower = async (
+const onPlaceBasicTower = async (
   page: Page,
   expectedMoneyAfter: number
 ): Promise<void> => {
@@ -20,20 +18,19 @@ export const onPlaceBasicTower = async (
   }
 
   const canvas = page.getByTestId("game-canvas");
+  const expectedBalance = page
+    .getByTestId("money-card-flash")
+    .getByRole("heading", { name: String(expectedMoneyAfter), exact: true });
 
   for (const point of gamePlacementPoints) {
     await canvas.click({ position: point });
 
-    // Sticky placement selection: the shop selection stays active after a
-    // successful placement, so the tower is detected by the money drop alone
-    // (the selection stays active by design).
-    const towerWasPlaced = await page
-      .getByRole("heading", { name: String(expectedMoneyAfter) })
-      .isVisible()
-      .catch(() => false);
-
-    if (towerWasPlaced) {
+    // Let the animated balance reach its target before trying another tile.
+    try {
+      await expectedBalance.waitFor({ state: "visible", timeout: 1_500 });
       return;
+    } catch (error) {
+      if (!(error instanceof errors.TimeoutError)) throw error;
     }
   }
 

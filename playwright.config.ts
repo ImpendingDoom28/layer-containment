@@ -40,16 +40,10 @@ export default defineConfig({
       ? 1
       : (process.env.PLAYWRIGHT_WORKERS ?? "50%"),
   reporter: isCi ? "html" : "list",
-  // Software GL makes each WebGL canvas load ~20 s (a test may load two), so
-  // the 30 s test / 5 s expect defaults are far too tight.
-  ...(useSwiftShader
-    ? {
-        timeout: CI_TEST_TIMEOUT_MS,
-        expect: {
-          timeout: CI_EXPECT_TIMEOUT_MS,
-        },
-      }
-    : {}),
+  // Keep the budget here so a local timeout cannot shorten a SwiftShader run.
+  // A game launch or persistence check can initialize two WebGL scenes.
+  timeout: useSwiftShader ? CI_TEST_TIMEOUT_MS : 90_000,
+  ...(useSwiftShader ? { expect: { timeout: CI_EXPECT_TIMEOUT_MS } } : {}),
   use: {
     baseURL,
     trace: "on-first-retry",

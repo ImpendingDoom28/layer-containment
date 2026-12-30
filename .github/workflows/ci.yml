@@ -100,9 +100,8 @@ jobs:
     # smokeGameplay), and `PWTEST_SHARD_WEIGHTS` below tells each shard how
     # many *tests* to take so the slices balance by measured duration instead
     # of raw count (weights 3:2:2:3 → ~9/10/7/8 min, no file over ~7 min).
-    # Keep the 45-min budget: the smoke tests' flaky 90 s-timeout tests retry
-    # on CI (retries=2), and a flaky test costs ~3× its timeout, so the clean
-    # ~10-min shard estimate inflates well past 30 under retry churn.
+    # Leave room for two retries on slow software-rendered scenes. Individual
+    # tests inherit the SwiftShader budget from the Playwright config.
     timeout-minutes: 45
     needs: build
     env:

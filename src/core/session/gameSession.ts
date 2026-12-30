@@ -1,3 +1,4 @@
+import { createLoadGuard } from "./loadGuard";
 import type {
   AnyPlayableLevelId,
   PlayableLevelId,
@@ -62,7 +63,7 @@ import {
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
 import { IsRun, RunStatus } from "../ecs/traits/gameRun";
 import { isDead } from "../ecs/traits/health";
-import { IsWaveState } from "../ecs/traits/wave";
+
 import { IsStats, RunEnded } from "../ecs/traits/stats";
 import {
   getGameplayEntityIds,
@@ -91,7 +92,7 @@ export const createGameSession = ({
 }: GameSessionDependencies): GameSessionController => {
   let currentSeed: number | undefined;
   let currentLevelId: AnyPlayableLevelId | null = null;
-  let loadGeneration = 0;
+  const loads = createLoadGuard();
   let isRunStarting = false;
   // The sim owns its time (pure TS); driven by the frame loop / background worker.
   const clock = createSimClock();
@@ -135,9 +136,6 @@ export const createGameSession = ({
     useUpgradeGateStore.getState().resetGate();
     useLevelStore.getState().resetLevelState(world);
     resetGameplayEntityIds(world);
-    for (const entity of world.query(IsWaveState)) {
-      entity.destroy();
-    }
     worldBaseActions(world).removeBase();
 
     for (const entity of world.query(IsEffect)) {
@@ -152,7 +150,7 @@ export const createGameSession = ({
     levelId: AnyPlayableLevelId,
     seed?: number
   ): Promise<boolean> => {
-    const generation = ++loadGeneration;
+    const isCurrent = loads.begin();
 
     // Flip the run state before the load settles: the camera mounts on
     // gameStatus "playing" against the reset level store. Awaiting the load
@@ -163,7 +161,7 @@ export const createGameSession = ({
 
     try {
       let levelData: LevelConfigData = await loadLevel(levelId);
-      if (generation !== loadGeneration) return false;
+      if (!isCurrent()) return false;
 
       const { tileSize, enemyTypes, enemyUpgrades } = useGameStore.getState();
       if (tileSize <= 0 || !enemyTypes || !enemyUpgrades) {
@@ -173,7 +171,7 @@ export const createGameSession = ({
       // The single seam between the raw level config and the run.
       const difficultyId = saveDifficultySelector(useSaveStore.getState());
       const difficultyConfigs = await loadDifficultyConfig();
-      if (generation !== loadGeneration) return false;
+      if (!isCurrent()) return false;
       const {
         levelData: scaledLevelData,
         enemyTypes: scaledEnemyTypes,
@@ -211,14 +209,8 @@ export const createGameSession = ({
       }
       return true;
     } catch (error) {
-      if (generation !== loadGeneration) return false;
-      isRunStarting = false;
-      currentLevelId = null;
-      clearRunState();
-      statsActions(world).endRunStats();
-      questActions(world).endRunQuests();
-      useGameStore.getState().resetGameState();
-      useGameStore.getState().setGameStatus("menu");
+      if (!isCurrent()) return false;
+      endRun();
       throw error;
     }
   };
@@ -229,7 +221,7 @@ export const createGameSession = ({
   };
 
   const endRun = () => {
-    loadGeneration += 1;
+    loads.cancel();
     currentLevelId = null;
     isRunStarting = false;
     clearRunState();
@@ -240,7 +232,7 @@ export const createGameSession = ({
   };
 
   const dispose = () => {
-    loadGeneration += 1;
+    loads.cancel();
     isRunStarting = false;
     currentLevelId = null;
     clock.dispose();

@@ -1,4 +1,5 @@
-import { FC, useEffect, useLayoutEffect, useRef } from "react";
+import { createLoadGuard } from "../../core/session/loadGuard";
+import { FC, useEffect, useLayoutEffect, useState } from "react";
 import { useWorld } from "koota/react";
 
 import {
@@ -27,14 +28,14 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
   const resetLevelState = useLevelStore(resetLevelStateSelector);
   const setLevelLoadError = useLevelStore(setLevelLoadErrorSelector);
   const world = useWorld();
-  const loadGenerationRef = useRef(0);
+  const [loads] = useState(createLoadGuard);
 
   useLayoutEffect(() => {
     if (!levelName) return;
 
-    loadGenerationRef.current += 1;
+    loads.cancel();
     resetLevelState(world);
-  }, [levelName, resetLevelState, world]);
+  }, [levelName, resetLevelState, world, loads]);
 
   useEffect(() => {
     // A failed load records `levelLoadError`, which the UI surfaces with a
@@ -42,17 +43,16 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
     if (!levelName || isLevelConfigLoaded || levelLoadError || tileSize <= 0)
       return;
 
-    const generation = loadGenerationRef.current;
-    let cancelled = false;
+    const isCurrent = loads.begin();
 
     const loadLevelData = async (): Promise<void> => {
       try {
         const levelData = await loadLevelConfigFile(levelName);
-        if (cancelled || generation !== loadGenerationRef.current) return;
+        if (!isCurrent()) return;
 
         initializeLevelState(world, levelData, tileSize);
       } catch (error) {
-        if (cancelled || generation !== loadGenerationRef.current) return;
+        if (!isCurrent()) return;
         const message = error instanceof Error ? error.message : String(error);
         console.error(`Failed to initialize level "${levelName}".`, error);
         setLevelLoadError(message);
@@ -62,12 +62,10 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
     void loadLevelData();
 
     return () => {
-      cancelled = true;
-      if (generation === loadGenerationRef.current) {
-        loadGenerationRef.current += 1;
-      }
+      if (isCurrent()) loads.cancel();
     };
   }, [
+    loads,
     initializeLevelState,
     isLevelConfigLoaded,
     levelLoadError,

@@ -35,18 +35,11 @@ import { useSaveStore } from "../stores/useSaveStore";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
 import { GameEvent } from "../types/enums/events";
-import type {
-  EnemyConfig,
-  EnemyType,
-  EnemyUpgradeConfig,
-  EnemyUpgradeId,
-} from "../types/game";
 import { gameEvents } from "../../utils/eventEmitter";
 import type { SimulationFrame } from "./types";
 
 import {
   rawDifficultyConfig,
-  basicEnemy,
   makeSession,
   makeLevel,
 } from "../testing/session";
@@ -104,6 +97,7 @@ describe("createGameSession lifecycle", () => {
         .spyOn(difficultyConfig, "loadDifficultyConfig")
         .mockResolvedValue(JSON.parse(rawDifficultyConfig));
       const { session, world: testWorld } = makeSession();
+      const config = useGameStore.getState();
       if (failure === "difficulty")
         difficulty.mockRejectedValueOnce(new Error("offline difficulty"));
       if (failure === "config") useGameStore.setState({ tileSize: 0 });
@@ -121,12 +115,7 @@ describe("createGameSession lifecycle", () => {
       expect(useLevelStore.getState().isLevelConfigLoaded).toBe(false);
       expect(testWorld.queryFirst(IsRun)).toBeUndefined();
       expect(testWorld.queryFirst(isBase)).toBeUndefined();
-      useGameStore.setState({
-        tileSize: 1,
-        isGameConfigLoaded: true,
-        enemyTypes: { basic: basicEnemy } as Record<EnemyType, EnemyConfig>,
-        enemyUpgrades: {} as Record<EnemyUpgradeId, EnemyUpgradeConfig>,
-      });
+      useGameStore.setState(config);
       await expect(session.startRun("level_1")).resolves.toBe(true);
       session.dispose();
     }
@@ -510,4 +499,15 @@ it("isolates level content and entity namespaces", () => {
   const first = makeSession();
   first.towerIds.ensureAtLeast(50);
   expect(makeSession().towerIds.getNextId()).toBe(1);
+});
+
+it("rolls back failed preparation and accepts a fresh run", async () => {
+  const { world, session } = makeSession();
+  const config = useGameStore.getState();
+  useGameStore.setState({ towerTypes: null });
+  await expect(session.startRun("level_1")).rejects.toThrow();
+  expect(world.query(IsRun)).toHaveLength(0);
+  expect(useGameStore.getState().gameStatus).toBe("menu");
+  useGameStore.setState(config);
+  expect(await session.startRun("level_1")).toBe(true);
 });

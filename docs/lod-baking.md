@@ -8,3 +8,5 @@
   5. Verify in the live game (place/spawn the model, zoom out past the 12/20-unit LOD thresholds) — shapes must hold at distance with no holes. Use the pull request’s GitHub Actions results for unit tests and type checking.
    Ratios are a floor, not a mandate: if a model's silhouette mangles at 0.22 (the player base does — its corner pillars collapse), render a ratio sweep and ship the lowest ratio that still reads as itself (the base ships low at 0.35).
 
+
+All shipped tower, enemy, base and boss models currently have baked variants. Building overrides and rubble are rendered without LOD. The enemy and tower schemas still accept model overrides without a variant pair. Keep the runtime simplifier for those overrides and for a loaded variant missing the requested node. Both paths share shadow setup, distance thresholds, hysteresis and pivot exclusions. The showcase bypasses both in full-detail mode.

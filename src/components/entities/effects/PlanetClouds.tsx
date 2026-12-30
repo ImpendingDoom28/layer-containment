@@ -59,6 +59,7 @@ void main() {
 
 const CLOUDS_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uCloudColor;
+uniform vec3 uCloudLightDir;
 uniform float uMaxAlpha;
 uniform float uRimFadeStart;
 uniform float uRimFadeEnd;
@@ -71,6 +72,8 @@ varying vec3 vWorldPos;
 ${CLOUD_FIELD_GLSL}
 
 void main() {
+  if ( uViewFade <= 0.001 ) discard;
+
   float density = cloudDensityAt( vLocalPos );
 
   // The rim fade: as the surface turns edge-on to the camera (the shell's
@@ -83,7 +86,17 @@ void main() {
   float alpha = density * uMaxAlpha * rimFade * uViewFade;
   if ( alpha <= 0.001 ) discard;
 
-  gl_FragColor = vec4( uCloudColor, alpha );
+  // Estimate the density the sunlight passes through on its way to this puff.
+  // Sample in shell-radius units so the lighting scales with the weather.
+  vec3 shellNormal = normalize( vLocalPos );
+  float nearDensity = cloudDensityAt( shellNormal + uCloudLightDir * 0.022 );
+  float farDensity = cloudDensityAt( shellNormal + uCloudLightDir * 0.05 );
+  float lightDepth = 0.65 * nearDensity + 0.35 * farDensity;
+  float daylight = smoothstep( -0.2, 0.45, dot( shellNormal, uCloudLightDir ) );
+  float sunlight = daylight * exp( -1.6 * lightDepth );
+  vec3 lightTint = mix( vec3( 0.42, 0.56, 0.72 ), vec3( 1.26, 1.20, 1.12 ), sunlight );
+
+  gl_FragColor = vec4( uCloudColor * lightTint, alpha );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -136,6 +149,7 @@ export const PlanetClouds: FC = memo(() => {
       new ShaderMaterial({
         uniforms: {
           uCloudColor: { value: new Color(CLOUD_COLOR) },
+          uCloudLightDir: cloudShadowUniforms.uCloudLightDir,
           ...cloudFieldUniforms,
           uCloudEdgeWidth: { value: CLOUD_EDGE_WIDTH },
           uMaxAlpha: { value: CLOUD_MAX_ALPHA },

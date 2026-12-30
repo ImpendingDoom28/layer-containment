@@ -15,6 +15,7 @@ import { PlanetClouds } from "./PlanetClouds";
 import {
   CLOUD_DRIFT_SPEED,
   CLOUD_DRIFT_START,
+  CLOUD_EDGE_WIDTH,
   CLOUD_FIELD_GLSL,
   CLOUD_SHADOW_PROJECTION_GLSL,
   CLOUD_SHADOW_STRENGTH,
@@ -128,6 +129,10 @@ describe("PlanetClouds", () => {
       for (const [name, uniform] of Object.entries(cloudFieldUniforms)) {
         expect(getUniforms(mesh)[name]).toBe(uniform);
       }
+      expect(getUniforms(mesh)["uCloudEdgeWidth"].value).toBe(CLOUD_EDGE_WIDTH);
+      expect(cloudShadowUniforms.uCloudEdgeWidth.value).toBeCloseTo(
+        CLOUD_EDGE_WIDTH * 0.1
+      );
       // Mounting the shell arms the analytical shade's on/off gate.
       expect(cloudShadowUniforms.uCloudShadowStrength.value).toBe(
         CLOUD_SHADOW_STRENGTH

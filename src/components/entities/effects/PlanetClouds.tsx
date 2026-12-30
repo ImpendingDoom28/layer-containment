@@ -27,6 +27,7 @@ import {
   CLOUD_COLOR,
   CLOUD_DRIFT_SPEED,
   CLOUD_DRIFT_START,
+  CLOUD_EDGE_WIDTH,
   CLOUD_FIELD_GLSL,
   CLOUD_MAX_ALPHA,
   CLOUD_SHADOW_STRENGTH,
@@ -136,6 +137,7 @@ export const PlanetClouds: FC = memo(() => {
         uniforms: {
           uCloudColor: { value: new Color(CLOUD_COLOR) },
           ...cloudFieldUniforms,
+          uCloudEdgeWidth: { value: CLOUD_EDGE_WIDTH },
           uMaxAlpha: { value: CLOUD_MAX_ALPHA },
           uRimFadeStart: { value: RIM_FADE_START },
           uRimFadeEnd: { value: RIM_FADE_END },

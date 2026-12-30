@@ -27,7 +27,8 @@ export const CLOUD_SHELL_RADIUS_FACTOR = 1.03;
 export const CLOUD_COLOR = "#e2ecef";
 
 const CLOUD_COVERAGE = 0.07;
-const CLOUD_EDGE_WIDTH = 0.016;
+export const CLOUD_EDGE_WIDTH = 0.16;
+const CLOUD_SHADOW_EDGE_WIDTH = 0.016;
 export const CLOUD_MAX_ALPHA = 0.85;
 const CLOUD_NOISE_SCALE = 14;
 
@@ -103,8 +104,8 @@ float cloudFbm3( vec3 p ) {
 }
 `;
 
-// The shell and its shadows share the field coordinates and density curve.
-// Camera and rim fades only affect how the visible shell blends.
+// The shell and its shadows share the weather field and coverage threshold.
+// Each uses its own edge width in the density curve.
 export const CLOUD_FIELD_GLSL = /* glsl */ `
 uniform float uCloudNoiseScale;
 uniform float uCloudCoverage;
@@ -125,7 +126,6 @@ float cloudDensityAt( vec3 shellPos ) {
 
 export const cloudFieldUniforms = {
   uCloudCoverage: { value: CLOUD_COVERAGE },
-  uCloudEdgeWidth: { value: CLOUD_EDGE_WIDTH },
   uCloudNoiseScale: { value: CLOUD_NOISE_SCALE },
   uCloudDriftRotation: {
     value: new Vector2(Math.cos(CLOUD_DRIFT_START), Math.sin(CLOUD_DRIFT_START)),
@@ -134,6 +134,7 @@ export const cloudFieldUniforms = {
 
 export const cloudShadowUniforms = {
   ...cloudFieldUniforms,
+  uCloudEdgeWidth: { value: CLOUD_SHADOW_EDGE_WIDTH },
   uCloudShellRadius: { value: 0 },
   uCloudShadowStrength: { value: 0 },
   uCloudWorldToLocal: { value: new Matrix4() },

@@ -20,6 +20,7 @@ import { gameEvents } from "../../utils/eventEmitter";
 import { GameEvent } from "../types/enums/events";
 import { createTileBlockage } from "../../utils/tilePlacement";
 import { enemyActions } from "../ecs/actions/enemyActions";
+import { getGameplayEntityIds } from "../ecs/gameplayEntityIds";
 import { levelActions } from "../ecs/actions/levelActions";
 import { publishGameConfigToWorld } from "../ecs/publishGameConfig";
 import { towerActions } from "../ecs/actions/towerActions";
@@ -71,9 +72,7 @@ const DEFAULT_STATE: LevelStoreState = {
   levelEnterRun: 0,
 };
 
-export const getMaxEntityId = (
-  entities: ReadonlyArray<{ id: number }>
-): number =>
+const getMaxEntityId = (entities: ReadonlyArray<{ id: number }>): number =>
   entities.reduce((currentMax, entity) => Math.max(currentMax, entity.id), 0);
 
 export const useLevelStore = create<LevelStore>((set) => ({
@@ -186,6 +185,11 @@ export const useLevelStore = create<LevelStore>((set) => ({
       towerHeight,
       fullRefund,
     });
+
+    const ids = getGameplayEntityIds(world);
+    ids.tower.ensureAtLeast(getMaxEntityId(towers) + 1);
+    ids.enemy.ensureAtLeast(getMaxEntityId(enemies) + 1);
+    ids.projectile.ensureAtLeast(getMaxEntityId(projectiles) + 1);
 
     const levelEnemies = enemies.map((enemy) => ({
       ...enemyTypes[enemy.type],

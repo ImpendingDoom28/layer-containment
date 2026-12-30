@@ -2,7 +2,6 @@ import { FC, useEffect, useLayoutEffect, useRef } from "react";
 import { useWorld } from "koota/react";
 
 import {
-  getMaxEntityId,
   initializeLevelStateSelector,
   isLevelConfigLoadedSelector,
   levelLoadErrorSelector,
@@ -16,7 +15,6 @@ import {
   loadLevelConfigFile,
 } from "../../core/configs/levelConfig";
 import { tileSizeSelector, useGameStore } from "../../core/stores/useGameStore";
-import { useEntityIds } from "../../core/contexts/EntityIdContext";
 
 export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
   levelName,
@@ -28,8 +26,6 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
   const levelLoadRetryToken = useLevelStore(levelLoadRetryTokenSelector);
   const resetLevelState = useLevelStore(resetLevelStateSelector);
   const setLevelLoadError = useLevelStore(setLevelLoadErrorSelector);
-  const { ensureTowerIdAtLeast, ensureEnemyIdAtLeast, ensureProjectileIdAtLeast } =
-    useEntityIds();
   const world = useWorld();
   const loadGenerationRef = useRef(0);
 
@@ -55,13 +51,9 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
         if (cancelled || generation !== loadGenerationRef.current) return;
 
         initializeLevelState(world, levelData, tileSize);
-        ensureTowerIdAtLeast(getMaxEntityId(levelData.towers) + 1);
-        ensureEnemyIdAtLeast(getMaxEntityId(levelData.enemies) + 1);
-        ensureProjectileIdAtLeast(getMaxEntityId(levelData.projectiles) + 1);
       } catch (error) {
         if (cancelled || generation !== loadGenerationRef.current) return;
-        const message =
-          error instanceof Error ? error.message : String(error);
+        const message = error instanceof Error ? error.message : String(error);
         console.error(`Failed to initialize level "${levelName}".`, error);
         setLevelLoadError(message);
       }
@@ -76,9 +68,6 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
       }
     };
   }, [
-    ensureEnemyIdAtLeast,
-    ensureProjectileIdAtLeast,
-    ensureTowerIdAtLeast,
     initializeLevelState,
     isLevelConfigLoaded,
     levelLoadError,

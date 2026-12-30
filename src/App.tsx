@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 
 import { HUDLoading } from "./components/hud/HUDLoading";
 import { GamePage } from "./components/pages/GamePage";
-import { EntityIdProvider } from "./core/contexts/EntityIdContext";
 import { useGameAudioSystem } from "./core/audio/useGameAudioSystem";
 import { isDebugFlag } from "./core/flags/isDebugFlag";
 import { world } from "./core/ecs/world";
@@ -47,13 +46,11 @@ const AppRoutes: FC = () => {
         path="/"
         element={
           <WorldProvider world={world}>
-            <EntityIdProvider>
-              <GamePage
-                onOpenLevelEditor={onOpenLevelEditor}
-                onOpenTestingLevel={onOpenTestingLevel}
-                onOpenStressLevel={onOpenStressLevel}
-              />
-            </EntityIdProvider>
+            <GamePage
+              onOpenLevelEditor={onOpenLevelEditor}
+              onOpenTestingLevel={onOpenTestingLevel}
+              onOpenStressLevel={onOpenStressLevel}
+            />
           </WorldProvider>
         }
       />
@@ -61,18 +58,16 @@ const AppRoutes: FC = () => {
         path="/editor"
         element={
           <WorldProvider world={world}>
-            <EntityIdProvider>
-              <Suspense
-                fallback={
-                  <HUDLoading
-                    className="fixed inset-0"
-                    message={t("common.loadingEditor")}
-                  />
-                }
-              >
-                <LevelEditorPage onBackToGame={onOpenMainMenu} />
-              </Suspense>
-            </EntityIdProvider>
+            <Suspense
+              fallback={
+                <HUDLoading
+                  className="fixed inset-0"
+                  message={t("common.loadingEditor")}
+                />
+              }
+            >
+              <LevelEditorPage onBackToGame={onOpenMainMenu} />
+            </Suspense>
           </WorldProvider>
         }
       />
@@ -80,18 +75,16 @@ const AppRoutes: FC = () => {
         path="/testing-level"
         element={
           <WorldProvider world={world}>
-            <EntityIdProvider>
-              <Suspense
-                fallback={
-                  <HUDLoading
-                    className="fixed inset-0"
-                    message={t("common.loading")}
-                  />
-                }
-              >
-                <TestingLevelPage onBackToMenu={onOpenMainMenu} />
-              </Suspense>
-            </EntityIdProvider>
+            <Suspense
+              fallback={
+                <HUDLoading
+                  className="fixed inset-0"
+                  message={t("common.loading")}
+                />
+              }
+            >
+              <TestingLevelPage onBackToMenu={onOpenMainMenu} />
+            </Suspense>
           </WorldProvider>
         }
       />

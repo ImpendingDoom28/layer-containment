@@ -64,10 +64,14 @@ import { IsRun, RunStatus } from "../ecs/traits/gameRun";
 import { isDead } from "../ecs/traits/health";
 import { IsWaveState } from "../ecs/traits/wave";
 import { IsStats, RunEnded } from "../ecs/traits/stats";
+import {
+  getGameplayEntityIds,
+  resetGameplayEntityIds,
+} from "../ecs/gameplayEntityIds";
 import { getLevel } from "../ecs/selectors/level";
 import { projectileActions } from "../ecs/actions/projectileActions";
 import { useGameStore } from "../stores/useGameStore";
-import { getMaxEntityId, useLevelStore } from "../stores/useLevelStore";
+import { useLevelStore } from "../stores/useLevelStore";
 import { saveDifficultySelector, useSaveStore } from "../stores/useSaveStore";
 import { useUpgradeGateStore } from "../stores/useUpgradeGateStore";
 import { runSimulationPipeline } from "./simulationPipeline";
@@ -82,12 +86,6 @@ import type { Object3D } from "three";
 
 export const createGameSession = ({
   world,
-  getNextTowerId,
-  ensureTowerIdAtLeast,
-  getNextEnemyId,
-  ensureEnemyIdAtLeast,
-  getNextProjectileId,
-  ensureProjectileIdAtLeast,
   loadLevel = loadLevelConfigFile,
 }: GameSessionDependencies): GameSessionController => {
   let currentLevelId: AnyPlayableLevelId | null = null;
@@ -96,7 +94,8 @@ export const createGameSession = ({
   // The sim owns its time (pure TS); driven by the frame loop / background worker.
   const clock = createSimClock();
 
-  const towerCombat = createTowerCombatSystem(world, getNextProjectileId);
+  const ids = getGameplayEntityIds(world);
+  const towerCombat = createTowerCombatSystem(world, ids.projectile.getNextId);
 
   const clearRunState = () => {
     // Sweep pending receipts before fresh entities come up: a boundary
@@ -133,9 +132,7 @@ export const createGameSession = ({
     waveActions(world).resetWaveState();
     useUpgradeGateStore.getState().resetGate();
     useLevelStore.getState().resetLevelState(world);
-    getNextTowerId(true);
-    getNextEnemyId(true);
-    getNextProjectileId(true);
+    resetGameplayEntityIds(world);
     for (const entity of world.query(IsWaveState)) {
       entity.destroy();
     }
@@ -199,11 +196,6 @@ export const createGameSession = ({
           enemyUpgrades: scaledEnemyUpgrades,
           fullRefund,
         });
-      // Push counters past the pre-placed ids (1..N in level order), or the
-      // first player-placed tower would reuse a pre-placed id.
-      ensureTowerIdAtLeast(getMaxEntityId(levelData.towers) + 1);
-      ensureEnemyIdAtLeast(getMaxEntityId(levelData.enemies) + 1);
-      ensureProjectileIdAtLeast(getMaxEntityId(levelData.projectiles) + 1);
       worldBaseActions(world).spawnBase(levelData.startingHealth);
       const level = getLevel(world);
       const pathCount = level ? level.pathWaypoints.length : 0;
@@ -259,7 +251,7 @@ export const createGameSession = ({
     applyPhase: (time: number) => runPhaseSystem(world, time),
     applyEffects: () => runApplyEffectSystem(world),
     settleEnemyDeaths: (time: number) => runEnemyDeathSystem(world, time),
-    splitEnemies: () => runEnemySplitSystem(world, getNextEnemyId),
+    splitEnemies: () => runEnemySplitSystem(world, ids.enemy.getNextId),
     pathSwap: (time: number) =>
       runPathSwapSystem(world, { simulationTimeSeconds: time }),
     speedRamp: () => runSpeedRampSystem(world),
@@ -287,7 +279,7 @@ export const createGameSession = ({
         { hitThreshold: 0.3, beamDuration: 0.15 }
       ),
     updateWaves: (frame: SimulationFrame) =>
-      runWaveSystem(world, frame, getNextEnemyId),
+      runWaveSystem(world, frame, ids.enemy.getNextId),
     foldMoney: () => runMoneySystem(world),
     // The record is only written when the win actually resolves (status goes
     // "playing" → "won"), so a build-phase run never advances it.

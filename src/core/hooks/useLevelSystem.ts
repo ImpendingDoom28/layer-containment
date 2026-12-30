@@ -10,19 +10,14 @@ import {
 } from "../stores/useLevelStore";
 import { useQueryFirst, useTrait } from "koota/react";
 
-import {
-  IsWaveState,
-  WaveReadiness,
-} from "../ecs/traits/wave";
+import { IsWaveState, WaveReadiness } from "../ecs/traits/wave";
 import { IsRun } from "../ecs/traits/gameRun";
 import { Money } from "../ecs/traits/money";
+import { Enemy, EnemyType, EnemyUpgradeId, TowerType } from "../types/game";
 import {
-  Enemy,
-  EnemyType,
-  EnemyUpgradeId,
-  TowerType,
-} from "../types/game";
-import { useEntityIds } from "../contexts/EntityIdContext";
+  getGameplayEntityIds,
+  resetGameplayEntityIds,
+} from "../ecs/gameplayEntityIds";
 import { towerActions } from "../ecs/actions/towerActions";
 import { getEffectiveBalance } from "../ecs/actions/moneyActions";
 import { spawnLevelEnemy } from "../ecs/spawnLevelEnemy";
@@ -66,15 +61,11 @@ export const useLevelSystem = () => {
   // `addEnemy` spawns through a plain helper that takes the world directly.
   const world = useWorld();
 
-  const { getNextTowerId, getNextEnemyId, getNextProjectileId } =
-    useEntityIds();
-
   const placeTower = useCallback(
     (gridX: number, gridZ: number, towerType: TowerType): boolean => {
       // The tower actions own the whole placement flow. A tower placed while
       // no wave is active (`nextWaveReady` true) is fully refundable.
       const entity = placeTowerAction(
-        getNextTowerId(),
         towerType,
         gridX,
         gridZ,
@@ -94,7 +85,6 @@ export const useLevelSystem = () => {
     },
     [
       placeTowerAction,
-      getNextTowerId,
       nextWaveReady,
       world,
       selectedTowerTypeToPlace,
@@ -130,25 +120,18 @@ export const useLevelSystem = () => {
     ): Enemy | null =>
       spawnLevelEnemy(
         world,
-        getNextEnemyId,
+        getGameplayEntityIds(world).enemy.getNextId,
         enemyType,
         applyUpgrades,
         forcedPathIndex
       ),
-    [world, getNextEnemyId]
+    [world]
   );
 
   const resetState = useCallback(() => {
     resetLevelState(world);
-    getNextTowerId(true);
-    getNextEnemyId(true);
-    getNextProjectileId(true);
-  }, [
-    resetLevelState,
-    getNextTowerId,
-    getNextEnemyId,
-    getNextProjectileId,
-  ]);
+    resetGameplayEntityIds(world);
+  }, [resetLevelState, world]);
 
   return {
     placeTower,

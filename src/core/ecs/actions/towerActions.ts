@@ -39,6 +39,7 @@ import {
   towerSoldReceipt,
   uiActionDeniedReceipt,
 } from "../traits/event";
+import { getGameplayEntityIds } from "../gameplayEntityIds";
 import { getLevel } from "../selectors/level";
 import { getTowersFromWorld } from "../selectors/towerSnapshots";
 import { getTilePlacementState } from "../../../utils/tilePlacement";
@@ -163,12 +164,12 @@ export const towerActions = createActions((world) => {
      * denial event is raised here too).
      */
     placeTower: (
-      id: number,
       type: TowerType,
       gridX: number,
       gridZ: number,
       placedBetweenWaves: boolean
     ): Entity | undefined => {
+      const id = getGameplayEntityIds(world).tower.getNextId();
       // The game config is published on the world (not the game store).
       const scalars = world.get(GameConfigScalars);
       const cfg = (world.get(GameConfigTowerTypes) ?? null)?.[type] ?? null;

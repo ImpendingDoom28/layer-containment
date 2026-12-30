@@ -5,6 +5,7 @@ import { isRevealSettled } from "../../utils/revealSettle";
 import type { EnemyType } from "../../types/game";
 import { enemyActions } from "../actions/enemyActions";
 import { getLevel } from "../selectors/level";
+import { getGameplayEntityIds } from "../gameplayEntityIds";
 import { spawnLevelEnemy } from "../spawnLevelEnemy";
 import { AmbientSpawnState, IsAmbientSpawner } from "../traits/ambient";
 
@@ -41,8 +42,7 @@ const selectWeightedEnemyType = (
  */
 export const runMainMenuAmbientSpawnSystem = (
   world: World,
-  simulationTimeSeconds: number,
-  getNextEnemyId: () => number
+  simulationTimeSeconds: number
 ): void => {
   const spawner = world.queryFirst(IsAmbientSpawner);
   if (!spawner) return;
@@ -71,7 +71,11 @@ export const runMainMenuAmbientSpawnSystem = (
   // A level with no weights falls back to a single type.
   const level = getLevel(world);
   const enemyType = selectWeightedEnemyType(level?.enemyWeights ?? null);
-  const enemy = spawnLevelEnemy(world, getNextEnemyId, enemyType);
+  const enemy = spawnLevelEnemy(
+    world,
+    getGameplayEntityIds(world).enemy.getNextId,
+    enemyType
+  );
   if (!enemy) return;
 
   spawner.set(AmbientSpawnState, { lastSpawnAt: simulationTimeSeconds });

@@ -3,7 +3,6 @@ import { WorldProvider } from "koota/react";
 
 import { HUDStressLevel } from "../hud/HUDStressLevel";
 import { StressLevelScene } from "../scenes/stress/StressLevelScene";
-import { EntityIdProvider } from "../../core/contexts/EntityIdContext";
 import { world } from "../../core/ecs/world";
 
 type StressLevelPageProps = {
@@ -24,10 +23,8 @@ export const StressLevelPage = ({ onBackToMenu }: StressLevelPageProps) => {
   return (
     <div className="fixed inset-0">
       <WorldProvider world={world}>
-        <EntityIdProvider>
-          <StressLevelScene />
-          <HUDStressLevel onBackToMenu={onNavigateBack} />
-        </EntityIdProvider>
+        <StressLevelScene />
+        <HUDStressLevel onBackToMenu={onNavigateBack} />
       </WorldProvider>
     </div>
   );

@@ -42,7 +42,7 @@ import {
   normalizeAngleDelta,
   type TowerCombatSystem,
 } from "./towerCombatSystem";
-import { createIdCounter } from "../hooks/utils/useNextId";
+import { createIdCounter } from "../../utils/idCounter";
 
 const basicConfig: TowerConfig = {
   id: "basic",

@@ -13,7 +13,6 @@ import {
   tileSizeSelector,
   useGameStore,
 } from "../../../core/stores/useGameStore";
-import { useEntityIds } from "../../../core/contexts/EntityIdContext";
 import { runMainMenuAmbientSpawnSystem } from "../../../core/ecs/systems/mainMenuAmbientSpawnSystem";
 import { AmbientSpawnState, IsAmbientSpawner } from "../../../core/ecs/traits/ambient";
 import { Path } from "../../entities/Path";
@@ -56,7 +55,6 @@ export const MainMenuScene: FC = () => {
     useLevelStatics();
 
   const world = useWorld();
-  const { getNextEnemyId } = useEntityIds();
   const { getSimulationTime } = useSimulationClock();
 
   // The sphere centre the spin variants rotate about (see `PlanetSpin`): one
@@ -96,8 +94,7 @@ export const MainMenuScene: FC = () => {
     // entity's state and rolls a fresh interval per spawn.
     runMainMenuAmbientSpawnSystem(
       world,
-      getSimulationTime(state.clock.elapsedTime),
-      getNextEnemyId
+      getSimulationTime(state.clock.elapsedTime)
     );
   });
 

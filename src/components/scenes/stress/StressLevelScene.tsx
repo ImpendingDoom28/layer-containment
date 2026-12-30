@@ -24,7 +24,6 @@ import { ShaderReadyGate } from "../../systems/ShaderReadyGate";
 import { GameSessionSystem } from "../../systems/GameSessionSystem";
 import { getAreModelsLoaded } from "../../../constants/models";
 import { worldBaseActions } from "../../../core/ecs/actions/baseActions";
-import { useEntityIds } from "../../../core/contexts/EntityIdContext";
 import { SimulationClockProvider } from "../../../core/contexts/SimulationClockContext";
 import { WaterClockProvider } from "../../../core/contexts/WaterClockContext";
 import { useGameSystem } from "../../../core/hooks/useGameSystem";
@@ -151,11 +150,7 @@ export const StressLevelScene = () => {
   const { sellTower, isLevelConfigLoaded } = useLevelSystem();
 
   const world = useWorld();
-  const entityIds = useEntityIds();
-  const session = useMemo(
-    () => createGameSession({ world, ...entityIds }),
-    [world, entityIds]
-  );
+  const session = useMemo(() => createGameSession({ world }), [world]);
   // Leaving the scene tears down the whole run and invalidates in-flight starts.
   useEffect(() => session.endRun, [session]);
 

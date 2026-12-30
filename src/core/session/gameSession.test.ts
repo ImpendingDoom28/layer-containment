@@ -39,7 +39,7 @@ import {
 import { getBeatenLevelIndex } from "../levelProgression";
 import { useSaveStore } from "../stores/useSaveStore";
 import { testWorld } from "../ecs/world";
-import { createIdCounter } from "../hooks/utils/useNextId";
+import { getGameplayEntityIds } from "../ecs/gameplayEntityIds";
 import { useGameStore } from "../stores/useGameStore";
 import { useLevelStore } from "../stores/useLevelStore";
 import { GameEvent } from "../types/enums/events";
@@ -146,20 +146,11 @@ const frame: SimulationFrame = {
 const makeSession = (
   loadLevel = async (_levelId: AnyPlayableLevelId) => makeLevel()
 ) => {
-  const towerIds = createIdCounter();
-  const enemyIds = createIdCounter();
-  const projectileIds = createIdCounter();
   const session = createGameSession({
     world: testWorld,
-    getNextTowerId: towerIds.getNextId,
-    ensureTowerIdAtLeast: towerIds.ensureAtLeast,
-    getNextEnemyId: enemyIds.getNextId,
-    ensureEnemyIdAtLeast: enemyIds.ensureAtLeast,
-    getNextProjectileId: projectileIds.getNextId,
-    ensureProjectileIdAtLeast: projectileIds.ensureAtLeast,
     loadLevel,
   });
-  return { session, enemyIds, towerIds, projectileIds };
+  return { session, towerIds: getGameplayEntityIds(testWorld).tower };
 };
 
 const clearWorld = () => {

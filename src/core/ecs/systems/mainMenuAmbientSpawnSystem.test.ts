@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { enemyActions } from "../actions/enemyActions";
+import { getGameplayEntityIds } from "../gameplayEntityIds";
 import { levelActions } from "../actions/levelActions";
 import { publishGameConfigToWorld } from "../publishGameConfig";
 import { testWorld } from "../world";
@@ -29,15 +30,9 @@ const basicConfig: EnemyConfig = {
   description: "",
 };
 
-let nextId = 0;
-
 // The test advances the simulation time explicitly.
 const tick = (simulationTimeSeconds: number) =>
-  runMainMenuAmbientSpawnSystem(
-    testWorld,
-    simulationTimeSeconds,
-    () => ++nextId
-  );
+  runMainMenuAmbientSpawnSystem(testWorld, simulationTimeSeconds);
 
 describe("runMainMenuAmbientSpawnSystem", () => {
   beforeEach(() => {
@@ -87,7 +82,6 @@ describe("runMainMenuAmbientSpawnSystem", () => {
       quests: [],
     });
     testWorld.spawn(IsAmbientSpawner, AmbientSpawnState());
-    nextId = 0;
   });
 
   it("does nothing when there is no spawner entity", () => {
@@ -122,7 +116,11 @@ describe("runMainMenuAmbientSpawnSystem", () => {
   it("holds the living count at the maximum", () => {
     const max = 50;
     for (let i = 0; i < max; i++) {
-      spawnLevelEnemy(testWorld, () => ++nextId, "basic");
+      spawnLevelEnemy(
+        testWorld,
+        getGameplayEntityIds(testWorld).enemy.getNextId,
+        "basic"
+      );
     }
     expect(enemyActions(testWorld).getLivingEnemyCount()).toBe(max);
 

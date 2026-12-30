@@ -67,3 +67,23 @@ Run `npm run build` and then `npm run check:quality`. CI reuses the web build. K
 The check gzips each JavaScript and CSS file separately, including lazy routes and workers. Total JavaScript and the largest script allow 3% growth. CSS and the raw size of other shipped files (including models, fonts and generated assets) allow 5%. Source maps are excluded. Inspect the chunk table and the contents of `dist` for regressions.
 
 For intentional changes, build again, run `npm run check:quality -- --update`, inspect the baseline diff for unexpected findings or growth, and commit the reviewed baseline with the change.
+
+### Headless simulation
+
+Run `npm run simulate` from the project root for a seeded Sector 1 wave, or `npm run simulate -- scenario.json` to replay a command file. No browser, save profile or graphics context is required.
+
+```json
+{
+  "level": "level_1", "difficulty": "normal", "seed": 91,
+  "commands": [
+    {"type":"place","tower":"basic","x":0,"z":0},
+    {"type":"sell","id":2},
+    {"type":"step","count":90},
+    {"type":"wave"},
+    {"type":"step","count":1000},
+    {"type":"pick","upgrade":"regenerating"}
+  ]
+}
+```
+
+Use `createHeadlessRun` in [the runner](src/core/testing/headless.ts) for tests. Step at 1/30 second by default or set `stepSeconds` up to 0.1. Keep timing and content identical for replay. Use `advanceUntil(predicate, maxSteps)` to bound a wait, `snapshot()` for a detached result, and `commands()` for replay inputs. A rejected action returns false. Restart clears time and commands and reuses the seed. Call `dispose()` in a finally block.

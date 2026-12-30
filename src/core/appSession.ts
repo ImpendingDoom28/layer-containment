@@ -31,6 +31,7 @@ export const createAppSession = ({
     resetLevel: (world) => useLevelStore.getState().resetLevelState(world),
     initializeLevel: (...args) =>
       useLevelStore.getState().initializeLevelState(...args),
+    publishMoneyEvents: true,
     drainEvents: (world) =>
       runEventSink(world, useSaveStore.getState().discoverEnemy),
   });

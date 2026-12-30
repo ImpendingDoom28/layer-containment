@@ -7,7 +7,7 @@ import { IsRun } from "../traits/gameRun";
 import { Money, moneyChangedRequest } from "../traits/money";
 
 /** Folds this frame's `moneyChangedRequest` receipts onto the run's `Money` balance. */
-export const runMoneySystem = (world: World): void => {
+export const runMoneySystem = (world: World, deliver = true): void => {
   const receipts = world.query(moneyChangedRequest);
   if (receipts.length === 0) return;
 
@@ -33,11 +33,12 @@ export const runMoneySystem = (world: World): void => {
     const request = entity.get(moneyChangedRequest);
     if (request) {
       balance += request.amount;
-      gameEvents.emit<MoneyChangedData>(GameEvent.MONEY_CHANGED, {
-        amount: balance,
-        direction: request.direction,
-      });
-      if (request.amount > 0) {
+      if (deliver)
+        gameEvents.emit<MoneyChangedData>(GameEvent.MONEY_CHANGED, {
+          amount: balance,
+          direction: request.direction,
+        });
+      if (deliver && request.amount > 0) {
         gameEvents.emit(GameEvent.MONEY_EARNED, { amount: request.amount });
       }
     }

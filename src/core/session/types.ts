@@ -63,6 +63,7 @@ export type GameSessionDependencies = {
   onStart?: () => void;
   onEnd?: () => void;
   onWin?: (id: AnyPlayableLevelId) => void;
+  publishMoneyEvents?: boolean;
   drainEvents: (world: World) => void;
   loadLevel?: (levelId: AnyPlayableLevelId) => Promise<LevelConfigData>;
 };

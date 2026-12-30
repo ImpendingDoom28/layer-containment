@@ -38,6 +38,7 @@ import { runStatsSystem } from "../ecs/systems/statsSystem";
 import { runWaveSystem } from "../ecs/systems/waveSystem";
 import { isBase, requestBaseDefeat } from "../ecs/traits/base";
 import { IsEffect, spawnEffectRequest } from "../ecs/traits/effect";
+import { moneyChangedRequest } from "../ecs/traits/money";
 import { IsRun, RunStatus } from "../ecs/traits/gameRun";
 import { isDead } from "../ecs/traits/health";
 
@@ -68,6 +69,7 @@ export const createGameSession = ({
   onWin,
   resetLevel,
   initializeLevel,
+  publishMoneyEvents = false,
   drainEvents,
 }: GameSessionDependencies): GameSessionController => {
   let currentSeed: number | undefined;
@@ -79,6 +81,7 @@ export const createGameSession = ({
 
   const clearRunState = () => {
     discardRunEvents(world);
+    for (const receipt of world.query(moneyChangedRequest)) receipt.destroy();
     projectileActions(world).clearProjectiles();
     towerCombat.reset();
     // Clearing portals cascades to their spawns (`SpawnsFrom` autoDestroy).
@@ -222,7 +225,7 @@ export const createGameSession = ({
       ),
     updateWaves: (frame: SimulationFrame) =>
       runWaveSystem(world, frame, ids.enemy.getNextId),
-    foldMoney: () => runMoneySystem(world),
+    foldMoney: () => runMoneySystem(world, publishMoneyEvents),
     // The record is only written when the win actually resolves (status goes
     // "playing" → "won"), so a build-phase run never advances it.
     resolveWin: () => {

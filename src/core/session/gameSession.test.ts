@@ -1,3 +1,4 @@
+import { makeLevel } from "../testing/level";
 import { getRunStatus } from "../ecs/selectors/runStatus";
 import { runActions } from "../ecs/actions/runActions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,7 +44,6 @@ import type { GameSession, SimulationFrame } from "./types";
 import {
   rawDifficultyConfig,
   makeSession,
-  makeLevel,
 } from "../testing/session";
 const frame: SimulationFrame = {
   deltaSeconds: 0.05,

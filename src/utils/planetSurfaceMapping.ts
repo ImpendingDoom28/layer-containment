@@ -18,6 +18,8 @@ export const getPlanetSphereMeshPositionY = (radius: number): number => {
   return -radius - GROUND_POLE_EPSILON;
 };
 
+export const KEY_LIGHT_POSITION = [10, 16, 6] as const;
+
 // The key light's base position (Light.tsx) is [10, 16, 6] — 16 units above the
 // board. The cloud shell's top pole sits at `radius * (factor - 1) + epsilon`
 // (the shell sphere is centred at the ground sphere's centre, ~`radius` below
@@ -44,7 +46,7 @@ export const getKeyLightScale = (
   // 15.2 < 16 keeps the scale at exactly 1 there — the light's base pose and
   // the shadow camera's far plane stay untouched on the default board.
   const margin = 3;
-  return Math.max(1, (shellTopY + margin) / 16);
+  return Math.max(1, (shellTopY + margin) / KEY_LIGHT_POSITION[1]);
 };
 
 type FlatFieldToSphereResult = {

@@ -1,9 +1,8 @@
 import { Color, MeshStandardMaterial } from "three";
 
 import {
-  CLOUD_SHADOW_DECL_GLSL,
-  cloudShadowProjection,
-  cloudShadowUniforms,
+  CLOUD_SHADOW_PROJECTION_GLSL,
+  bindCloudShadow,
   configureCloudShadowUniforms,
 } from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
@@ -68,14 +67,7 @@ export const createPathMaterial = (
     if (params.planetRadius != null && params.planetRadius > 0) {
       configureCloudShadowUniforms(params.planetRadius);
     }
-    shader.uniforms["uCloudCoverage"] = cloudShadowUniforms.uCloudCoverage;
-    shader.uniforms["uCloudNoiseScale"] = cloudShadowUniforms.uCloudNoiseScale;
-    shader.uniforms["uCloudDrift"] = cloudShadowUniforms.uCloudDrift;
-    shader.uniforms["uCloudShellRadius"] =
-      cloudShadowUniforms.uCloudShellRadius;
-    shader.uniforms["uPlanetRadius"] = cloudShadowUniforms.uPlanetRadius;
-    shader.uniforms["uCloudShadowStrength"] =
-      cloudShadowUniforms.uCloudShadowStrength;
+    bindCloudShadow(shader);
 
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <common>",
@@ -83,8 +75,7 @@ export const createPathMaterial = (
  varying vec3 vPathWorldPos;
  uniform vec3 uPathHighlight;
  uniform vec3 uPathShadow;
- ${TERRAIN_NOISE_GLSL}
- ${CLOUD_SHADOW_DECL_GLSL}`
+ ${TERRAIN_NOISE_GLSL}`
     );
 
     // `transformed` is the mesh's OWN (object) position. The pattern is sampled
@@ -120,10 +111,7 @@ export const createPathMaterial = (
   diffuseColor.rgb = mix( diffuseColor.rgb, uPathHighlight, fleck * 0.10 );
   diffuseColor.rgb = mix( diffuseColor.rgb, uPathShadow, grit * 0.20 );
 }
- ${cloudShadowProjection(
-   "vPathWorldPos",
-   "vec3( 0.0, -uPlanetRadius - 0.2, 0.0 )"
- )}`
+ ${CLOUD_SHADOW_PROJECTION_GLSL}`
     );
 
     // Roughness: the ground is matte and the grain breathes the specular slightly,

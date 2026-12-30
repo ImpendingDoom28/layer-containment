@@ -1,14 +1,16 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Mesh } from "three";
-import { SphereGeometry } from "three";
+import { type Mesh, ShaderMaterial, SphereGeometry, Vector3 } from "three";
 
 import { WorldProvider } from "koota/react";
 
 import { PlanetClouds } from "./PlanetClouds";
 import {
+  CLOUD_FIELD_GLSL,
+  CLOUD_SHADOW_PROJECTION_GLSL,
   CLOUD_SHADOW_STRENGTH,
+  cloudFieldUniforms,
   cloudShadowUniforms,
 } from "../../../utils/cloudShadow";
 import { levelActions } from "../../../core/ecs/actions/levelActions";
@@ -19,6 +21,7 @@ import { useGameStore } from "../../../core/stores/useGameStore";
 import {
   getPlanetRadius,
   getPlanetSphereMeshPositionY,
+  KEY_LIGHT_POSITION,
 } from "../../../utils/planetSurfaceMapping";
 
 // Not typed on globalThis.
@@ -79,6 +82,7 @@ describe("PlanetClouds", () => {
   });
 
   afterEach(() => {
+    cloudFieldUniforms.uCloudDrift.value = 0;
     useGameStore.setState({ tileSize: 0 });
     levelActions(testWorld).removeLevelEntity();
   });
@@ -106,12 +110,19 @@ describe("PlanetClouds", () => {
         getPlanetSphereMeshPositionY(radius),
         5
       );
+      expect((mesh.material as ShaderMaterial).fragmentShader).toContain(
+        CLOUD_FIELD_GLSL
+      );
+      expect(CLOUD_SHADOW_PROJECTION_GLSL).toContain("cloudDensityAt( shellHit )");
+      for (const [name, uniform] of Object.entries(cloudFieldUniforms)) {
+        expect(getUniforms(mesh)[name]).toBe(uniform);
+      }
       // Mounting the shell arms the analytical shade's on/off gate.
       expect(cloudShadowUniforms.uCloudShadowStrength.value).toBe(
         CLOUD_SHADOW_STRENGTH
       );
     } finally {
-      renderer.unmount();
+      await renderer.unmount();
     }
   });
 
@@ -129,7 +140,7 @@ describe("PlanetClouds", () => {
     try {
       const mesh = getCloudMesh(renderer);
       const uniforms = getUniforms(mesh);
-      const driftBefore = uniforms["uDrift"].value as number;
+      const driftBefore = uniforms["uCloudDrift"].value as number;
       expect(driftBefore).toBe(0);
 
       simTime = 10;
@@ -140,11 +151,37 @@ describe("PlanetClouds", () => {
       // After the clock advances, the drift has moved past zero — the weather
       // crawls. The analytical projection reads the same shared drift uniform,
       // so it stays in phase with the visible layer.
-      expect(uniforms["uDrift"].value as number).toBeGreaterThan(0);
-      expect(cloudShadowUniforms.uCloudDrift.value).toBeGreaterThan(0);
+      expect(uniforms["uCloudDrift"].value as number).toBeGreaterThan(0);
+      expect(cloudShadowUniforms.uCloudDrift).toBe(uniforms["uCloudDrift"]);
     } finally {
-      renderer.unmount();
+      await renderer.unmount();
       setSimClock(null);
+    }
+  });
+
+  it("projects in the rotated cloud shell's frame", async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      <WorldProvider world={testWorld}>
+        <group position={[3, 0, 4]} rotation={[0, Math.PI / 2, 0]}>
+          <PlanetClouds />
+        </group>
+      </WorldProvider>
+    );
+
+    try {
+      await renderer.advanceFrames(1, 1);
+      const mesh = getCloudMesh(renderer);
+      const localCenter = mesh
+        .getWorldPosition(new Vector3())
+        .applyMatrix4(cloudShadowUniforms.uCloudWorldToLocal.value);
+      expect(localCenter.length()).toBeCloseTo(0);
+      const lightInShell = cloudShadowUniforms.uCloudLightDir.value;
+      const [x, y, z] = KEY_LIGHT_POSITION;
+      expect(
+        lightInShell.distanceTo(new Vector3(-z, y, x).normalize())
+      ).toBeCloseTo(0);
+    } finally {
+      await renderer.unmount();
     }
   });
 
@@ -162,16 +199,16 @@ describe("PlanetClouds", () => {
     try {
       const mesh = getCloudMesh(renderer);
       const uniforms = getUniforms(mesh);
-      expect(uniforms["uDrift"].value as number).toBe(0);
+      expect(uniforms["uCloudDrift"].value as number).toBe(0);
 
       await ReactThreeTestRenderer.act(async () => {
         sceneClock.elapsedTime = 10;
         await renderer.advanceFrames(1, 1);
       });
 
-      expect(uniforms["uDrift"].value as number).toBeGreaterThan(0);
+      expect(uniforms["uCloudDrift"].value as number).toBeGreaterThan(0);
     } finally {
-      renderer.unmount();
+      await renderer.unmount();
     }
   });
 });

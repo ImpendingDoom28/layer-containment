@@ -17,6 +17,7 @@ import {
 import {
   getPlanetRadius,
   getPlanetSphereMeshPositionY,
+  KEY_LIGHT_POSITION,
 } from "../../../utils/planetSurfaceMapping";
 import {
   getSimTime,
@@ -24,19 +25,16 @@ import {
 } from "../../../core/contexts/simTimeBridge";
 import {
   CLOUD_COLOR,
-  CLOUD_COVERAGE,
   CLOUD_DRIFT_SPEED,
   CLOUD_FIELD_GLSL,
   CLOUD_MAX_ALPHA,
-  CLOUD_NOISE_GLSL,
-  CLOUD_NOISE_SCALE,
   CLOUD_SHADOW_STRENGTH,
-  CLOUD_SHARPNESS,
   CLOUD_SHELL_RADIUS_FACTOR,
   CLOUD_VIEW_FADE_IN_DISTANCE,
   CLOUD_VIEW_FADE_OUT_DISTANCE,
   RIM_FADE_END,
   RIM_FADE_START,
+  cloudFieldUniforms,
   cloudShadowUniforms,
   configureCloudShadowUniforms,
 } from "../../../utils/cloudShadow";
@@ -44,13 +42,13 @@ import {
 const CLOUD_SEGMENTS = 96;
 
 const CLOUDS_VERTEX_SHADER = /* glsl */ `
-varying vec3 vLocalDir;
+varying vec3 vLocalPos;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
 
 void main() {
-  vLocalDir = normalize(position);
-  vWorldNormal = normalize( mat3( modelMatrix ) * vLocalDir );
+  vLocalPos = position;
+  vWorldNormal = normalize( mat3( modelMatrix ) * position );
   vec4 worldPos = modelMatrix * vec4(position, 1.0);
   vWorldPos = worldPos.xyz;
   gl_Position = projectionMatrix * viewMatrix * worldPos;
@@ -59,26 +57,19 @@ void main() {
 
 const CLOUDS_FRAGMENT_SHADER = /* glsl */ `
 uniform vec3 uCloudColor;
-uniform float uCoverage;
-uniform float uSharpness;
 uniform float uMaxAlpha;
 uniform float uRimFadeStart;
 uniform float uRimFadeEnd;
 uniform float uViewFade;
 
-varying vec3 vLocalDir;
+varying vec3 vLocalPos;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
 
-${CLOUD_NOISE_GLSL}
 ${CLOUD_FIELD_GLSL}
 
 void main() {
-  float f = cloudDensityAt( vLocalDir );
-  // Coverage shifts the field and the smoothstep sharpness carves the cloud
-  // shapes out of it: soft edges where the field hugs the threshold, hard
-  // fluff where it does not.
-  float density = smoothstep( uCoverage, uCoverage + uSharpness * 0.5, f );
+  float density = cloudDensityAt( vLocalPos );
 
   // The rim fade: as the surface turns edge-on to the camera (the shell's
   // silhouette), dissolve the alpha so the limb melts into the atmosphere
@@ -143,11 +134,8 @@ export const PlanetClouds: FC = memo(() => {
       new ShaderMaterial({
         uniforms: {
           uCloudColor: { value: new Color(CLOUD_COLOR) },
-          uCoverage: { value: CLOUD_COVERAGE },
-          uSharpness: { value: CLOUD_SHARPNESS },
+          ...cloudFieldUniforms,
           uMaxAlpha: { value: CLOUD_MAX_ALPHA },
-          uNoiseScale: { value: CLOUD_NOISE_SCALE },
-          uDrift: { value: 0 },
           uRimFadeStart: { value: RIM_FADE_START },
           uRimFadeEnd: { value: RIM_FADE_END },
           uViewFade: viewFadeUniform,
@@ -158,7 +146,7 @@ export const PlanetClouds: FC = memo(() => {
         depthWrite: false,
         side: 0, // FrontSide: the far wall (behind the planet) never blends.
       }),
-    []
+    [viewFadeUniform]
   );
 
   // The analytical shade's on/off gate: the shell writes the shared strength
@@ -185,38 +173,34 @@ export const PlanetClouds: FC = memo(() => {
     };
   }, [material]);
 
-  // The drift is a shader uniform mutated in the frame loop (no React state):
-  // the visible layer reads `material.uniforms.uDrift`, the analytical shade
-  // reads the shared `cloudShadowUniforms.uCloudDrift` — one write keeps both
-  // in phase. In a session the clock is the sim time (via the `simTimeBridge`):
-  // the weather freezes on pause and dilates with slow-mo like the rest of the
-  // simulation. Outside a session (the menu) the bridge is unregistered and the
-  // wall clock drives the drift instead, so the clouds keep crawling there.
   const meshRef = useRef<Mesh>(null);
   const shellTopRef = useRef(new Vector3());
   useFrame((state) => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    mesh.updateWorldMatrix(true, false);
+    const worldToLocal = cloudShadowUniforms.uCloudWorldToLocal.value;
+    worldToLocal.copy(mesh.matrixWorld).invert();
+    cloudShadowUniforms.uCloudLightDir.value
+      .set(...KEY_LIGHT_POSITION)
+      .transformDirection(worldToLocal);
+
     const time = isSimClockRegistered() ? getSimTime() : state.clock.elapsedTime;
-    const drift = time * CLOUD_DRIFT_SPEED;
-    cloudShadowUniforms.uCloudDrift.value = drift;
-    (material.uniforms["uDrift"].value as number) = drift;
+    cloudFieldUniforms.uCloudDrift.value = time * CLOUD_DRIFT_SPEED;
 
     // Camera-proximity fade: measure the camera's distance to the shell's top
     // (the point of the sphere nearest the camera side), so both the game rig
     // (a few units from the shell) and the menu's title pose (~385 units up)
     // fade correctly regardless of orbit position.
-    const shellTop = shellTopRef.current.set(
-      0,
-      getPlanetSphereMeshPositionY(planetRadius) +
-        planetRadius * CLOUD_SHELL_RADIUS_FACTOR,
-      0
-    );
+    const shellTop = shellTopRef.current
+      .set(0, planetRadius * CLOUD_SHELL_RADIUS_FACTOR, 0)
+      .applyMatrix4(mesh.matrixWorld);
     const viewFade = MathUtils.smoothstep(
       state.camera.position.distanceTo(shellTop),
       CLOUD_VIEW_FADE_OUT_DISTANCE,
       CLOUD_VIEW_FADE_IN_DISTANCE
     );
     viewFadeUniform.value = viewFade;
-    (material.uniforms["uViewFade"].value as number) = viewFade;
   });
 
   if (!ready || !geometry) return null;

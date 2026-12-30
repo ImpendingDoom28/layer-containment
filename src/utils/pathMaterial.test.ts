@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createPathMaterial } from "./pathMaterial";
 import {
   CLOUD_SHADOW_DECL_GLSL,
-  cloudShadowProjection,
+  CLOUD_SHADOW_PROJECTION_GLSL,
 } from "./cloudShadow";
 import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
@@ -119,7 +119,7 @@ describe("createPathMaterial", () => {
     );
   });
 
-  it("projects the analytical cloud shadow in the path's board frame", () => {
+  it("projects the shared cloud shadow on paths", () => {
     const mat = createPathMaterial({
       ...sampleParams,
       planetRadius: 20,
@@ -145,12 +145,7 @@ describe("createPathMaterial", () => {
     // shell — no shadow map, no depth pass. The whole walk is gated by the
     // shared strength uniform.
     expect(shader.fragmentShader).toContain(CLOUD_SHADOW_DECL_GLSL);
-    expect(shader.fragmentShader).toContain(
-      cloudShadowProjection(
-        "vPathWorldPos",
-        "vec3( 0.0, -uPlanetRadius - 0.2, 0.0 )"
-      )
-    );
+    expect(shader.fragmentShader).toContain(CLOUD_SHADOW_PROJECTION_GLSL);
     expect(shader.fragmentShader).toContain(
       "if ( uCloudShadowStrength > 0.0 )"
     );

@@ -3,7 +3,7 @@
  *
  * This catches "level won't load" errors before runtime by validating the
  * JSON configs at build/test time. The schemas are the same ones the app
- * uses at load time (`src/core/configs/`), so a config that passes here
+ * uses at load time (`src/game/configs/`), so a config that passes here
  * will parse in the game.
  *
  * Usage:
@@ -14,9 +14,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { gameConfigSchema } from "../src/core/configs/gameConfig";
-import { getLevelReferenceErrors } from "../src/core/configs/levelReferences";
-import { levelConfigSchema } from "../src/core/configs/levelConfig";
+import { gameConfigSchema } from "../src/game/configs/gameConfig";
+import { getLevelReferenceErrors } from "../src/game/configs/levelReferences";
+import { levelConfigSchema } from "../src/game/configs/levelConfig";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const CONFIGS_DIR = path.join(ROOT, "public", "configs");

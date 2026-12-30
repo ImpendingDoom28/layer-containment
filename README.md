@@ -38,7 +38,7 @@ Vitest follows module imports. For inputs read directly from disk or fetched at 
 
 For browser setup and known environment limitations, see the [smoke-test handoff](.agents/smoke-test-handoff.md). Playwright uses port 5173 by default; set `PLAYWRIGHT_BASE_URL` to use another port.
 
-For reproducible gameplay rolls, pass a 32-bit seed to `createGameSession(...).startRun(levelId, seed)` and replay the same inputs and simulation timing. Restarting an explicitly seeded run reuses that seed. Visual randomness uses its own source.
+For reproducible gameplay rolls, pass a 32-bit seed to `createGameSession(...).startRun(levelId, seed)` and replay the same inputs and simulation timing. Restarting an explicitly seeded run reuses that seed. Visual randomness uses its own source. The session advances portal readiness and placement timing on the pause-aware clock. Tower shots use logical yaw and chassis-relative barrel positions. If a tower model changes, check the muzzle parity test against its fitted GLB and update the mount dimensions in the simulation.
 
 ## Documentation
 
@@ -67,3 +67,29 @@ Run `npm run build` and then `npm run check:quality`. CI reuses the web build. K
 The check gzips each JavaScript and CSS file separately, including lazy routes and workers. Total JavaScript and the largest script allow 3% growth. CSS and the raw size of other shipped files (including models, fonts and generated assets) allow 5%. Source maps are excluded. Inspect the chunk table and the contents of `dist` for regressions.
 
 For intentional changes, build again, run `npm run check:quality -- --update`, inspect the baseline diff for unexpected findings or growth, and commit the reviewed baseline with the change.
+
+### Headless simulation
+
+Run `npm run simulate` from the project root for a seeded Sector 1 wave, or `npm run simulate -- scenario.json` to replay a command file. No browser, save profile or graphics context is required.
+
+```json
+{
+  "level": "level_1", "difficulty": "normal", "seed": 91,
+  "commands": [
+    {"type":"place","tower":"basic","x":0,"z":0},
+    {"type":"sell","id":2},
+    {"type":"step","count":90},
+    {"type":"wave"},
+    {"type":"step","count":1000},
+    {"type":"pick","upgrade":"regenerating"}
+  ]
+}
+```
+
+Use `createHeadlessRun` in [the runner](src/testing/headless.ts) for tests. Step at 1/30 second by default or set `stepSeconds` up to 0.1. Keep timing and content identical for replay. Use `advanceUntil(predicate, maxSteps)` to bound a wait, `snapshot()` for a detached result, and `commands()` for replay inputs. A rejected action returns false. Restart clears time and commands and reuses the seed. Call `dispose()` in a finally block.
+
+### Balance scenarios
+
+Run `npm run balance` for one JSON line per shipped sector and difficulty, or add `-- --waves` for per-wave health, balance, kills and step counts. The policy uses seed 91, 15 simulation ticks per second, path coverage, a fixed purchase order and a preferred upgrade order. Each wave has a four-minute simulation budget. The suite checks the economy, wave and quest counters, terminal outcomes, and an undefended loss. Seeded wins must still win. Losses set minimum progress for this policy only and do not establish that a sector is unwinnable.
+
+Editor draft operations in `src/editor/draft/` return immutable patches. The Zustand adapter resolves theme colors and applies the patches. Wave edits preserve explicit spawn caps and leave omitted caps implicit for legacy files.

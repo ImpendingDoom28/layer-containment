@@ -17,7 +17,7 @@
 # Each GLB holds a single static mesh (one primitive per material) under a
 # named root node — `Building_Box_ROOT` / `Building_Cylinder_ROOT` /
 # `Building_Rubble_ROOT`, the exact names the app's `Building` renderer
-# extracts (see `BUILDING_MODELS` in `src/constants/models.ts`).
+# extracts (see `BUILDING_MODELS` in `src/render/assets/models.ts`).
 #
 # The GLBs are assembled byte-by-byte in pure Python (math + struct),
 # re-parsed in-place as a self-check — the same pipeline as

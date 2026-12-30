@@ -6,12 +6,12 @@ import {
   BUILDING_MODELS,
   ENEMY_MODELS,
   RUBBLE_MODELS,
-} from "../src/constants/models";
-import { TOWER_FIRE_SRCES } from "../src/constants/audioAssets";
+} from "../src/render/assets/models";
+import { TOWER_FIRE_SRCES } from "../src/app/audio/audioAssets";
 import {
   LEVEL_CONFIG_CACHE_BUST,
   LEVEL_CONFIG_FILE_IDS,
-} from "../src/constants/playableLevels";
+} from "../src/game/configs/playableLevels";
 
 const unique = (values: string[]) => Array.from(new Set(values)).sort();
 // Collect overrides as well as the named catalog, including both baked variants.

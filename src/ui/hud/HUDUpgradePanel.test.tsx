@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+import { createRoot } from "react-dom/client";
+import { act, type ReactNode } from "react";
+import { WorldProvider } from "koota/react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { runActions } from "../../game/ecs/actions/runActions";
+import { upgradeActions } from "../../game/ecs/actions/upgradeActions";
+import { testWorld } from "../../game/ecs/world";
+import { GameConfigEnemyUpgrades } from "../../game/ecs/traits/gameConfig";
+import { IsRun, PendingUpgrade } from "../../game/ecs/traits/gameRun";
+import type { EnemyUpgradeConfig, EnemyUpgradeId } from "../../game/types/game";
+import { HUDUpgradePanel } from "./HUDUpgradePanel";
+
+// React's synthetic `onAnimationEnd` does not fire under jsdom, so the
+// exit-animation step is covered by the Playwright e2e.
+(globalThis as unknown as Record<string, unknown>)["IS_REACT_ACT_ENVIRONMENT"] =
+  true;
+
+const upgradeConfigs: Record<EnemyUpgradeId, EnemyUpgradeConfig> = {
+  armored: {
+    id: "armored",
+    name: "Armored",
+    description: "",
+    displayRank: 1,
+    tiers: [
+      { healthMultiplier: 1.5, rewardMultiplier: 1.4 },
+      { healthMultiplier: 1.75, rewardMultiplier: 1.4 },
+      { healthMultiplier: 2, rewardMultiplier: 1.4 },
+    ],
+    indicatorColor: "#6b7280",
+  },
+  swift: {
+    id: "swift",
+    name: "Swift",
+    description: "",
+    displayRank: 1,
+    tiers: [
+      { speedMultiplier: 1.3, rewardMultiplier: 1.3 },
+      { speedMultiplier: 1.5, rewardMultiplier: 1.3 },
+      { speedMultiplier: 1.7, rewardMultiplier: 1.3 },
+    ],
+    indicatorColor: "#fbbf24",
+  },
+  slowResistance: {
+    id: "slowResistance",
+    name: "Unstoppable",
+    description: "",
+    displayRank: 2,
+    tiers: [
+      { slowResistance: 0.25, rewardMultiplier: 1.5 },
+      { slowResistance: 0.65, rewardMultiplier: 1.5 },
+      { slowResistance: 1, rewardMultiplier: 1.5 },
+    ],
+    indicatorColor: "#8b5cf6",
+  },
+  regenerating: {
+    id: "regenerating",
+    name: "Regenerating",
+    description: "",
+    displayRank: 2,
+    tiers: [
+      { regenFlat: 7.5, rewardMultiplier: 1.6 },
+      { regenFlat: 7.5, rewardMultiplier: 1.6 },
+      { regenFlat: 7.5, rewardMultiplier: 1.6 },
+    ],
+    indicatorColor: "#22c55e",
+  },
+  reinforcements: {
+    id: "reinforcements",
+    name: "Reinforcements",
+    description: "",
+    displayRank: 2,
+    tiers: [
+      { countGrowth: 0.2, rewardMultiplier: 1.3 },
+      { countGrowth: 0.4, rewardMultiplier: 1.3 },
+      { countGrowth: 0.65, rewardMultiplier: 1.3 },
+    ],
+    indicatorColor: "#f97316",
+  },
+  missingOut: {
+    id: "missingOut",
+    name: "Missing Out",
+    description: "",
+    displayRank: 2,
+    tiers: [
+      { dodgeChance: 0.075, rewardMultiplier: 1.1 },
+      { dodgeChance: 0.15, rewardMultiplier: 1.1 },
+      { dodgeChance: 0.25, rewardMultiplier: 1.1 },
+    ],
+    indicatorColor: "#38bdf8",
+  },
+};
+
+const flushEffects = () => act(() => {});
+
+describe("HUDUpgradePanel", () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeAll(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    runActions(testWorld).endRun();
+    testWorld.remove(GameConfigEnemyUpgrades);
+  });
+
+  const mountPanel = () => {
+    const element: ReactNode = (
+      <WorldProvider world={testWorld}>
+        <HUDUpgradePanel
+          onEnemyUpgradePick={(id) => upgradeActions(testWorld).pickUpgrade(id)}
+        />
+      </WorldProvider>
+    );
+    act(() => {
+      root.render(element);
+    });
+    flushEffects();
+  };
+
+  it("renders nothing while the upgrade gate is closed", () => {
+    root = createRoot(container);
+    testWorld.add(GameConfigEnemyUpgrades(upgradeConfigs));
+    mountPanel();
+    expect(container.querySelector("[data-game-camera-block]")).toBeNull();
+  });
+
+  it("stays mounted and slides out (without vanishing) after a pick is confirmed", () => {
+    root = createRoot(container);
+    testWorld.add(GameConfigEnemyUpgrades(upgradeConfigs));
+    runActions(testWorld).startRun();
+    mountPanel();
+
+    act(() => {
+      testWorld
+        .queryFirst(IsRun)!
+        .add(PendingUpgrade(["armored", "swift", "slowResistance"]));
+    });
+    flushEffects();
+
+    const opened = container.querySelector("[data-game-camera-block]");
+    expect(opened).not.toBeNull();
+    expect(opened!.textContent).toContain("Armored");
+    expect(container.querySelector('[data-slot="card"]')!.className).toContain(
+      "animate-in"
+    );
+
+    // Confirming the pick closes the gate; the panel must stay mounted.
+    act(() => {
+      upgradeActions(testWorld).pickUpgrade("armored");
+    });
+    flushEffects();
+
+    const exiting = container.querySelector("[data-game-camera-block]");
+    expect(exiting).not.toBeNull();
+    expect(exiting!.textContent).toContain("Armored");
+    expect(exiting!.className).toContain("pointer-events-none");
+    expect(container.querySelector('[data-slot="card"]')!.className).toContain(
+      "animate-out"
+    );
+  });
+});

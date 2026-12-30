@@ -1,13 +1,13 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 
-import { gameEvents } from "../src/utils/eventEmitter";
+import { gameEvents } from "../src/shared/eventEmitter";
 import { watchBrowserErrors } from "./e2e/fixtures/browserErrors";
 
 const consoleMessage = (
   type: string,
   text: string,
-  url = "http://localhost/src/utils/eventEmitter.ts"
+  url = "http://localhost/src/shared/eventEmitter.ts"
 ) => ({
   type: () => type,
   text: () => text,
@@ -45,7 +45,7 @@ describe("browser error collection", () => {
     try {
       gameEvents.emit("test-comet-impact");
       expect(stopWatching()).toEqual([
-        '[console.error] Error in event listener for "test-comet-impact": ReferenceError: camera is not defined (http://localhost/src/utils/eventEmitter.ts:34:11)',
+        '[console.error] Error in event listener for "test-comet-impact": ReferenceError: camera is not defined (http://localhost/src/shared/eventEmitter.ts:34:11)',
       ]);
     } finally {
       unsubscribe();
@@ -80,7 +80,7 @@ describe("browser error collection", () => {
 
     expect(stopWatching()).toEqual([
       `[console.error] ${otherMessage} (${viteClient}:34:11)`,
-      `[console.error] ${warning} (http://localhost/src/utils/eventEmitter.ts:34:11)`,
+      `[console.error] ${warning} (http://localhost/src/shared/eventEmitter.ts:34:11)`,
       `[pageerror] ${exception.stack}`,
     ]);
   });

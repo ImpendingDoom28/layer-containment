@@ -1,0 +1,146 @@
+import { useEffect } from "react";
+import { useActions, useQueryFirst, useTrait } from "koota/react";
+
+import { useGameSystem } from "../../app/hooks/useGameSystem";
+import { matchesKeybinding, resolveKeybinding } from "../../app/keybindings";
+import {
+  KEYBINDING_BY_KEY,
+  TOWER_SELECT_BINDING_KEYS,
+} from "../../app/keybindingsConstants";
+import {
+  selectedTowerTypeToPlaceSelector,
+  setSelectedTowerTypeToPlaceSelector,
+  towerTypesSelector,
+  useGameStore,
+} from "../../app/stores/useGameStore";
+import { IsRun } from "../../game/ecs/traits/gameRun";
+import { Money } from "../../game/ecs/traits/money";
+import {
+  keybindingsSelector,
+  useSettingsStore,
+} from "../../app/stores/useSettingsStore";
+import { useSelectedTower } from "../../app/hooks/useSelectedTower";
+import { towerActions } from "../../game/ecs/actions/towerActions";
+import { getTowerTypeForShopSlot } from "../../app/towerShopSlot";
+import { towerShopRowElementId } from "../../game/mechanics/towerShopRowElementId";
+import { gameEvents } from "../../shared/eventEmitter";
+import { GameEvent } from "../../game/types/enums/events";
+
+type KeyboardHandlingSystemProps = {
+  onGameMenuEscape: () => void;
+};
+
+export const KeyboardHandlingSystem = ({
+  onGameMenuEscape,
+}: KeyboardHandlingSystemProps) => {
+  const selectedTowerType = useGameStore(selectedTowerTypeToPlaceSelector);
+  const setSelectedTowerType = useGameStore(
+    setSelectedTowerTypeToPlaceSelector
+  );
+  const towerTypes = useGameStore(towerTypesSelector);
+  // The run's money balance lives on the world.
+  const runEntity = useQueryFirst(IsRun);
+  const money = useTrait(runEntity, Money)?.balance ?? 0;
+
+  const keybindings = useSettingsStore(keybindingsSelector);
+
+  const { gameStatus, pauseGame, openGameMenu, toggleDebug } = useGameSystem();
+
+  const selectedTower = useSelectedTower();
+  const { selectTower } = useActions(towerActions);
+
+  useEffect(() => {
+    if (gameStatus === "menu") {
+      return;
+    }
+
+    const handleKeyPress = (e: KeyboardEvent) => {
+      if (
+        matchesKeybinding(
+          resolveKeybinding(keybindings, KEYBINDING_BY_KEY.menu),
+          e
+        )
+      ) {
+        if (gameStatus === "gameMenu") {
+          onGameMenuEscape();
+        } else if (selectedTowerType) {
+          setSelectedTowerType(null);
+        } else if (selectedTower) {
+          selectTower(null);
+        } else if (gameStatus === "playing" || gameStatus === "paused") {
+          openGameMenu();
+        }
+      } else if (
+        matchesKeybinding(
+          resolveKeybinding(keybindings, KEYBINDING_BY_KEY.pause),
+          e
+        )
+      ) {
+        e.preventDefault();
+        if (gameStatus === "playing" || gameStatus === "paused") {
+          pauseGame();
+        }
+      } else if (
+        matchesKeybinding(
+          resolveKeybinding(keybindings, KEYBINDING_BY_KEY.toggleDebug),
+          e
+        )
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleDebug();
+      } else if (gameStatus === "playing" || gameStatus === "paused") {
+        // Auto-repeat must not toggle or replay the denial feedback.
+        if (e.repeat) {
+          return;
+        }
+        const slotIndex = TOWER_SELECT_BINDING_KEYS.findIndex((bindingKey) =>
+          matchesKeybinding(
+            resolveKeybinding(keybindings, KEYBINDING_BY_KEY[bindingKey]),
+            e
+          )
+        );
+        if (slotIndex !== -1) {
+          const towerType = getTowerTypeForShopSlot(towerTypes, slotIndex + 1);
+          if (towerType) {
+            e.preventDefault();
+            if (selectedTowerType === towerType) {
+              // Deselecting is always allowed, even if funds dropped below cost.
+              setSelectedTowerType(null);
+            } else {
+              // An unaffordable tower is never selected: play the shop's denial feedback.
+              const cfg = towerTypes?.[towerType];
+              if (cfg && money < cfg.cost) {
+                gameEvents.emit(GameEvent.UI_ACTION_DENIED, {
+                  reason: "insufficient_funds",
+                  towerType,
+                  elementId: towerShopRowElementId(towerType),
+                });
+              } else {
+                setSelectedTowerType(towerType);
+              }
+            }
+          }
+        }
+      }
+    };
+
+    globalThis.addEventListener("keydown", handleKeyPress);
+    return () => globalThis.removeEventListener("keydown", handleKeyPress);
+  }, [
+    selectedTowerType,
+    selectedTower,
+    gameStatus,
+    onGameMenuEscape,
+    pauseGame,
+    openGameMenu,
+    setSelectedTowerType,
+    selectTower,
+    toggleDebug,
+    keybindings,
+    towerTypes,
+    money,
+  ]);
+
+  return null;
+};

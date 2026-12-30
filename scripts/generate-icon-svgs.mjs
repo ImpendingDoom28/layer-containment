@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
-const outDir = path.join(repoRoot, "src/components/ui/assets/icons");
+const outDir = path.join(repoRoot, "src/ui/kit/assets/icons");
 
 // Worktrees share no node_modules with the main checkout, so walk up the
 // parents until lucide-react is found.

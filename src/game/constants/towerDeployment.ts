@@ -1,0 +1,3 @@
+export const DROP_DURATION = 0.3;
+export const IMPACT_DURATION = 0.3;
+export const DEPLOY_DURATION = DROP_DURATION + IMPACT_DURATION;

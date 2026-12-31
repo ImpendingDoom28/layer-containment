@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # Generates `public/assets/models/phantom.glb` — the Phantom enemy's model:
-# the Basic (troop) enemy's head + body chassis, copied verbatim from
-# `troop.glb` (its `Chassis_Geometry` node: graphite lower body, primary-armor
-# head with the recessed visor and energy strip, machined-edge details),
+# the Basic (troop) enemy's head + body chassis, copied from the mesh
+# children of `Enemy_Basic_ROOT` or the legacy `Chassis_Geometry` subtree,
 # riding on a square cone — a tapered square frustum (BODY) that narrows from
 # the bottom of the body down to a flat tip — plus a faint cyan hover
 # underglow.
@@ -48,10 +47,10 @@ def add_face(node, mat, verts, cen):
     if dot(n, sub(fc,cen)) < 0:
         verts = list(reversed(verts)); n = [-c for c in n]
     n = norm(n)
-    PARTS.setdefault(node,{}).setdefault(mat,[]).append((verts,n))
+    PARTS.setdefault(node,{}).setdefault(mat,[]).append((verts,n,None))
 
-def add_tri(node, mat, verts, n):
-    PARTS.setdefault(node,{}).setdefault(mat,[]).append((verts, norm(n)))
+def add_tri(node, mat, verts, n, colors):
+    PARTS.setdefault(node,{}).setdefault(mat,[]).append((verts, norm(n), colors))
 
 def hexa(node, mat, bot, top):
     cen = [sum(p[k] for p in bot+top)/8 for k in range(3)]
@@ -72,7 +71,7 @@ def frustum(node, mat, x0t,x1t, x0b,x1b, y0,y1, z0t,z1t, z0b,z1b):
     top = [(x0t,y1,z0t),(x1t,y1,z0t),(x1t,y1,z1t),(x0t,y1,z1t)]
     return hexa(node, mat, bot, top)
 
-# ---- copy the troop chassis (head + body) verbatim from troop.glb ----
+# ---- copy the troop chassis (head + body) from troop.glb ----
 def load_glb(path):
     d = Path(path).read_bytes()
     magic, ver, total = struct.unpack_from("<III", d, 0)
@@ -96,19 +95,50 @@ def indices(g, buf, acc):
     fmt = {5121: "B", 5123: "H", 5125: "I"}[a["componentType"]]
     return struct.unpack_from("<%d%s" % (a["count"], fmt), buf, off)
 
-# troop kit material name fragment -> phantom material key
-MAT_MAP = [
+def vertex_colors(g, buf, acc):
+    a = g["accessors"][acc]
+    view = g["bufferViews"][a["bufferView"]]
+    assert (a["componentType"], a["type"], a.get("normalized")) == (5121, "VEC4", True), (
+        "Expected packed RGBA8 colors from bake-model-pilot.py"
+    )
+    offset = view.get("byteOffset", 0) + a.get("byteOffset", 0)
+    stride = view.get("byteStride", 4)
+    return [struct.unpack_from("<4B", buf, offset + i * stride) for i in range(a["count"])]
+
+# Legacy name fragments and exact names used by the pilot recipe.
+LEGACY_MATERIALS = [
     ("primary armor", "armor"),
     ("Graphite machinery", "graphite"),
     ("Deep recess", "recess"),
     ("Machined edges", "steel"),
     ("energy", "light_status"),
 ]
+PILOT_MATERIALS = {
+    "Coating": "armor",
+    "Graphite": "graphite",
+    "Recess": "recess",
+    "Steel": "steel",
+    "Troop energy": "light_status",
+}
 
 def copy_troop_chassis():
     g, buf = load_glb(MODEL_DIR / "troop.glb")
-    node_i = next((i for i, n in enumerate(g["nodes"]) if n.get("name") == "Chassis_Geometry"), None)
-    assert node_i is not None, "troop.glb must contain a Chassis_Geometry node"
+    nodes = g["nodes"]
+    by_name = {n.get("name"): i for i, n in enumerate(nodes)}
+    if "Chassis_Geometry" in by_name:
+        chassis = [by_name["Chassis_Geometry"]]
+    else:
+        root = nodes[by_name["Enemy_Basic_ROOT"]]
+        # Start below the collection transform. The leg pivots have no mesh.
+        chassis = [i for i in root["children"] if "mesh" in nodes[i]]
+        assert chassis, "Expected torso meshes under Enemy_Basic_ROOT"
+
+    def material_key(material):
+        name = material.get("name", "")
+        if name in PILOT_MATERIALS:
+            return PILOT_MATERIALS[name]
+        return next((key for fragment, key in LEGACY_MATERIALS if fragment in name), None)
+
     mats = g["materials"]
     def walk(i, t, s):
         n = g["nodes"][i]
@@ -118,47 +148,58 @@ def copy_troop_chassis():
             raise AssertionError("unexpected rotation in the troop chassis subtree")
         if "mesh" in n:
             for prim in g["meshes"][n["mesh"]]["primitives"]:
-                m = mats[prim["material"]]
-                key = next((k for frag, k in MAT_MAP if frag in m.get("name", "")), "armor")
-                P = vec3(g, buf, prim["attributes"]["POSITION"])
-                N = vec3(g, buf, prim["attributes"]["NORMAL"])
+                key = material_key(mats[prim["material"]]) or "armor"
+                attributes = prim["attributes"]
+                P = vec3(g, buf, attributes["POSITION"])
+                N = vec3(g, buf, attributes["NORMAL"])
+                colors = None
+                if "COLOR_0" in attributes and key != "light_status":
+                    colors = vertex_colors(g, buf, attributes["COLOR_0"])
                 idx = indices(g, buf, prim["indices"]) if "indices" in prim else list(range(0, len(P), 3))
                 for j in range(0, len(idx), 3):
                     i0, i1, i2 = idx[j], idx[j+1], idx[j+2]
                     v0 = [P[i0][k]*ns[k]+nt[k] for k in range(3)]
                     v1 = [P[i1][k]*ns[k]+nt[k] for k in range(3)]
                     v2 = [P[i2][k]*ns[k]+nt[k] for k in range(3)]
-                    add_tri("CHASSIS", key, [v0, v1, v2], N[i0])
+                    tint = [colors[i0], colors[i1], colors[i2]] if colors is not None else None
+                    add_tri("CHASSIS", key, [v0, v1, v2], N[i0], tint)
         for c in n.get("children", []):
             walk(c, nt, ns)
-    walk(node_i, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+    for node_i in chassis:
+        walk(node_i, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+    assert "light_status" in PARTS.get("CHASSIS", {}), "Expected a phase visor on the Troop chassis"
     # collect the troop's PBR parameters for the kit materials we keep
     params = {}
     for m in mats:
-        name = m.get("name", "")
-        for frag, key in MAT_MAP:
-            if frag in name and key in ("armor", "graphite", "recess", "steel"):
-                p = m.get("pbrMetallicRoughness", {})
-                params[key] = {
-                    "baseColorFactor": p.get("baseColorFactor", [1, 1, 1, 1]),
-                    "metallicFactor": p.get("metallicFactor", 0.0),
-                    "roughnessFactor": p.get("roughnessFactor", 1.0),
-                }
+        key = material_key(m)
+        if key in ("armor", "graphite", "recess", "steel"):
+            p = m.get("pbrMetallicRoughness", {})
+            params[key] = {
+                "baseColorFactor": p.get("baseColorFactor", [1, 1, 1, 1]),
+                "metallicFactor": p.get("metallicFactor", 0.0),
+                "roughnessFactor": p.get("roughnessFactor", 1.0),
+            }
     return params
 
 CHASSIS_PARAMS = copy_troop_chassis()
 
 # ---- BODY : square cone (tapered square frustum) from under the chassis to a flat tip ----
-# The troop chassis sits at y 0.36..1.115; the cone starts just below its
-# bottom face and tapers to a flat tip at y 0.02.
+# The cone overlaps the bottom of the chassis and tapers to a flat tip.
+chassis_bottom = round(min(
+    vertex[1]
+    for faces in PARTS["CHASSIS"].values()
+    for vertices, _, _ in faces
+    for vertex in vertices
+), 6)
+chassis_lift = chassis_bottom - 0.36
 frustum("BODY","armor",
     -0.20, 0.20,   # top square 0.40 wide (tucked under the chassis bottom)
     -0.05, 0.05,   # flat tip 0.10 wide
-    0.02, 0.38,    # tip y -> under the chassis
+    0.02, 0.38 + chassis_lift,
     -0.20, 0.20,
     -0.05, 0.05)
 # machined waist flange where the cone meets the chassis
-box("BODY","steel",-0.245,0.245,0.33,0.385,-0.245,0.245)
+box("BODY","steel",-0.245,0.245,0.33 + chassis_lift,0.385 + chassis_lift,-0.245,0.245)
 
 # ---- LIGHT_HOVER : faint cyan underglow under the tip ----
 box("LIGHT_HOVER","light_hover",-0.13,0.13,-0.02,0.015,-0.13,0.13)
@@ -190,18 +231,37 @@ def accessor(vals, is_pos=False):
     if is_pos: pos_accessors.add(idx)
     return idx
 
+def color_accessor(colors):
+    raw = bytes(channel for color in colors for channel in color)
+    bufferViews.append({
+        "buffer": 0, "byteOffset": len(bin_data), "byteLength": len(raw), "target": 34962,
+    })
+    bin_data.extend(raw)
+    accessors.append({
+        "bufferView": len(bufferViews) - 1, "componentType": 5121,
+        "normalized": True, "count": len(colors), "type": "VEC4",
+    })
+    return len(accessors) - 1
+
 tri_total = 0
 for nm in ["CHASSIS","BODY","LIGHT_HOVER"]:
     prims=[]
     for mat in sorted(PARTS[nm], key=lambda m: MI[m]):
-        P,Nn=[],[]
-        for verts,n in PARTS[nm][mat]:
+        P,Nn,colors=[],[],[]
+        faces = PARTS[nm][mat]
+        has_colors = any(tint is not None for _, _, tint in faces)
+        for verts,n,tint in faces:
             for i in range(1,len(verts)-1):
-                for v in (verts[0],verts[i],verts[i+1]):
-                    P.append(v); Nn.append(n)
+                for corner in (0,i,i+1):
+                    P.append(verts[corner]); Nn.append(n)
+                    if has_colors:
+                        colors.append(tint[corner] if tint is not None else (255,255,255,255))
         tri_total += len(P)//3
         pa = accessor(P, is_pos=True)
-        prims.append({"attributes":{"POSITION":pa,"NORMAL":accessor(Nn)},"material":MI[mat],"mode":4})
+        attrs = {"POSITION": pa, "NORMAL": accessor(Nn)}
+        if has_colors:
+            attrs["COLOR_0"] = color_accessor(colors)
+        prims.append({"attributes":attrs,"material":MI[mat],"mode":4})
     meshes.append({"name":nm+"_mesh","primitives":prims})
     nodes.append({"name":nm,"mesh":len(meshes)-1})
 # The scene root the app's `ModelLoader` extracts by name.
@@ -232,6 +292,9 @@ bl,bt = struct.unpack_from("<II",d,20+jl); assert bt==0x004E4942
 buf = d[28+jl:28+jl+bl]; assert len(buf)==g["buffers"][0]["byteLength"]
 for a in g["accessors"]:
     bv=g["bufferViews"][a["bufferView"]]
+    if a["componentType"] == 5121:
+        assert bv["byteOffset"]+bv["byteLength"]<=len(buf) and a["count"]*4==bv["byteLength"]
+        continue
     assert bv["byteOffset"]+bv["byteLength"]<=len(buf) and a["count"]*12==bv["byteLength"]
     vals=struct.unpack_from("<%df"%(a["count"]*3),buf,bv["byteOffset"])
     assert all(math.isfinite(v) for v in vals)

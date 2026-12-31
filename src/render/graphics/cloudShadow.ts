@@ -38,12 +38,8 @@ export const CLOUD_DRIFT_SPEED = 0.004;
 // Start just upwind of a cloud bank so the board gets shade early in a run.
 export const CLOUD_DRIFT_START = 0.27;
 
-// The shade's peak darkness: the fragment's diffuse color is scaled toward
-// black by `density × uCloudShadowStrength`, so a dense cloud body drops a
-// cartoonishly dark, cloud-shaped patch on the board (deliberately bold — the
-// shade must read at a glance, not be a subtle wash). The uniform doubles as
-// the on/off gate (scenes without a cloud shell leave it at 0 — the projection
-// then multiplies by 1 and the surface is untouched).
+// Peak loss of direct light. Scenes without the shell leave the strength
+// uniform at zero, skipping the weather sample.
 export const CLOUD_SHADOW_STRENGTH = 0.8;
 
 // The camera-proximity fade: the game camera sits at most ~20 units above the
@@ -154,6 +150,7 @@ ${CLOUD_FIELD_GLSL}
 
 // Trace toward the key light and sample the first forward hit on the shell.
 export const CLOUD_SHADOW_PROJECTION_GLSL = /* glsl */ `
+float cloudShade = 0.0;
 if ( uCloudShadowStrength > 0.0 ) {
   float qDotLight = dot( vCloudLocalPos, uCloudLightDir );
   float discriminant = qDotLight * qDotLight + uCloudShellRadius * uCloudShellRadius - dot( vCloudLocalPos, vCloudLocalPos );
@@ -163,7 +160,7 @@ if ( uCloudShadowStrength > 0.0 ) {
     float hit = nearHit > 0.0 ? nearHit : -qDotLight + root;
     if ( hit > 0.0 ) {
       vec3 shellHit = vCloudLocalPos + uCloudLightDir * hit;
-      diffuseColor.rgb *= 1.0 - cloudDensityAt( shellHit ) * uCloudShadowStrength;
+      cloudShade = cloudDensityAt( shellHit ) * uCloudShadowStrength;
     }
   }
 }
@@ -198,6 +195,17 @@ vCloudLocalPos = ( uCloudWorldToLocal * ( modelMatrix * cloudVertex ) ).xyz;`
     "#include <common>",
     `#include <common>
 ${CLOUD_SHADOW_DECL_GLSL}`
+  );
+  // Tinting albedo also darkens a metal's reflectance. Apply the footprint
+  // after lighting instead. A cloud blocks the sun more than the surrounding
+  // sky and ground, so broad fill and reflected highlights survive in shade.
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <lights_fragment_end>",
+    `#include <lights_fragment_end>
+reflectedLight.directDiffuse *= 1.0 - cloudShade;
+reflectedLight.directSpecular *= 1.0 - cloudShade;
+reflectedLight.indirectDiffuse *= 1.0 - 0.4 * cloudShade;
+reflectedLight.indirectSpecular *= 1.0 - 0.2 * cloudShade;`
   );
 };
 

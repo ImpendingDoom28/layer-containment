@@ -122,11 +122,11 @@ export const PostFX: FC = () => {
     <EffectComposer multisampling={4}>
       {bloomEnabled ? (
         <Bloom
-          luminanceThreshold={0.7}
+          luminanceThreshold={0.82}
           luminanceSmoothing={0.25}
           mipmapBlur
-          radius={0.65}
-          intensity={0.9}
+          radius={0.48}
+          intensity={0.65}
           resolutionScale={0.5}
         />
       ) : null}

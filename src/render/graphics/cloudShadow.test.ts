@@ -1,5 +1,11 @@
 import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
-import { Group, Mesh, MeshStandardMaterial, MeshBasicMaterial } from "three";
+import {
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  ShaderLib,
+} from "three";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -18,19 +24,11 @@ type ShaderStub = Pick<
   "uniforms" | "vertexShader" | "fragmentShader"
 >;
 
-const minimalShaderForHook: ShaderStub = {
-  uniforms: {},
-  vertexShader: `#include <common>
- #include <project_vertex>`,
-  fragmentShader: `#include <common>
- #include <color_fragment>`,
-};
-
 const compileHook = (material: MeshStandardMaterial): ShaderStub => {
   const shader: ShaderStub = {
-    uniforms: { ...minimalShaderForHook.uniforms },
-    vertexShader: minimalShaderForHook.vertexShader,
-    fragmentShader: minimalShaderForHook.fragmentShader,
+    uniforms: {},
+    vertexShader: ShaderLib.standard.vertexShader,
+    fragmentShader: ShaderLib.standard.fragmentShader,
   };
   const onBeforeCompile = material.onBeforeCompile;
   if (onBeforeCompile == null) {
@@ -102,6 +100,35 @@ describe("applyCloudShadowToObject", () => {
     expect(shader.uniforms["uCloudShadowStrength"]).toBe(
       cloudShadowUniforms.uCloudShadowStrength
     );
+  });
+
+  it("shades direct lighting more than fill without tinting metal or emission", () => {
+    const mesh = new Mesh(undefined, new MeshStandardMaterial());
+    applyCloudShadowToObject(mesh, 20);
+
+    const { fragmentShader } = compileHook(mesh.material);
+    const lighting = fragmentShader.split("#include <lights_fragment_end>");
+    expect(lighting).toHaveLength(2);
+    expect(lighting[0]).toContain("float cloudShade = 0.0;");
+    expect(lighting[0]).toContain(
+      "cloudShade = cloudDensityAt( shellHit ) * uCloudShadowStrength;"
+    );
+    expect(CLOUD_SHADOW_PROJECTION_GLSL).not.toContain("diffuseColor");
+
+    const modulation = lighting[1].split("#include <aomap_fragment>")[0];
+    expect(modulation).toContain(
+      "reflectedLight.directDiffuse *= 1.0 - cloudShade;"
+    );
+    expect(modulation).toContain(
+      "reflectedLight.directSpecular *= 1.0 - cloudShade;"
+    );
+    expect(modulation).toContain(
+      "reflectedLight.indirectDiffuse *= 1.0 - 0.4 * cloudShade;"
+    );
+    expect(modulation).toContain(
+      "reflectedLight.indirectSpecular *= 1.0 - 0.2 * cloudShade;"
+    );
+    expect(modulation).not.toContain("totalEmissiveRadiance");
   });
 
   it("leaves non-standard materials alone", () => {

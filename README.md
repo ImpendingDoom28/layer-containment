@@ -2,7 +2,7 @@
 
 A 3D tower defense game built with React, TypeScript and React Three Fiber. Build defenses on a tile grid, manage your economy and targeting, and defend the core through manually started waves. Between waves, enemy upgrades trade tougher enemies for rewards. Six playable sectors offer different layouts and bosses; the game also includes a level editor, an almanac, settings and a desktop shell.
 
-See the [feature reference](docs/features.md) for detailed mechanics and sector descriptions. Drifting clouds cast moving shadows across the planet. Game and level configuration are in `public/configs/`.
+See the [feature reference](docs/features.md) for detailed mechanics and sector descriptions. Drifting clouds dim direct light across the planet. Reflected sky and ground light keep armor and moving parts visible in shade. Game and level configuration are in `public/configs/`.
 
 ## Get started
 

@@ -8,12 +8,19 @@ from mathutils import Vector
 
 
 COAT, FRAME, STEEL, GAP = "Coating", "Graphite", "Steel", "Recess"
-# Linear base, metalness, roughness. Emission belongs to a separate finish.
+# Linear headroom for local wear, metalness, roughness. The vertex colors
+# below bring quiet panels back down to their intended linear reflectance.
 FINISHES = {
-    COAT: ((.055, .058, .065), .12, .70),
-    FRAME: ((.130, .145, .160), .72, .38),
-    STEEL: ((.230, .270, .280), .78, .30),
-    GAP: ((.040, .043, .048), .20, .80),
+    COAT: ((.195, .225, .265), .12, .70),
+    FRAME: ((.37, .44, .50), .48, .46),
+    STEEL: ((.62, .66, .65), .53, .36),
+    GAP: ((.39, .47, .50), .28, .55),
+}
+PANEL_RGB = {
+    COAT: (.055, .058, .065),
+    FRAME: (.100, .136, .165),
+    STEEL: (.39, .425, .42),
+    GAP: (.031, .037, .044),
 }
 BEVEL = .035
 GRAIN_PITCH = .14  # world units
@@ -65,9 +72,10 @@ class Shells:
         self.scale = scale
         self.parts = {}
 
-    def loft(self, mat, origin, axis, rings):
+    def loft(self, mat, origin, axis, rings, wear=None):
         # Each section gives axial offset, 2D perimeter and a linear edge tint.
-        verts, faces, colors = self.parts.setdefault(mat, ([], [], []))
+        # Wear keys select the strip between ring k and ring k+1.
+        verts, faces, colors, bands = self.parts.setdefault(mat, ([], [], [], []))
         n = len(rings[0][1])
         start = len(verts)
         phase = tau * self.scale / GRAIN_PITCH
@@ -78,16 +86,17 @@ class Shells:
                 v = xyz(*origin) + xyz(*offset)
                 verts.append(v)
                 grain = GRAIN_AMPLITUDE * sin(phase * v.x) * cos(phase * (v.y + v.z))
-                value = tint + grain if tint < 1 else 1
-                colors.append((value, value, value, 1))
+                colors.append((tint, grain))
                 if i:
                     k = start + (i-1)*n
                     p, q = k+j, k+(j+1) % n
                     faces.append((p, q, q+n, p+n))
+                    bands.append((wear or {}).get(i-1, 0))
+        bands.extend((0, 0))
         faces.append(tuple(reversed(range(start, start+n))))
         faces.append(tuple(range(len(verts)-n, len(verts))))
 
-    def plate(self, mat, origin, size, cut, edge=None, axis="y", taper=0):
+    def plate(self, mat, origin, size, cut, edge=None, axis="y", taper=0, wear=.18):
         w, h, d = size
         a, b, length = {"x": (h, d, w), "y": (d, w, h), "z": (w, h, d)}[axis]
         r = length / 2
@@ -99,17 +108,17 @@ class Shells:
         if e:
             rings.extend([section(-r+e, 0, PANEL_TINT), section(r-e, taper, WEAR_TINT)])
         rings.append(section(r, e+taper, PANEL_TINT))
-        self.loft(mat, origin, axis, rings)
+        self.loft(mat, origin, axis, rings, {0: wear, 2: wear} if e else None)
 
-    def lathe(self, mat, origin, axis, sides, profile):
+    def lathe(self, mat, origin, axis, sides, profile, wear=None):
         unit = [(cos(tau*(j+.5)/sides), sin(tau*(j+.5)/sides)) for j in range(sides)]
         self.loft(mat, origin, axis, [
             (depth, [(a*r, b*r) for a, b in unit], tint)
             for depth, r, tint in profile
-        ])
+        ], wear)
 
     def build(self):
-        for mat, (verts, faces, colors) in self.parts.items():
+        for mat, (verts, faces, colors, bands) in self.parts.items():
             name = self.parent.name + "_" + mat
             mesh = bpy.data.meshes.new(name)
             mesh.from_pydata(verts, [], faces)
@@ -119,9 +128,19 @@ class Shells:
             assert all(e.is_manifold for e in bm.edges), name
             bm.to_mesh(mesh)
             bm.free()
-            paint = mesh.color_attributes.new(name="Finish", type="BYTE_COLOR", domain="POINT")
-            for point, color in zip(paint.data, colors):
-                point.color = color
+            # Corner color lets a chamfer catch light without painting a
+            # gradient across the entire adjacent face. Flat normals already
+            # split those corners on export.
+            paint = mesh.color_attributes.new(name="Finish", type="BYTE_COLOR", domain="CORNER")
+            for face, wear in zip(mesh.polygons, bands, strict=True):
+                for i in face.loop_indices:
+                    rgb = (1, 1, 1)
+                    if mat in PANEL_RGB:
+                        tint, grain = colors[mesh.loops[i].vertex_index]
+                        mix = wear * (.85 + 4 * grain)
+                        rgb = tuple(mix + (1-mix) * (tint+grain) * base / cap
+                                    for base, cap in zip(PANEL_RGB[mat], FINISHES[mat][0]))
+                    paint.data[i].color = (*rgb, 1)
             mesh.materials.append(bpy.data.materials[mat])
             link(name, self.parent, data=mesh)
             print(name, sum(len(f.vertices)-2 for f in mesh.polygons), "tris")

@@ -13,10 +13,10 @@ BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Bl
 LOW_RATIOS = {"tower_basic": .34, "troop": .30}
 
 
-def run(script, *args):
-    command = [BLENDER, "-b", "--python-exit-code", "1", "-P", SCRIPTS / script]
+def run(*args):
+    command = [BLENDER, "-b", "--python-exit-code", "1", "-P", SCRIPTS / "generate-model-pilot.py"]
     if args:
-        command.extend(["--", *args])
+        command.extend(["--", "bake", *args])
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     log = result.stdout
     print(log, flush=True)
@@ -50,7 +50,7 @@ def check_shell(doc, binary, part, name):
 
 def pack_tints(path):
     # These untextured Blender exports have one tightly packed view per accessor.
-    # The baker expands the grayscale tints to RGB floats. RGBA8 is sufficient
+    # The baker expands the linear tints to RGB floats. RGBA8 is sufficient
     # and stays four-byte aligned even for an odd number of vertices.
     source = path.read_bytes()
     size, kind = struct.unpack_from("<I4s", source, 12)
@@ -92,11 +92,11 @@ def pack_tints(path):
 
 
 if __name__ == "__main__":
-    run("generate-model-pilot.py")
+    run()
     for name, low in LOW_RATIOS.items():
         full = MODELS / (name + ".glb")
         pack_tints(full)
         for folder, ratio in [("lod-mid", .50), ("lod-low", low)]:
             output = MODELS / folder / full.name
-            run("blender-lodbake.py", full, output, str(ratio))
+            run(full, output, str(ratio))
             pack_tints(output)

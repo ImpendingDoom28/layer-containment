@@ -18,11 +18,11 @@ export type EnemyModelSpec = {
 // Bump the URL for browser caches. The offline manifest also hashes the file bytes.
 export const ENEMY_MODELS = {
   basic: {
-    url: "assets/models/troop.glb?v=2",
+    url: "assets/models/troop.glb?v=3",
     node: "Enemy_Basic_ROOT",
     lod: {
-      mid: "assets/models/lod-mid/troop.glb?v=2",
-      low: "assets/models/lod-low/troop.glb?v=2",
+      mid: "assets/models/lod-mid/troop.glb?v=3",
+      low: "assets/models/lod-low/troop.glb?v=3",
     },
   },
   fast: {

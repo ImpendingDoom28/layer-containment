@@ -13,7 +13,7 @@ The [renderer](../src/render/graphics/lod.ts) switches by camera-to-object dista
 
 ## Bake a pair
 
-For Basic and Troop use the [pilot build](model-refresh.md#pilot-reference) to preserve vertex color packing and the reviewed low ratios. For other models, run from the repo root. Replace `tower_laser` with the assigned stem. Set `BLENDER` to your executable if needed.
+For Basic and Troop use the [pilot build](model-refresh.md#pilot-reference) to preserve vertex color packing, the reviewed low ratios and the post-decimation corrections to the muzzle and boot soles. For other models, run from the repo root. Replace `tower_laser` with the assigned stem. Set `BLENDER` to your executable if needed.
 
 ```sh
 (

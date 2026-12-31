@@ -38,14 +38,17 @@ sips -s format jpeg -s formatOptions 92 "$review/pair.png" --out docs/model-pilo
 ```
 
 - **Profiles.** Work in game axes, Y up and +Z forward. Pass the fitted model scale to `Shells` and use one collection of shells per pivot. `plate` clips corners and bevels the perimeter. Its default bevel is 3.5% of the short face dimension. Basic’s foot uses 2.3% of chassis width and its cheeks 1.5%. Troop’s helmet and chest use 1.8% and 2.1% of the full shoulder span. `loft` and `lathe` can return inside the rim to close a pocket.
-- **Finish.** Use the linear [material factors](#materials-and-textures) in `FINISHES`. The graphite frames and exposed steel break up the rougher coating. The `Finish` attribute multiplies joint, panel and exposed edge colors by 0.70, 0.93 and 1.00 respectively. The grain varies by up to 0.035 at a 0.14 world-unit pitch sampled at vertices. Use white on energy surfaces and a separate emissive material. No UVs or image maps are required.
+- **Finish.** Use the [linear material factors](#materials-and-textures) below. Each material has a panel color and a brighter limit for exposed edges. On a quiet face the kit stores the panel color divided by that limit, scaled by the profile tint and local grain. Plate tints are 0.70 at a joint, 0.93 on a panel and 1.00 at an exposed edge. Grain varies by up to 0.035 at a 0.14 world-unit pitch.
+- **Wear.** Set `wear` on a plate or pass a strip map to `loft` or `lathe`. For example, `wear={2: .93, 3: .5}` picks the bevel between rings 2 and 3 and the adjoining face of Basic’s muzzle. The kit mixes those face corners toward white by `wear × (0.85 + 4 × grain)`. Flat faces can share a position with a bright chamfer and keep their own color. Use 0.18 on ordinary plate bevels, 0.48 on boot armor and 0.96 on sliding knee guards. Keep emitters white in the color attribute. This uses the existing vertex color channel with no UVs, images or extra material slots.
 - **Studio.** Use Cycles at 960 × 484, 12 samples and denoising. The orthographic camera spans 3.28 units, offset by (3, 3.6, 5) from (0, 0.445, 0). Square area lights aim at the origin from (−3, 4, 4) at 520 W and width 4, (3, 2, 1) at 200 W and width 3, and (1, 3, −4) at 620 W and width 3. World RGB is (0.094, 0.127, 0.175). The chassis spans 0.9 tile and Troop stands 0.8 tile tall.
 - **Fit.** Basic’s front rim centers on (0, 0.3731, 1.071) relative to `Azimuth`. The energy disk sits 0.052 behind the rim. Keep `Elevation` at local Y 0.34 for recoil. Troop’s hip pivots are at (±0.15, 0.43, 0). The sole and helmet retain the original vertical range of −0.035 to 1.115 before fitting.
 
 | Pilot GLB | Full / mid / low triangles | Full / mid / low bytes | Bake ratios |
 | --- | --- | --- | --- |
-| Basic Tower | 1,920 / 960 / 642 | 117,880 / 92,588 / 65,128 | 0.50 / 0.34 |
-| Troop | 1,772 / 886 / 528 | 110,152 / 87,804 / 56,412 | 0.50 / 0.30 |
+| Basic Tower | 1,920 / 960 / 642 | 117,860 / 91,844 / 64,384 | 0.50 / 0.34 |
+| Troop | 1,772 / 886 / 528 | 110,116 / 87,324 / 56,380 | 0.50 / 0.30 |
+
+The pilot passes `restore_contacts` to the baker after decimation and before the boundary check. It flattens and recenters both muzzle loops on the authored bore. The boots roll on a 0.465-unit arc around the hips. The callback restores each sole’s two central contact points and keeps the tread within that radius. Check intermediate poses as well as the ends of the stride. At pitches from −0.55 to +0.55 radians in steps of 0.001, the deepest penetration was below 0.00000001 tile. The lower of the two boots cleared it by at most 0.0046 tile across all three levels.
 
 All 40 mesh reports from the four bakes showed zero boundary edges. The build also counts edges by position in the GLBs because Blender can drop collapsed triangles after reporting a clean mesh. At 0.22 Basic lost fastener faces and the clipped outline of its upper deck, and Troop’s visor collapsed into a sliver. A sweep from 0.26 through 0.46 in steps of 0.04 first preserved the visor at 0.30 and the tower corners and bearing outline at 0.34. Judge the low variants at the 20-unit transition. The historical counts below remain the pre-refresh measurements.
 
@@ -65,16 +68,16 @@ Blender studio view of the source GLBs at `a5dd84c`. Each model fills its own ce
 
 ### Materials and textures
 
-Use these glTF **linear** PBR factors sampled from Troop as the common starting values. Blender's numeric linear inputs accept these directly. Reuse the material across parts with the same finish.
+Use these **linear** values from the polished pilot. `PANEL_RGB` defines the finish before local tint and wear. `FINISHES` supplies the glTF base color limit, metallic and roughness. The exported color is the product of that limit and the normalized `COLOR_0` value. Check this product on a panel and its rim in both clear and cloud-shadowed views. Reuse the material across parts with the same finish.
 
-| Finish | Base RGB | Metallic | Roughness | Where |
-| --- | --- | ---: | ---: | --- |
-| Coated armor | 0.055, 0.058, 0.065 | 0.12 | 0.70 | Broad plates |
-| Graphite | 0.130, 0.145, 0.160 | 0.72 | 0.38 | Bearings, frames, running gear |
-| Machined steel | 0.230, 0.270, 0.280 | 0.78 | 0.30 | Exposed rims, sliding edges |
-| Recess | 0.040, 0.043, 0.048 | 0.20 | 0.80 | Gaps, vents, bores |
+| Finish | Panel RGB | glTF base RGB | Metallic | Roughness | Where |
+| --- | --- | --- | ---: | ---: | --- |
+| Coated armor | 0.055, 0.058, 0.065 | 0.195, 0.225, 0.265 | 0.12 | 0.70 | Broad plates |
+| Graphite | 0.100, 0.136, 0.165 | 0.370, 0.440, 0.500 | 0.48 | 0.46 | Bearings, frames, running gear |
+| Machined steel | 0.390, 0.425, 0.420 | 0.620, 0.660, 0.650 | 0.53 | 0.36 | Exposed rims, sliding edges |
+| Recess | 0.031, 0.037, 0.044 | 0.390, 0.470, 0.500 | 0.28 | 0.55 | Visor pocket and lip |
 
-1. The pilot should try a subtle baked surface treatment on both models. Use broad roughness changes on machined faces, light edge wear on exposed corners and faint contact darkening in joints. Keep one consistent grain size per world unit. Scenery gets dusty fracture faces and matte aggregate. Keep clean areas between marks. Avoid painted directional shadows, noisy scratches, lettering and decorative lights.
+1. Use broad roughness changes on machined faces, light edge wear on exposed corners and faint contact darkening in joints. Keep one consistent grain size per world unit. Scenery gets dusty fracture faces and matte aggregate. Keep clean areas between marks. Avoid painted directional shadows, noisy scratches, lettering and decorative lights.
 2. Start with material variation and baked vertex colors for broad details. Use white for unmodified vertices because glTF multiplies color by the material factor. Keep attributes consistent across merged primitives. Inspect the exported result. Blender procedural nodes alone do not travel with a GLB.
 3. Where close-up detail needs a map, unwrap the affected meshes, pad UV islands for mipmaps and start with one small repeatable 128–256 px tile. Use sRGB for base color and emissive images, linear data for roughness (G), metallic (B) and optional occlusion (R, explicitly connected). Keep factors and maps from darkening the finish twice. Bake normals only for detail that survives minification. Check seams and shading after decimation.
 4. Embed needed images in each standalone GLB. Count repeated bytes and GPU textures across variants. Prefer vertex tints for tiny debris. Keep separate energy materials with nonzero emissive factors for the idle rigs. Preserve material extras. Compare full, mid and low for a jump in color, roughness or glow. If adding images to towers, verify the headless GLTFLoader in the muzzle test still parses them. Preserve the geometry assertions if image decoding needs a test adapter.

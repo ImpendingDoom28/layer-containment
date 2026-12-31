@@ -1,4 +1,16 @@
 import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import {
+  Box3,
+  BoxGeometry,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  Raycaster,
+  Scene,
+  Vector3,
+} from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 import { muzzlePosition } from "../../game/mechanics/muzzlePosition";
@@ -8,18 +20,6 @@ import {
   flatFieldToSphereSurface,
   getSurfaceQuaternion,
 } from "../../game/level/planetSurfaceMapping";
-import { describe, expect, it, vi } from "vitest";
-import {
-  Box3,
-  BoxGeometry,
-  Group,
-  Mesh,
-  MeshStandardMaterial,
-  Object3D,
-  Scene,
-  Vector3,
-} from "three";
-
 import { buildGhostMaterials, prepareTowerModel } from "./TowerModel";
 
 // Pin the "invalid" tint to a known red.
@@ -221,6 +221,42 @@ describe("buildGhostMaterials", () => {
       expect(m.opacity).toBeCloseTo(0.5, 5);
     }
   });
+});
+
+it("centers Basic's configured muzzle on the physical front rim", async () => {
+  const { towerTypes } = gameConfigSchema.parse(
+    JSON.parse(readFileSync("public/configs/game.json", "utf8"))
+  );
+  const { model, muzzle } = towerTypes.basic!;
+  const buffer = readFileSync("public/" + model.url.split("?")[0]);
+  const { scene } = await new GLTFLoader().parseAsync(
+    new Uint8Array(buffer).buffer,
+    ""
+  );
+  const root = scene.getObjectByName(model.node)!;
+  const turret = root.getObjectByName(muzzle.turretNode!)!;
+  const barrel = turret.getObjectByName(muzzle.barrelNode!)!;
+  const vertices: Vector3[] = [];
+  barrel.traverse((part) => {
+    if (!(part instanceof Mesh)) return;
+    const positions = part.geometry.getAttribute("position");
+    for (let i = 0; i < positions.count; i++) {
+      const point = new Vector3().fromBufferAttribute(positions, i);
+      vertices.push(turret.worldToLocal(part.localToWorld(point)));
+    }
+  });
+  const front = new Box3().setFromPoints(vertices).max.z;
+  const rim = vertices.filter((point) => front - point.z < 0.00001);
+  const center = new Box3().setFromPoints(rim).getCenter(new Vector3());
+  const { x, y, z } = muzzle.muzzle!;
+  expect(center.distanceTo(new Vector3(x, y, z))).toBeLessThan(0.00001);
+
+  // A centerline ray must reach a recessed surface behind the rim.
+  const origin = turret.localToWorld(center.clone());
+  const direction = turret.getWorldDirection(new Vector3()).negate();
+  const [hit] = new Raycaster(origin, direction).intersectObject(barrel);
+  expect(hit.distance).toBeGreaterThan(0.01);
+  expect(hit.distance).toBeLessThan(0.1);
 });
 
 it("matches every logical muzzle to its fitted model under menu spin", async () => {

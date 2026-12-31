@@ -296,10 +296,10 @@
       "id": "basic",
       "model": {
         "node": "Tower_Basic_ROOT",
-        "url": "assets/models/tower_basic.glb?v=1",
+        "url": "assets/models/tower_basic.glb?v=2",
         "lod": {
-          "mid": "assets/models/lod-mid/tower_basic.glb?v=1",
-          "low": "assets/models/lod-low/tower_basic.glb?v=1"
+          "mid": "assets/models/lod-mid/tower_basic.glb?v=2",
+          "low": "assets/models/lod-low/tower_basic.glb?v=2"
         }
       },
       "muzzle": {

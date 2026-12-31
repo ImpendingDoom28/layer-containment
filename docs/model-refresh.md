@@ -19,9 +19,35 @@ Copy this prompt and replace **A** with one batch from the table. Start with A. 
 | G · Architecture | `player_base`, `building_box`, `building_cylinder`, `building_rubble` | Find the defended gate instantly among the three scenery types. |
 | H · Ground debris | `rubble_1` through `rubble_6` | Compare with G's broken structure across a populated board. |
 
-**A sets the reference.** Create one reusable Blender material and surface recipe with named parameters and reproducible export instructions in the repo. Record its path, chosen bevel widths as fractions of the fitted body width, texture scale, camera and lighting here. Save a compact labeled comparison of the two finished models under `docs/` and link it here. Use the merged pilot GLBs and those settings as the reference for later work. Until then, the table below and the original Basic and Troop define the starting point.
+Use [Basic and Troop](#pilot-reference) for the scale of armor, highlights and machinery in later batches.
 
 **Order.** After A lands, B through G can proceed from that revision. H follows G. Use separate checkouts for simultaneous work. B and C share game config. D, E, G and H share the model catalog. Merge just your entries, recheck version numbers and review cumulative asset size after integration. Keep changes to the shared recipe in a single coordinated revision. After H, review the entire roster together at the same camera and light, then on a busy board. Resolve mismatches against A.
+
+## Pilot reference
+
+![Basic Tower and Troop at their relative game scale](model-pilot.jpg)
+
+The [Blender source](../scripts/generate-model-pilot.py) uses the [shared model kit](../scripts/model_kit.py). Run these commands from the repository root with Python 3.10 or newer and Blender 4.2.2 LTS. The [build script](../scripts/bake-model-pilot.py) regenerates just the two sources and four variants. It invokes the [LOD baker](../scripts/blender-lodbake.py) twice per full GLB, checks the boundary reports and packs linear tints into normalized RGBA8. The Blender command renders front, top, rear and labeled comparison views outside the project.
+
+```sh
+export BLENDER="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"
+python3 scripts/bake-model-pilot.py
+review="$(mktemp -d)"
+"$BLENDER" -b --python-exit-code 1 -P scripts/generate-model-pilot.py -- "$review"
+sips -s format jpeg -s formatOptions 92 "$review/pair.png" --out docs/model-pilot.jpg
+```
+
+- **Profiles.** Work in game axes, Y up and +Z forward. Pass the fitted model scale to `Shells` and use one collection of shells per pivot. `plate` clips corners and bevels the perimeter. Its default bevel is 3.5% of the short face dimension. Basic’s foot uses 2.3% of chassis width and its cheeks 1.5%. Troop’s helmet and chest use 1.8% and 2.1% of the full shoulder span. `loft` and `lathe` can return inside the rim to close a pocket.
+- **Finish.** Use the linear [material factors](#materials-and-textures) in `FINISHES`. The graphite frames and exposed steel break up the rougher coating. The `Finish` attribute multiplies joint, panel and exposed edge colors by 0.70, 0.93 and 1.00 respectively. The grain varies by up to 0.035 at a 0.14 world-unit pitch sampled at vertices. Use white on energy surfaces and a separate emissive material. No UVs or image maps are required.
+- **Studio.** Use Cycles at 960 × 484, 12 samples and denoising. The orthographic camera spans 3.28 units, offset by (3, 3.6, 5) from (0, 0.445, 0). Square area lights aim at the origin from (−3, 4, 4) at 520 W and width 4, (3, 2, 1) at 200 W and width 3, and (1, 3, −4) at 620 W and width 3. World RGB is (0.094, 0.127, 0.175). The chassis spans 0.9 tile and Troop stands 0.8 tile tall.
+- **Fit.** Basic’s front rim centers on (0, 0.3731, 1.071) relative to `Azimuth`. The energy disk sits 0.052 behind the rim. Keep `Elevation` at local Y 0.34 for recoil. Troop’s hip pivots are at (±0.15, 0.43, 0). The sole and helmet retain the original vertical range of −0.035 to 1.115 before fitting.
+
+| Pilot GLB | Full / mid / low triangles | Full / mid / low bytes | Bake ratios |
+| --- | --- | --- | --- |
+| Basic Tower | 1,920 / 960 / 642 | 117,880 / 92,588 / 65,128 | 0.50 / 0.34 |
+| Troop | 1,772 / 886 / 528 | 110,152 / 87,804 / 56,412 | 0.50 / 0.30 |
+
+All 40 mesh reports from the four bakes showed zero boundary edges. The build also counts edges by position in the GLBs because Blender can drop collapsed triangles after reporting a clean mesh. At 0.22 Basic lost fastener faces and the clipped outline of its upper deck, and Troop’s visor collapsed into a sliver. A sweep from 0.26 through 0.46 in steps of 0.04 first preserved the visor at 0.30 and the tower corners and bearing outline at 0.34. Judge the low variants at the 20-unit transition. The historical counts below remain the pre-refresh measurements.
 
 ## Before the refresh
 

@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { Box3, Group, Object3D } from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { describe, expect, it } from "vitest";
-import { Group, Object3D } from "three";
 
+import { ENEMY_MODELS } from "../assets/models";
 import { FRUSTUM_CULL_SNAPSHOT_EXCLUDE } from "../graphics/frustumCulling";
 import {
   createEnemyWalkRig,
@@ -22,6 +25,31 @@ const makeModel = (leftName: string, rightName: string) => {
 };
 
 describe("enemyWalkRig", () => {
+  const troop = ENEMY_MODELS.basic;
+  it.each([troop.url, troop.lod.mid, troop.lod.low])(
+    "keeps both Troop boots under their hip pivots in %s",
+    async (url) => {
+      const buffer = readFileSync("public/" + url.split("?")[0]);
+      const { scene } = await new GLTFLoader().parseAsync(
+        new Uint8Array(buffer).buffer,
+        ""
+      );
+      const root = scene.getObjectByName(troop.node)!;
+      const rig = createEnemyWalkRig(root)!;
+      const ground = new Box3().setFromObject(root).min.y;
+      for (const [leg, x] of [
+        [rig.leftLeg.node, -0.15],
+        [rig.rightLeg.node, 0.15],
+      ] as const) {
+        expect(leg.parent).toBe(root);
+        expect(leg.position.x).toBeCloseTo(x, 5);
+        expect(leg.position.y).toBeCloseTo(0.43, 5);
+        expect(leg.position.z).toBeCloseTo(0, 5);
+        expect(new Box3().setFromObject(leg).min.y).toBeCloseTo(ground, 4);
+      }
+    }
+  );
+
   it("swings the legs in opposition around their rest pitches", () => {
     const { model, leftLeg, rightLeg } = makeModel("Leg_L", "Leg_R");
     const rig = createEnemyWalkRig(model);

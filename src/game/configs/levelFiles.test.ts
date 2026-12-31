@@ -4,8 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { ENEMY_TYPES, ENEMY_UPGRADE_IDS, TOWER_TYPES } from "./contentCatalog";
+import { gameConfigSchema } from "./gameConfig";
 import { PLAYABLE_LEVEL_IDS } from "./playableLevels";
-import { BUILDING_MODELS } from "../../render/assets/models";
+import { BUILDING_MODELS, ENEMY_MODELS } from "../../render/assets/models";
 import { waypointToTileUnclamped } from "../level/grid";
 import { getWaveSpawnCap } from "../mechanics/waveEnemyCounts";
 import { MIN_GRID_SIZE } from "../level/gridSizeLimits";
@@ -338,29 +339,32 @@ describe("3D asset showcase level", () => {
     expect(distance).toBeLessThanOrEqual(corrupter!.corrupterAura!.radius);
   });
 
-  it("shows the sniper with its baked LOD variants wired up", () => {
-    // The sniper ships pre-baked mid/low GLB variants (the runtime picks them
-    // by distance); the variant URLs must carry a cache-bust version so a
-    // rebake never ships a stale file.
-    const tower = level.towers.find((t) => t.type === "sniper");
-    expect(tower).toBeTruthy();
-    const gameConfig = JSON.parse(
-      readFileSync(
-        path.join(REPO_ROOT, "public", "configs", "game.json"),
-        "utf-8"
+  it("shows Basic, Sniper and an unupgraded Troop with versioned LODs", () => {
+    expect(level.towers.some((t) => t.type === "basic")).toBe(true);
+    expect(level.towers.some((t) => t.type === "sniper")).toBe(true);
+    expect(
+      level.enemies.some(
+        (e) => e.type === "basic" && !e.model && e.upgrades.length === 0
       )
-    ) as {
-      towerTypes: Record<
-        string,
-        { model?: { url?: string; lod?: { mid?: string; low?: string } } }
-      >;
-    };
-    const model = gameConfig.towerTypes["sniper"]?.model;
-    expect(model?.url).toContain("assets/models/tower_sniper.glb");
-    expect(model?.lod?.mid).toContain("lod-mid/tower_sniper.glb");
-    expect(model?.lod?.low).toContain("lod-low/tower_sniper.glb");
-    for (const url of [model?.url, model?.lod?.mid, model?.lod?.low]) {
-      expect(url).toMatch(/\?v=\d+$/);
+    ).toBe(true);
+
+    const gamePath = path.join(REPO_ROOT, "public", "configs", "game.json");
+    const { towerTypes } = gameConfigSchema.parse(
+      JSON.parse(readFileSync(gamePath, "utf8"))
+    );
+    for (const [stem, model] of [
+      ["tower_sniper", towerTypes.sniper!.model],
+      ["tower_basic", towerTypes.basic!.model],
+      ["troop", ENEMY_MODELS.basic],
+    ] as const) {
+      for (const [folder, url] of [
+        ["", model.url],
+        ["lod-mid/", model.lod!.mid],
+        ["lod-low/", model.lod!.low],
+      ]) {
+        expect(url.split("?")[0]).toBe(`assets/models/${folder}${stem}.glb`);
+        expect(url).toMatch(/\?v=\d+$/);
+      }
     }
   });
 

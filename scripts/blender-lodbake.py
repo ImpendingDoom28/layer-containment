@@ -26,10 +26,8 @@ import bmesh
 import bpy
 
 
-def main():
-    argv = sys.argv[sys.argv.index("--") + 1:]
-    in_path, out_path, ratio = argv[0], argv[1], float(argv[2])
-
+def bake(in_path, out_path, ratio, refine=None):
+    """Apply optional model-specific contact corrections before mesh validation."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=in_path)
 
@@ -56,6 +54,8 @@ def main():
         mod.use_collapse_triangulate = True
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.modifier_apply(modifier=mod.name)
+        if refine is not None:
+            refine(obj)
 
     # Report per-mesh boundary edges (0 = watertight shell).
     total_tris = 0
@@ -75,4 +75,6 @@ def main():
     print(f"exported {out_path}")
 
 
-main()
+if __name__ == "__main__":
+    args = sys.argv[sys.argv.index("--") + 1:]
+    bake(args[0], args[1], float(args[2]))

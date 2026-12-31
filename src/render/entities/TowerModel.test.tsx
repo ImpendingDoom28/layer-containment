@@ -241,11 +241,13 @@ describe("Basic cannon geometry", () => {
       const barrel = turret.getObjectByName(muzzle.barrelNode!)!;
       const vertices: Vector3[] = [];
       barrel.traverse((part) => {
-        if (!(part instanceof Mesh)) return;
-        const positions = part.geometry.getAttribute("position");
+        // GLTFLoader can construct meshes from a different Three.js module instance.
+        const mesh = part as Mesh;
+        if (!mesh.isMesh) return;
+        const positions = mesh.geometry.getAttribute("position");
         for (let i = 0; i < positions.count; i++) {
           const point = new Vector3().fromBufferAttribute(positions, i);
-          vertices.push(turret.worldToLocal(part.localToWorld(point)));
+          vertices.push(turret.worldToLocal(mesh.localToWorld(point)));
         }
       });
       const front = new Box3().setFromPoints(vertices).max.z;

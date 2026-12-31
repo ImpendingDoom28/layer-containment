@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import struct
 import subprocess
 from collections import Counter
@@ -9,7 +10,10 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 MODELS = SCRIPTS.parent / "public/assets/models"
-BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
+MAC_BLENDER = Path("/Applications/Blender.app/Contents/MacOS/Blender")
+BLENDER = os.environ.get("BLENDER") or shutil.which("blender")
+if not BLENDER:
+    BLENDER = str(MAC_BLENDER) if MAC_BLENDER.is_file() else "blender"
 LOW_RATIOS = {"tower_basic": .34, "troop": .30}
 
 

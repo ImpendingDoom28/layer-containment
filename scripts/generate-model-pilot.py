@@ -194,7 +194,11 @@ def studio(folder, tower, walker):
         for obj, x, scale in [(tower, -.76, BASIC_SCALE), (walker, .79, TROOP_SCALE)]:
             obj.location = rot @ xyz(x, 0, 0)
             obj.scale = (scale,)*3
-        scene.render.filepath = str(folder / (angle + ".png"))
+        if angle == "pair":
+            scene.render.image_settings.file_format = "JPEG"
+            scene.render.image_settings.quality = 92
+        suffix = ".jpg" if angle == "pair" else ".png"
+        scene.render.filepath = str(folder / (angle + suffix))
         bpy.ops.render.render(write_still=True)
 
 

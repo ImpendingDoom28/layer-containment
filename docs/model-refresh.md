@@ -27,14 +27,27 @@ Use [Basic and Troop](#pilot-reference) for the scale of armor, highlights and m
 
 ![Basic Tower and Troop at their relative game scale](model-pilot.jpg)
 
-The [Blender source](../scripts/generate-model-pilot.py) uses the [shared model kit](../scripts/model_kit.py). Run these commands from the repository root with Python 3.10 or newer and Blender 4.2.2 LTS. The [build script](../scripts/bake-model-pilot.py) regenerates just the two sources and four variants. It invokes the [LOD baker](../scripts/blender-lodbake.py) twice per full GLB, checks the boundary reports and packs linear tints into normalized RGBA8. The Blender command renders front, top, rear and labeled comparison views outside the project.
+The [Blender source](../scripts/generate-model-pilot.py) uses the [shared model kit](../scripts/model_kit.py). Run these commands in a POSIX shell from the repository root with Python 3.10 or newer and Blender 4.2.2 LTS. Use `blender` on PATH or set `BLENDER` to the executable. A standard macOS app install also works. The [build script](../scripts/bake-model-pilot.py) regenerates the two full GLBs and four variants. It invokes the [LOD baker](../scripts/blender-lodbake.py) twice per full GLB, checks the boundary reports and packs linear tints into normalized RGBA8. Blender renders front, top and rear PNGs plus a labeled comparison JPEG.
 
 ```sh
-export BLENDER="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"
-python3 scripts/bake-model-pilot.py
-review="$(mktemp -d)"
-"$BLENDER" -b --python-exit-code 1 -P scripts/generate-model-pilot.py -- "$review"
-sips -s format jpeg -s formatOptions 92 "$review/pair.png" --out docs/model-pilot.jpg
+(
+  set -e
+  if [ -z "${BLENDER:-}" ]; then
+    if command -v blender >/dev/null 2>&1; then
+      BLENDER=blender
+    elif [ -x /Applications/Blender.app/Contents/MacOS/Blender ]; then
+      BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
+    else
+      printf '%s\n' "Put Blender on PATH or set BLENDER to its executable." >&2
+      exit 1
+    fi
+  fi
+  export BLENDER
+  python3 scripts/bake-model-pilot.py
+  review="$(mktemp -d)"
+  "$BLENDER" -b --python-exit-code 1 -P scripts/generate-model-pilot.py -- "$review"
+  cp "$review/pair.jpg" docs/model-pilot.jpg
+)
 ```
 
 - **Profiles.** Work in game axes, Y up and +Z forward. Pass the fitted model scale to `Shells` and use one collection of shells per pivot. `plate` clips corners and bevels the perimeter. Its default bevel is 3.5% of the short face dimension. Basic’s foot uses 2.3% of chassis width and its cheeks 1.5%. Troop’s helmet and chest use 1.8% and 2.1% of the full shoulder span. `loft` and `lathe` can return inside the rim to close a pocket.

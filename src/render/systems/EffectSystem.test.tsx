@@ -4,6 +4,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { WorldProvider } from "koota/react";
 
 import { effectActions } from "../../game/ecs/actions/effectActions";
+import { runApplyEffectSystem } from "../../game/ecs/systems/applyEffectSystem";
 import { IsEffect, spawnEffectRequest } from "../../game/ecs/traits/effect";
 import { testWorld } from "../../game/ecs/world";
 import { EffectSystem } from "./EffectSystem";
@@ -13,6 +14,7 @@ type CapturedEffect = {
   color?: string;
   kind?: string;
   duration?: number;
+  pathYaw?: number;
   onComplete?: () => void;
 };
 
@@ -47,7 +49,14 @@ describe("EffectSystem", () => {
   });
 
   it("renders an Effect per active entity with its data", async () => {
-    effectActions(testWorld).spawnEffect([0, 1, 0], "#f00", "spawn");
+    effectActions(testWorld).requestSpawnEffect(
+      [0, 1, 0],
+      "#f00",
+      "spawn",
+      undefined,
+      Math.PI / 2
+    );
+    runApplyEffectSystem(testWorld);
     effectActions(testWorld).spawnEffect([0, 2, 0], "#0f0", "end");
 
     const renderer = await ReactThreeTestRenderer.create(
@@ -62,6 +71,7 @@ describe("EffectSystem", () => {
         color: "#f00",
         kind: "spawn",
         duration: 0.4,
+        pathYaw: Math.PI / 2,
       });
 
       const end = captured.find((c) => c.position?.[1] === 2);

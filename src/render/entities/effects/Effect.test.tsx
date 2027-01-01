@@ -1,5 +1,6 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { type ReactNode } from "react";
+import { Vector3 } from "three";
 import type {
   BufferGeometry,
   Group,
@@ -101,13 +102,14 @@ describe("generic burst layer", () => {
     expect(alpha.getX(0)).not.toBeCloseTo(alpha.getX(8));
   });
 
-  it("turns coincident portal spawns independently with stable event seeds", async () => {
+  it("keeps overlapping portal spawns on the same path with distinct ribbon phases", async () => {
     const fixture = await createFixture();
     await fixture.set(
       [12, 13].map((seed) => (
         <Effect
           key={seed}
           seed={seed}
+          pathYaw={-Math.PI / 2}
           position={[0, 0, 0]}
           color="#f33"
           kind="spawn"
@@ -120,10 +122,22 @@ describe("generic burst layer", () => {
     const groups = fixture.renderer.scene.findAllByProps({
       name: "burst-spawn",
     });
-    const [a, b] = groups.map(({ instance }) => (instance as Group).quaternion);
-    expect(a.angleTo(b)).toBeGreaterThan(0.05);
+    for (const { instance } of groups) {
+      const forward = new Vector3(1, 0, 0).applyQuaternion(instance.quaternion);
+      expect(forward.distanceTo(new Vector3(0, 0, 1))).toBeLessThan(1e-6);
+    }
+    const phases = () =>
+      groups.map(({ instance }) => {
+        const { material } = instance.children[0] as Mesh<
+          BufferGeometry,
+          ShaderMaterial
+        >;
+        return material.uniforms["uVariation"].value;
+      });
+    const startingPhases = phases();
+    expect(startingPhases[0]).not.toBe(startingPhases[1]);
     await fixture.frame(0.05);
-    expect(a.angleTo(b)).toBeGreaterThan(0.05);
+    expect(phases()).toEqual(startingPhases);
   });
 
   it("follows the pause-aware clock at session speed and completes once", async () => {

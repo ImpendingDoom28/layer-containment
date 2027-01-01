@@ -4,7 +4,6 @@ import { getPlanetSphereMeshPositionY } from "../../../../game/level/planetSurfa
 import type { BurstKind } from "./burstSilhouettes";
 import type { createBurstParticleBatch } from "./burstParticleBatch";
 
-const HULL_COLOR = new Color("#74838b");
 const HOT_COLOR = new Color("#ffe5b8");
 const UP = new Vector3(0, 1, 0);
 
@@ -52,13 +51,14 @@ export const createBurstDebris = (
       let radial: number;
       let height: number;
       let alpha: number;
+      let forward: number | undefined;
       if (kind === "death") {
         const spark = i % 3 === 1;
         const speed = spark ? 1.24 : reach;
-        radial = 0.1 + speed * p;
+        radial = 0.07 + 0.58 * speed * p;
         height = Math.max(
           -0.085,
-          0.22 + (spark ? 0.84 : 1.22) * p - 1.43 * p * p
+          0.14 + ((spark ? 0.84 : 1.22) * p - 1.43 * p * p) * 0.60
         );
         scale
           .set(
@@ -66,18 +66,17 @@ export const createBurstDebris = (
             spark ? 0.016 : 0.041,
             spark ? 0.022 : 0.074
           )
-          .multiplyScalar(size);
-        color
-          .copy(tint)
-          .lerp(spark ? HOT_COLOR : HULL_COLOR, spark ? 0.66 : 0.83);
+          .multiplyScalar(size * 0.76);
+        color.copy(tint);
         euler.set(p * (4.9 + size), angle + p * 4.5, p * 3.75);
         alpha = (spark ? 0.92 : 1) * Math.min(1, p * 17 + 0.3) * (1 - p * p);
       } else if (kind === "spawn") {
-        radial = (0.53 + 0.22 * reach) * (1 - 0.85 * p);
-        height = 0.04 + (0.65 + 0.25 * reach) * p;
-        scale.set(0.012, 0.044 + size * 0.036, 0.012);
+        radial = (0.31 + 0.12 * reach) * (1 - 0.72 * p);
+        forward = -0.17 + (0.85 + 0.35 * reach) * p;
+        height = x * radial;
+        scale.set(0.044 + size * 0.036, 0.012, 0.012);
         color.copy(tint).lerp(HOT_COLOR, 0.19);
-        euler.set(-z * 0.43, 0, x * 0.43);
+        euler.set(0, z * 0.33, -x * 0.33);
         alpha = Math.min(1, p * 12 + 0.2) * (1 - p) ** 1.1;
       } else if (kind === "sale") {
         radial = (0.49 + 0.08 * reach) * (1 - p) ** 2;
@@ -87,15 +86,16 @@ export const createBurstDebris = (
         euler.set(0, angle, 0);
         alpha = Math.min(1, p * 7 + 0.15) * (1 - p * p);
       } else {
-        radial = 0.63 + 0.7 * reach * p;
-        height = 0.6 + delay * 2 + p * 0.39 - p * p * 1.16;
-        scale.set(0.02, 0.063, 0.019).multiplyScalar(size);
-        color.copy(tint).lerp(HOT_COLOR, 0.41);
-        euler.set(z * (0.22 + p), angle, -x * (0.22 + p));
-        alpha = 0.93 * (1 - p * p);
+        const reverse = 1 - p;
+        radial = 0.60 + 0.48 * reach * reverse;
+        height = 0.64 + delay * 2 + reverse * 0.35 - reverse * reverse * 0.82;
+        scale.set(0.048, 0.084, 0.013).multiplyScalar(size);
+        color.copy(tint);
+        euler.set(z * reverse, angle + reverse, -x * reverse);
+        alpha = 0.9 * (1 - p * p);
       }
       point
-        .set(x * radial, height, z * radial)
+        .set(forward ?? x * radial, height, z * radial)
         .applyQuaternion(surface)
         .add(origin);
       rotation.setFromEuler(euler).premultiply(surface);

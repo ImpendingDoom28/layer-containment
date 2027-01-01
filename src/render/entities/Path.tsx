@@ -41,7 +41,7 @@ import {
   getEndBuildingYaw,
   getPathRenderSegments,
 } from "../../game/level/pathUtils";
-import { Portal } from "./Portal";
+import { Portal, PORTAL_CENTER_HEIGHT } from "./Portal";
 import { EndBuilding } from "./EndBuilding";
 
 const UNIT_SCALE = new Vector3(1, 1, 1);
@@ -171,7 +171,9 @@ export const Path: FC<PathProps> = memo(
         wp.z,
         radius
       );
-      const position = surfacePoint.clone().addScaledVector(normal, wp.y + 0.5);
+      const position = surfacePoint
+        .clone()
+        .addScaledVector(normal, wp.y + PORTAL_CENTER_HEIGHT);
       const baseQuat = getSurfaceQuaternion(normal);
       const yawQuat = new Quaternion().setFromAxisAngle(
         new Vector3(0, 1, 0),

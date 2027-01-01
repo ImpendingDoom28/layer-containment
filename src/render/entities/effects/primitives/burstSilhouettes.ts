@@ -54,16 +54,20 @@ const createSilhouette = (kind: BurstKind) => {
     );
 
   if (kind === "spawn") {
-    // Uneven helical runs start on the deck, close around the emerging hull.
+    // The helical runs start inside the portal and taper down the path (+X).
     const angles = [0.1, 1.38, 2.6, 3.85, 5.18];
     angles.forEach((angle, i) => {
-      const height = [0.66, 0.83, 0.55, 0.72, 0.91][i];
-      const edge = (t: number, side: number) =>
-        polar(
-          angle - t * 1.08 + side * (0.13 + 0.09 * Math.sin(t * Math.PI)),
-          0.56 - t * 0.25,
-          -0.05 + height * t
-        );
+      const length = [0.98, 1.17, 0.89, 1.06, 1.26][i];
+      const edge = (t: number, side: number): Point => {
+        const azimuth =
+          angle - t * 1.08 + side * (0.13 + 0.09 * Math.sin(t * Math.PI));
+        const radius = 0.39 - t * 0.20;
+        return [
+          -0.18 + length * t,
+          Math.cos(azimuth) * radius,
+          Math.sin(azimuth) * radius,
+        ];
+      };
       for (let j = 0; j < 7; j++) {
         const a = j / 7;
         const b = (j + 1) / 7;
@@ -80,22 +84,27 @@ const createSilhouette = (kind: BurstKind) => {
     });
     card(
       [
-        [-0.68, -0.07, -0.68],
-        [0.68, -0.07, -0.68],
-        [0.68, -0.07, 0.68],
-        [-0.68, -0.07, 0.68],
+        [-0.24, -0.44, -0.49],
+        [1.10, -0.44, -0.49],
+        [1.10, -0.44, 0.49],
+        [-0.24, -0.44, 0.49],
       ],
       RESIDUE,
       [0, 0, 0]
     );
     // A narrow seam of light seals the reconstruction after the traces close.
     for (const angle of [0.4, 0.4 + Math.PI / 2]) {
+      const at = (x: number, width: number): Point => [
+        x,
+        Math.cos(angle) * width,
+        Math.sin(angle) * width,
+      ];
       card(
         [
-          polar(angle, 0.055, 0.23),
-          polar(angle + Math.PI, 0.055, 0.23),
-          polar(angle + Math.PI, 0.025, 0.91),
-          polar(angle, 0.025, 0.91),
+          at(0.1, 0.065),
+          at(0.1, -0.065),
+          at(1.15, -0.028),
+          at(1.15, 0.028),
         ],
         FLARE,
         [0, 0, 0]
@@ -190,17 +199,6 @@ const createSilhouette = (kind: BurstKind) => {
       const c = polar(angle + 0.26, radius - 0.07, high);
       const d = polar(angle - 0.25, radius - 0.06, high - 0.08);
       card([a, b, c, d], PANEL, anchor, i * 0.13);
-      card(
-        [
-          polar(angle - 0.34, radius + 0.006, low - 0.03),
-          polar(angle - 0.3, radius + 0.006, low - 0.04),
-          polar(angle + 0.21, radius - 0.076, high + 0.09),
-          polar(angle + 0.16, radius - 0.076, high + 0.14),
-        ],
-        TRACE,
-        anchor,
-        i * 0.13
-      );
     }
   }
 

@@ -3,6 +3,8 @@ import { Color, DoubleSide, ShaderMaterial } from "three";
 import { transparentEffectProps } from "./emissiveMaterial";
 import type { BurstKind } from "./burstSilhouettes";
 
+const CORE_DAMAGE_COLOR = "#ff303a";
+
 export const BURST_PROFILES = {
   spawn: { shape: 0, still: 0.27 },
   death: { shape: 1, still: 0.19 },
@@ -25,8 +27,13 @@ const vertexShader = /* glsl */ `
     vec3 q = position;
     if (uShape < 0.5) {
       float gather = smoothstep(0.0, 0.62, p);
-      q.xz *= mix(1.24, 0.48, gather);
-      if (part.x < 1.0) q.y += 0.19 * gather;
+      if (part.x < 0.5 || part.x > 2.5) {
+        float roll = (uVariation - 0.5) * 1.26;
+        float c = cos(roll);
+        float s = sin(roll);
+        q.yz = mat2(c, s, -s, c) * q.yz * mix(1.03, 0.62, gather);
+        q.x += 0.31 * gather;
+      }
     } else if (uShape < 1.5) {
       float kick = 1.0 - pow(1.0 - p, 4.0);
       q = anchor + (q - anchor) * mix(0.72, 1.48, kick);
@@ -34,6 +41,7 @@ const vertexShader = /* glsl */ `
         q.y += 0.18 * kick - 0.34 * p * p;
         q.xz *= 0.9 + 0.18 * uVariation;
       }
+      q *= 0.64;
     } else if (uShape < 2.5) {
       float retract = smoothstep(0.08, 0.64, p);
       if (part.x < 2.5) {
@@ -85,9 +93,6 @@ const fragmentShader = /* glsl */ `
         float head = mix(0.22, 1.12, smoothstep(0.0, 0.76, p));
         a *= (0.16 + 0.65 * fall(0.05, 0.45, abs(v - head))) *
           smoothstep(-0.06, 0.16, p) * fall(0.53, 0.97, p);
-      } else if (uShape > 2.5) {
-        a *= fall(0.14, 0.67, p);
-        hot += 0.24;
       } else {
         a *= fall(0.34, 0.68, p) * 0.63;
       }
@@ -96,8 +101,10 @@ const fragmentShader = /* glsl */ `
       float chamfer = smoothstep(0.075, 0.14, edge.x + edge.y);
       float border = fall(0.041, 0.086, min(edge.x, edge.y));
       if (uShape > 2.5) {
-        float bend = 0.45 + 0.21 * (v - 0.3) + 0.092 * abs(sin(v * 12.0 + vPart.y * 14.0));
-        float fracture = fall(0.012, 0.044, abs(u - bend));
+        float zigzag = abs(fract(v * 2.9 + vPart.y) * 2.0 - 1.0);
+        float bend = mix(0.28, 0.62, v) + 0.16 * zigzag;
+        float fracture = fall(0.01, 0.037, abs(u - bend))
+          * smoothstep(0.07, 0.14, min(edge.x, edge.y));
         float scan = 0.86 + 0.14 * sin(v * 47.0);
         a = chamfer * (0.16 + 0.52 * border + 0.61 * fracture) * scan * fall(0.17, 0.85, p);
         hot = 0.28 * border + 0.65 * fracture;
@@ -128,7 +135,6 @@ const fragmentShader = /* glsl */ `
     } else if (uShape < 1.5) {
       a = (0.65 + 0.35 * fall(0.28, 0.93, v)) * fall(0.06, 0.55, p);
       hot = fall(0.2, 0.95, v) * (0.59 + 0.34 * fall(0.02, 0.34, p));
-      rgb = mix(rgb, vec3(1.0, 0.67, 0.27), 0.48 * hot);
     } else {
       float signal = smoothstep(0.24, 0.52, p) * fall(0.68, 0.96, p);
       if (uStatic > 0.5) signal = 0.74;
@@ -137,7 +143,8 @@ const fragmentShader = /* glsl */ `
     }
     if (uStatic > 0.5) a *= 0.77;
     if (a < 0.006) discard;
-    gl_FragColor = vec4(rgb * (1.05 + 1.5 * hot) + vec3(hot * 0.30), a);
+    float white = uShape > 2.5 ? 0.0 : hot * 0.30;
+    gl_FragColor = vec4(rgb * (1.05 + 1.5 * hot) + vec3(white), a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -145,7 +152,7 @@ const fragmentShader = /* glsl */ `
 
 export const createBurstMaterial = (kind: BurstKind, color: string) => {
   const uniforms = {
-    uTint: { value: new Color(color) },
+    uTint: { value: new Color(kind === "end" ? CORE_DAMAGE_COLOR : color) },
     uProgress: { value: BURST_PROFILES[kind].still },
     uShape: { value: BURST_PROFILES[kind].shape },
     uDetail: { value: 0 },

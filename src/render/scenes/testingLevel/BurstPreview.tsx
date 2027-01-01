@@ -7,6 +7,7 @@ import {
 } from "../../../game/level/planetSurfaceMapping";
 import { createBurstMaterial } from "../../entities/effects/primitives/burstMaterial";
 import { BURST_SILHOUETTES } from "../../entities/effects/primitives/burstSilhouettes";
+import { PORTAL_CENTER_HEIGHT } from "../../entities/Portal";
 
 type BurstPreviewProps = {
   preview: NonNullable<LevelConfigData["burstPreviews"]>[number];
@@ -23,10 +24,13 @@ export const BurstPreview = ({ preview, radius }: BurstPreviewProps) => {
   const pose = useMemo(() => {
     const { surfacePoint, normal } = flatFieldToSphereSurface(x, z, radius);
     return {
-      position: surfacePoint.addScaledVector(normal, 0.16),
+      position: surfacePoint.addScaledVector(
+        normal,
+        kind === "spawn" ? PORTAL_CENTER_HEIGHT : 0.16
+      ),
       quaternion: getSurfaceQuaternion(normal),
     };
-  }, [x, z, radius]);
+  }, [x, z, radius, kind]);
   return (
     <mesh {...pose} geometry={BURST_SILHOUETTES[kind]} material={material} />
   );

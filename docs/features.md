@@ -114,9 +114,9 @@ Detailed descriptions of shipped features and sectors. Config and source are aut
 
 ## Combat effects
 
-Four combat cues keep their event color and use distinct shapes. Portal traces gather upward around arriving units. Enemy deaths throw a hot fracture and tumbling debris across grounded residue. Selling a tower folds its footprint into a narrow pickup. A breach shears apart a shield around the core.
+Four combat cues use distinct shapes. Portal traces stream along the path around arriving units. Enemy deaths produce a compact fracture and debris in the enemy's color. Selling a tower folds its footprint into a narrow pickup. A breach cracks a red shield around the core as fragments sweep inward.
 
-Within 12 world units of the camera, bursts add eight instanced fragments or sparks. From 12 to 20 units they use four, and from 20 units they retain the primary silhouette. Each burst chooses its tier at spawn. Reduced motion holds a distinct static pose for the same lifetime. The showcase displays all four in one tint.
+Within 12 world units of the camera, bursts add eight instanced fragments or sparks. From 12 to 20 units they use four, and from 20 units they retain the primary silhouette. Each burst chooses its tier at spawn. Reduced motion holds a distinct static pose for the same lifetime. The showcase displays all four silhouettes.
 
 The scene-local batch holds 640 particles. Primary shapes keep their own draw path when the batch fills. Bursts freeze on pause, follow simulation speed and clear on a level transition. The Medic heal burst uses the same distance policy. Continuous slow and regeneration cues switch tiers with 8% inward hysteresis.
 

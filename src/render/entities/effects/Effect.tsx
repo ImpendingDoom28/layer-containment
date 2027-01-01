@@ -22,6 +22,7 @@ type EffectProps = {
   position: [number, number, number];
   planetRadius?: number;
   seed?: number;
+  pathYaw?: number;
   color: string;
   kind: BurstKind;
   duration: number;
@@ -35,6 +36,7 @@ export const Effect = memo(
     position,
     planetRadius = 0,
     seed = 0,
+    pathYaw = 0,
     color,
     kind,
     duration,
@@ -62,17 +64,13 @@ export const Effect = memo(
       markDynamic(group);
       const origin = new Vector3(x, y, z);
       const surface = getBurstSurface(origin, planetRadius);
-      // A portal can emit again before the last trace has faded. Rotate each
-      // arrival locally so coincident transparent ribbons cannot stack edge on edge.
+      // Give overlapping spawns distinct ribbons around the same path axis.
       const phaseSeed = kind === "spawn" ? seed * 0.618034 : 0;
       const variation =
         Math.abs(Math.sin(x * 12.9898 + z * 78.233 + phaseSeed) * 43758.5453) %
         1;
-      if (kind === "spawn") {
-        surface.multiply(
-          new Quaternion().setFromAxisAngle(UP, (variation - 0.5) * 1.26)
-        );
-      }
+      if (kind === "spawn")
+        surface.multiply(new Quaternion().setFromAxisAngle(UP, pathYaw));
       group.quaternion.copy(surface);
       const scratch = new Vector3();
       const debris = createBurstDebris(
@@ -119,7 +117,7 @@ export const Effect = memo(
       return () => {
         frames.delete(advance);
       };
-    }, [frames, uniforms, kind, duration, planetRadius, seed, x, y, z]);
+    }, [frames, uniforms, kind, duration, planetRadius, seed, pathYaw, x, y, z]);
 
     return (
       <group

@@ -19,6 +19,8 @@ const vertexShader = /* glsl */ `
   uniform float uShape;
   uniform float uStatic;
   uniform float uVariation;
+  uniform float uSpawnScale;
+  uniform float uSpawnCenter;
   varying vec2 vUv;
   varying vec2 vPart;
   varying float vPhase;
@@ -28,17 +30,17 @@ const vertexShader = /* glsl */ `
     vec3 q = position;
     if (uShape < 0.5) {
       if (part.x > 3.5) {
-        float expansion = smoothstep(0.0, 0.82, p);
+        float expansion = smoothstep(0.0, 0.48, p);
         float travel = smoothstep(0.0, 0.88, p);
         float drag = 0.85 * sin(3.141593 * travel) * (1.0 - uStatic);
         float roll = (uVariation - 0.5) * 0.48 + 0.32 * travel;
         float c = cos(roll);
         float s = sin(roll);
-        q *= mix(0.62, 1.0, expansion);
-        q.yz = mat2(c, s, -s, c) * q.yz;
-        q.x += min(q.x, 0.0) * drag + mix(-0.03, 0.29, travel);
-        // Lift the middle above the emerging unit's hull.
-        q.y += 0.04 * expansion + 0.56 * uv.y * (1.0 - uv.y);
+        q.yz = mat2(c, s, -s, c) * q.yz * mix(0.76, 1.10, expansion);
+        q.x += min(q.x, 0.0) * drag + mix(-0.03, 0.23, travel);
+        q.y += uSpawnCenter * expansion;
+      } else {
+        q.y /= uSpawnScale;
       }
     } else if (uShape < 1.5) {
       float kick = 1.0 - pow(1.0 - p, 4.0);
@@ -135,7 +137,7 @@ const fragmentShader = /* glsl */ `
       if (uDetail > 1.5 || uStatic > 0.5) a *= 0.52;
     } else if (style > 3.5) {
       float ribs = uDetail > 1.5 ? 6.0 : (uDetail > 0.5 ? 12.0 : 14.0);
-      float rings = uDetail > 1.5 ? 4.0 : (uDetail > 0.5 ? 5.0 : 7.0);
+      float rings = uDetail > 1.5 ? 4.0 : (uDetail > 0.5 ? 6.0 : 8.0);
       float width = uDetail > 1.5 ? 0.052 : 0.032;
       float grid = max(gridLine(u * ribs, width), gridLine(v * rings, width));
       float center = mix(-0.08, 1.08, smoothstep(0.0, 1.0, p));
@@ -163,7 +165,12 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-export const createBurstMaterial = (kind: BurstKind, color: string) => {
+export const createBurstMaterial = (
+  kind: BurstKind,
+  color: string,
+  spawnScale = 1,
+  spawnCenter = 0
+) => {
   const uniforms = {
     uTint: { value: new Color(kind === "end" ? CORE_DAMAGE_COLOR : color) },
     uProgress: { value: BURST_PROFILES[kind].still },
@@ -171,6 +178,8 @@ export const createBurstMaterial = (kind: BurstKind, color: string) => {
     uDetail: { value: 0 },
     uStatic: { value: 1 },
     uVariation: { value: 0 },
+    uSpawnScale: { value: spawnScale },
+    uSpawnCenter: { value: spawnCenter / spawnScale },
   };
   const material = new ShaderMaterial({
     ...transparentEffectProps(1),

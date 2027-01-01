@@ -22,6 +22,7 @@ const EntityBurst = memo(
         color={data.color}
         kind={data.type}
         pathYaw={data.pathYaw}
+        spawnSize={data.spawnSize}
         planetRadius={radius}
         seed={entity}
         duration={data.duration}

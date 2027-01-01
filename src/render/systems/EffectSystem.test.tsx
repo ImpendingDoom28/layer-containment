@@ -15,6 +15,7 @@ type CapturedEffect = {
   kind?: string;
   duration?: number;
   pathYaw?: number;
+  spawnSize?: number;
   onComplete?: () => void;
 };
 
@@ -54,7 +55,8 @@ describe("EffectSystem", () => {
       "#f00",
       "spawn",
       undefined,
-      Math.PI / 2
+      Math.PI / 2,
+      0.55
     );
     runApplyEffectSystem(testWorld);
     effectActions(testWorld).spawnEffect([0, 2, 0], "#0f0", "end");
@@ -72,6 +74,7 @@ describe("EffectSystem", () => {
         kind: "spawn",
         duration: 0.6,
         pathYaw: Math.PI / 2,
+        spawnSize: 0.55,
       });
 
       const end = captured.find((c) => c.position?.[1] === 2);

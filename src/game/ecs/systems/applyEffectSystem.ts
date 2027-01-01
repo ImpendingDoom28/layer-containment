@@ -24,7 +24,8 @@ export const runApplyEffectSystem = (world: World): void => {
         request.color,
         request.type,
         duration,
-        request.pathYaw
+        request.pathYaw,
+        request.spawnSize
       );
     }
     entity.destroy();

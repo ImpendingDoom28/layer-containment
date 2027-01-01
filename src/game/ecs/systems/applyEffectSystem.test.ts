@@ -38,6 +38,7 @@ describe("applyEffectSystem", () => {
       type: "end",
       duration: 0.5,
       pathYaw: 0,
+      spawnSize: 0,
     });
     expect(entity?.get(Position)).toEqual({ x: 4, y: 5, z: 6 });
   });

@@ -6,6 +6,7 @@ import {
   type EffectDetail,
 } from "../../graphics/effectDetail";
 import { markDynamic } from "../../graphics/freezeSubtree";
+import { PORTAL_CENTER_HEIGHT } from "../Portal";
 import { useBurstFrames, type BurstFrame } from "./BurstEffects";
 import { createBurstDebris, getBurstSurface } from "./primitives/burstDebris";
 import {
@@ -14,6 +15,7 @@ import {
 } from "./primitives/burstMaterial";
 import {
   BURST_SILHOUETTES,
+  PORTAL_FUNNEL_REFERENCE_SIZE,
   type BurstKind,
 } from "./primitives/burstSilhouettes";
 import { getEffectProgress } from "./utils/effectProgress";
@@ -23,6 +25,7 @@ type EffectProps = {
   planetRadius?: number;
   seed?: number;
   pathYaw?: number;
+  spawnSize?: number;
   color: string;
   kind: BurstKind;
   duration: number;
@@ -37,6 +40,7 @@ export const Effect = memo(
     planetRadius = 0,
     seed = 0,
     pathYaw = 0,
+    spawnSize = 0,
     color,
     kind,
     duration,
@@ -46,9 +50,14 @@ export const Effect = memo(
     const groupRef = useRef<Group>(null);
     const onCompleteRef = useRef(onComplete);
     const [x, y, z] = position;
+    const hasSpawnSize = kind === "spawn" && spawnSize > 0;
+    const transverseScale = hasSpawnSize
+      ? spawnSize / PORTAL_FUNNEL_REFERENCE_SIZE
+      : 1;
+    const spawnCenter = hasSpawnSize ? spawnSize - PORTAL_CENTER_HEIGHT : 0;
     const { material, uniforms } = useMemo(
-      () => createBurstMaterial(kind, color),
-      [kind, color]
+      () => createBurstMaterial(kind, color, transverseScale, spawnCenter),
+      [kind, color, transverseScale, spawnCenter]
     );
 
     useLayoutEffect(() => {
@@ -78,7 +87,9 @@ export const Effect = memo(
         uniforms.uTint.value,
         origin,
         surface,
-        variation
+        variation,
+        transverseScale,
+        spawnCenter
       );
       uniforms.uVariation.value = variation;
       let startedAt: number | undefined;
@@ -117,7 +128,20 @@ export const Effect = memo(
       return () => {
         frames.delete(advance);
       };
-    }, [frames, uniforms, kind, duration, planetRadius, seed, pathYaw, x, y, z]);
+    }, [
+      frames,
+      uniforms,
+      kind,
+      duration,
+      planetRadius,
+      seed,
+      pathYaw,
+      transverseScale,
+      spawnCenter,
+      x,
+      y,
+      z,
+    ]);
 
     return (
       <group
@@ -126,7 +150,11 @@ export const Effect = memo(
         position={position}
         visible={false}
       >
-        <mesh geometry={BURST_SILHOUETTES[kind]} material={material} />
+        <mesh
+          scale={[1, transverseScale, transverseScale]}
+          geometry={BURST_SILHOUETTES[kind]}
+          material={material}
+        />
       </group>
     );
   }

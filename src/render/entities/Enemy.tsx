@@ -138,7 +138,8 @@ export const Enemy: FC<EnemyProps> = memo(({ entity, debug = false }) => {
         snapshot.color,
         "spawn",
         undefined,
-        getPathSegmentYaw(direction.x, direction.z)
+        getPathSegmentYaw(direction.x, direction.z),
+        snapshot.size
       );
       hasTriggeredSpawnEffect.current = true;
     }

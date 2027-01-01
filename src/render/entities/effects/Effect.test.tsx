@@ -115,6 +115,39 @@ describe("generic burst layer", () => {
     }
   });
 
+  it("fits the funnel cross-section to each enemy without stretching its length", async () => {
+    const fixture = await createFixture();
+    await fixture.set(
+      [0.3, 1.4].map((spawnSize) => (
+        <Effect
+          key={spawnSize}
+          spawnSize={spawnSize}
+          position={[0, 0, 0]}
+          color="#f33"
+          kind="spawn"
+          duration={0.6}
+          onComplete={vi.fn()}
+        />
+      ))
+    );
+    await fixture.frame(0);
+    const shapes = fixture.renderer.scene
+      .findAllByProps({ name: "burst-spawn" })
+      .map(
+        ({ instance }) =>
+          instance.children[0] as Mesh<BufferGeometry, ShaderMaterial>
+      );
+    const [small, large] = shapes;
+    for (const [shape, size] of [[small, 0.3], [large, 1.4]] as const) {
+      expect(shape.scale.x).toBe(1);
+      expect(shape.scale.y).toBeCloseTo(size / 0.4);
+      expect(shape.scale.z).toBeCloseTo(shape.scale.y);
+      const centerOffset = shape.material.uniforms["uSpawnCenter"].value;
+      expect(0.5 + centerOffset * shape.scale.y).toBeCloseTo(size);
+    }
+    expect(small.geometry).toBe(large.geometry);
+  });
+
   it("orients cracked shield panels with the wide edge at the top", () => {
     const position = BURST_SILHOUETTES.end.getAttribute("position");
     const point = (index: number) =>

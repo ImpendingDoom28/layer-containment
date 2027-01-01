@@ -17,7 +17,9 @@ export const createBurstDebris = (
   tint: Color,
   origin: Vector3,
   surface: Quaternion,
-  variation: number
+  variation: number,
+  spawnScale = 1,
+  spawnCenter = 0
 ) => {
   const point = new Vector3();
   const scale = new Vector3();
@@ -71,9 +73,9 @@ export const createBurstDebris = (
         euler.set(p * (4.9 + size), angle + p * 4.5, p * 3.75);
         alpha = (spark ? 0.92 : 1) * Math.min(1, p * 17 + 0.3) * (1 - p * p);
       } else if (kind === "spawn") {
-        radial = 0.07 + (0.16 + 0.08 * reach) * p;
-        forward = -0.13 + (0.61 + 0.26 * reach) * p;
-        height = x * radial;
+        radial = (0.14 + (0.27 + 0.10 * reach) * p) * spawnScale;
+        forward = -0.11 + (0.53 + 0.22 * reach) * p;
+        height = x * radial + spawnCenter * Math.min(1, p / 0.48);
         scale.set(0.035 + size * 0.028, 0.010, 0.010);
         color.copy(tint).lerp(HOT_COLOR, 0.19);
         euler.set(0, z * 0.33, -x * 0.33);

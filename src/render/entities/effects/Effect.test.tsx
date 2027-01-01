@@ -86,7 +86,7 @@ const burst = (kind: BurstKind, onComplete = vi.fn()) => (
 );
 
 describe("generic burst layer", () => {
-  it("closes the wireframe ring around an open center", () => {
+  it("wraps the funnel grid and widens from the throat down the path", () => {
     const geometry = BURST_SILHOUETTES.spawn;
     const positions = geometry.getAttribute("position");
     const uv = geometry.getAttribute("uv");
@@ -102,13 +102,13 @@ describe("generic burst layer", () => {
         seam.set(distance, new Vector3().fromBufferAttribute(positions, i));
       }
     }
-    const outer = left.get(0)!;
-    const inner = left.get(0.5)!;
-    expect(Math.hypot(inner.y, inner.z)).toBeGreaterThan(0);
-    expect(Math.hypot(outer.y, outer.z)).toBeGreaterThan(
-      Math.hypot(inner.y, inner.z)
+    const throat = left.get(0)!;
+    const mouth = left.get(1)!;
+    expect(mouth.x).toBeGreaterThan(throat.x);
+    expect(Math.hypot(throat.y, throat.z)).toBeGreaterThan(0);
+    expect(Math.hypot(mouth.y, mouth.z)).toBeGreaterThan(
+      Math.hypot(throat.y, throat.z)
     );
-    expect(outer.distanceTo(left.get(1)!)).toBeLessThan(1e-6);
     expect(right.size).toBe(left.size);
     for (const [distance, start] of left) {
       expect(start.distanceTo(right.get(distance)!)).toBeLessThan(1e-6);

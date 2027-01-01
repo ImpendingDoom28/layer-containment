@@ -55,19 +55,14 @@ const createSilhouette = (kind: BurstKind) => {
     );
 
   if (kind === "spawn") {
-    // An open center along +X, with UVs wrapping both ways around the torus.
+    // U wraps around the funnel. V runs from its throat to the mouth along +X.
     const sides = 16;
-    const sections = 8;
+    const sections = 6;
     const vertex = (u: number, v: number): Vertex => {
-      const angle = u * 2 * Math.PI;
-      const sectionAngle = v * 2 * Math.PI;
-      const radius = 0.43 + 0.14 * Math.cos(sectionAngle);
+      const angle = u * 2 * Math.PI - 0.38 * v;
+      const radius = 0.12 + 0.41 * v ** 1.8;
       return [
-        [
-          Math.sin(sectionAngle) * 0.22,
-          Math.cos(angle) * radius,
-          Math.sin(angle) * radius,
-        ],
+        [-0.22 + 1.16 * v, Math.cos(angle) * radius, Math.sin(angle) * radius],
         u,
         v,
       ];

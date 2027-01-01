@@ -64,7 +64,7 @@ export const Effect = memo(
       markDynamic(group);
       const origin = new Vector3(x, y, z);
       const surface = getBurstSurface(origin, planetRadius);
-      // Offset overlapping wireframe rings around the same path axis.
+      // Offset overlapping portal grids around the same path axis.
       const phaseSeed = kind === "spawn" ? seed * 0.618034 : 0;
       const variation =
         Math.abs(Math.sin(x * 12.9898 + z * 78.233 + phaseSeed) * 43758.5453) %

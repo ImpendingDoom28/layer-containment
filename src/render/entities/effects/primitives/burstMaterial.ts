@@ -34,9 +34,9 @@ const vertexShader = /* glsl */ `
         float roll = (uVariation - 0.5) * 0.48 + 0.32 * travel;
         float c = cos(roll);
         float s = sin(roll);
-        q *= mix(0.52, 1.0, expansion);
+        q *= mix(0.62, 1.0, expansion);
         q.yz = mat2(c, s, -s, c) * q.yz;
-        q.x += min(q.x, 0.0) * drag + mix(-0.1, 1.15, travel);
+        q.x += min(q.x, 0.0) * drag + mix(-0.03, 0.44, travel);
         q.y += 0.09 * expansion;
       }
     } else if (uShape < 1.5) {
@@ -137,13 +137,13 @@ const fragmentShader = /* glsl */ `
       float rings = uDetail > 0.5 ? 3.0 : 5.0;
       float width = uDetail > 1.5 ? 0.052 : 0.032;
       float grid = max(gridLine(u * ribs, width), gridLine(v * rings, width));
-      float axial = 0.5 + 0.5 * sin(6.283185 * v);
-      float head = mix(-0.12, 1.12, smoothstep(0.0, 0.78, p));
-      float sweep = fall(0.06, 0.64, abs(axial - head));
+      float head = mix(0.20, 1.16, smoothstep(0.0, 0.78, p));
+      float reveal = mix(fall(head - 0.04, head + 0.15, v), 1.0, uStatic);
+      float sweep = fall(0.06, 0.64, abs(v - head));
       float light = mix(sweep, 0.72, uStatic);
       float envelope = smoothstep(-0.025, 0.19, p) * fall(0.54, 0.99, p);
       float side = gl_FrontFacing ? 1.0 : 0.18;
-      a = grid * mix(0.34, 0.90, light) * envelope * side;
+      a = grid * mix(0.34, 0.90, light) * reveal * envelope * side;
       hot = 0.21 + 0.21 * light;
     } else if (uShape < 1.5) {
       a = (0.65 + 0.35 * fall(0.28, 0.93, v)) * fall(0.06, 0.55, p);

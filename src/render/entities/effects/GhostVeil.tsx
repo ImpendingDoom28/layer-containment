@@ -1,5 +1,5 @@
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   CanvasTexture,
   ClampToEdgeWrapping,
@@ -191,18 +191,12 @@ const GHOST_VEIL_FRAGMENT_SHADER = /* glsl */ `
     gl_FragColor = vec4(uColor * mist.rgb * glow, alpha);
   }
 `;
-// One material per (tint, tier, cap): uTier/uOpacity are written per frame and
-// differ by tier, so a per-color cache would let the last write win for every
-// tier. Node (RTTR) never compiles the shader.
-const ghostVeilMaterialCache = new Map<string, ShaderMaterial>();
-const getGhostVeilMaterial = (
+// Each veil owns its animated uniforms; the shaders and textures are shared.
+const createGhostVeilMaterial = (
   color: string,
   tier: number,
   variant: "side" | "cap" | "topCap" = "side"
 ): ShaderMaterial => {
-  const key = `ghostVeil|${color}|${tier}|${variant}`;
-  const entry = ghostVeilMaterialCache.get(key);
-  if (entry) return entry;
   const material = new ShaderMaterial({
     vertexShader: GHOST_VEIL_VERTEX_SHADER,
     fragmentShader: GHOST_VEIL_FRAGMENT_SHADER,
@@ -225,7 +219,6 @@ const getGhostVeilMaterial = (
   });
   // The top cap (geometry group 1) is never rendered, leaving the crown open.
   material.visible = variant !== "topCap";
-  ghostVeilMaterialCache.set(key, material);
   return material;
 };
 
@@ -238,20 +231,28 @@ export const GhostVeil = ({ enemySize, layout }: UpgradePartProps) => {
     () =>
       layout.hasMissingOut
         ? [
-            getGhostVeilMaterial(layout.missingOutColor, layout.missingOutTier),
-            getGhostVeilMaterial(
+            createGhostVeilMaterial(
+              layout.missingOutColor,
+              layout.missingOutTier
+            ),
+            createGhostVeilMaterial(
               layout.missingOutColor,
               layout.missingOutTier,
               "topCap"
             ),
-            getGhostVeilMaterial(
+            createGhostVeilMaterial(
               layout.missingOutColor,
               layout.missingOutTier,
               "cap"
             ),
           ]
         : [],
-    [layout]
+    [layout.hasMissingOut, layout.missingOutColor, layout.missingOutTier]
+  );
+
+  useEffect(
+    () => () => veilMaterials.forEach((material) => material.dispose()),
+    [veilMaterials]
   );
 
   useFrame((state) => {
@@ -274,7 +275,6 @@ export const GhostVeil = ({ enemySize, layout }: UpgradePartProps) => {
       const material = veilMaterials[0];
       const capMaterial = veilMaterials[2];
       material.uniforms["uTime"].value = veilTime;
-      material.uniforms["uTier"].value = layout.missingOutTier;
       // Shallow opacity swing (±0.015 around the base) — no strobing.
       const veilOpacity =
         GHOST_VEIL_OPACITY_BASE +

@@ -42,6 +42,7 @@ const DODGE_TEXT_COLOR = "#38bdf8";
 const DUST_COLOR_TOKEN = "scene-gray-700" as const;
 
 type Burst = {
+  kind: "death" | "sale";
   id: number;
   position: [number, number, number];
   color: string;
@@ -111,6 +112,7 @@ export const CombatJuice = memo(
             id: getNextId(),
             position: [position.x, position.y, position.z],
             color: data.color,
+            kind: "death",
           },
         ]);
       };
@@ -135,6 +137,7 @@ export const CombatJuice = memo(
             id: getNextId(),
             position: [position.x, position.y, position.z],
             color: getCssColorValue("scene-hp-high"),
+            kind: "sale",
           },
         ]);
       };
@@ -204,6 +207,7 @@ export const CombatJuice = memo(
       };
 
       const unsubscribe = [
+        gameEvents.on(GameEvent.LEVEL_ENTERED, () => setBursts([])),
         gameEvents.on(GameEvent.ENEMY_KILLED, onEnemyKilled),
         gameEvents.on(GameEvent.ENEMY_DODGED, onEnemyDodged),
         gameEvents.on(GameEvent.PROJECTILE_HIT, onProjectileHit),
@@ -234,7 +238,8 @@ export const CombatJuice = memo(
             key={burst.id}
             position={burst.position}
             color={burst.color}
-            duration={reducedMotion ? BURST_DURATION * 1.5 : BURST_DURATION}
+            kind={burst.kind}
+            duration={BURST_DURATION}
             onComplete={() => onBurstComplete(burst.id)}
           />
         ))}

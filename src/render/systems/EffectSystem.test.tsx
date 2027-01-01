@@ -1,30 +1,23 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
-import {
-  describe,
-  expect,
-  it,
-  beforeEach,
-  afterEach,
-  vi,
-} from "vitest";
+import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 
 import { WorldProvider } from "koota/react";
 
 import { effectActions } from "../../game/ecs/actions/effectActions";
-import { IsEffect } from "../../game/ecs/traits/effect";
+import { IsEffect, spawnEffectRequest } from "../../game/ecs/traits/effect";
 import { testWorld } from "../../game/ecs/world";
 import { EffectSystem } from "./EffectSystem";
 
 type CapturedEffect = {
   position?: [number, number, number];
   color?: string;
+  kind?: string;
   duration?: number;
   onComplete?: () => void;
 };
 
 // Capture the props EffectSystem passes to each <Effect> so we can assert the
-// data wiring and drive completion, without depending on the RTTR clock
-// (its `elapsedTime` does not advance, so a real <Effect> never finishes here).
+// data wiring and drive completion independently of the burst layer.
 const captured: CapturedEffect[] = vi.hoisted(() => []);
 
 vi.mock("../entities/effects/Effect", () => ({
@@ -65,17 +58,25 @@ describe("EffectSystem", () => {
 
     try {
       const spawn = captured.find((c) => c.position?.[1] === 1);
-      expect(spawn).toMatchObject({ color: "#f00", duration: 0.4 });
+      expect(spawn).toMatchObject({
+        color: "#f00",
+        kind: "spawn",
+        duration: 0.4,
+      });
 
       const end = captured.find((c) => c.position?.[1] === 2);
-      expect(end).toMatchObject({ color: "#0f0", duration: 0.5 });
+      expect(end).toMatchObject({ color: "#0f0", kind: "end", duration: 0.5 });
     } finally {
-      renderer.unmount();
+      await renderer.unmount();
     }
   });
 
   it("destroys the entity once its Effect reports completion", async () => {
-    const entity = effectActions(testWorld).spawnEffect([0, 1, 0], "#f00", "spawn");
+    const entity = effectActions(testWorld).spawnEffect(
+      [0, 1, 0],
+      "#f00",
+      "spawn"
+    );
 
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
@@ -96,12 +97,16 @@ describe("EffectSystem", () => {
       expect(entity.isAlive()).toBe(false);
       expect(testWorld.queryFirst(IsEffect)).toBeUndefined();
     } finally {
-      renderer.unmount();
+      await renderer.unmount();
     }
   });
 
   it("sweeps active effect entities on unmount so a later scene renders none", async () => {
-    const entity = effectActions(testWorld).spawnEffect([0, 1, 0], "#f00", "spawn");
+    const entity = effectActions(testWorld).spawnEffect(
+      [0, 1, 0],
+      "#f00",
+      "spawn"
+    );
 
     const renderer = await ReactThreeTestRenderer.create(
       <WorldProvider world={testWorld}>
@@ -114,10 +119,11 @@ describe("EffectSystem", () => {
     // `Effect` only settles via `useFrame`, so a scene transition can leave the
     // entity alive; the unmount cleanup must destroy it.
     await ReactThreeTestRenderer.act(async () => {
-      renderer.unmount();
+      await renderer.unmount();
     });
 
     expect(entity.isAlive()).toBe(false);
     expect(testWorld.queryFirst(IsEffect)).toBeUndefined();
+    expect(testWorld.queryFirst(spawnEffectRequest)).toBeUndefined();
   });
 });

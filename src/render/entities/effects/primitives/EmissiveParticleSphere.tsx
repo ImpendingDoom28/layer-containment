@@ -1,6 +1,8 @@
 import { forwardRef } from "react";
 import type { BufferGeometry, Material, Mesh } from "three";
 
+import { emissiveMaterialProps } from "./emissiveMaterial";
+
 type EmissiveParticleSphereProps = {
   radius: number;
   color: string;
@@ -15,25 +17,15 @@ type EmissiveParticleSphereProps = {
 export const EmissiveParticleSphere = forwardRef<
   Mesh,
   EmissiveParticleSphereProps
->(
-  (
-    { radius, color, emissiveIntensity, opacity, geometry, material },
-    ref
-  ) => (
-    <mesh ref={ref} geometry={geometry} material={material}>
-      {!geometry && <sphereGeometry args={[radius, 8, 8]} />}
-      {!material && (
-        <meshStandardMaterial
-          color={color}
-          emissive={color}
-          emissiveIntensity={emissiveIntensity}
-          transparent
-          opacity={opacity}
-          depthWrite={false}
-        />
-      )}
-    </mesh>
-  )
-);
+>(({ radius, color, emissiveIntensity, opacity, geometry, material }, ref) => (
+  <mesh ref={ref} geometry={geometry} material={material}>
+    {!geometry && <sphereGeometry args={[radius, 8, 8]} />}
+    {!material && (
+      <meshStandardMaterial
+        {...emissiveMaterialProps(color, emissiveIntensity, opacity)}
+      />
+    )}
+  </mesh>
+));
 
 EmissiveParticleSphere.displayName = "EmissiveParticleSphere";

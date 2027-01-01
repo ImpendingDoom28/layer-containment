@@ -1,5 +1,7 @@
 import { forwardRef, memo } from "react";
-import type { BufferGeometry, Material, Mesh } from "three";
+import type { BufferGeometry, Mesh, MeshStandardMaterial } from "three";
+
+import { emissiveMaterialProps } from "./emissiveMaterial";
 
 type EmissiveTorusProps = {
   torusArgs: [number, number, number, number];
@@ -11,12 +13,12 @@ type EmissiveTorusProps = {
   opacity: number;
   /** Shared geometry (e.g. a module-level singleton); omit to build one. */
   geometry?: BufferGeometry;
-  /** Shared material; omit to build one. */
-  material?: Material;
 };
 
+export type EmissiveTorusMesh = Mesh<BufferGeometry, MeshStandardMaterial>;
+
 export const EmissiveTorus = memo(
-  forwardRef<Mesh, EmissiveTorusProps>(
+  forwardRef<EmissiveTorusMesh, EmissiveTorusProps>(
     (
       {
         torusArgs,
@@ -27,7 +29,6 @@ export const EmissiveTorus = memo(
         emissiveIntensity,
         opacity,
         geometry,
-        material,
       },
       ref
     ) => {
@@ -42,19 +43,11 @@ export const EmissiveTorus = memo(
           rotation={rotation}
           scale={scaleTuple}
           geometry={geometry}
-          material={material}
         >
           {!geometry && <torusGeometry args={torusArgs} />}
-          {!material && (
-            <meshStandardMaterial
-              color={color}
-              emissive={color}
-              emissiveIntensity={emissiveIntensity}
-              transparent
-              opacity={opacity}
-              depthWrite={false}
-            />
-          )}
+          <meshStandardMaterial
+            {...emissiveMaterialProps(color, emissiveIntensity, opacity)}
+          />
         </mesh>
       );
     }

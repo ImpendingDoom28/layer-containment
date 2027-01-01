@@ -1,25 +1,58 @@
 import {
-  AdditiveBlending,
   CanvasTexture,
   DoubleSide,
   MeshBasicMaterial,
-  MeshStandardMaterial,
   PlaneGeometry,
   SphereGeometry,
   TorusGeometry,
 } from "three";
-import type { BufferGeometry, Material } from "three";
+import type { BufferGeometry } from "three";
+
+import { transparentEffectProps } from "./emissiveMaterial";
 
 // Fixed-argument geometries for the short-lived effect primitives: they never
 // change size at runtime, so one instance each is shared across every effect.
 
-export const PARTICLE_SPHERE_05_GEOMETRY: BufferGeometry = new SphereGeometry(0.05, 8, 8);
-export const PARTICLE_SPHERE_04_GEOMETRY: BufferGeometry = new SphereGeometry(0.04, 8, 8);
-export const EFFECT_TORUS_OUTER_GEOMETRY: BufferGeometry = new TorusGeometry(0.3, 0.05, 8, 32);
-export const EFFECT_TORUS_INNER_GEOMETRY: BufferGeometry = new TorusGeometry(0.25, 0.03, 8, 32);
-export const SLOW_TORUS_GEOMETRY: BufferGeometry = new TorusGeometry(1, 0.024, 8, 32);
-export const MEDIC_BURST_RING1_GEOMETRY: BufferGeometry = new TorusGeometry(1, 0.06, 8, 32);
-export const MEDIC_BURST_RING2_GEOMETRY: BufferGeometry = new TorusGeometry(0.88, 0.04, 8, 32);
+export const PARTICLE_SPHERE_05_GEOMETRY: BufferGeometry = new SphereGeometry(
+  0.05,
+  8,
+  8
+);
+export const PARTICLE_SPHERE_04_GEOMETRY: BufferGeometry = new SphereGeometry(
+  0.04,
+  8,
+  8
+);
+export const EFFECT_TORUS_OUTER_GEOMETRY: BufferGeometry = new TorusGeometry(
+  0.3,
+  0.05,
+  8,
+  32
+);
+export const EFFECT_TORUS_INNER_GEOMETRY: BufferGeometry = new TorusGeometry(
+  0.25,
+  0.03,
+  8,
+  32
+);
+export const SLOW_TORUS_GEOMETRY: BufferGeometry = new TorusGeometry(
+  1,
+  0.024,
+  8,
+  32
+);
+export const MEDIC_BURST_RING1_GEOMETRY: BufferGeometry = new TorusGeometry(
+  1,
+  0.06,
+  8,
+  32
+);
+export const MEDIC_BURST_RING2_GEOMETRY: BufferGeometry = new TorusGeometry(
+  0.88,
+  0.04,
+  8,
+  32
+);
 export const STRAP_PLANE_GEOMETRY: BufferGeometry = new PlaneGeometry(1, 1);
 
 // Faded on *both* axes. A length-only fade left the side edges as hard cuts that
@@ -38,11 +71,7 @@ const getStrapFadeTexture = (): CanvasTexture | null => {
   if (!context) return null;
   const image = context.createImageData(64, 16);
   const lengthFade = (u: number): number =>
-    u < 0.35
-      ? u / 0.35
-      : u > 0.65
-        ? (1 - u) / 0.35
-        : 1;
+    u < 0.35 ? u / 0.35 : u > 0.65 ? (1 - u) / 0.35 : 1;
   const widthFade = (v: number): number => {
     const edge = Math.min(v, 1 - v);
     return edge < 0.25 ? (edge / 0.25) ** 2 : 1;
@@ -63,60 +92,17 @@ const getStrapFadeTexture = (): CanvasTexture | null => {
 };
 
 // One shared additive white material for every speed strap, so they share one
-// compiled program. `opacity` is driven through clones only where needed.
+// compiled program. Consumers treat it as immutable.
 let strapMaterial: MeshBasicMaterial | null = null;
 export const getStrapMaterial = (): MeshBasicMaterial => {
   if (!strapMaterial) {
     strapMaterial = new MeshBasicMaterial({
       color: "#ffffff",
-      transparent: true,
-      opacity: 0.4,
-      blending: AdditiveBlending,
-      depthWrite: false,
+      ...transparentEffectProps(0.4, "additive"),
       side: DoubleSide,
     });
     const fade = getStrapFadeTexture();
     if (fade) strapMaterial.map = fade;
   }
   return strapMaterial;
-};
-
-// Keyed per (color, emissiveIntensity, opacity). `opacity` is driven per frame and
-// must never be read back.
-const particleMaterialCache = new Map<string, MeshStandardMaterial>();
-export const getParticleMaterial = (
-  color: string,
-  emissiveIntensity: number,
-  opacity: number
-): MeshStandardMaterial => {
-  const key = `${color}|${emissiveIntensity}|${opacity}`;
-  let material = particleMaterialCache.get(key);
-  if (!material) {
-    material = new MeshStandardMaterial({
-      color,
-      emissive: color,
-      emissiveIntensity,
-      transparent: true,
-      opacity,
-      depthWrite: false,
-    });
-    particleMaterialCache.set(key, material);
-  }
-  return material;
-};
-
-// Ring 1 is identical for every medic, so one shared instance; ring 2 stays per instance.
-let medicRing1Material: Material | null = null;
-export const getMedicRing1Material = (color: string): Material => {
-  if (!medicRing1Material) {
-    medicRing1Material = new MeshStandardMaterial({
-      color,
-      emissive: color,
-      emissiveIntensity: 0.55,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-  }
-  return medicRing1Material;
 };

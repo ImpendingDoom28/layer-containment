@@ -8,6 +8,7 @@ import {
 } from "three";
 import type { Entity } from "koota";
 
+import { useReducedMotion } from "../../../app/hooks/useReducedMotion";
 import { useSimulationClock } from "../../contexts/SimulationClockContext";
 import { EnemyPhase } from "../../../game/ecs/traits/phase";
 
@@ -31,6 +32,7 @@ type PhaseGlowProps = {
 /** The Phantom's phase telegraph: a glow shell that breathes while phased and fades while solid. The material is per-instance (each cycle is offset by spawn time) and the opacity eases on the pause-aware simulation clock. */
 export const PhaseGlow: FC<PhaseGlowProps> = memo(
   ({ entity, enemySize, color }) => {
+    const reducedMotion = useReducedMotion();
     const { getSimulationTime, getTimeScale } = useSimulationClock();
     const meshRef = useRef<Mesh>(null);
     const opacityRef = useRef(0);
@@ -54,12 +56,18 @@ export const PhaseGlow: FC<PhaseGlowProps> = memo(
       const phased = entity.get(EnemyPhase)?.isPhased === true;
       const time = getSimulationTime(state.clock.elapsedTime);
       const target = phased
-        ? PHASED_BASE_OPACITY + Math.sin(time * PULSE_FREQUENCY) * PULSE_AMPLITUDE
+        ? PHASED_BASE_OPACITY +
+          (reducedMotion
+            ? 0
+            : Math.sin(time * PULSE_FREQUENCY) * PULSE_AMPLITUDE)
         : 0;
       // Frame-rate-independent ease, scaled by the time scale so the fade
       // slows with the world.
-      opacityRef.current +=
-        (target - opacityRef.current) * Math.min(1, delta * getTimeScale() * 6);
+      if (reducedMotion) opacityRef.current = target;
+      else
+        opacityRef.current +=
+          (target - opacityRef.current) *
+          Math.min(1, delta * getTimeScale() * 6);
       material.opacity = opacityRef.current;
       if (meshRef.current) {
         meshRef.current.visible = opacityRef.current > 0.01;

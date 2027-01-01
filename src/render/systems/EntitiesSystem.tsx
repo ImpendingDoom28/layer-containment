@@ -4,9 +4,12 @@ import { useActions, useQueryFirst, useTrait } from "koota/react";
 import { TowerSystem } from "./TowerSystem";
 import { Building } from "../entities/Building";
 import { BuildingIdleAnimation } from "../entities/effects/BuildingIdleAnimation";
-import { IsLevel, LevelBlockage, LevelBuildings } from "../../game/ecs/traits/level";
+import {
+  IsLevel,
+  LevelBlockage,
+  LevelBuildings,
+} from "../../game/ecs/traits/level";
 import { getTilePlacementState } from "../../game/level/tilePlacement";
-import { EffectSystem } from "./EffectSystem";
 import {
   selectedTowerTypeToPlaceSelector,
   setSelectedTowerTypeToPlaceSelector,
@@ -92,8 +95,6 @@ export const EntitiesSystem: FC<EntitiesSystemProps> = memo(
           hoveredTilePlacementState={hoveredTilePlacementState}
           playPlacementFX={playPlacementFX}
         />
-
-        <EffectSystem />
       </>
     );
   }

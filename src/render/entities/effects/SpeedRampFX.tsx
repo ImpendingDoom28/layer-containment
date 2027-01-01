@@ -1,19 +1,16 @@
-import { FC, memo, useRef } from "react";
+import { FC, memo, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import {
-  MeshBasicMaterial,
-  type Group,
-  type Mesh,
-} from "three";
+import { MeshBasicMaterial, type Group, type Mesh } from "three";
 import type { Entity } from "koota";
 
-import {
-  SpeedRamp,
-} from "../../../game/ecs/traits/speedRamp";
+import { SpeedRamp } from "../../../game/ecs/traits/speedRamp";
 import { useSimulationClock } from "../../contexts/SimulationClockContext";
 import { useReducedMotion } from "../../../app/hooks/useReducedMotion";
 
-import { EmissiveTorus } from "./primitives/EmissiveTorus";
+import {
+  EmissiveTorus,
+  type EmissiveTorusMesh,
+} from "./primitives/EmissiveTorus";
 import {
   STRAP_PLANE_GEOMETRY,
   getStrapMaterial,
@@ -84,17 +81,6 @@ const RAMP_SPEC: DualRingBurstSpec = {
   },
 };
 
-const setStreakOpacity = (mesh: Mesh | null, opacity: number): void => {
-  if (!mesh) return;
-  // Shared material instance: each streak clones it to fade independently.
-  if (!mesh.userData["streakMaterial"]) {
-    const clone = (getStrapMaterial() as MeshBasicMaterial).clone();
-    mesh.userData["streakMaterial"] = clone;
-    mesh.material = clone;
-  }
-  (mesh.material as MeshBasicMaterial).opacity = opacity;
-};
-
 /**
  * Enemy-anchored speed-ramp visuals: each ramp step fires a one-shot double
  * ring and adds one accumulating streak (length/fade follow the tier). Driven
@@ -107,9 +93,31 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
     const reducedMotion = useReducedMotion();
 
     const groupRef = useRef<Group>(null);
-    const ring1Ref = useRef<Mesh>(null);
-    const ring2Ref = useRef<Mesh>(null);
+    const ring1Ref = useRef<EmissiveTorusMesh>(null);
+    const ring2Ref = useRef<EmissiveTorusMesh>(null);
     const streakRefs = useRef<(Mesh | null)[]>([]);
+    const streakMaterials = useRef(new Map<Mesh, MeshBasicMaterial>());
+    useEffect(() => {
+      const owned = streakMaterials.current;
+      return () => {
+        for (const [streak, material] of owned) {
+          streak.material = getStrapMaterial();
+          material.dispose();
+        }
+        owned.clear();
+      };
+    }, []);
+
+    const setStreakOpacity = (mesh: Mesh | null, opacity: number) => {
+      if (!mesh) return;
+      let material = streakMaterials.current.get(mesh);
+      if (!material) {
+        material = getStrapMaterial().clone();
+        streakMaterials.current.set(mesh, material);
+        mesh.material = material;
+      }
+      material.opacity = opacity;
+    };
     // Last-fired tier and its sim time (-1 = not fired); a `steps` change re-arms the one-shot.
     const firedForStepRef = useRef(-1);
     const ringStartedAtRef = useRef(-1);
@@ -154,8 +162,7 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
               EXTRA_STREAK_Z_MIN +
               Math.random() * (EXTRA_STREAK_Z_MAX - EXTRA_STREAK_Z_MIN),
             opacity:
-              STREAK_BASE_OPACITY *
-              Math.pow(EXTRA_STREAK_OPACITY_DECAY, index),
+              STREAK_BASE_OPACITY * Math.pow(EXTRA_STREAK_OPACITY_DECAY, index),
           });
           extraOrderRef.current = extraSpotsRef.current
             .map((_, index) => index)
@@ -246,7 +253,7 @@ export const SpeedRampFX: FC<SpeedRampFXProps> = memo(
             <mesh
               key={`ramp-streak-${index}`}
               ref={(el) => {
-                if (el) streakRefs.current[index] = el;
+                streakRefs.current[index] = el;
               }}
               geometry={STRAP_PLANE_GEOMETRY}
               rotation={[-Math.PI / 2, 0, 0]}

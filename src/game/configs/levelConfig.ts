@@ -358,6 +358,17 @@ export const levelConfigSchema = z.object({
   towers: z.array(towerSchema).default([]),
   enemies: z.array(enemySchema).default([]),
   projectiles: z.array(projectileSchema).default([]),
+  /** Frozen combat cues for the asset showcase. */
+  burstPreviews: z
+    .array(
+      z.object({
+        kind: z.enum(["spawn", "death", "sale", "end"]),
+        x: z.number().finite(),
+        z: z.number().finite(),
+        color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      })
+    )
+    .optional(),
   enemyWeights: z.record(enemyTypeSchema, z.number()).nullable().default(null),
 });
 

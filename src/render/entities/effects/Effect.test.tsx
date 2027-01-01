@@ -1,11 +1,18 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { type ReactNode } from "react";
-import type { Group, InstancedMesh, Scene } from "three";
+import type {
+  BufferGeometry,
+  Group,
+  InstancedMesh,
+  Mesh,
+  Scene,
+  ShaderMaterial,
+} from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SimulationClockProvider } from "../../contexts/SimulationClockContext";
 import { LodProvider, type LodMode } from "../../contexts/LodContext";
-import type { EmissiveTorusMesh } from "./primitives/EmissiveTorus";
+import type { BurstKind } from "./primitives/burstSilhouettes";
 import { BURST_PARTICLE_CAPACITY } from "./primitives/burstParticleBatch";
 import { BurstEffects } from "./BurstEffects";
 import { Effect } from "./Effect";
@@ -54,14 +61,16 @@ const createFixture = async (distance = 5, mode: LodMode = "lod") => {
         renderer.advanceFrames(1, 1)
       );
     },
-    rings: (kind: string) =>
-      (scene.getObjectByName(`burst-${kind}`) as Group)
-        .children as EmissiveTorusMesh[],
+    shape: (kind: BurstKind) =>
+      (scene.getObjectByName(`burst-${kind}`) as Group).children[0] as Mesh<
+        BufferGeometry,
+        ShaderMaterial
+      >,
     batch: () => scene.getObjectByName("burst-particles") as InstancedMesh,
   };
 };
 
-const burst = (kind: "spawn" | "death", onComplete = vi.fn()) => (
+const burst = (kind: BurstKind, onComplete = vi.fn()) => (
   <Effect
     key={kind}
     position={[0, 0, 0]}
@@ -73,24 +82,48 @@ const burst = (kind: "spawn" | "death", onComplete = vi.fn()) => (
 );
 
 describe("generic burst layer", () => {
-  it("keeps overlapping same-color ring and particle fades independent", async () => {
+  it("keeps overlapping same-color shape and particle fades independent", async () => {
     const fixture = await createFixture();
     await fixture.set([burst("spawn")]);
     await fixture.frame(0);
     await fixture.set([burst("spawn"), burst("death")]);
     await fixture.frame(0.125);
 
-    const [older] = fixture.rings("spawn");
-    const [newer] = fixture.rings("death");
+    const older = fixture.shape("spawn");
+    const newer = fixture.shape("death");
     expect(older.material).not.toBe(newer.material);
-    expect(older.material.opacity).toBeCloseTo(0.3);
-    expect(newer.material.opacity).toBeCloseTo(0.6);
+    expect(older.material.uniforms["uProgress"].value).toBeCloseTo(0.5);
+    expect(newer.material.uniforms["uProgress"].value).toBe(0);
 
     const batch = fixture.batch();
     expect(batch.count).toBe(16);
     const alpha = batch.geometry.getAttribute("effectAlpha");
-    expect(alpha.getX(0)).toBeCloseTo(0.5);
-    expect(alpha.getX(8)).toBeCloseTo(1);
+    expect(alpha.getX(0)).not.toBeCloseTo(alpha.getX(8));
+  });
+
+  it("turns coincident portal spawns independently with stable event seeds", async () => {
+    const fixture = await createFixture();
+    await fixture.set(
+      [12, 13].map((seed) => (
+        <Effect
+          key={seed}
+          seed={seed}
+          position={[0, 0, 0]}
+          color="#f33"
+          kind="spawn"
+          duration={0.5}
+          onComplete={vi.fn()}
+        />
+      ))
+    );
+    await fixture.frame(0);
+    const groups = fixture.renderer.scene.findAllByProps({
+      name: "burst-spawn",
+    });
+    const [a, b] = groups.map(({ instance }) => (instance as Group).quaternion);
+    expect(a.angleTo(b)).toBeGreaterThan(0.05);
+    await fixture.frame(0.05);
+    expect(a.angleTo(b)).toBeGreaterThan(0.05);
   });
 
   it("follows the pause-aware clock at session speed and completes once", async () => {
@@ -99,38 +132,38 @@ describe("generic burst layer", () => {
     await fixture.set(burst("spawn", onComplete));
     await fixture.frame(5);
     await fixture.frame(5.125);
-    const [ring] = fixture.rings("spawn");
-    expect(ring.scale.x).toBeCloseTo(2);
+    const shape = fixture.shape("spawn");
+    expect(shape.material.uniforms["uProgress"].value).toBeCloseTo(0.5);
 
     // A paused/frozen view clock yields the same pose across rendered frames.
     await fixture.frame(5.125);
     await fixture.frame(5.125);
-    expect(ring.scale.x).toBeCloseTo(2);
+    expect(shape.material.uniforms["uProgress"].value).toBeCloseTo(0.5);
     expect(onComplete).not.toHaveBeenCalled();
 
     await fixture.frame(5.25);
     await fixture.frame(5.5);
     expect(fixture.batch().count).toBe(0);
-    expect(ring.parent?.visible).toBe(false);
+    expect(shape.parent?.visible).toBe(false);
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    [5, "lod", 8, true],
-    [12, "lod", 4, false],
-    [20, "lod", 0, false],
-    [30, "none", 8, true],
+    [5, "lod", 8, 0],
+    [12, "lod", 4, 1],
+    [20, "lod", 0, 2],
+    [30, "none", 8, 0],
   ] as const)(
     "selects detail at %s units in %s mode",
-    async (distance, mode, particles, innerVisible) => {
+    async (distance, mode, particles, detail) => {
       const fixture = await createFixture(distance, mode);
       const onComplete = vi.fn();
       await fixture.set(burst("spawn", onComplete));
       await fixture.frame(0);
 
-      const [primary, inner] = fixture.rings("spawn");
-      expect(primary.parent?.visible).toBe(true);
-      expect(inner.visible).toBe(innerVisible);
+      const shape = fixture.shape("spawn");
+      expect(shape.parent?.visible).toBe(true);
+      expect(shape.material.uniforms["uDetail"].value).toBe(detail);
       expect(fixture.batch().count).toBe(particles);
       await fixture.frame(0.25);
       expect(onComplete).toHaveBeenCalledTimes(1);
@@ -149,23 +182,23 @@ describe("generic burst layer", () => {
     const onComplete = vi.fn();
     await fixture.set(burst("spawn", onComplete));
     await fixture.frame(0);
-    const [ring, inner] = fixture.rings("spawn");
-    const scale = ring.scale.x;
-    const opacity = ring.material.opacity;
-    expect(scale).toBeGreaterThan(1);
-    expect(opacity).toBeGreaterThan(0);
-    expect(inner.visible).toBe(false);
+    const shape = fixture.shape("spawn");
+    expect(shape.visible).toBe(true);
+    expect(shape.parent?.visible).toBe(true);
+    const { uniforms } = shape.material;
+    const pose = uniforms["uProgress"].value;
+    expect(pose).toBeGreaterThan(0);
+    expect(uniforms["uStatic"].value).toBe(1);
     expect(fixture.batch().count).toBe(0);
 
     await fixture.frame(0.15);
-    expect(ring.scale.x).toBe(scale);
-    expect(ring.material.opacity).toBe(opacity);
+    expect(uniforms["uProgress"].value).toBe(pose);
     expect(onComplete).not.toHaveBeenCalled();
     await fixture.frame(0.25);
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps every primary ring when cosmetic particle demand exceeds capacity", async () => {
+  it("keeps every primary silhouette when cosmetic particle demand exceeds capacity", async () => {
     const fixture = await createFixture();
     const count = BURST_PARTICLE_CAPACITY / 8 + 1;
     await fixture.set(
@@ -187,9 +220,37 @@ describe("generic burst layer", () => {
       name: "burst-spawn",
     });
     expect(groups).toHaveLength(count);
-    expect(groups.every(({ instance }) => (instance as Group).visible)).toBe(
-      true
-    );
+    for (const { instance } of groups) {
+      const group = instance as Group;
+      const shape = group.children[0] as Mesh<BufferGeometry, ShaderMaterial>;
+      expect(group.visible).toBe(true);
+      expect(shape.visible && shape.material.visible).toBe(true);
+      expect(shape.material.uniforms["uProgress"].value).toBe(0);
+    }
+  });
+
+  it("gives all four same-color events distinct geometry and reduced-motion poses", async () => {
+    vi.stubGlobal("window", {
+      matchMedia: () => ({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+    });
+    const fixture = await createFixture(20);
+    const kinds = ["spawn", "death", "sale", "end"] as const;
+    await fixture.set(kinds.map((kind) => burst(kind)));
+    await fixture.frame(0);
+    const shapes = kinds.map(fixture.shape);
+    expect(new Set(shapes.map((shape) => shape.geometry)).size).toBe(4);
+    expect(
+      new Set(shapes.map((shape) => shape.material.uniforms["uProgress"].value))
+        .size
+    ).toBe(4);
+    expect(
+      shapes.every((shape) => shape.visible && shape.parent?.visible)
+    ).toBe(true);
+    expect(fixture.batch().count).toBe(0);
   });
 
   it("clears slots after cancelling an active burst", async () => {

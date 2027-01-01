@@ -239,6 +239,7 @@ export const CombatJuice = memo(
             position={burst.position}
             color={burst.color}
             kind={burst.kind}
+            planetRadius={planetRadius}
             duration={BURST_DURATION}
             onComplete={() => onBurstComplete(burst.id)}
           />

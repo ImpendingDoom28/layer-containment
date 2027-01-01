@@ -116,9 +116,10 @@ describe("EffectSystem", () => {
 
     expect(testWorld.queryFirst(IsEffect)).toBeDefined();
 
-    // `Effect` only settles via `useFrame`, so a scene transition can leave the
-    // entity alive; the unmount cleanup must destroy it.
+    // Verify teardown handles a request queued since the last render as well.
     await ReactThreeTestRenderer.act(async () => {
+      effectActions(testWorld).requestSpawnEffect([0, 2, 0], "#00f", "spawn");
+      expect(testWorld.queryFirst(spawnEffectRequest)).toBeDefined();
       await renderer.unmount();
     });
 

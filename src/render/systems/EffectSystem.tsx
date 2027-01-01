@@ -8,30 +8,36 @@ import {
   spawnEffectRequest,
 } from "../../game/ecs/traits/effect";
 import { Position } from "../../game/ecs/traits/position";
+import { useLevelStatics } from "../../app/hooks/useLevelStatics";
 import { Effect } from "../entities/effects/Effect";
 
-const EntityBurst = memo(({ entity }: { entity: Entity }) => {
-  const data = entity.get(EffectTrait);
-  const position = entity.get(Position);
-  if (!data || !position) return null;
-  return (
-    <Effect
-      position={[position.x, position.y, position.z]}
-      color={data.color}
-      kind={data.type}
-      duration={data.duration}
-      onComplete={() => {
-        if (entity.isAlive()) entity.destroy();
-      }}
-    />
-  );
-});
+const EntityBurst = memo(
+  ({ entity, radius }: { entity: Entity; radius: number }) => {
+    const data = entity.get(EffectTrait);
+    const position = entity.get(Position);
+    if (!data || !position) return null;
+    return (
+      <Effect
+        position={[position.x, position.y, position.z]}
+        color={data.color}
+        kind={data.type}
+        planetRadius={radius}
+        seed={entity}
+        duration={data.duration}
+        onComplete={() => {
+          if (entity.isAlive()) entity.destroy();
+        }}
+      />
+    );
+  }
+);
 EntityBurst.displayName = "EntityBurst";
 
 /** The scene owns completion of transient ECS bursts. */
 export const EffectSystem = () => {
   const world = useWorld();
   const entities = useQuery(IsEffect);
+  const { radius } = useLevelStatics();
 
   const attachedWorld = useRef<World | null>(null);
 
@@ -54,5 +60,7 @@ export const EffectSystem = () => {
     };
   }, [world]);
 
-  return entities.map((entity) => <EntityBurst key={entity} entity={entity} />);
+  return entities.map((entity) => (
+    <EntityBurst key={entity} entity={entity} radius={radius} />
+  ));
 };

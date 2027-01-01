@@ -1,8 +1,7 @@
-import { Color, Matrix4 } from "three";
+import { Color, Matrix4, Quaternion, Vector3 } from "three";
 import { expect, it, vi } from "vitest";
 
 import { createBurstParticleBatch } from "./burstParticleBatch";
-import { PARTICLE_SPHERE_05_GEOMETRY } from "./sharedEffectAssets";
 
 it("bounds particle demand and overwrites all reused instance properties", () => {
   const batch = createBurstParticleBatch(2);
@@ -10,7 +9,15 @@ it("bounds particle demand and overwrites all reused instance properties", () =>
   const blue = new Color("#0000ff");
   const alpha = batch.mesh.geometry.getAttribute("effectAlpha");
   batch.beginFrame();
-  batch.add(1, 2, 3, red, 0.1);
+  batch.add(
+    1,
+    2,
+    3,
+    red,
+    0.1,
+    new Quaternion(0, 1, 0, 0),
+    new Vector3(1, 2, 3)
+  );
   batch.add(2, 3, 4, red, 0.2);
   batch.add(3, 4, 5, blue, 0.3);
   batch.endFrame();
@@ -28,7 +35,10 @@ it("bounds particle demand and overwrites all reused instance properties", () =>
   batch.mesh.getMatrixAt(0, matrix);
   batch.mesh.getColorAt(0, color);
   expect(matrix.elements).toEqual(
-    new Matrix4().makeTranslation(5, 6, 7).elements
+    new Matrix4()
+      .makeScale(0.05, 0.05, 0.05)
+      .setPosition(5, 6, 7)
+      .elements.map(Math.fround)
   );
   expect(color.toArray()).toEqual(blue.toArray());
   expect(alpha.getX(0)).toBeCloseTo(0.9);
@@ -39,19 +49,13 @@ it("bounds particle demand and overwrites all reused instance properties", () =>
   batch.dispose();
 });
 
-it("disposes each owned resource and leaves the shared sphere intact", () => {
+it("disposes each owned batch resource", () => {
   const batch = createBurstParticleBatch(1);
   const disposeMesh = vi.spyOn(batch.mesh, "dispose");
   const disposeGeometry = vi.spyOn(batch.mesh.geometry, "dispose");
   const disposeMaterial = vi.spyOn(batch.mesh.material, "dispose");
-  const disposeShared = vi.spyOn(PARTICLE_SPHERE_05_GEOMETRY, "dispose");
-  try {
-    batch.dispose();
-    expect(disposeMesh).toHaveBeenCalledOnce();
-    expect(disposeGeometry).toHaveBeenCalledOnce();
-    expect(disposeMaterial).toHaveBeenCalledOnce();
-    expect(disposeShared).not.toHaveBeenCalled();
-  } finally {
-    disposeShared.mockRestore();
-  }
+  batch.dispose();
+  expect(disposeMesh).toHaveBeenCalledOnce();
+  expect(disposeGeometry).toHaveBeenCalledOnce();
+  expect(disposeMaterial).toHaveBeenCalledOnce();
 });

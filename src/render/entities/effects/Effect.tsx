@@ -1,64 +1,91 @@
-import { memo, useLayoutEffect, useRef } from "react";
-import { Color, Vector3, type Group } from "three";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { Quaternion, Vector3, type Group } from "three";
 
-import type { EffectData } from "../../../game/ecs/traits/effect";
 import {
   sampleEffectDetail,
   type EffectDetail,
 } from "../../graphics/effectDetail";
 import { markDynamic } from "../../graphics/freezeSubtree";
 import { useBurstFrames, type BurstFrame } from "./BurstEffects";
+import { createBurstDebris, getBurstSurface } from "./primitives/burstDebris";
 import {
-  EmissiveTorus,
-  type EmissiveTorusMesh,
-} from "./primitives/EmissiveTorus";
+  BURST_PROFILES,
+  createBurstMaterial,
+} from "./primitives/burstMaterial";
 import {
-  EFFECT_TORUS_INNER_GEOMETRY,
-  EFFECT_TORUS_OUTER_GEOMETRY,
-} from "./primitives/sharedEffectAssets";
-import {
-  EFFECT_DUAL_RING_BURST_SPEC,
-  applyDualRingBurst,
-} from "./utils/dualRingBurst";
+  BURST_SILHOUETTES,
+  type BurstKind,
+} from "./primitives/burstSilhouettes";
 import { getEffectProgress } from "./utils/effectProgress";
 
 type EffectProps = {
   position: [number, number, number];
+  planetRadius?: number;
+  seed?: number;
   color: string;
-  kind: EffectData["type"] | "death" | "sale";
+  kind: BurstKind;
   duration: number;
   onComplete: () => void;
 };
 
-const PARTICLE_DIRECTIONS = Array.from({ length: 8 }, (_, i) => {
-  const angle = (i / 8) * Math.PI * 2;
-  return [Math.cos(angle), Math.sin(angle)] as const;
-});
-const STATIC_POSE = 0.3;
+const UP = new Vector3(0, 1, 0);
 
 export const Effect = memo(
-  ({ position, color, kind, duration, onComplete }: EffectProps) => {
+  ({
+    position,
+    planetRadius = 0,
+    seed = 0,
+    color,
+    kind,
+    duration,
+    onComplete,
+  }: EffectProps) => {
     const frames = useBurstFrames();
     const groupRef = useRef<Group>(null);
-    const ring1Ref = useRef<EmissiveTorusMesh>(null);
-    const ring2Ref = useRef<EmissiveTorusMesh>(null);
     const onCompleteRef = useRef(onComplete);
     const [x, y, z] = position;
+    const { material, uniforms } = useMemo(
+      () => createBurstMaterial(kind, color),
+      [kind, color]
+    );
 
     useLayoutEffect(() => {
       onCompleteRef.current = onComplete;
     }, [onComplete]);
 
+    useLayoutEffect(() => () => material.dispose(), [material]);
+
     useLayoutEffect(() => {
       const group = groupRef.current;
-      const inner = ring2Ref.current;
-      if (!group || !inner) return;
+      if (!group) return;
 
       markDynamic(group);
-      const particleColor = new Color(color);
+      const origin = new Vector3(x, y, z);
+      const surface = getBurstSurface(origin, planetRadius);
+      // A portal can emit again before the last trace has faded. Rotate each
+      // arrival locally so coincident transparent ribbons cannot stack edge on edge.
+      const phaseSeed = kind === "spawn" ? seed * 0.618034 : 0;
+      const variation =
+        Math.abs(Math.sin(x * 12.9898 + z * 78.233 + phaseSeed) * 43758.5453) %
+        1;
+      if (kind === "spawn") {
+        surface.multiply(
+          new Quaternion().setFromAxisAngle(UP, (variation - 0.5) * 1.26)
+        );
+      }
+      group.quaternion.copy(surface);
       const scratch = new Vector3();
+      const debris = createBurstDebris(
+        kind,
+        uniforms.uTint.value,
+        origin,
+        surface,
+        variation
+      );
+      uniforms.uVariation.value = variation;
       let startedAt: number | undefined;
       let spawnDetail: EffectDetail | undefined;
+
       const advance: BurstFrame = (
         now,
         camera,
@@ -69,6 +96,7 @@ export const Effect = memo(
         startedAt ??= now;
         const progress = getEffectProgress(now, startedAt, duration);
         if (progress === 1) {
+          frames.delete(advance);
           group.visible = false;
           onCompleteRef.current();
           return false;
@@ -76,38 +104,22 @@ export const Effect = memo(
 
         spawnDetail ??= sampleEffectDetail("lod", camera, group, scratch);
         const detail = mode === "none" ? 0 : spawnDetail;
-        const pose = reducedMotion ? STATIC_POSE : progress;
+        uniforms.uProgress.value = reducedMotion
+          ? BURST_PROFILES[kind].still
+          : progress;
+        uniforms.uStatic.value = reducedMotion ? 1 : 0;
+        uniforms.uDetail.value = detail;
         group.visible = true;
-        inner.visible = detail === 0 && !reducedMotion;
-        applyDualRingBurst(
-          ring1Ref.current,
-          inner.visible ? inner : null,
-          pose,
-          EFFECT_DUAL_RING_BURST_SPEC
-        );
-
-        if (!reducedMotion && detail !== 2) {
-          const step = detail === 0 ? 1 : 2;
-          const distance = progress * 1.5;
-          const height = y + progress * 0.5;
-          for (let i = 0; i < PARTICLE_DIRECTIONS.length; i += step) {
-            const [dx, dz] = PARTICLE_DIRECTIONS[i];
-            addParticle(
-              x + dx * distance,
-              height,
-              z + dz * distance,
-              particleColor,
-              1 - progress
-            );
-          }
-        }
+        if (!reducedMotion && detail !== 2)
+          debris(addParticle, progress, detail);
         return true;
       };
+
       frames.add(advance);
       return () => {
         frames.delete(advance);
       };
-    }, [frames, color, duration, x, y, z]);
+    }, [frames, uniforms, kind, duration, planetRadius, seed, x, y, z]);
 
     return (
       <group
@@ -116,22 +128,7 @@ export const Effect = memo(
         position={position}
         visible={false}
       >
-        <EmissiveTorus
-          ref={ring1Ref}
-          torusArgs={[0.3, 0.05, 8, 32]}
-          geometry={EFFECT_TORUS_OUTER_GEOMETRY}
-          color={color}
-          emissiveIntensity={0.5}
-          opacity={0.6}
-        />
-        <EmissiveTorus
-          ref={ring2Ref}
-          torusArgs={[0.25, 0.03, 8, 32]}
-          geometry={EFFECT_TORUS_INNER_GEOMETRY}
-          color={color}
-          emissiveIntensity={0.3}
-          opacity={0.4}
-        />
+        <mesh geometry={BURST_SILHOUETTES[kind]} material={material} />
       </group>
     );
   }

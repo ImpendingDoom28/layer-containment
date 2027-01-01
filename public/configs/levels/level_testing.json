@@ -5,6 +5,12 @@
   "startingHealth": 20,
   "startingMoney": 100,
   "gridSize": 20,
+  "burstPreviews": [
+    { "kind": "spawn", "x": -7.5, "z": 3.5, "color": "#22c55e" },
+    { "kind": "death", "x": -5.5, "z": 3.5, "color": "#22c55e" },
+    { "kind": "sale", "x": -3.5, "z": 3.5, "color": "#22c55e" },
+    { "kind": "end", "x": -1.5, "z": 3.5, "color": "#22c55e" }
+  ],
   "pathWaypoints": [
     [
       {

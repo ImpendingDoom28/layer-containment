@@ -169,9 +169,7 @@ describe("playable level files", () => {
 
     it(`${id}: no duplicate canyon tiles`, () => {
       const level = loadLevel(id);
-      const canyonKeys = level.canyons.map(
-        (c) => `${c.gridX},${c.gridZ}`
-      );
+      const canyonKeys = level.canyons.map((c) => `${c.gridX},${c.gridZ}`);
       expect(new Set(canyonKeys).size).toBe(canyonKeys.length);
     });
 
@@ -419,6 +417,21 @@ describe("3D asset showcase level", () => {
         low: "assets/models/lod-low/ferryman.glb?v=2",
       },
     });
+  });
+
+  it("shows a same-color preview of every combat burst", () => {
+    const previews = level.burstPreviews ?? [];
+    expect(previews.map(({ kind }) => kind)).toEqual([
+      "spawn",
+      "death",
+      "sale",
+      "end",
+    ]);
+    expect(new Set(previews.map(({ color }) => color)).size).toBe(1);
+    for (const { x, z } of previews) {
+      expect(Math.abs(x)).toBeLessThan(level.gridSize / 2);
+      expect(Math.abs(z)).toBeLessThan(level.gridSize / 2);
+    }
   });
 
   it("is not playable: no waves and no enemy weights", () => {

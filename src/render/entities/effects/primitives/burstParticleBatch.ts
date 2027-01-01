@@ -3,31 +3,34 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  OctahedronGeometry,
+  Quaternion,
+  Vector3,
   MeshStandardMaterial,
   type Color,
 } from "three";
 
 import { emissiveMaterialProps } from "./emissiveMaterial";
-import { PARTICLE_SPHERE_05_GEOMETRY } from "./sharedEffectAssets";
 
-// The dense replay peaked at 504 simultaneous spheres. 640 leaves room for
-// another 16 full bursts; the primary rings have their own draw path.
+// The dense replay peaked at 504 particles. The primary shapes have their own draw path.
 export const BURST_PARTICLE_CAPACITY = 640;
 
 export const createBurstParticleBatch = (
   capacity = BURST_PARTICLE_CAPACITY
 ) => {
   // This geometry owns its instanced alpha buffer and GPU disposal.
-  const geometry = PARTICLE_SPHERE_05_GEOMETRY.clone();
+  const geometry = new OctahedronGeometry(1);
   const alpha = new InstancedBufferAttribute(
     new Float32Array(capacity),
     1
   ).setUsage(DynamicDrawUsage);
   geometry.setAttribute("effectAlpha", alpha);
 
-  const material = new MeshStandardMaterial(
-    emissiveMaterialProps(0xffffff, 0.8, 1)
-  );
+  const material = new MeshStandardMaterial({
+    ...emissiveMaterialProps(0xffffff, 0.72, 1),
+    flatShading: true,
+    roughness: 0.78,
+  });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = `
       attribute float effectAlpha;
@@ -64,7 +67,10 @@ export const createBurstParticleBatch = (
   mesh.frustumCulled = false;
   mesh.raycast = () => undefined;
 
-  const translation = new Matrix4();
+  const transform = new Matrix4();
+  const translation = new Vector3();
+  const identity = new Quaternion();
+  const defaultScale = new Vector3(0.05, 0.05, 0.05);
   let used = 0;
   let dropped = 0;
 
@@ -74,12 +80,23 @@ export const createBurstParticleBatch = (
       used = 0;
       dropped = 0;
     },
-    add: (x: number, y: number, z: number, color: Color, opacity: number) => {
+    add: (
+      x: number,
+      y: number,
+      z: number,
+      color: Color,
+      opacity: number,
+      orientation = identity,
+      scale = defaultScale
+    ) => {
       if (used === capacity) {
         dropped++;
         return;
       }
-      mesh.setMatrixAt(used, translation.makeTranslation(x, y, z));
+      mesh.setMatrixAt(
+        used,
+        transform.compose(translation.set(x, y, z), orientation, scale)
+      );
       mesh.setColorAt(used, color);
       alpha.setX(used, opacity);
       used++;

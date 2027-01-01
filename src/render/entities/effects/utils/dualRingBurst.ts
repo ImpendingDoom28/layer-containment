@@ -34,18 +34,6 @@ export const applyDualRingBurst = (
   }
 };
 
-export const EFFECT_DUAL_RING_BURST_SPEC: DualRingBurstSpec = {
-  baseScale: 1,
-  ring1: {
-    scale: (p, b) => b * (1 + p * 2),
-    opacity: (p) => (1 - p) * 0.6,
-  },
-  ring2: {
-    scale: (p, b) => b * (1 + p * 1.5),
-    opacity: (p) => (1 - p * 0.8) * 0.4,
-  },
-};
-
 export const getMedicHealBurstSpec = (
   radiusScale: number
 ): DualRingBurstSpec => ({

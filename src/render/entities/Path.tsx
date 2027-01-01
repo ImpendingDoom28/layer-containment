@@ -14,7 +14,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { freezeSubtree } from "../graphics/freezeSubtree";
-import { createPathMaterial } from "../graphics/pathMaterial";
+import { createPathMaterial, setPathWearUV } from "../graphics/pathMaterial";
 import { getCssColorValue } from "../../ui/kit/lib/cssUtils";
 import { GUINextWavePreview } from "../../ui/gui/GUINextWavePreview";
 import { useLevelStatics } from "../../app/hooks/useLevelStatics";
@@ -63,6 +63,8 @@ type SphereStripMesh = {
   position: Vector3;
   quaternion: Quaternion;
   chunkLength: number;
+  startWear: number;
+  endWear: number;
 };
 
 type MergedPathMesh = {
@@ -140,6 +142,8 @@ export const Path: FC<PathProps> = memo(
             position: pos,
             quaternion: quat,
             chunkLength: subLen,
+            startWear: j === 0 ? 0 : 1,
+            endWear: j === steps - 1 ? 0 : 1,
           });
         }
       });
@@ -265,11 +269,15 @@ export const Path: FC<PathProps> = memo(
         height: number,
         depth: number,
         position: Vector3,
-        quaternion: Quaternion
-      ): BufferGeometry =>
-        new BoxGeometry(width, height, depth).applyMatrix4(
+        quaternion: Quaternion,
+        strip?: SphereStripMesh
+      ): BufferGeometry => {
+        const box = new BoxGeometry(width, height, depth);
+        setPathWearUV(box, strip?.startWear ?? 0, strip?.endWear ?? 0);
+        return box.applyMatrix4(
           new Matrix4().compose(position, quaternion, UNIT_SCALE)
         );
+      };
 
       const gray500: BufferGeometry[] = [];
       const gray600: BufferGeometry[] = [];
@@ -280,7 +288,8 @@ export const Path: FC<PathProps> = memo(
             0.02,
             pathWidth,
             strip.position,
-            strip.quaternion
+            strip.quaternion,
+            strip
           )
         );
         gray600.push(
@@ -289,7 +298,8 @@ export const Path: FC<PathProps> = memo(
             0.01,
             pathWidth + 0.05,
             strip.position,
-            strip.quaternion
+            strip.quaternion,
+            strip
           )
         );
       }

@@ -1,13 +1,14 @@
 import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
-import { Vector2 } from "three";
+import { ShaderLib, Vector2 } from "three";
 import { describe, expect, it } from "vitest";
 
+import { createPlanetGroundMaterial } from "./planetGroundMaterial";
 import { createPlanetTileMaterial } from "./planetTileMaterial";
 import {
   CLOUD_SHADOW_DECL_GLSL,
   CLOUD_SHADOW_PROJECTION_GLSL,
 } from "./cloudShadow";
-import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
+import { CRACK_SOFTNESS, TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 // three r183 no longer exports the old `Shader` type; onBeforeCompile now
 // receives WebGLProgramParametersWithUniforms. The tests only need the three
@@ -19,12 +20,8 @@ type ShaderStub = Pick<
 
 const minimalShaderForHook: ShaderStub = {
   uniforms: {},
-  vertexShader: `#include <common>
- #include <project_vertex>`,
-  fragmentShader: `#include <common>
- #include <color_fragment>
- #include <roughnessmap_fragment>
- #include <normal_fragment_maps>`,
+  vertexShader: ShaderLib.standard.vertexShader,
+  fragmentShader: ShaderLib.standard.fragmentShader,
 };
 
 const sampleParams = {
@@ -95,48 +92,29 @@ describe("createPlanetTileMaterial", () => {
     expect(shader.fragmentShader).toContain("vPlanetTop");
     expect(shader.fragmentShader).toContain("vPlanetLocalY");
 
-    // Color terms: mottling, grain, tonal patches, specks, grit, seams.
-    expect(shader.fragmentShader).toContain("terrainFbm( tp * 0.9 )");
-    expect(shader.fragmentShader).toContain("terrainFbm( tp * 5.0 )");
-    expect(shader.fragmentShader).toContain("uRegolithHighlight, speckle * 0.16");
-    expect(shader.fragmentShader).toContain("uRegolithShadow, grit * 0.22");
-
-    // The large-scale features the exposed ring carries — the broad tonal
-    // sweep and the dark basins — so the board and the planet read as one
-    // surface at disc scale.
-    expect(shader.fragmentShader).toContain(
-      "terrainFbm( tp * 0.05 + vec2( 2.3, 5.1 ) )"
+    // Compare the actual material hooks. The slab adds only side shading
+    // between the shared top color and the lighting chunks.
+    const ground = { ...minimalShaderForHook, uniforms: {} };
+    const sphere = createPlanetGroundMaterial(sampleParams);
+    sphere.onBeforeCompile(
+      ground as WebGLProgramParametersWithUniforms,
+      {} as WebGLRenderer
     );
-    expect(shader.fragmentShader).toContain(
-      "terrainFbm( tp * 0.03 + vec2( 8.9, 1.7 ) )"
+    const topColor = (source: string) =>
+      source.slice(
+        source.indexOf("vec2 groundXZ"),
+        source.indexOf("uCrackDarkness * crackMask )")
+      );
+    const lighting = (source: string) =>
+      source.slice(source.indexOf("#include <roughnessmap_fragment>"));
+    expect(topColor(ground.fragmentShader)).toContain("terrainFootprint");
+    expect(topColor(shader.fragmentShader)).toBe(
+      topColor(ground.fragmentShader)
     );
-    expect(shader.fragmentShader).toContain("reg *= 1.0 + broadTone * 0.8;");
-    expect(shader.fragmentShader).toContain(
-      "reg = mix( reg, uRegolithShadow, basin * 0.7 );"
+    expect(lighting(shader.fragmentShader)).toBe(
+      lighting(ground.fragmentShader)
     );
-
-    // Roughness: a matte ground whose grain breathes the specular slightly.
-    expect(shader.fragmentShader).toContain(
-      "roughnessFactor *= 0.92 + 0.08 * ( 0.5 + rGrain * 0.5 );"
-    );
-
-    // Bump: two height fields tilt the normal — the coarse relief (the
-    // low-frequency tone field as a height map) and the fine grain (the FBM's
-    // closed-form gradient), the tilt strength riding a uniform shared with
-    // the exposed ring.
-    expect(shader.uniforms["uReliefStrength"]).toBeDefined();
-    expect(shader.fragmentShader).toContain(
-      "reliefWorldGrad = terrainFbmGradient( bp * 0.35 + vec2( 4.7, 9.1 ) ) * 0.35"
-    );
-    expect(shader.fragmentShader).toContain(
-      "reliefViewGrad = ( viewMatrix * vec4( reliefWorldGrad, 0.0 ) ).xyz"
-    );
-    expect(shader.fragmentShader).toContain(
-      "grainViewGrad = ( viewMatrix * vec4( grainWorldGrad, 0.0 ) ).xyz"
-    );
-    expect(shader.fragmentShader).toContain(
-      "normal = normalize( normal - uReliefStrength * reliefViewGrad - 0.06 * grainViewGrad );"
-    );
+    expect(shader.uniforms["uReliefStrength"].value).toBe(0.9);
   });
 
   it("carves the same recessed crack lines as the ground sphere", () => {
@@ -156,24 +134,21 @@ describe("createPlanetTileMaterial", () => {
       {} as WebGLRenderer
     );
 
-    // The crack tint/width/darkness ride uniforms (one program for every tile).
     expect(shader.uniforms["uCrackColor"]).toBeDefined();
-    expect(shader.uniforms["uCrackWidth"]).toBeDefined();
+    expect(shader.uniforms["uCrackWidth"].value).toBe(CRACK_SOFTNESS);
     expect(shader.uniforms["uCrackDarkness"]).toBeDefined();
-
-    // The tile tops carry the same crack field as the ground sphere, sampled
-    // in the tile's own (object) XZ, so the cracks run continuously across the
-    // board rim AND turn with the planet. The field is computed once at main()
-    // scope and reused by the roughness chunk (the expensive crack evaluation
-    // is not paid per chunk; a finite-difference normal tilt was too costly to
-    // keep under software GL).
-    expect(shader.fragmentShader).toContain(
-      "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.6 );"
+    const fragment = shader.fragmentShader;
+    expect(fragment.match(/planetCrackField\( groundXZ/g)).toHaveLength(1);
+    expect(fragment).toContain(
+      "planetCrackField( groundXZ, footprint, uCrackWidth )"
     );
-    expect(shader.fragmentShader).toContain(
-      "roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );"
+    expect(fragment).toContain(
+      "mix( reg, uCrackColor, uCrackDarkness * crackMask )"
     );
-    expect(shader.fragmentShader).not.toContain("crackViewGrad");
+    expect(fragment).toContain(
+      "roughnessFactor + 0.10 - 0.08 * stone - 0.13 * mineral + 0.12 * crackMask"
+    );
+    expect(fragment).not.toContain("crackViewGrad");
   });
 
   it("carries the tile's board-frame offset as a uniform", () => {

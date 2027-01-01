@@ -1,17 +1,17 @@
-import { Color, MeshStandardMaterial } from "three";
+import { type BoxGeometry, Color, MeshStandardMaterial } from "three";
 
 import {
   CLOUD_SHADOW_PROJECTION_GLSL,
   bindCloudShadow,
   configureCloudShadowUniforms,
 } from "./cloudShadow";
-import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
+import { TERRAIN_NOISE_GLSL, TERRAIN_NORMAL_GLSL } from "./terrainNoise";
 
 type CreatePathMaterialParams = {
   color: string;
-  /** Lighter tone for the worn highlights (specks). */
+  /** Lighter tone for the compacted tracks. */
   highlight: string;
-  /** Darker tone for the grit pits. */
+  /** Darker tone for the shoulders. */
   shadow: string;
   /** The planet radius (world units) for the analytical cloud-shadow
       projection's per-board scalars. The projection itself is gated by the
@@ -20,39 +20,32 @@ type CreatePathMaterialParams = {
   planetRadius?: number;
 };
 
-// The worn-stone field is the planet's shared regolith noise (see
-// `terrainNoise`) — the same hash/value-noise/FBM/analytic-gradient as the
-// tile and ground materials — so the path and the regolith sample one
-// continuous surface family. Inlined verbatim into the fragment shader and
-// ported to JS in the test, so the GLSL and the numerical test can never
-// drift apart.
+// Reuse the existing UVs before the path is merged. Local X runs along a
+// strip, Z across it. Adjacent chunks share the same end weights. Square
+// waypoint caps get zero on both ends, including shared junctions.
+export const setPathWearUV = (
+  box: BoxGeometry,
+  startWear: number,
+  endWear: number
+): void => {
+  const positions = box.getAttribute("position");
+  const uv = box.getAttribute("uv");
+  for (let i = 0; i < positions.count; i++) {
+    uv.setXY(
+      i,
+      positions.getX(i) < 0 ? startWear : endWear,
+      Math.sign(positions.getZ(i))
+    );
+  }
+};
 
-/**
- * A worn-stone `MeshStandardMaterial` for the path surface: low-frequency
- * tonal mottling, fine grain, and sparse grit specks painted in the mesh's own
- * (object) space, so every path strip and corner tile on the planet shares one
- * continuous surface — no UV seams between the ~2,000 baked strip chunks, and
- * no texture asset to load. The pattern turns WITH the mesh when the planet
- * spins (the main menu turns the whole board), instead of sliding across it.
- *
- * The field modulates the base color, the roughness, and the fragment normal
- * (the grain through the analytic gradient of the FBM, closed form: each
- * value-noise octave differentiates as `a_i * 2.13^i * u'(f)` with
- * `u' = 6 f (1 - f)` — the test checks it against finite differences), all
- * sampled in the mesh's own XZ. The speck masks are band-limited
- * (lattice-interpolated noise, not a thresholded raw hash, so they do not
- * flicker when the camera pans), and the bump is kept small: at the game's
- * camera distance the grain is a whisper of relief, not a relief map. One GLSL
- * program is shared by every path in the scene (`customProgramCacheKey`), so
- * the material is created once per level load.
- */
 export const createPathMaterial = (
   params: CreatePathMaterialParams
 ): MeshStandardMaterial => {
   const mat = new MeshStandardMaterial({
     color: params.color,
-    metalness: 0.05,
-    roughness: 0.9,
+    metalness: 0,
+    roughness: 0.96,
   });
 
   mat.onBeforeCompile = (shader) => {
@@ -72,10 +65,12 @@ export const createPathMaterial = (
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <common>",
       `#include <common>
- varying vec3 vPathWorldPos;
- uniform vec3 uPathHighlight;
- uniform vec3 uPathShadow;
- ${TERRAIN_NOISE_GLSL}`
+varying vec3 vPathWorldPos;
+varying vec2 vWear;
+uniform vec3 uPathHighlight;
+uniform vec3 uPathShadow;
+${TERRAIN_NOISE_GLSL}
+${TERRAIN_NORMAL_GLSL}`
     );
 
     // `transformed` is the mesh's OWN (object) position. The pattern is sampled
@@ -87,58 +82,52 @@ export const createPathMaterial = (
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
       `#include <common>
- varying vec3 vPathWorldPos;`
+varying vec3 vPathWorldPos;
+varying vec2 vWear;`
     );
     shader.vertexShader = shader.vertexShader.replace(
       "#include <project_vertex>",
       `#include <project_vertex>
- vPathWorldPos = transformed;`
+vPathWorldPos = transformed;
+vWear = uv;`
     );
 
-    // Color: low-frequency mottling (large tonal patches), fine grain, and
-    // sparse specks — all sampled in the mesh's own XZ so the pattern is
-    // continuous across every strip chunk AND turns with the planet.
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <color_fragment>",
-      `#include <color_fragment>
- {
- 	vec2 pp = vPathWorldPos.xz;
- 	float mottle = terrainFbm( pp * 0.9 + vec2( 3.1, 7.7 ) );
- 	float grain = terrainFbm( pp * 5.0 );
- 	float fleck = smoothstep( 0.30, 0.44, terrainValueNoise( pp * 12.0 ) );
- 	float grit = smoothstep( 0.34, 0.46, terrainValueNoise( pp * 22.0 + vec2( 3.7, 9.2 ) ) );
- 	diffuseColor.rgb *= 0.9 + 0.2 * ( 0.5 + mottle * 0.5 + grain * 0.35 );
-  diffuseColor.rgb = mix( diffuseColor.rgb, uPathHighlight, fleck * 0.10 );
-  diffuseColor.rgb = mix( diffuseColor.rgb, uPathShadow, grit * 0.20 );
-}
- ${CLOUD_SHADOW_PROJECTION_GLSL}`
-    );
-
-    // Roughness: the ground is matte and the grain breathes the specular slightly,
-    // so the response is no longer a uniform gray.
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <roughnessmap_fragment>",
-      `#include <roughnessmap_fragment>
- {
- 	vec2 rp = vPathWorldPos.xz;
- 	float rGrain = terrainFbm( rp * 5.0 );
- 	roughnessFactor *= 0.9 + 0.1 * ( 0.5 + rGrain * 0.5 );
- }`
-    );
-
-    // Bump: tilt the fragment normal against the grain's slope (the minus,
-    // like the water ripple, is what makes light travel across the surface) along
-    // the closed-form FBM gradient.
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <normal_fragment_maps>",
-      `#include <normal_fragment_maps>
- {
- 	vec2 bp = vPathWorldPos.xz;
- 	vec3 pathWorldGrad = terrainFbmGradient( bp * 5.0 ) * 5.0;
- 	vec3 pathViewGrad = ( viewMatrix * vec4( pathWorldGrad, 0.0 ) ).xyz;
- 	normal = normalize( normal - 0.06 * pathViewGrad );
- }`
-    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+vec2 pathXZ = vPathWorldPos.xz;
+float footprint = terrainFootprint( pathXZ );
+vec3 wear = terrainFbmGradient( pathXZ * 1.6 + vec2( 3.1, 7.7 ), footprint * 1.6 );
+vec3 grain = terrainFbmGradient( pathXZ * 8.0, footprint * 8.0 );
+float grit = terrainSample( pathXZ * 26.0 ).x * ( 1.0 - smoothstep( 0.006, 0.019, footprint ) );
+// Fade the cross-section out over the cap overlap. Keep the mottling
+// continuous through turns and multi-lane junctions.
+float straight = smoothstep( 0.5, 1.0, vWear.x );
+float across = abs( vWear.y ) + 0.22 * wear.x + 0.17 * grain.x + 0.07 * grit;
+float shoulder = smoothstep( 0.62, 1.02, across ) * straight;
+float track = ( 1.0 - smoothstep( 0.04, 0.20, abs( across - 0.42 ) ) ) * straight;
+diffuseColor.rgb *= 1.14 + 0.49 * wear.x + 0.65 * grain.x + 0.42 * grit;
+diffuseColor.rgb = mix( diffuseColor.rgb, uPathHighlight, 0.052 + 0.090 * track );
+diffuseColor.rgb = mix( diffuseColor.rgb, uPathShadow, 0.65 * shoulder );
+${CLOUD_SHADOW_PROJECTION_GLSL}`
+      )
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+roughnessFactor = min( 1.0, roughnessFactor - 0.06 * track + 0.04 * shoulder );`
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+normal = terrainNormal( normal, 0.04 * wear.yz + ( 0.087 + 0.055 * shoulder ) * grain.yz );`
+      )
+      .replace(
+        "#include <lights_fragment_end>",
+        `#include <lights_fragment_end>
+reflectedLight.directSpecular *= 0.36;
+reflectedLight.indirectSpecular *= 0.36;`
+      );
   };
 
   // Tints ride uniforms, not program variants: one compile for every path in

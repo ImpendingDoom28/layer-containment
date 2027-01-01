@@ -18,7 +18,7 @@ import {
   getPlanetRadius,
   getPlanetSphereMeshPositionY,
 } from "../../../game/level/planetSurfaceMapping";
-import { TERRAIN_NOISE_GLSL } from "../../graphics/terrainNoise";
+import { CRACK_SOFTNESS, TERRAIN_NOISE_GLSL } from "../../graphics/terrainNoise";
 import {
   getVeinBursts,
   type VeinBurst,
@@ -26,25 +26,10 @@ import {
 import { freezeSubtree } from "../../graphics/freezeSubtree";
 import { getCssColorValue } from "../../../ui/kit/lib/cssUtils";
 
-// The sphere sits a hair above the planet surface so the pulses glow on top
-// of the regolith instead of z-fighting it (the ground is a faceted sphere a
-// hair below the analytic surface).
-const VEIN_LIFT = 0.03;
-
 // The maximum burst count (the GLSL loop bound): the random per-load count is
 // clamped to this, and unused slots are skipped in the fragment shader.
 const MAX_BURSTS = 30;
 
-// Field tuning — kept in one place; the fragment shader receives these as
-// uniforms so the GLSL and the JS port (see `planetVeins`) can't drift. The
-// network is the planet's crack field (`planetCrackField`), sampled in the
-// same world-space scale as the regolith shaders (world XZ * CRACK_SCALE),
-// so the pulses glow exactly through the recesses the surface carved. The
-// field is softened over CRACK_SOFTNESS (the same units as the regolith's
-// crack width) so the glow reads as light diffusing through the rock around
-// the channel; the core is a thin bright line, the halo a wide dim spread.
-const CRACK_SCALE = 1.6;
-const CRACK_SOFTNESS = 0.055;
 const VEIN_CORE_POWER = 3.0;
 const VEIN_HALO_POWER = 1.5;
 const VEIN_HALO_STRENGTH = 0.25;
@@ -101,7 +86,6 @@ uniform float uRiseEnd;
 uniform float uSweepEnd;
 uniform float uSweepBand;
 uniform float uFadeBand;
-uniform float uCrackScale;
 uniform float uCrackSoftness;
 uniform float uPeak;
 
@@ -112,7 +96,9 @@ ${TERRAIN_NOISE_GLSL}
 
 void main() {
   vec3 dir = normalize(vDir);
-  float intensity = 0.0;
+  float envelope = 0.0;
+  // Derivatives must run before the non-uniform burst branches.
+  float footprint = terrainFootprint( vLocalPos.xz );
 
   // Each burst: a one-shot pulse on its own per-load cycle — the planet's
   // crack network (the same recessed cuts the regolith shaders carve) lit as a
@@ -149,18 +135,6 @@ void main() {
     if (lit >= 1.0) continue;
     float ignite = lit < uRiseEnd ? smoothstep(0.0, uRiseEnd, lit) : 1.0;
 
-    // The planet's crack field, sampled in the sphere's own (object) XZ at the
-    // same scale as the regolith shaders, so the pulse lights exactly the cracks
-    // the surface carved — the glow rides through the recesses, not on top of
-    // them — and the whole network turns with the sphere when the main menu
-    // spins the planet. The field is softened over uCrackSoftness so it reads as
-    // light diffusing through the rock around the channel; the core is a thin
-    // bright line, the halo a wide dim spread.
-    float field = planetCrackField( vLocalPos.xz * uCrackScale );
-    float soft = smoothstep( 0.0, uCrackSoftness, field );
-    float core = pow( soft, uCorePower );
-    float halo = pow( soft, uHaloPower ) * uHaloStrength;
-    float network = core + halo;
     // Soft edge: the shape fades to zero at the disc rim (no hard circle).
     float edge = 1.0 - smoothstep(uRadius[i] * 0.7, uRadius[i], localR);
 
@@ -181,19 +155,20 @@ void main() {
     float drainFront = lit <= uSweepEnd ? 0.0 : ((lit - uSweepEnd) / (1.0 - uSweepEnd)) * (1.0 + uFadeBand);
     float drain = 1.0 - smoothstep(0.0, 1.0, clamp((drainFront - dNorm) / uFadeBand, 0.0, 1.0));
 
-    // Only the crack network lights up: the light appears on and just around
-    // the cracks (the network's core + halo), revealed by the outward sweep and
-    // drained from the centre outward. There is no separate source glow at the
-    // burst centre — the pulse reads as light following the crack lines, not as
-    // a point radiating from the core.
-    intensity += network * reveal * drain * edge * ignite;
+    envelope += reveal * drain * edge * ignite;
   }
 
-  intensity = min(intensity, 1.0);
-  if (intensity <= 0.0) {
+  if (envelope <= 0.0) {
     gl_FragColor = vec4(0.0);
     return;
   }
+
+  // Overlapping bursts illuminate the same cracks. Sample once, after
+  // combining their envelopes, and skip the field on unlit fragments.
+  float soft = planetCrackField( vLocalPos.xz, footprint, uCrackSoftness );
+  float core = pow( soft, uCorePower );
+  float halo = pow( soft, uHaloPower ) * uHaloStrength;
+  float intensity = min( ( core + halo ) * envelope, 1.0 );
 
   // Additive blending multiplies the source by its alpha (SrcAlpha), so the
   // color is uColor and the alpha carries the intensity. uPeak keeps the
@@ -246,14 +221,11 @@ export const PlanetVeins: FC = memo(() => {
 
   const radius = getPlanetRadius(gridSize, tileSize);
 
-  // One sphere per planet size (a carrier for the shader; the veins are drawn
-  // in the fragment shader from the view direction). Built on the same facet
-  // grid as Ground (`getGroundSegments`): the carrier's chords then sag the
-  // same amount as the ground's, so the constant VEIN_LIFT holds on every
-  // facet and Ground never clips the pulses.
+  // Match Ground vertex for vertex. A lifted shell shifts thin cracks at
+  // grazing angles, so bias only depth, leaving the sample position intact.
   const geometry = useMemo(() => {
     const segments = getGroundSegments(radius);
-    return new SphereGeometry(radius + VEIN_LIFT, segments, segments);
+    return new SphereGeometry(radius, segments, segments);
   }, [radius]);
 
   // One burst set per level load (the gridSize/tileSize change when the level
@@ -280,7 +252,6 @@ export const PlanetVeins: FC = memo(() => {
           uCorePower: { value: VEIN_CORE_POWER },
           uHaloPower: { value: VEIN_HALO_POWER },
           uHaloStrength: { value: VEIN_HALO_STRENGTH },
-          uCrackScale: { value: CRACK_SCALE },
           uCrackSoftness: { value: CRACK_SOFTNESS },
           uRiseEnd: { value: RISE_FRACTION },
           uSweepEnd: { value: SWEEP_END },
@@ -293,6 +264,8 @@ export const PlanetVeins: FC = memo(() => {
         transparent: true,
         blending: AdditiveBlending,
         depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetUnits: -2,
         side: FrontSide,
       }),
     [radius]

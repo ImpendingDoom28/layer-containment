@@ -1,3 +1,4 @@
+import { ShaderLib } from "three";
 import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
 import { describe, expect, it } from "vitest";
 
@@ -6,7 +7,7 @@ import {
   CLOUD_SHADOW_DECL_GLSL,
   CLOUD_SHADOW_PROJECTION_GLSL,
 } from "./cloudShadow";
-import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
+import { CRACK_SOFTNESS, TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 // three r183 no longer exports the old `Shader` type; onBeforeCompile now
 // receives WebGLProgramParametersWithUniforms. The tests only need the three
@@ -18,12 +19,8 @@ type ShaderStub = Pick<
 
 const minimalShaderForHook: ShaderStub = {
   uniforms: {},
-  vertexShader: `#include <common>
- #include <project_vertex>`,
-  fragmentShader: `#include <common>
- #include <color_fragment>
- #include <roughnessmap_fragment>
- #include <normal_fragment_maps>`,
+  vertexShader: ShaderLib.standard.vertexShader,
+  fragmentShader: ShaderLib.standard.fragmentShader,
 };
 
 const sampleParams = {
@@ -81,36 +78,30 @@ describe("createPlanetGroundMaterial", () => {
     expect(shader.uniforms["uRegolithHighlight"]).toBeDefined();
     expect(shader.uniforms["uRegolithShadow"]).toBeDefined();
 
-    // Color terms: mottling, grain, tonal patches, specks, grit and seams —
-    // the same regolith treatment as the tile tops, so the exposed ring and
-    // the board are one color (no extra darkening).
-    expect(shader.fragmentShader).toContain("terrainFbm( gp * 0.9 )");
-    expect(shader.fragmentShader).toContain("terrainFbm( gp * 5.0 )");
-    expect(shader.fragmentShader).toContain("uRegolithHighlight, speckle * 0.16");
-    expect(shader.fragmentShader).toContain("uRegolithShadow, grit * 0.22");
-    expect(shader.fragmentShader).toContain("diffuseColor.rgb = reg;");
-
-    // Roughness: a matte ground whose grain breathes the specular slightly.
-    expect(shader.fragmentShader).toContain(
-      "roughnessFactor *= 0.92 + 0.08 * ( 0.5 + rGrain * 0.5 );"
+    const fragment = shader.fragmentShader;
+    expect(fragment).toContain("terrainFootprint( groundXZ )");
+    expect(fragment).toContain("terrainFbm( groundXZ * 0.05");
+    expect(fragment).toContain("terrainFbm( groundXZ * 0.03");
+    expect(fragment).toContain("uRegolithShadow, 0.55 * basin");
+    expect(fragment).toContain("uRegolithHighlight, 0.095 * ledge");
+    expect(fragment).toContain(
+      "ledge *= 1.0 - smoothstep( 0.045, 0.22, footprint )"
     );
-
-    // Bump: two height fields tilt the normal — the coarse relief (the
-    // low-frequency tone field as a height map) and the fine grain (the FBM's
-    // closed-form gradient), the tilt strength riding a uniform shared with
-    // the tile tops.
-    expect(shader.uniforms["uReliefStrength"]).toBeDefined();
-    expect(shader.fragmentShader).toContain(
-      "reliefWorldGrad = terrainFbmGradient( bp * 0.35 + vec2( 4.7, 9.1 ) ) * 0.35"
+    expect(fragment.match(/terrainFbmGradient\( .*groundXZ/g)).toHaveLength(3);
+    expect(fragment).toContain("transpose( bedding ) * bed.yz");
+    expect(fragment).toContain("transpose( fracture ) * fault.yz");
+    expect(fragment).toContain("normalMatrix * vec3( slope.x, 0.0, slope.y )");
+    expect(fragment).toContain("tilt - n * dot( tilt, n )");
+    expect(fragment).toContain(
+      "terrainNormal( normal, uReliefStrength * slope )"
     );
-    expect(shader.fragmentShader).toContain(
-      "reliefViewGrad = ( viewMatrix * vec4( reliefWorldGrad, 0.0 ) ).xyz"
+    expect(shader.uniforms["uReliefStrength"].value).toBe(0.9);
+    expect(fragment).toContain("reflectedLight.directSpecular *= sheenWeight;");
+    expect(fragment).toContain(
+      "reflectedLight.indirectSpecular *= sheenWeight;"
     );
-    expect(shader.fragmentShader).toContain(
-      "grainViewGrad = ( viewMatrix * vec4( grainWorldGrad, 0.0 ) ).xyz"
-    );
-    expect(shader.fragmentShader).toContain(
-      "normal = normalize( normal - uReliefStrength * reliefViewGrad - 0.06 * grainViewGrad );"
+    expect(fragment).toContain(
+      "reflectedLight.indirectSpecular *= 1.0 - 0.2 * cloudShade;"
     );
   });
 
@@ -147,7 +138,7 @@ describe("createPlanetGroundMaterial", () => {
     expect(shader.uniforms["uCloudShadowStrength"]).toBeDefined();
   });
 
-  it("carves recessed crack lines (dark mix, roughness lift, normal tilt)", () => {
+  it("carves recessed crack lines (dark mix, roughness lift)", () => {
     const mat = createPlanetGroundMaterial(sampleParams);
     const shader: ShaderStub = {
       uniforms: { ...minimalShaderForHook.uniforms },
@@ -164,25 +155,20 @@ describe("createPlanetGroundMaterial", () => {
       {} as WebGLRenderer
     );
 
-    // The crack tint/width/darkness ride uniforms (one program for the scene).
     expect(shader.uniforms["uCrackColor"]).toBeDefined();
-    expect(shader.uniforms["uCrackWidth"]).toBeDefined();
+    expect(shader.uniforms["uCrackWidth"].value).toBe(CRACK_SOFTNESS);
     expect(shader.uniforms["uCrackDarkness"]).toBeDefined();
-
-    // Color: the crack field carves a recessed dark line into the regolith.
-    // The field is computed once at main() scope and reused by the roughness
-    // chunk, so the expensive crack evaluation is not paid per chunk (a
-    // finite-difference normal tilt was too costly to keep under software GL).
-    expect(shader.fragmentShader).toContain(
-      "float crackField = planetCrackField( vPlanetWorldPos.xz * 1.1 );"
+    const fragment = shader.fragmentShader;
+    expect(fragment.match(/planetCrackField\( groundXZ/g)).toHaveLength(1);
+    expect(fragment).toContain(
+      "planetCrackField( groundXZ, footprint, uCrackWidth )"
     );
-    expect(shader.fragmentShader).toContain("uCrackDarkness");
-    // Roughness: the recesses read rougher still.
-    expect(shader.fragmentShader).toContain(
-      "roughnessFactor = min( 1.0, roughnessFactor + smoothstep( 0.0, uCrackWidth, crackField ) * 0.06 );"
+    expect(fragment).toContain(
+      "mix( reg, uCrackColor, uCrackDarkness * crackMask )"
     );
-    // The crack treatment is colour + roughness only: no normal tilt (that was
-    // the costly part), so the grain bump is the only normal perturbation.
-    expect(shader.fragmentShader).not.toContain("crackViewGrad");
+    expect(fragment).toContain(
+      "roughnessFactor + 0.10 - 0.08 * stone - 0.13 * mineral + 0.12 * crackMask"
+    );
+    expect(fragment).not.toContain("crackViewGrad");
   });
 });

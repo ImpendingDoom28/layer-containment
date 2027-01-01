@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TERRAIN_NOISE_GLSL } from "./terrainNoise";
+import { CRACK_SCALE, TERRAIN_NOISE_GLSL } from "./terrainNoise";
 
 // JS port of the GLSL field so the tests can check its numerical behavior.
 const terrainHash = (x: number, y: number) => {
@@ -23,13 +23,18 @@ const terrainValueNoise = (x: number, y: number) => {
     ) - 0.5
   );
 };
-const terrainFbm = (x: number, y: number) => {
+const octaveWeight = (footprint: number) => {
+  const t = Math.min(1, Math.max(0, (footprint - 0.16) / (0.5 - 0.16)));
+  return 1 - t * t * (3 - 2 * t);
+};
+const terrainFbm = (x: number, y: number, footprint = 0) => {
   let v = 0;
   let a = 0.5;
   let px = x;
   let py = y;
   for (let i = 0; i < 3; i++) {
-    v += a * terrainValueNoise(px, py);
+    v += a * octaveWeight(footprint) * terrainValueNoise(px, py);
+    footprint *= 2.13;
     px = px * 2.13 + 11.7;
     py = py * 2.13 + 11.7;
     a *= 0.5;
@@ -37,7 +42,7 @@ const terrainFbm = (x: number, y: number) => {
   return v;
 };
 // Analytic gradient, ported from terrainFbmGradient.
-const terrainFbmGradient = (x: number, y: number) => {
+const terrainFbmGradient = (x: number, y: number, footprint = 0) => {
   let gx = 0;
   let gy = 0;
   let a = 0.5;
@@ -57,8 +62,9 @@ const terrainFbmGradient = (x: number, y: number) => {
     const c10 = terrainHash(icx + 1, icy);
     const c01 = terrainHash(icx, icy + 1);
     const c11 = terrainHash(icx + 1, icy + 1);
-    gx += a * s * dux * ((c10 - c00) * (1 - ucy) + (c11 - c01) * ucy);
-    gy += a * s * duy * ((c01 - c00) * (1 - ucx) + (c11 - c10) * ucx);
+    const weight = a * s * octaveWeight(footprint * s);
+    gx += weight * dux * ((c10 - c00) * (1 - ucy) + (c11 - c01) * ucy);
+    gy += weight * duy * ((c01 - c00) * (1 - ucx) + (c11 - c10) * ucx);
     qx = qx * 2.13 + 11.7;
     qy = qy * 2.13 + 11.7;
     a *= 0.5;
@@ -85,65 +91,100 @@ describe("terrain noise field", () => {
     expect(maxAbs).toBeLessThanOrEqual(1.0 + 1e-6);
   });
 
-  it("matches the analytic FBM gradient against finite differences", () => {
-    const eps = 1e-3;
-    let maxErr = 0;
-    // Sample away from value-noise cell boundaries (derivative jumps there).
-    for (const [x, y] of [
-      [0.31, 0.47],
-      [1.72, 0.83],
-      [3.19, 2.44],
-      [5.55, 1.02],
-      [2.4, 4.9],
-      [-1.23, 0.66],
-    ]) {
-      const numeric = {
-        x: (terrainFbm(x + eps, y) - terrainFbm(x - eps, y)) / (2 * eps),
-        y: (terrainFbm(x, y + eps) - terrainFbm(x, y - eps)) / (2 * eps),
-      };
-      const analytic = terrainFbmGradient(x, y);
-      maxErr = Math.max(
-        maxErr,
-        Math.abs(analytic.x - numeric.x),
-        Math.abs(analytic.y - numeric.y)
-      );
+  it.each([0, 0.06, 0.14, 0.3])(
+    "matches finite differences at footprint %f",
+    (footprint) => {
+      const eps = 1e-3;
+      let maxErr = 0;
+      // Sample away from value-noise cell boundaries (derivative jumps there).
+      for (const [x, y] of [
+        [0.31, 0.47],
+        [1.72, 0.83],
+        [3.19, 2.44],
+        [5.55, 1.02],
+        [2.4, 4.9],
+        [-1.23, 0.66],
+      ]) {
+        const numeric = {
+          x:
+            (terrainFbm(x + eps, y, footprint) -
+              terrainFbm(x - eps, y, footprint)) /
+            (2 * eps),
+          y:
+            (terrainFbm(x, y + eps, footprint) -
+              terrainFbm(x, y - eps, footprint)) /
+            (2 * eps),
+        };
+        const analytic = terrainFbmGradient(x, y, footprint);
+        maxErr = Math.max(
+          maxErr,
+          Math.abs(analytic.x - numeric.x),
+          Math.abs(analytic.y - numeric.y)
+        );
+      }
+      expect(maxErr).toBeLessThan(0.02);
     }
-    expect(maxErr).toBeLessThan(0.02);
+  );
+
+  it("fades the finest octaves first and removes subpixel relief with the color", () => {
+    expect(octaveWeight(0.16)).toBe(1);
+    expect(octaveWeight(0.33)).toBeCloseTo(0.5);
+    expect(octaveWeight(0.5)).toBe(0);
+    expect(terrainFbm(0.3, 0.9, 0.5)).toBe(0);
+    expect(terrainFbmGradient(0.3, 0.9, 0.5)).toEqual({ x: 0, y: 0 });
+    expect(terrainFbm(0.3, 0.9, 0.3)).toBeCloseTo(
+      0.5 * octaveWeight(0.3) * terrainValueNoise(0.3, 0.9)
+    );
+    expect(TERRAIN_NOISE_GLSL).toContain(
+      "smoothstep( 0.16, 0.5, footprint * frequency )"
+    );
+    expect(TERRAIN_NOISE_GLSL).toContain(
+      "amplitude * fade * vec3( 1.0, frequency, frequency )"
+    );
   });
 
-  it("keeps the band-limited speckle masks sparse (lattice noise, not raw hash)", () => {
-    const ss = (e0: number, e1: number, x: number) => {
-      const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
-      return t * t * (3 - 2 * t);
-    };
+  it("limits exposed mineral highlights to a minority of the board", () => {
     let count = 0;
-    let sum = 0;
-    let maxVal = 0;
-    for (let x = -20; x <= 20; x += 0.25) {
-      for (let y = -20; y <= 20; y += 0.25) {
-        sum += ss(0.3, 0.44, terrainValueNoise(x * 12.0, y * 12.0));
-        maxVal = Math.max(
-          maxVal,
-          ss(0.3, 0.44, terrainValueNoise(x * 12.0, y * 12.0))
+    let exposed = 0;
+    for (let x = -10; x <= 10; x += 0.125) {
+      for (let z = -10; z <= 10; z += 0.125) {
+        const bed = terrainFbm(
+          0.107 * x + 0.062 * z + 4.7,
+          -0.24 * x + 0.42 * z + 9.1
         );
-        count += 1;
+        const fault = terrainFbm(
+          0.79 * x + 0.53 * z + 1.2,
+          -1.38 * x + 2.3 * z + 3.7
+        );
+        const grain = terrainFbm(x * 6, z * 6);
+        const grit = terrainValueNoise(x * 25, z * 25);
+        const deposit = bed + fault * 0.25 + grain * 0.13 + grit * 0.045;
+        const split = fault + grain * 0.5 + grit * 0.18;
+        if (deposit > 0.016 && split > 0.2) exposed++;
+        count++;
       }
     }
-    expect(maxVal).toBeLessThanOrEqual(1);
-    // A fraction of the surface carries a visible speck, not the whole field.
-    expect(sum / count).toBeGreaterThan(0.02);
-    expect(sum / count).toBeLessThan(0.25);
+    expect(exposed / count).toBeGreaterThan(0.02);
+    expect(exposed / count).toBeLessThan(0.25);
   });
 
   it("is the exact string the materials inline (hash, value noise, FBM, gradient)", () => {
     // The materials splice this constant into their shaders.
     expect(TERRAIN_NOISE_GLSL).toContain("float terrainHash( vec2 p )");
-    expect(TERRAIN_NOISE_GLSL).toContain("float terrainValueNoise( vec2 p )");
+    expect(TERRAIN_NOISE_GLSL).toContain("vec3 terrainSample( vec2 p )");
     expect(TERRAIN_NOISE_GLSL).toContain("float terrainFbm( vec2 p )");
-    expect(TERRAIN_NOISE_GLSL).toContain("vec3 terrainFbmGradient( vec2 p )");
-    expect(TERRAIN_NOISE_GLSL).toContain("float planetCrackField( vec2 p )");
+    expect(TERRAIN_NOISE_GLSL).toContain(
+      "vec3 terrainFbmGradient( vec2 p, float footprint )"
+    );
+    expect(TERRAIN_NOISE_GLSL).toContain(
+      "float planetCrackField( vec2 p, float footprint, float softness )"
+    );
     expect(TERRAIN_NOISE_GLSL).toContain("p = p * 2.13 + 11.7;");
     expect(TERRAIN_NOISE_GLSL).toContain("43758.5453123");
+    expect(TERRAIN_NOISE_GLSL).toContain(`terrainFbm( p * ${CRACK_SCALE} )`);
+    expect(TERRAIN_NOISE_GLSL).toContain(
+      "smoothstep( 0.0, softness, line * line ) / spread"
+    );
   });
 
   it("keeps the crack lines thin and sparse (branching cuts, not a wash)", () => {
@@ -153,7 +194,7 @@ describe("terrain noise field", () => {
     let maxVal = 0;
     for (let x = -20; x <= 20; x += 0.25) {
       for (let y = -20; y <= 20; y += 0.25) {
-        const v = planetCrackField(x * 1.6, y * 1.6);
+        const v = planetCrackField(x * CRACK_SCALE, y * CRACK_SCALE);
         maxVal = Math.max(maxVal, v);
         if (v > 0.02) lit += 1;
         count += 1;

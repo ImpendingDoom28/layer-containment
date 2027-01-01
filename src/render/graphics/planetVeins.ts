@@ -1,3 +1,5 @@
+import { CRACK_SCALE, CRACK_SOFTNESS } from "./terrainNoise";
+
 /**
  * "Living energy veins": sparse one-shot light pulses along the planet's own
  * crack lines on the visible surface. This module is the JS oracle for the
@@ -33,12 +35,6 @@ const SWEEP_BAND = 0.18;
 // Drain band width, in disc radii; the front reaches the rim at the end of the
 // lit window.
 const FADE_BAND = 0.35;
-
-// CRACK_SCALE matches the regolith shaders' world-space sample (world XZ *
-// CRACK_SCALE) so the pulse lights exactly the carved cracks; CRACK_SOFTNESS is
-// in world units, the same as the regolith's `uCrackWidth`.
-const CRACK_SCALE = 1.6;
-const CRACK_SOFTNESS = 0.055;
 
 // Core = the channel itself (high power: thin, bright); halo = light diffusing
 // through the rock around it. The split gives the pulses depth.
@@ -123,18 +119,17 @@ const smoothstep = (e0: number, e1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-// Ported from `planetCrackField` (`TERRAIN_NOISE_GLSL`): thresholded FBM whose
-// zero-crossings are thin branching lines (1 on a line, 0 away). Single octave
-// stack, no domain warp — keeps the fragment shader cheap under software GL.
-const planetCrackField = (x: number, y: number): number => {
-  const f = terrainFbm(x, y);
-  const line = clamp(1 - Math.abs(f) * 64, 0, 1);
-  return line * line;
+// Zero footprint gives the unfiltered field for point samples.
+const planetCrackField = (x: number, z: number, footprint: number): number => {
+  const f = terrainFbm(x * CRACK_SCALE, z * CRACK_SCALE);
+  const spread = 1 + Math.min(3, footprint * 12);
+  const line = clamp(1 - (Math.abs(f) * 64) / spread, 0, 1);
+  return smoothstep(0, CRACK_SOFTNESS, line * line) / spread;
 };
 
 /**
- * Vein shape (0..1) at a burst point. Crack field sampled at the world point
- * (`worldX`, `worldZ` — the same world-space sample the regolith/vein shaders
+ * Vein shape (0..1) at a burst point. Crack field sampled at the planet-local point
+ * (`planetX`, `planetZ` — the same planet-local sample the regolith/vein shaders
  * read); `localX`/`localZ` are burst-local coords driving radial distance and
  * reveal, confined to the disc (`radius`). `front` is the outward-sweep
  * position in disc radii (from `computeBurstSweep`); `drainFront` the drain
@@ -143,17 +138,17 @@ const planetCrackField = (x: number, y: number): number => {
 export const computeVeinBurstShape = (
   localX: number,
   localZ: number,
-  worldX: number,
-  worldZ: number,
+  planetX: number,
+  planetZ: number,
   radius: number,
   front: number = 1 + 2 * SWEEP_BAND,
-  drainFront: number = 0
+  drainFront: number = 0,
+  footprint: number = 0
 ): number => {
   const d = Math.hypot(localX, localZ);
   if (d > radius) return 0;
   const dNorm = d / radius;
-  const field = planetCrackField(worldX * CRACK_SCALE, worldZ * CRACK_SCALE);
-  const soft = smoothstep(0, CRACK_SOFTNESS, field);
+  const soft = planetCrackField(planetX, planetZ, footprint);
   const core = Math.pow(soft, VEIN_CORE_POWER);
   const halo = Math.pow(soft, VEIN_HALO_POWER) * VEIN_HALO_STRENGTH;
   const network = core + halo;

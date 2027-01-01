@@ -114,7 +114,7 @@ Detailed descriptions of shipped features and sectors. Config and source are aut
 
 ## Combat effects
 
-Four combat cues use distinct shapes. Portal traces stream along the path around arriving units. Enemy deaths produce a compact fracture and debris in the enemy's color. Selling a tower folds its footprint into a narrow pickup. A breach cracks a red shield around the core as fragments sweep inward.
+Four combat cues use distinct shapes. Portal traces widen as they stream along the path around arriving units. Enemy deaths produce a compact fracture and debris in the enemy's color. Selling a tower folds its footprint into a narrow pickup. A breach cracks a red shield around the core as fragments sweep inward.
 
 Within 12 world units of the camera, bursts add eight instanced fragments or sparks. From 12 to 20 units they use four, and from 20 units they retain the primary silhouette. Each burst chooses its tier at spawn. Reduced motion holds a distinct static pose for the same lifetime. The showcase displays all four silhouettes.
 

@@ -13,7 +13,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SimulationClockProvider } from "../../contexts/SimulationClockContext";
 import { LodProvider, type LodMode } from "../../contexts/LodContext";
-import type { BurstKind } from "./primitives/burstSilhouettes";
+import {
+  BURST_SILHOUETTES,
+  type BurstKind,
+} from "./primitives/burstSilhouettes";
 import { BURST_PARTICLE_CAPACITY } from "./primitives/burstParticleBatch";
 import { BurstEffects } from "./BurstEffects";
 import { Effect } from "./Effect";
@@ -83,6 +86,24 @@ const burst = (kind: BurstKind, onComplete = vi.fn()) => (
 );
 
 describe("generic burst layer", () => {
+  it("orients cracked shield panels with the wide edge at the top", () => {
+    const position = BURST_SILHOUETTES.end.getAttribute("position");
+    const point = (index: number) =>
+      new Vector3().fromBufferAttribute(position, index);
+    for (let i = 0; i < position.count; i += 6) {
+      const topLeft = point(i);
+      const topRight = point(i + 1);
+      const bottomRight = point(i + 2);
+      const bottomLeft = point(i + 5);
+      expect(Math.min(topLeft.y, topRight.y)).toBeGreaterThan(
+        Math.max(bottomLeft.y, bottomRight.y)
+      );
+      expect(topLeft.distanceTo(topRight)).toBeGreaterThan(
+        bottomLeft.distanceTo(bottomRight)
+      );
+    }
+  });
+
   it("keeps overlapping same-color shape and particle fades independent", async () => {
     const fixture = await createFixture();
     await fixture.set([burst("spawn")]);

@@ -54,14 +54,14 @@ const createSilhouette = (kind: BurstKind) => {
     );
 
   if (kind === "spawn") {
-    // The helical runs start inside the portal and taper down the path (+X).
+    // The helical runs open up as they leave the portal along +X.
     const angles = [0.1, 1.38, 2.6, 3.85, 5.18];
     angles.forEach((angle, i) => {
       const length = [0.98, 1.17, 0.89, 1.06, 1.26][i];
       const edge = (t: number, side: number): Point => {
         const azimuth =
           angle - t * 1.08 + side * (0.13 + 0.09 * Math.sin(t * Math.PI));
-        const radius = 0.39 - t * 0.20;
+        const radius = 0.15 + t * 0.28;
         return [
           -0.18 + length * t,
           Math.cos(azimuth) * radius,
@@ -92,7 +92,7 @@ const createSilhouette = (kind: BurstKind) => {
       RESIDUE,
       [0, 0, 0]
     );
-    // A narrow seam of light seals the reconstruction after the traces close.
+    // The closing streak opens out in the same direction as the ribbons.
     for (const angle of [0.4, 0.4 + Math.PI / 2]) {
       const at = (x: number, width: number): Point => [
         x,
@@ -101,10 +101,10 @@ const createSilhouette = (kind: BurstKind) => {
       ];
       card(
         [
-          at(0.1, 0.065),
-          at(0.1, -0.065),
-          at(1.15, -0.028),
-          at(1.15, 0.028),
+          at(0.1, 0.024),
+          at(0.1, -0.024),
+          at(1.15, -0.075),
+          at(1.15, 0.075),
         ],
         FLARE,
         [0, 0, 0]
@@ -194,10 +194,11 @@ const createSilhouette = (kind: BurstKind) => {
       const low = [0.35, 0.42, 0.62, 0.36, 0.5][i];
       const high = [1.02, 0.85, 1.11, 0.95, 1.06][i];
       const anchor = polar(angle, radius, low);
-      const a = polar(angle - 0.39, radius, low);
-      const b = polar(angle + 0.42, radius, low + 0.11);
-      const c = polar(angle + 0.26, radius - 0.07, high);
-      const d = polar(angle - 0.25, radius - 0.06, high - 0.08);
+      // Rotate the panel and its crack UVs 180° around the center of the face.
+      const a = polar(angle + 0.39, radius, high);
+      const b = polar(angle - 0.42, radius, high - 0.11);
+      const c = polar(angle - 0.26, radius - 0.07, low);
+      const d = polar(angle + 0.25, radius - 0.06, low + 0.08);
       card([a, b, c, d], PANEL, anchor, i * 0.13);
     }
   }

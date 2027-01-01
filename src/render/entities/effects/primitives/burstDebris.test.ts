@@ -36,6 +36,10 @@ it("uses different, deterministic particle trajectories for the four events", ()
   const at = (kind: BurstKind, age: number) => sample(kind, age)[0];
   const radial = ({ x, z }: Vector3) => Math.hypot(x, z);
   expect(at("spawn", 0.75).x).toBeGreaterThan(at("spawn", 0.15).x);
+  const distanceFromPath = ({ y, z }: Vector3) => Math.hypot(y, z);
+  expect(distanceFromPath(at("spawn", 0.75))).toBeGreaterThan(
+    distanceFromPath(at("spawn", 0.15))
+  );
   expect(radial(at("sale", 0.75))).toBeLessThan(radial(at("sale", 0.15)));
   expect(at("sale", 0.75).y).toBeGreaterThan(at("sale", 0.15).y);
   expect(radial(at("death", 0.75))).toBeGreaterThan(radial(at("death", 0.15)));

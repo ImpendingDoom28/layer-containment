@@ -71,7 +71,7 @@ export const createBurstDebris = (
         euler.set(p * (4.9 + size), angle + p * 4.5, p * 3.75);
         alpha = (spark ? 0.92 : 1) * Math.min(1, p * 17 + 0.3) * (1 - p * p);
       } else if (kind === "spawn") {
-        radial = (0.31 + 0.12 * reach) * (1 - 0.72 * p);
+        radial = 0.09 + (0.22 + 0.11 * reach) * p;
         forward = -0.17 + (0.85 + 0.35 * reach) * p;
         height = x * radial;
         scale.set(0.044 + size * 0.036, 0.012, 0.012);

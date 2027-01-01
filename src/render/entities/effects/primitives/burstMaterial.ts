@@ -26,13 +26,13 @@ const vertexShader = /* glsl */ `
     float p = clamp(uProgress - 0.12 * part.y, 0.0, 1.0);
     vec3 q = position;
     if (uShape < 0.5) {
-      float gather = smoothstep(0.0, 0.62, p);
+      float travel = smoothstep(0.0, 0.62, p);
       if (part.x < 0.5 || part.x > 2.5) {
         float roll = (uVariation - 0.5) * 1.26;
         float c = cos(roll);
         float s = sin(roll);
-        q.yz = mat2(c, s, -s, c) * q.yz * mix(1.03, 0.62, gather);
-        q.x += 0.31 * gather;
+        q.yz = mat2(c, s, -s, c) * q.yz * mix(0.76, 1.18, travel);
+        q.x += 0.31 * travel;
       }
     } else if (uShape < 1.5) {
       float kick = 1.0 - pow(1.0 - p, 4.0);

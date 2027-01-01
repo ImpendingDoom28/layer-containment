@@ -4,6 +4,7 @@ import {
   AdditiveBlending,
   BufferAttribute,
   Color,
+  Vector3,
   DoubleSide,
   Float32BufferAttribute,
   MeshBasicMaterial,
@@ -16,6 +17,11 @@ import {
 
 import { getRegenGlowTexture } from "./primitives/glowTextures";
 import { useReducedMotion } from "../../../app/hooks/useReducedMotion";
+import { useLodMode } from "../../contexts/LodContext";
+import {
+  sampleEffectDetail,
+  type EffectDetail,
+} from "../../graphics/effectDetail";
 import { useSimulationClock } from "../../contexts/SimulationClockContext";
 import { REGEN_RING_GEOMETRY } from "./primitives/UpgradeVisualGeometries";
 import { type UpgradePartProps, regenParticleCount } from "./upgradeLayout";
@@ -75,13 +81,9 @@ const REGEN_POINT_FRAGMENT_SHADER = /* glsl */ `
     gl_FragColor *= texture2D(uMap, gl_PointCoord);
   }
 `;
-// One Points material per color (tinted by the upgrade's indicator color);
-// never disposed (app-lifetime, tiny).
-const regenPointMaterialCache = new Map<string, ShaderMaterial>();
-const getRegenPointMaterial = (color: string): ShaderMaterial => {
-  const entry = regenPointMaterialCache.get(color);
-  if (entry) return entry;
-  const material = new ShaderMaterial({
+// The viewport uniform belongs to the stream; other canvases can have different sizes.
+const createRegenPointMaterial = (color: string): ShaderMaterial =>
+  new ShaderMaterial({
     vertexShader: REGEN_POINT_VERTEX_SHADER,
     fragmentShader: REGEN_POINT_FRAGMENT_SHADER,
     uniforms: {
@@ -96,9 +98,6 @@ const getRegenPointMaterial = (color: string): ShaderMaterial => {
     depthTest: true,
     blending: AdditiveBlending,
   });
-  regenPointMaterialCache.set(color, material);
-  return material;
-};
 // Buffer sized for the max tier; visible count set per enemy via drawRange.
 // Attributes are mutated every frame, so each enemy owns its geometry (a shared
 // one would clobber the others); disposed on unmount.
@@ -204,8 +203,11 @@ const getRegenWaveMaterial = (color: string): MeshBasicMaterial => {
 
 export const RegenerationEffect = ({ enemySize, layout }: UpgradePartProps) => {
   const reducedMotion = useReducedMotion();
-  const { getSimulationTime, getTimeScale } = useSimulationClock();
-  const timeRef = useRef(0);
+  const { getSimulationTime } = useSimulationClock();
+  const mode = useLodMode();
+  const detailRef = useRef<EffectDetail | undefined>(undefined);
+  const scratch = useMemo(() => new Vector3(), []);
+  const startTime = useRef<number | undefined>(undefined);
   const ringRef = useRef<Mesh>(null);
   const regenWaveRef = useRef<Mesh>(null);
   const regenPointsRef = useRef<Points>(null);
@@ -231,71 +233,85 @@ export const RegenerationEffect = ({ enemySize, layout }: UpgradePartProps) => {
     };
   }, [regenWaveGeometry]);
 
-  useFrame((state, delta) => {
-    const scaledDelta = delta * getTimeScale();
-    timeRef.current += scaledDelta;
-    const time = timeRef.current;
-    // On the simulation clock (freezes on pause; reduced motion pins t = 0).
-    const waveTime = reducedMotion
-      ? 0
-      : getSimulationTime(state.clock.elapsedTime);
+  const pointMaterial = useMemo(
+    () => createRegenPointMaterial(layout.regenColor),
+    [layout.regenColor]
+  );
+  useEffect(() => () => pointMaterial.dispose(), [pointMaterial]);
 
+  useFrame((state) => {
+    const ring = ringRef.current;
+    if (!ring || !layout.hasRegen) return;
+    const now = getSimulationTime(state.clock.elapsedTime);
+    startTime.current ??= now;
+    const time = reducedMotion ? 0 : now - startTime.current;
+    const waveTime = reducedMotion ? 0 : now;
     const pulse = 1 + Math.sin(time * 2.4) * 0.04;
 
-    if (layout.hasRegen) {
-      // The same ring scale anchors the glow stream to the band.
-      const ringScale =
-        REGEN_RING_SCALE_BASE + (layout.regenTier - 1) * REGEN_RING_SCALE_STEP;
-      if (ringRef.current) {
-        ringRef.current.scale.setScalar(enemySize * ringScale * pulse);
-      }
-      // The crest travels around the ring on the simulation clock.
-      if (regenWaveRef.current) {
-        regenWaveRef.current.scale.setScalar(enemySize * ringScale * pulse);
-        const wavePositions = regenWaveGeometry?.getAttribute("position") as
-          BufferAttribute | undefined;
-        if (wavePositions) {
-          for (let i = 0; i < REGEN_WAVE_SEGMENTS; i += 1) {
-            wavePositions.setY(
-              i * 4 + 2,
-              regenWaveCrest((i + 1) * REGEN_WAVE_DELTA, waveTime)
-            );
-            wavePositions.setY(
-              i * 4 + 3,
-              regenWaveCrest(i * REGEN_WAVE_DELTA, waveTime)
-            );
-          }
-          wavePositions.needsUpdate = true;
+    const detail = sampleEffectDetail(
+      mode,
+      state.camera,
+      ring,
+      scratch,
+      detailRef.current
+    );
+    detailRef.current = detail;
+
+    // The same ring scale anchors the glow stream to the band.
+    const ringScale =
+      REGEN_RING_SCALE_BASE + (layout.regenTier - 1) * REGEN_RING_SCALE_STEP;
+    ring.scale.setScalar(enemySize * ringScale * pulse);
+    // The crest travels around the ring on the simulation clock.
+    const wave = regenWaveRef.current;
+    if (wave) wave.visible = detail === 0 && !reducedMotion;
+    if (wave?.visible) {
+      wave.scale.setScalar(enemySize * ringScale * pulse);
+      const wavePositions = regenWaveGeometry?.getAttribute("position") as
+        BufferAttribute | undefined;
+      if (wavePositions) {
+        for (let i = 0; i < REGEN_WAVE_SEGMENTS; i += 1) {
+          wavePositions.setY(
+            i * 4 + 2,
+            regenWaveCrest((i + 1) * REGEN_WAVE_DELTA, waveTime)
+          );
+          wavePositions.setY(
+            i * 4 + 3,
+            regenWaveCrest(i * REGEN_WAVE_DELTA, waveTime)
+          );
         }
+        wavePositions.needsUpdate = true;
       }
-      const points = regenPointsRef.current;
-      if (points) {
-        const { position, aProgress } = points.geometry.attributes as {
-          position: BufferAttribute;
-          aProgress: BufferAttribute;
-        };
-        const posArray = position.array as Float32Array;
-        const progressArray = aProgress.array as Float32Array;
-        const particleCount = layout.regenParticleCount;
-        // Only the tier's points are drawn (buffer sized for the max tier).
-        points.geometry.setDrawRange(0, particleCount);
-        for (let i = 0; i < particleCount; i++) {
-          const progress = (time * 0.8 + i / particleCount) % 1;
-          // Each point spirals as it climbs, so the stream reads as
-          // emanating from the ring.
-          const angle = i * ((Math.PI * 2) / particleCount) + time * 0.25;
-          const radius = enemySize * ringScale * (0.98 + progress * 0.12);
-          posArray[i * 3] = Math.cos(angle) * radius;
-          posArray[i * 3 + 1] = enemySize * (0.05 + progress * 1.4);
-          posArray[i * 3 + 2] = Math.sin(angle) * radius;
-          progressArray[i] = progress;
-        }
-        position.needsUpdate = true;
-        aProgress.needsUpdate = true;
-        // Match three's size-attenuation scale (half the viewport height).
-        const material = points.material as ShaderMaterial;
-        material.uniforms["uScale"].value = state.size.height * 0.5;
+    }
+    const points = regenPointsRef.current;
+    if (points) points.visible = detail !== 2 && !reducedMotion;
+    if (points?.visible) {
+      const { position, aProgress } = points.geometry.attributes as {
+        position: BufferAttribute;
+        aProgress: BufferAttribute;
+      };
+      const posArray = position.array as Float32Array;
+      const progressArray = aProgress.array as Float32Array;
+      const particleCount =
+        detail === 0
+          ? layout.regenParticleCount
+          : Math.ceil(layout.regenParticleCount / 2);
+      // Only the tier's points are drawn (buffer sized for the max tier).
+      points.geometry.setDrawRange(0, particleCount);
+      for (let i = 0; i < particleCount; i++) {
+        const progress = (time * 0.8 + i / particleCount) % 1;
+        // Each point spirals as it climbs, so the stream reads as
+        // emanating from the ring.
+        const angle = i * ((Math.PI * 2) / particleCount) + time * 0.25;
+        const radius = enemySize * ringScale * (0.98 + progress * 0.12);
+        posArray[i * 3] = Math.cos(angle) * radius;
+        posArray[i * 3 + 1] = enemySize * (0.05 + progress * 1.4);
+        posArray[i * 3 + 2] = Math.sin(angle) * radius;
+        progressArray[i] = progress;
       }
+      position.needsUpdate = true;
+      aProgress.needsUpdate = true;
+      // Match three's size-attenuation scale (half the viewport height).
+      pointMaterial.uniforms["uScale"].value = state.size.height * 0.5;
     }
   });
 
@@ -331,7 +347,7 @@ export const RegenerationEffect = ({ enemySize, layout }: UpgradePartProps) => {
       <points
         ref={regenPointsRef}
         geometry={regenPointGeometry}
-        material={getRegenPointMaterial(layout.regenColor)}
+        material={pointMaterial}
         frustumCulled={false}
       />
     </>

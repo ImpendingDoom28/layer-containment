@@ -53,13 +53,13 @@ const LEVEL_TRIANGLE_RATIOS = [1, 0.5, 0.22] as const;
  * the resting height, decimate the periphery, and drop the far overview to the
  * cheapest level.
  */
-const LEVEL_DISTANCES = [0, 12, 20] as const;
+export const LEVEL_DISTANCES = [0, 12, 20] as const;
 /**
  * Fraction of the level's distance it stays selected after crossing back over
  * it, so an object hovering on a boundary does not flicker between levels
  * every frame (three.js `LOD` hysteresis).
  */
-const LOD_HYSTERESIS = 0.08;
+export const LOD_HYSTERESIS = 0.08;
 
 /**
  * Nodes the runtime resolves by name (or animates) must survive every LOD

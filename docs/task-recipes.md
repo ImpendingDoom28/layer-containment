@@ -23,8 +23,10 @@ These are navigation checklists for this branch, not a substitute for reading th
 ## Add an effect
 
 1. Decide whether the effect is simulation-owned or view-only. For ECS effects, follow `src/game/ecs/actions/effectActions.ts`, `src/game/ecs/systems/applyEffectSystem.ts` and `src/render/systems/EffectSystem.tsx`; for event-driven feedback, follow a similar component in `src/render/entities/effects/`.
-2. Use the pause-aware simulation clock for simulation-timed animation, honor reduced motion, reuse shared assets and avoid per-frame React state. Follow the [R3F rules](../.agents/rules/react-three-fiber.md).
-3. Add tests for behavioral boundaries and inspect stills and motion as required by [effects and assets](../.agents/rules/effects-and-assets.md). Add new visual assets to the showcase and roster test.
+2. Use `useSimulationClock().getEffectTime(rawNow)` for gameplay burst lifetimes and `getEffectProgress` for normalized age. Keep completion independent of visibility and of the reduced-motion pose. Use the existing view clock for visuals intentionally paced in view time.
+3. Use `sampleEffectDetail` with `useLodMode`. Sample once for short bursts and pass the previous tier for continuous cues. Keep the primary signal readable at every tier and under reduced motion. `BurstEffects` and `Effect` support the four combat silhouettes and their shared debris batch. Pass the event kind and color explicitly.
+4. Share immutable geometry and textures. Use `emissiveMaterialProps` for depth-tested transparent meshes and choose alpha or additive blending to match the layer. Own animated opacity and uniforms per effect or store them per instance in a batch. Dispose owned resources at teardown. Follow the [R3F rules](../.agents/rules/react-three-fiber.md).
+5. Add tests for behavioral boundaries and inspect stills and motion as required by [effects and assets](../.agents/rules/effects-and-assets.md). Add new visual assets to the showcase and roster test.
 
 ## Add an enemy upgrade
 

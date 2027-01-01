@@ -1,5 +1,5 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Mesh } from "three";
 import { SimulationClockProvider } from "../../contexts/SimulationClockContext";
 import { useGameStore } from "../../../app/stores/useGameStore";
@@ -139,7 +139,7 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-    expect(countGeometry(tier1, "BufferGeometry")).toBe(1);
+      expect(countGeometry(tier1, "BufferGeometry")).toBe(1);
       expect(countGeometry(tier3, "BufferGeometry")).toBe(1);
     } finally {
       tier1.unmount();
@@ -188,9 +188,9 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-    // The veil is the only mesh in a missing-out stack; tiers differ by mesh
-    // scale, not the scene graph.
-    expect(getMeshes(tier1)).toHaveLength(1);
+      // The veil is the only mesh in a missing-out stack; tiers differ by mesh
+      // scale, not the scene graph.
+      expect(getMeshes(tier1)).toHaveLength(1);
       expect(getMeshes(tier3)).toHaveLength(1);
       expect(countGeometry(tier1, "CylinderGeometry")).toBe(1);
       expect(countGeometry(tier3, "CylinderGeometry")).toBe(1);
@@ -224,8 +224,8 @@ describe("UpgradeEffect", () => {
     );
 
     try {
-    // The stream is one `Points` per enemy; tiers differ only by drawRange.
-    expect(countGeometry(tier1, "RingGeometry")).toBe(1);
+      // The stream is one `Points` per enemy; tiers differ only by drawRange.
+      expect(countGeometry(tier1, "RingGeometry")).toBe(1);
       expect(countGeometry(tier3, "RingGeometry")).toBe(1);
       expect(countByType(tier1, "Points")).toBe(1);
       expect(countByType(tier3, "Points")).toBe(1);
@@ -246,7 +246,11 @@ describe("UpgradeEffect", () => {
       );
       expect(waveA).toBeTruthy();
       expect(waveB).toBeTruthy();
-      expect(waveA?.geometry.getAttribute("color") && (waveA.geometry.getAttribute("color") as { itemSize: number }).itemSize).toBe(4);
+      expect(
+        waveA?.geometry.getAttribute("color") &&
+          (waveA.geometry.getAttribute("color") as { itemSize: number })
+            .itemSize
+      ).toBe(4);
       expect(waveA?.geometry.index).toBeTruthy();
       // Per-frame mutation: the two bands must not share a geometry.
       expect(waveA?.geometry).not.toBe(waveB?.geometry);
@@ -284,14 +288,62 @@ describe("UpgradeEffect", () => {
     }
   });
 
+  it("holds the resistance shell and regeneration ring still under reduced motion", async () => {
+    useGameStore.setState({ enemyUpgrades: upgradeConfigs });
+    vi.stubGlobal("window", {
+      matchMedia: () => ({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }),
+    });
+    let time = 0;
+    const clock = {
+      now: () => time,
+      viewTime: () => time,
+      timeScale: () => 1,
+      isStopped: () => false,
+      tick: () => undefined,
+      dispose: () => undefined,
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <SimulationClockProvider clock={clock}>
+        <UpgradeEffect
+          enemySize={0.4}
+          upgradeStacks={[
+            { id: "regenerating", tier: 2 },
+            { id: "slowResistance", tier: 2 },
+          ]}
+        />
+      </SimulationClockProvider>
+    );
+
+    try {
+      await renderer.advanceFrames(1, 0.1);
+      const meshes = getMeshes(renderer);
+      const cues = meshes.filter((mesh) => mesh.visible);
+      expect(cues.map((mesh) => mesh.geometry.type).sort()).toEqual([
+        "RingGeometry",
+        "SphereGeometry",
+      ]);
+      const scales = cues.map((mesh) => mesh.scale.x);
+      const points = renderer.scene.findByType("Points").instance as Mesh;
+      expect(points.visible).toBe(false);
+      time = 0.7;
+      await renderer.advanceFrames(1, 0.7);
+      expect(cues.map((mesh) => mesh.scale.x)).toEqual(scales);
+      expect(points.visible).toBe(false);
+    } finally {
+      await renderer.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("renders nothing for an empty stack", async () => {
     useGameStore.setState({ enemyUpgrades: upgradeConfigs });
     const renderer = await ReactThreeTestRenderer.create(
       <SimulationClockProvider>
-        <UpgradeEffect
-          enemySize={0.4}
-          upgradeStacks={[]}
-        />
+        <UpgradeEffect enemySize={0.4} upgradeStacks={[]} />
       </SimulationClockProvider>
     );
 

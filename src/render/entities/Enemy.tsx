@@ -13,7 +13,11 @@ import type { Entity } from "koota";
 import { useActions } from "koota/react";
 
 import { effectActions } from "../../game/ecs/actions/effectActions";
-import { getPositionAlongMultiplePaths } from "../../game/level/pathUtils";
+import {
+  getPathDirection,
+  getPathSegmentYaw,
+  getPositionAlongMultiplePaths,
+} from "../../game/level/pathUtils";
 import { GUIDebugInfo } from "../../ui/gui/GUIDebugInfo";
 import { useLevelStatics } from "../../app/hooks/useLevelStatics";
 import {
@@ -45,6 +49,7 @@ import { useEnemyHealthBar } from "./useEnemyHealthBar";
 import { useEnemyFades } from "./useEnemyFades";
 import { useEnemyHit } from "./useEnemyHit";
 import { EnemyBody } from "./EnemyBody";
+import { PORTAL_CENTER_HEIGHT } from "./Portal";
 
 type EnemyProps = {
   entity: Entity;
@@ -105,6 +110,7 @@ export const Enemy: FC<EnemyProps> = memo(({ entity, debug = false }) => {
     const atPortal = !!motionData && motionData.pathProgress < 0.01;
     spawnFromPortalRef.current = atPortal;
     if (atPortal && !hasTriggeredSpawnEffect.current) {
+      const direction = getPathDirection(pathWaypoints[snapshot.pathIndex], 0);
       const spawnPosition = getPositionAlongMultiplePaths(
         pathWaypoints,
         snapshot.pathIndex,
@@ -119,7 +125,10 @@ export const Enemy: FC<EnemyProps> = memo(({ entity, debug = false }) => {
       );
       scratchGroupPos.current
         .copy(scratchSurface.current)
-        .addScaledVector(scratchNormal.current, spawnPosition.y + 0.1);
+        .addScaledVector(
+          scratchNormal.current,
+          spawnPosition.y + PORTAL_CENTER_HEIGHT
+        );
       actions.requestSpawnEffect(
         [
           scratchGroupPos.current.x,
@@ -127,7 +136,10 @@ export const Enemy: FC<EnemyProps> = memo(({ entity, debug = false }) => {
           scratchGroupPos.current.z,
         ],
         snapshot.color,
-        "spawn"
+        "spawn",
+        undefined,
+        getPathSegmentYaw(direction.x, direction.z),
+        snapshot.size
       );
       hasTriggeredSpawnEffect.current = true;
     }

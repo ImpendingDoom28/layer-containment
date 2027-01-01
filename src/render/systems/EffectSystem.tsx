@@ -1,54 +1,68 @@
-import { FC, useEffect, useRef } from "react";
-import type { Entity } from "koota";
-import { useQuery } from "koota/react";
+import { memo, useLayoutEffect, useRef } from "react";
+import type { Entity, World } from "koota";
+import { useQuery, useWorld } from "koota/react";
 
-import { Effect as EffectTrait, IsEffect } from "../../game/ecs/traits/effect";
+import {
+  Effect as EffectTrait,
+  IsEffect,
+  spawnEffectRequest,
+} from "../../game/ecs/traits/effect";
 import { Position } from "../../game/ecs/traits/position";
+import { useLevelStatics } from "../../app/hooks/useLevelStatics";
 import { Effect } from "../entities/effects/Effect";
 
-/**
- * Renders transient effect entities and clears each when its animation
- * completes. On unmount, sweeps remaining entities (the world is a
- * singleton, so an effect can outlive the component across a transition).
- */
-export const EffectSystem: FC = () => {
+const EntityBurst = memo(
+  ({ entity, radius }: { entity: Entity; radius: number }) => {
+    const data = entity.get(EffectTrait);
+    const position = entity.get(Position);
+    if (!data || !position) return null;
+    return (
+      <Effect
+        position={[position.x, position.y, position.z]}
+        color={data.color}
+        kind={data.type}
+        pathYaw={data.pathYaw}
+        spawnSize={data.spawnSize}
+        planetRadius={radius}
+        seed={entity}
+        duration={data.duration}
+        onComplete={() => {
+          if (entity.isAlive()) entity.destroy();
+        }}
+      />
+    );
+  }
+);
+EntityBurst.displayName = "EntityBurst";
+
+/** The scene owns completion of transient ECS bursts. */
+export const EffectSystem = () => {
+  const world = useWorld();
   const entities = useQuery(IsEffect);
-  const entitiesRef = useRef<readonly Entity[]>([]);
+  const { radius } = useLevelStatics();
 
-  useEffect(() => {
-    entitiesRef.current = entities;
-  }, [entities]);
+  const attachedWorld = useRef<World | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    attachedWorld.current = world;
     return () => {
-      for (const entity of entitiesRef.current) {
-        if (entity.isAlive()) entity.destroy();
-      }
+      attachedWorld.current = null;
+      // Capture requests that arrived after the last commit. Strict Mode may
+      // attach this same scene again before the microtask runs.
+      const pending = [
+        ...world.query(IsEffect),
+        ...world.query(spawnEffectRequest),
+      ];
+      queueMicrotask(() => {
+        if (attachedWorld.current === world) return;
+        for (const entity of pending) {
+          if (entity.isAlive()) entity.destroy();
+        }
+      });
     };
-  }, []);
+  }, [world]);
 
-  const onComplete = (entity: Entity) => {
-    if (entity.isAlive()) entity.destroy();
-  };
-
-  return (
-    <>
-      {entities.map((entity) => {
-        const data = entity.get(EffectTrait);
-        const position = entity.get(Position);
-        if (!data || !position) return null;
-        return (
-          <Effect
-            key={entity}
-            position={[position.x, position.y, position.z]}
-            color={data.color}
-            duration={data.duration}
-            onComplete={() => onComplete(entity)}
-          />
-        );
-      })}
-    </>
-  );
+  return entities.map((entity) => (
+    <EntityBurst key={entity} entity={entity} radius={radius} />
+  ));
 };
-
-EffectSystem.displayName = "EffectSystem";

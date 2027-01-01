@@ -4,6 +4,8 @@ A 3D tower defense game built with React, TypeScript and React Three Fiber. Buil
 
 See the [feature reference](docs/features.md) for detailed mechanics and sector descriptions. Weathered rock beds run across the battlefield, with pale tracks and darker shoulders marking the enemy route. Drifting clouds dim direct light across the planet. Reflected sky and ground light keep armor and moving parts visible in shade. Game and level configuration are in `public/configs/`.
 
+Combat bursts give portal arrivals, deaths, tower sales, and core breaches distinct shapes. They follow the pause-aware simulation clock and share a bounded particle batch. Distance detail and reduced motion keep the primary signals visible. See [combat effects](docs/features.md#combat-effects).
+
 ## Get started
 
 Install Node.js and npm, then run:

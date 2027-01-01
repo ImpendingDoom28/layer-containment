@@ -21,6 +21,8 @@ import {
 import { Path } from "../../entities/Path";
 import { Grid } from "../../entities/Grid";
 import { PlanetTileDecorations } from "../../entities/PlanetTileDecorations";
+import { BurstEffects } from "../../entities/effects/BurstEffects";
+import { EffectSystem } from "../../systems/EffectSystem";
 import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { PlanetTitleText } from "../../entities/effects/PlanetTitleText";
@@ -145,7 +147,10 @@ export const MainMenuScene: FC = () => {
         {/* Death burst on `ENEMY_KILLED`; menu kills are settled by the shared
             EnemyDeathSystem so the event fires here too. No reward float: the
             menu has no gold display. */}
-        <CombatJuice showRewardText={false} />
+        <BurstEffects>
+          <EffectSystem />
+          <CombatJuice showRewardText={false} />
+        </BurstEffects>
 
         {/* The menu loads its ambient level through the same `LevelSystem`, so
             its spawn portals get the same level-load comet (strike, then the

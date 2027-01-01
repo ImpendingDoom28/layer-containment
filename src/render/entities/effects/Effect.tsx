@@ -1,107 +1,160 @@
-import { FC, useMemo, useRef, memo } from "react";
-import { useFrame } from "@react-three/fiber";
-import type { Mesh, MeshStandardMaterial } from "three";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { Quaternion, Vector3, type Group } from "three";
 
-import { EmissiveParticleSphere } from "./primitives/EmissiveParticleSphere";
-import { EmissiveTorus } from "./primitives/EmissiveTorus";
 import {
-  EFFECT_TORUS_INNER_GEOMETRY,
-  EFFECT_TORUS_OUTER_GEOMETRY,
-  getParticleMaterial,
-  PARTICLE_SPHERE_05_GEOMETRY,
-} from "./primitives/sharedEffectAssets";
+  sampleEffectDetail,
+  type EffectDetail,
+} from "../../graphics/effectDetail";
+import { markDynamic } from "../../graphics/freezeSubtree";
+import { PORTAL_CENTER_HEIGHT } from "../Portal";
+import { useBurstFrames, type BurstFrame } from "./BurstEffects";
+import { createBurstDebris, getBurstSurface } from "./primitives/burstDebris";
 import {
-  EFFECT_DUAL_RING_BURST_SPEC,
-  applyDualRingBurst,
-} from "./utils/dualRingBurst";
+  BURST_PROFILES,
+  createBurstMaterial,
+} from "./primitives/burstMaterial";
+import {
+  BURST_SILHOUETTES,
+  PORTAL_FUNNEL_REFERENCE_SIZE,
+  type BurstKind,
+} from "./primitives/burstSilhouettes";
+import { getEffectProgress } from "./utils/effectProgress";
 
 type EffectProps = {
   position: [number, number, number];
+  planetRadius?: number;
+  seed?: number;
+  pathYaw?: number;
+  spawnSize?: number;
   color: string;
-  duration?: number;
-  onComplete?: () => void;
+  kind: BurstKind;
+  duration: number;
+  onComplete: () => void;
 };
 
-const PARTICLE_COUNT = 8;
+const UP = new Vector3(0, 1, 0);
 
-export const Effect: FC<EffectProps> = memo(
-  ({ position, color, duration = 0.5, onComplete }) => {
-    const ring1Ref = useRef<Mesh>(null);
-    const ring2Ref = useRef<Mesh>(null);
-    const particlesRef = useRef<(Mesh | null)[]>(
-      Array.from({ length: PARTICLE_COUNT }, () => null)
+export const Effect = memo(
+  ({
+    position,
+    planetRadius = 0,
+    seed = 0,
+    pathYaw = 0,
+    spawnSize = 0,
+    color,
+    kind,
+    duration,
+    onComplete,
+  }: EffectProps) => {
+    const frames = useBurstFrames();
+    const groupRef = useRef<Group>(null);
+    const onCompleteRef = useRef(onComplete);
+    const [x, y, z] = position;
+    const hasSpawnSize = kind === "spawn" && spawnSize > 0;
+    const transverseScale = hasSpawnSize
+      ? spawnSize / PORTAL_FUNNEL_REFERENCE_SIZE
+      : 1;
+    const spawnCenter = hasSpawnSize ? spawnSize - PORTAL_CENTER_HEIGHT : 0;
+    const { material, uniforms } = useMemo(
+      () => createBurstMaterial(kind, color, transverseScale, spawnCenter),
+      [kind, color, transverseScale, spawnCenter]
     );
-    const startTimeRef = useRef<number | null>(null);
-    // All 8 particles share one material (identical props; opacity is driven
-    // per frame) and the module-level 0.05 sphere.
-    const particleMaterial = useMemo(
-      () => getParticleMaterial(color, 0.8, 1),
-      [color]
-    );
 
-    useFrame((state) => {
-      startTimeRef.current ??= state.clock.elapsedTime;
+    useLayoutEffect(() => {
+      onCompleteRef.current = onComplete;
+    }, [onComplete]);
 
-      const elapsed = state.clock.elapsedTime - startTimeRef.current;
-      const progress = Math.min(elapsed / duration, 1);
+    useLayoutEffect(() => () => material.dispose(), [material]);
 
-      if (progress >= 1 && onComplete) {
-        onComplete();
-        return;
-      }
+    useLayoutEffect(() => {
+      const group = groupRef.current;
+      if (!group) return;
 
-      applyDualRingBurst(
-        ring1Ref.current,
-        ring2Ref.current,
-        progress,
-        EFFECT_DUAL_RING_BURST_SPEC
+      markDynamic(group);
+      const origin = new Vector3(x, y, z);
+      const surface = getBurstSurface(origin, planetRadius);
+      // Offset overlapping portal grids around the same path axis.
+      const phaseSeed = kind === "spawn" ? seed * 0.618034 : 0;
+      const variation =
+        Math.abs(Math.sin(x * 12.9898 + z * 78.233 + phaseSeed) * 43758.5453) %
+        1;
+      if (kind === "spawn")
+        surface.multiply(new Quaternion().setFromAxisAngle(UP, pathYaw));
+      group.quaternion.copy(surface);
+      const scratch = new Vector3();
+      const debris = createBurstDebris(
+        kind,
+        uniforms.uTint.value,
+        origin,
+        surface,
+        variation,
+        transverseScale,
+        spawnCenter
       );
+      uniforms.uVariation.value = variation;
+      let startedAt: number | undefined;
+      let spawnDetail: EffectDetail | undefined;
 
-      particlesRef.current.forEach((particle, index) => {
-        if (!particle) return;
-        const angle = (index / particlesRef.current.length) * Math.PI * 2;
-        const distance = progress * 1.5;
-        particle.position.x = Math.cos(angle) * distance;
-        particle.position.z = Math.sin(angle) * distance;
-        particle.position.y = progress * 0.5;
-        const material = particle.material as MeshStandardMaterial;
-        material.opacity = 1 - progress;
-        material.transparent = true;
-      });
-    });
+      const advance: BurstFrame = (
+        now,
+        camera,
+        mode,
+        reducedMotion,
+        addParticle
+      ) => {
+        startedAt ??= now;
+        const progress = getEffectProgress(now, startedAt, duration);
+        if (progress === 1) {
+          frames.delete(advance);
+          group.visible = false;
+          onCompleteRef.current();
+          return false;
+        }
+
+        spawnDetail ??= sampleEffectDetail("lod", camera, group, scratch);
+        const detail = mode === "none" ? 0 : spawnDetail;
+        uniforms.uProgress.value = reducedMotion
+          ? BURST_PROFILES[kind].still
+          : progress;
+        uniforms.uStatic.value = reducedMotion ? 1 : 0;
+        uniforms.uDetail.value = detail;
+        group.visible = true;
+        if (!reducedMotion && detail !== 2)
+          debris(addParticle, progress, detail);
+        return true;
+      };
+
+      frames.add(advance);
+      return () => {
+        frames.delete(advance);
+      };
+    }, [
+      frames,
+      uniforms,
+      kind,
+      duration,
+      planetRadius,
+      seed,
+      pathYaw,
+      transverseScale,
+      spawnCenter,
+      x,
+      y,
+      z,
+    ]);
 
     return (
-      <group position={position}>
-        <EmissiveTorus
-          ref={ring1Ref}
-          torusArgs={[0.3, 0.05, 8, 32]}
-          geometry={EFFECT_TORUS_OUTER_GEOMETRY}
-          color={color}
-          emissiveIntensity={0.5}
-          opacity={0.6}
+      <group
+        ref={groupRef}
+        name={`burst-${kind}`}
+        position={position}
+        visible={false}
+      >
+        <mesh
+          scale={[1, transverseScale, transverseScale]}
+          geometry={BURST_SILHOUETTES[kind]}
+          material={material}
         />
-        <EmissiveTorus
-          ref={ring2Ref}
-          torusArgs={[0.25, 0.03, 8, 32]}
-          geometry={EFFECT_TORUS_INNER_GEOMETRY}
-          color={color}
-          emissiveIntensity={0.3}
-          opacity={0.4}
-        />
-        {particlesRef.current.map((_, index) => (
-          <EmissiveParticleSphere
-            key={`particle-${index}`}
-            ref={(el) => {
-              if (el) particlesRef.current[index] = el;
-            }}
-            radius={0.05}
-            geometry={PARTICLE_SPHERE_05_GEOMETRY}
-            material={particleMaterial}
-            color={color}
-            emissiveIntensity={0.8}
-            opacity={1}
-          />
-        ))}
       </group>
     );
   }

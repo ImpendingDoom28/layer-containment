@@ -31,7 +31,9 @@ describe("effectActions", () => {
     expect(entity?.get(Effect)).toEqual({
       color: "#f00",
       type: "spawn",
-      duration: 0.4,
+      duration: 0.6,
+      pathYaw: 0,
+      spawnSize: 0,
     });
     expect(entity?.get(Position)).toEqual({ x: 1, y: 2, z: 3 });
   });
@@ -73,6 +75,8 @@ describe("effectActions", () => {
       color: "#0f0",
       type: "end",
       duration: 0,
+      pathYaw: 0,
+      spawnSize: 0,
     });
     // The request is a separate entity: no effect exists yet.
     expect(testWorld.queryFirst(IsEffect)).toBeUndefined();

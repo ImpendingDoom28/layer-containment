@@ -1,5 +1,5 @@
 import { SceneEnvironment, PlanetSurface } from "../shared/SceneEnvironment";
-import { FC, useEffect } from "react";
+import { FC, useCallback, useEffect, useState } from "react";
 import { useQuery, useWorld } from "koota/react";
 
 import { runCorrupterAuraSystem } from "../../../game/ecs/systems/corrupterAuraSystem";
@@ -27,6 +27,8 @@ import {
 import { useTileOccupancyMasks } from "../../hooks/useTileOccupancyMasks";
 import { useDisabledTowerIds } from "../../../app/hooks/useDisabledTowerIds";
 import { useTowerSnapshots } from "../../../app/hooks/useTowerSnapshots";
+import type { LevelConfigData } from "../../../game/configs/levelConfig";
+import { BurstPreview } from "./BurstPreview";
 import { IsEnemy } from "../../../game/ecs/traits/enemy";
 
 // Stable no-op keeps the memoized `Grid` from re-rendering.
@@ -50,12 +52,24 @@ const REINFORCEMENT_PORTALS: {
  */
 export const TestingLevelScene: FC = () => {
   // Level statics come from the world's `IsLevel` entity.
-  const { buildings, waters, canyons, pathWaypoints, gridSize, gridOffset } =
-    useLevelStatics();
+  const {
+    buildings,
+    waters,
+    canyons,
+    pathWaypoints,
+    gridSize,
+    gridOffset,
+    radius,
+  } = useLevelStatics();
   const towers = useTowerSnapshots();
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
   const enemyEntities = useQuery(IsEnemy);
+  const [burstPreviews, setBurstPreviews] =
+    useState<LevelConfigData["burstPreviews"]>();
+  const onLevelLoaded = useCallback((level: LevelConfigData) => {
+    setBurstPreviews(level.burstPreviews);
+  }, []);
   const disabledTowerIds = useDisabledTowerIds();
   const world = useWorld();
   const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
@@ -78,7 +92,7 @@ export const TestingLevelScene: FC = () => {
 
   return (
     <>
-      <LevelSystem levelName="level_testing" />
+      <LevelSystem levelName="level_testing" onLevelLoaded={onLevelLoaded} />
 
       <SceneEnvironment />
       <PlanetSurface waters={waters} />
@@ -120,6 +134,14 @@ export const TestingLevelScene: FC = () => {
       </group>
 
       <StaticProjectiles />
+
+      {burstPreviews?.map((preview) => (
+        <BurstPreview
+          key={`${preview.kind}-${preview.x}-${preview.z}`}
+          preview={preview}
+          radius={radius}
+        />
+      ))}
 
       {/* Reinforcements upgrade shown as spawn portals, tiers 1-3. */}
       {REINFORCEMENT_PORTALS.map(({ tier, position }) => (

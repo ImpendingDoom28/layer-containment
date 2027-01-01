@@ -1,18 +1,24 @@
-import { FC, memo, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Entity } from "koota";
-import { MeshStandardMaterial } from "three";
-import type { Mesh } from "three";
+import { Vector3, type Group } from "three";
 
+import { useReducedMotion } from "../../../app/hooks/useReducedMotion";
+import { useLodMode } from "../../contexts/LodContext";
 import { useSimulationClock } from "../../contexts/SimulationClockContext";
+import {
+  sampleEffectDetail,
+  type EffectDetail,
+} from "../../graphics/effectDetail";
 import type { HealPulseConfig } from "../../../game/types/game";
 import { EnemyState } from "../../../game/ecs/traits/enemy";
 import { didHealPulseJustReschedule } from "../../../game/mechanics/enemyMedicPulse";
 import { getCssColorValue } from "../../../ui/kit/lib/cssUtils";
-
-import { EmissiveTorus } from "./primitives/EmissiveTorus";
 import {
-  getMedicRing1Material,
+  EmissiveTorus,
+  type EmissiveTorusMesh,
+} from "./primitives/EmissiveTorus";
+import {
   MEDIC_BURST_RING1_GEOMETRY,
   MEDIC_BURST_RING2_GEOMETRY,
 } from "./primitives/sharedEffectAssets";
@@ -21,6 +27,7 @@ import {
   applyDualRingBurst,
   getMedicHealBurstSpec,
 } from "./utils/dualRingBurst";
+import { getEffectProgress } from "./utils/effectProgress";
 
 type MedicHealBurstEffectProps = {
   entity: Entity;
@@ -30,99 +37,87 @@ type MedicHealBurstEffectProps = {
 
 const BURST_DURATION = 0.45;
 
-export const MedicHealBurstEffect: FC<MedicHealBurstEffectProps> = memo(
-  ({ entity, healPulse, color }) => {
-    const { getTimeScale } = useSimulationClock();
-    const ring1Ref = useRef<Mesh>(null);
-    const ring2Ref = useRef<Mesh>(null);
+export const MedicHealBurstEffect = memo(
+  ({ entity, healPulse, color }: MedicHealBurstEffectProps) => {
+    const { getEffectTime } = useSimulationClock();
+    const reducedMotion = useReducedMotion();
+    const mode = useLodMode();
+    const groupRef = useRef<Group>(null);
+    const ring1Ref = useRef<EmissiveTorusMesh>(null);
+    const ring2Ref = useRef<EmissiveTorusMesh>(null);
     const prevNextAtRef = useRef<number | undefined>(undefined);
-    const burstingRef = useRef(false);
-    const animElapsedRef = useRef(0);
+    const burstStart = useRef<number | null>(null);
+    const spawnDetail = useRef<EffectDetail>(0);
+    const scratch = useMemo(() => new Vector3(), []);
     const glowColor = getCssColorValue("scene-portal-glow");
-    // The rings are hidden outside the burst window so an idle medic costs 0
-    // draw calls instead of 2.
-    const [ringsVisible, setRingsVisible] = useState(false);
-    const lastVisibleRef = useRef(false);
-    const setRingsVisibleRef = (visible: boolean) => {
-      if (lastVisibleRef.current === visible) return;
-      lastVisibleRef.current = visible;
-      setRingsVisible(visible);
-    };
-    // Ring 1 uses the shared material; ring 2 keeps its own.
-    const ring2Material = useMemo(
+    const spec = useMemo(
       () =>
-        new MeshStandardMaterial({
-          color,
-          emissive: color,
-          emissiveIntensity: 0.35,
-          transparent: true,
-          opacity: 0,
-          depthWrite: false,
-        }),
-      [color]
+        getMedicHealBurstSpec(
+          healPulse.radius / MEDIC_BURST_BASE_RING_MAJOR_RADIUS
+        ),
+      [healPulse.radius]
     );
 
-    useFrame((_, delta) => {
-      const nextHealPulseAt = entity.get(EnemyState)?.nextHealPulseAt;
+    useFrame((state) => {
+      const group = groupRef.current;
+      const inner = ring2Ref.current;
+      if (!group || !inner) return;
 
-      const prev = prevNextAtRef.current;
+      const nextHealPulseAt = entity.get(EnemyState)?.nextHealPulseAt;
+      const now = getEffectTime(state.clock.elapsedTime);
       if (
         didHealPulseJustReschedule(
-          prev,
+          prevNextAtRef.current,
           nextHealPulseAt,
           healPulse.intervalSeconds
         )
       ) {
-        burstingRef.current = true;
-        animElapsedRef.current = 0;
+        burstStart.current = now;
+        spawnDetail.current = sampleEffectDetail(
+          "lod",
+          state.camera,
+          group,
+          scratch
+        );
       }
       prevNextAtRef.current = nextHealPulseAt;
 
-      if (!burstingRef.current) {
-        setRingsVisibleRef(false);
+      if (burstStart.current === null) return;
+      const progress = getEffectProgress(
+        now,
+        burstStart.current,
+        BURST_DURATION
+      );
+      group.visible = progress < 1;
+      if (!group.visible) {
+        burstStart.current = null;
         return;
       }
 
-      setRingsVisibleRef(true);
-      animElapsedRef.current += delta * getTimeScale();
-
-      const progress = Math.min(animElapsedRef.current / BURST_DURATION, 1);
-      const radiusScale =
-        healPulse.radius / MEDIC_BURST_BASE_RING_MAJOR_RADIUS;
-
+      inner.visible =
+        !reducedMotion && (mode === "none" || spawnDetail.current === 0);
       applyDualRingBurst(
         ring1Ref.current,
-        ring2Ref.current,
-        progress,
-        getMedicHealBurstSpec(radiusScale)
+        inner.visible ? inner : null,
+        reducedMotion ? 0.35 : progress,
+        spec
       );
-
-      if (progress >= 1) {
-        burstingRef.current = false;
-      }
     });
 
     return (
-      <group position={[0, 0.02, 0]} visible={ringsVisible}>
+      <group ref={groupRef} position={[0, 0.02, 0]} visible={false}>
         <EmissiveTorus
           ref={ring1Ref}
           torusArgs={[MEDIC_BURST_BASE_RING_MAJOR_RADIUS, 0.06, 8, 32]}
           geometry={MEDIC_BURST_RING1_GEOMETRY}
-          material={getMedicRing1Material(glowColor)}
           color={glowColor}
           emissiveIntensity={0.55}
           opacity={0}
         />
         <EmissiveTorus
           ref={ring2Ref}
-          torusArgs={[
-            MEDIC_BURST_BASE_RING_MAJOR_RADIUS * 0.88,
-            0.04,
-            8,
-            32,
-          ]}
+          torusArgs={[MEDIC_BURST_BASE_RING_MAJOR_RADIUS * 0.88, 0.04, 8, 32]}
           geometry={MEDIC_BURST_RING2_GEOMETRY}
-          material={ring2Material}
           color={color}
           emissiveIntensity={0.35}
           opacity={0}

@@ -13,13 +13,20 @@ import {
   useLevelStore,
 } from "../../app/stores/useLevelStore";
 import {
+  type LevelConfigData,
   type LevelConfigFiles,
   loadLevelConfigFile,
 } from "../../game/configs/levelConfig";
 import { tileSizeSelector, useGameStore } from "../../app/stores/useGameStore";
 
-export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
+type LevelSystemProps = {
+  levelName?: LevelConfigFiles;
+  onLevelLoaded?: (config: LevelConfigData) => void;
+};
+
+export const LevelSystem: FC<LevelSystemProps> = ({
   levelName,
+  onLevelLoaded,
 }) => {
   const tileSize = useGameStore(tileSizeSelector);
   const initializeLevelState = useLevelStore(initializeLevelStateSelector);
@@ -52,6 +59,7 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
         if (!isCurrent()) return;
 
         initializeLevelState(world, levelData, tileSize);
+        onLevelLoaded?.(levelData);
         if (levelName === "level_main") armReveal(world);
       } catch (error) {
         if (!isCurrent()) return;
@@ -73,6 +81,7 @@ export const LevelSystem: FC<{ levelName?: LevelConfigFiles }> = ({
     levelLoadError,
     levelLoadRetryToken,
     levelName,
+    onLevelLoaded,
     setLevelLoadError,
     tileSize,
     world,

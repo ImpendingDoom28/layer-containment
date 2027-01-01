@@ -15,6 +15,8 @@ import { Path } from "../../entities/Path";
 import { GameCamera } from "./GameCamera";
 import type { GameStatus, TowerType } from "../../../game/types/game";
 import { EntitiesSystem } from "../../systems/EntitiesSystem";
+import { BurstEffects } from "../../entities/effects/BurstEffects";
+import { EffectSystem } from "../../systems/EffectSystem";
 import { CombatJuice } from "../../entities/effects/CombatJuice";
 import { CometStrike } from "../../entities/effects/CometStrike";
 import { FocusDim } from "../../entities/effects/FocusDim";
@@ -141,7 +143,10 @@ export const GameScene: React.FC<GameSceneProps> = ({
 
       <EntitiesSystem onSellTower={onSellTower} />
 
-      <CombatJuice />
+      <BurstEffects>
+        <EffectSystem />
+        <CombatJuice />
+      </BurstEffects>
 
       {/* Purely view-side; self-gates on the world's selection. */}
       <FocusDim />

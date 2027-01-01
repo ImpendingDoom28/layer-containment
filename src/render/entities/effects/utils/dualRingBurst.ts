@@ -1,5 +1,4 @@
-import type { Mesh } from "three";
-import { MeshStandardMaterial } from "three";
+import type { EmissiveTorusMesh } from "../primitives/EmissiveTorus";
 
 export type DualRingBurstRingSpec = {
   scale: (progress: number, baseScale: number) => number;
@@ -15,8 +14,8 @@ export type DualRingBurstSpec = {
 export const MEDIC_BURST_BASE_RING_MAJOR_RADIUS = 1;
 
 export const applyDualRingBurst = (
-  ring1: Mesh | null,
-  ring2: Mesh | null,
+  ring1: EmissiveTorusMesh | null,
+  ring2: EmissiveTorusMesh | null,
   progress: number,
   spec: DualRingBurstSpec
 ) => {
@@ -25,30 +24,14 @@ export const applyDualRingBurst = (
   if (ring1) {
     const s = r1.scale(progress, baseScale);
     ring1.scale.set(s, s, s);
-    const material = ring1.material as MeshStandardMaterial;
-    material.opacity = r1.opacity(progress);
-    material.transparent = true;
+    ring1.material.opacity = r1.opacity(progress);
   }
 
   if (ring2) {
     const s = r2.scale(progress, baseScale);
     ring2.scale.set(s, s, s);
-    const material = ring2.material as MeshStandardMaterial;
-    material.opacity = r2.opacity(progress);
-    material.transparent = true;
+    ring2.material.opacity = r2.opacity(progress);
   }
-};
-
-export const EFFECT_DUAL_RING_BURST_SPEC: DualRingBurstSpec = {
-  baseScale: 1,
-  ring1: {
-    scale: (p, b) => b * (1 + p * 2),
-    opacity: (p) => (1 - p) * 0.6,
-  },
-  ring2: {
-    scale: (p, b) => b * (1 + p * 1.5),
-    opacity: (p) => (1 - p * 0.8) * 0.4,
-  },
 };
 
 export const getMedicHealBurstSpec = (

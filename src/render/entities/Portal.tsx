@@ -13,6 +13,7 @@ const ORANGE_TINT = new Color("#f59e0b");
 
 // Shared by all 12 particles (identical args, props never mutate per frame).
 const PARTICLE_GEOMETRY = new SphereGeometry(0.03, 8, 8);
+export const PORTAL_CENTER_HEIGHT = 0.5;
 
 // Constant props: module-level and shared across every portal.
 const BASE_DISC_GEOMETRY = new CylinderGeometry(0.45, 0.45, 0.05, 16);

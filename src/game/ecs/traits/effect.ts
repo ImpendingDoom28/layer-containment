@@ -7,12 +7,16 @@ export type EffectData = {
   color: string;
   type: "spawn" | "end";
   duration: number;
+  pathYaw: number;
+  spawnSize: number;
 };
 
 export const Effect = trait<EffectData>({
   color: "",
   type: "spawn",
   duration: 0.5,
+  pathYaw: 0,
+  spawnSize: 0,
 });
 
 export type EffectDataRecord = TraitRecord<typeof Effect>;
@@ -25,6 +29,8 @@ export type SpawnEffectRequestData = {
   color: string;
   type: "spawn" | "end";
   duration: number;
+  pathYaw: number;
+  spawnSize: number;
 };
 
 export const spawnEffectRequest = trait<SpawnEffectRequestData>({
@@ -34,6 +40,8 @@ export const spawnEffectRequest = trait<SpawnEffectRequestData>({
   color: "",
   type: "spawn",
   duration: 0,
+  pathYaw: 0,
+  spawnSize: 0,
 });
 
 export type SpawnEffectRequestRecord = TraitRecord<typeof spawnEffectRequest>;

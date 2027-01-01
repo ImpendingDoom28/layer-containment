@@ -11,7 +11,10 @@ import {
 import { useSimulationClock } from "../../contexts/SimulationClockContext";
 
 import { EmissiveParticleSphere } from "./primitives/EmissiveParticleSphere";
-import { EmissiveTorus } from "./primitives/EmissiveTorus";
+import {
+  EmissiveTorus,
+  type EmissiveTorusMesh,
+} from "./primitives/EmissiveTorus";
 import {
   applyDualRingBurst,
   type DualRingBurstSpec,
@@ -49,7 +52,6 @@ const ARRIVAL_SPEC: DualRingBurstSpec = {
 const setOpacity = (mesh: Mesh | null, opacity: number): void => {
   if (!mesh) return;
   (mesh.material as MeshStandardMaterial).opacity = opacity;
-  (mesh.material as MeshStandardMaterial).transparent = true;
 };
 const hide = (mesh: Mesh | null): void => setOpacity(mesh, 0);
 
@@ -62,11 +64,11 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
   ({ entity, enemySize }) => {
     const { getSimulationTime, getTimeScale } = useSimulationClock();
 
-    const windupRingRef = useRef<Mesh>(null);
-    const windupInnerRingRef = useRef<Mesh>(null);
+    const windupRingRef = useRef<EmissiveTorusMesh>(null);
+    const windupInnerRingRef = useRef<EmissiveTorusMesh>(null);
     const windupParticleRefs = useRef<(Mesh | null)[]>([]);
-    const arrivalRing1Ref = useRef<Mesh>(null);
-    const arrivalRing2Ref = useRef<Mesh>(null);
+    const arrivalRing1Ref = useRef<EmissiveTorusMesh>(null);
+    const arrivalRing2Ref = useRef<EmissiveTorusMesh>(null);
     // Wind-up progress (0..1) across the current telegraph.
     const windupProgressRef = useRef(0);
     const prevReadyAtRef = useRef(0);
@@ -94,8 +96,7 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
       const baseRadius = RING_RADIUS * enemySize;
 
       // --- Wind-up ---
-      const inFlight =
-        swap.telegraphReadyAt > 0 && swap.telegraphReadyAt > now;
+      const inFlight = swap.telegraphReadyAt > 0 && swap.telegraphReadyAt > now;
       if (inFlight) {
         if (prevReadyAtRef.current !== swap.telegraphReadyAt) {
           // A new telegraph opened: restart the wind-up animation.
@@ -103,8 +104,7 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
           windupProgressRef.current = 0;
         }
         windupProgressRef.current = Math.min(
-          windupProgressRef.current +
-            scaledDelta / PATH_SWAP_TELEGRAPH_SECONDS,
+          windupProgressRef.current + scaledDelta / PATH_SWAP_TELEGRAPH_SECONDS,
           1
         );
       }
@@ -120,7 +120,10 @@ export const PathSwapEffect: FC<PathSwapEffectProps> = memo(
         const swell = 1 + p * 0.35;
         const s = baseRadius * breathe * swell;
         windupRingRef.current?.scale.set(s, s, s);
-        setOpacity(windupRingRef.current, 0.5 + 0.3 * Math.sin(p * Math.PI * 3) + p * 0.2);
+        setOpacity(
+          windupRingRef.current,
+          0.5 + 0.3 * Math.sin(p * Math.PI * 3) + p * 0.2
+        );
         const innerS = s * 0.72;
         windupInnerRingRef.current?.scale.set(innerS, innerS, innerS);
         setOpacity(windupInnerRingRef.current, 0.35 + p * 0.2);

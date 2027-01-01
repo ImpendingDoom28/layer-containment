@@ -10,14 +10,18 @@ export const effectActions = createActions((world) => ({
     position: [number, number, number],
     color: string,
     type: "spawn" | "end",
-    duration?: number
+    duration?: number,
+    pathYaw = 0,
+    spawnSize = 0
   ) => {
     const entity = world.spawn(
       IsEffect,
       Effect({
         color,
         type,
-        duration: duration ?? (type === "spawn" ? 0.4 : 0.5),
+        duration: duration ?? (type === "spawn" ? 0.6 : 0.5),
+        pathYaw,
+        spawnSize,
       }),
       Position({ x: position[0], y: position[1], z: position[2] })
     );
@@ -28,7 +32,9 @@ export const effectActions = createActions((world) => ({
     position: [number, number, number],
     color: string,
     type: "spawn" | "end",
-    duration?: number
+    duration?: number,
+    pathYaw = 0,
+    spawnSize = 0
   ) => {
     const request = world.spawn(
       spawnEffectRequest({
@@ -38,6 +44,8 @@ export const effectActions = createActions((world) => ({
         color,
         type,
         duration: duration ?? 0,
+        pathYaw,
+        spawnSize,
       })
     );
     return request;

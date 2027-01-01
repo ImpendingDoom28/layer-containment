@@ -47,7 +47,7 @@ describe("applyEffectSystem", () => {
 
     runApplyEffectSystem(testWorld);
 
-    expect(testWorld.queryFirst(IsEffect)?.get(Effect)?.duration).toBe(0.4);
+    expect(testWorld.queryFirst(IsEffect)?.get(Effect)?.duration).toBe(0.6);
   });
 
   it("honours an explicit request duration", () => {

@@ -70,7 +70,7 @@ describe("EffectSystem", () => {
       expect(spawn).toMatchObject({
         color: "#f00",
         kind: "spawn",
-        duration: 0.4,
+        duration: 0.6,
         pathYaw: Math.PI / 2,
       });
 

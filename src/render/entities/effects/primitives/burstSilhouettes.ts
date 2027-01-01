@@ -60,9 +60,9 @@ const createSilhouette = (kind: BurstKind) => {
     const sections = 6;
     const vertex = (u: number, v: number): Vertex => {
       const angle = u * 2 * Math.PI - 0.38 * v;
-      const radius = 0.12 + 0.41 * v ** 1.8;
+      const radius = 0.10 + 0.27 * v ** 1.2;
       return [
-        [-0.22 + 1.16 * v, Math.cos(angle) * radius, Math.sin(angle) * radius],
+        [-0.17 + 0.85 * v, Math.cos(angle) * radius, Math.sin(angle) * radius],
         u,
         v,
       ];
@@ -85,10 +85,10 @@ const createSilhouette = (kind: BurstKind) => {
     }
     card(
       [
-        [-0.24, -0.44, -0.49],
-        [1.10, -0.44, -0.49],
-        [1.10, -0.44, 0.49],
-        [-0.24, -0.44, 0.49],
+        [-0.20, -0.44, -0.36],
+        [0.78, -0.44, -0.36],
+        [0.78, -0.44, 0.36],
+        [-0.20, -0.44, 0.36],
       ],
       RESIDUE,
       [0, 0, 0]

@@ -31,7 +31,7 @@ describe("effectActions", () => {
     expect(entity?.get(Effect)).toEqual({
       color: "#f00",
       type: "spawn",
-      duration: 0.4,
+      duration: 0.6,
       pathYaw: 0,
     });
     expect(entity?.get(Position)).toEqual({ x: 1, y: 2, z: 3 });

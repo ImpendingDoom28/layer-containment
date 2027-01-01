@@ -18,7 +18,7 @@ export const effectActions = createActions((world) => ({
       Effect({
         color,
         type,
-        duration: duration ?? (type === "spawn" ? 0.4 : 0.5),
+        duration: duration ?? (type === "spawn" ? 0.6 : 0.5),
         pathYaw,
       }),
       Position({ x: position[0], y: position[1], z: position[2] })

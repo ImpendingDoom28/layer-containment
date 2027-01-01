@@ -17,6 +17,7 @@ const vertexShader = /* glsl */ `
   attribute vec2 part;
   uniform float uProgress;
   uniform float uShape;
+  uniform float uStatic;
   uniform float uVariation;
   varying vec2 vUv;
   varying vec2 vPart;
@@ -28,12 +29,14 @@ const vertexShader = /* glsl */ `
     if (uShape < 0.5) {
       if (part.x > 3.5) {
         float expansion = smoothstep(0.0, 0.82, p);
-        float roll = (uVariation - 0.5) * 0.48 + 0.48 * p;
+        float travel = smoothstep(0.0, 0.88, p);
+        float drag = 0.85 * sin(3.141593 * travel) * (1.0 - uStatic);
+        float roll = (uVariation - 0.5) * 0.48 + 0.32 * travel;
         float c = cos(roll);
         float s = sin(roll);
         q *= mix(0.52, 1.0, expansion);
         q.yz = mat2(c, s, -s, c) * q.yz;
-        q.x += mix(-0.1, 0.92, p);
+        q.x += min(q.x, 0.0) * drag + mix(-0.1, 1.15, travel);
         q.y += 0.09 * expansion;
       }
     } else if (uShape < 1.5) {
@@ -130,15 +133,18 @@ const fragmentShader = /* glsl */ `
       if (uDetail > 0.5) a *= 0.64;
       if (uDetail > 1.5 || uStatic > 0.5) a *= 0.52;
     } else if (style > 3.5) {
-      float ribs = uDetail > 1.5 ? 8.0 : 16.0;
-      float rings = uDetail > 0.5 ? 4.0 : 8.0;
-      float width = uDetail > 1.5 ? 0.062 : 0.036;
+      float ribs = uDetail > 1.5 ? 5.0 : 10.0;
+      float rings = uDetail > 0.5 ? 3.0 : 5.0;
+      float width = uDetail > 1.5 ? 0.052 : 0.032;
       float grid = max(gridLine(u * ribs, width), gridLine(v * rings, width));
-      float pulse = 0.5 + 0.5 * cos(6.283185 * (v - p * 0.55));
-      float envelope = smoothstep(-0.06, 0.14, p) * fall(0.59, 0.99, p);
-      float side = gl_FrontFacing ? 1.0 : 0.26;
-      a = grid * mix(0.54, 0.94, pulse) * envelope * side;
-      hot = 0.24 + 0.17 * pulse;
+      float axial = 0.5 + 0.5 * sin(6.283185 * v);
+      float head = mix(-0.12, 1.12, smoothstep(0.0, 0.78, p));
+      float sweep = fall(0.06, 0.64, abs(axial - head));
+      float light = mix(sweep, 0.72, uStatic);
+      float envelope = smoothstep(-0.025, 0.19, p) * fall(0.54, 0.99, p);
+      float side = gl_FrontFacing ? 1.0 : 0.18;
+      a = grid * mix(0.34, 0.90, light) * envelope * side;
+      hot = 0.21 + 0.21 * light;
     } else if (uShape < 1.5) {
       a = (0.65 + 0.35 * fall(0.28, 0.93, v)) * fall(0.06, 0.55, p);
       hot = fall(0.2, 0.95, v) * (0.59 + 0.34 * fall(0.02, 0.34, p));

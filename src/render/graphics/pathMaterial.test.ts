@@ -1,7 +1,8 @@
+import { BoxGeometry, ShaderLib } from "three";
 import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from "three";
 import { describe, expect, it } from "vitest";
 
-import { createPathMaterial } from "./pathMaterial";
+import { createPathMaterial, setPathWearUV } from "./pathMaterial";
 import {
   CLOUD_SHADOW_DECL_GLSL,
   CLOUD_SHADOW_PROJECTION_GLSL,
@@ -18,12 +19,8 @@ type ShaderStub = Pick<
 
 const minimalShaderForHook: ShaderStub = {
   uniforms: {},
-  vertexShader: `#include <common>
-   #include <project_vertex>`,
-  fragmentShader: `#include <common>
-   #include <color_fragment>
-   #include <roughnessmap_fragment>
-   #include <normal_fragment_maps>`,
+  vertexShader: ShaderLib.standard.vertexShader,
+  fragmentShader: ShaderLib.standard.fragmentShader,
 };
 
 const sampleParams = {
@@ -70,9 +67,7 @@ describe("createPathMaterial", () => {
     // chunk of the merged path shares one continuous surface AND the surface
     // turns with the planet when it spins: the vertex shader carries the
     // object position, the fragment shader receives it as a varying.
-    expect(shader.vertexShader).toContain(
-      "vPathWorldPos = transformed;"
-    );
+    expect(shader.vertexShader).toContain("vPathWorldPos = transformed;");
     expect(shader.fragmentShader).toContain("varying vec3 vPathWorldPos;");
     expect(shader.fragmentShader).toContain("vPathWorldPos.xz");
 
@@ -82,41 +77,50 @@ describe("createPathMaterial", () => {
     expect(shader.fragmentShader).toContain(TERRAIN_NOISE_GLSL);
     for (const fn of [
       "terrainHash",
-      "terrainValueNoise",
+      "terrainSample",
       "terrainFbm",
       "terrainFbmGradient",
     ]) {
       expect(shader.fragmentShader).toContain(fn);
     }
 
-    // Color terms: mottling, grain, sparse specks, dark grit. No crack web —
-    // at the game's camera distance it read as scribbled lines, so the
-    // surface is a painted stone ground instead.
-    expect(shader.fragmentShader).toContain("uPathHighlight, fleck * 0.10");
-    expect(shader.fragmentShader).toContain("uPathShadow, grit * 0.20");
-    // The speckle masks are band-limited (lattice-interpolated noise), not a
-    // thresholded raw per-cell hash — otherwise they alias and flicker when
-    // the camera pans.
-    expect(shader.fragmentShader).toContain(
-      "smoothstep( 0.30, 0.44, terrainValueNoise( pp * 12.0 ) )"
+    const fragment = shader.fragmentShader;
+    expect(shader.vertexShader).toContain("vWear = uv;");
+    expect(fragment).toContain("smoothstep( 0.5, 1.0, vWear.x )");
+    expect(fragment).toContain("abs( vWear.y )");
+    expect(fragment).toContain("uPathHighlight, 0.052 + 0.090 * track");
+    expect(fragment).toContain("uPathShadow, 0.65 * shoulder");
+    expect(fragment).toContain("footprint = terrainFootprint( pathXZ )");
+    expect(fragment.match(/terrainFbmGradient\( pathXZ/g)).toHaveLength(2);
+    expect(fragment).toContain(
+      "roughnessFactor - 0.06 * track + 0.04 * shoulder"
     );
-    expect(shader.fragmentShader).toContain(
-      "smoothstep( 0.34, 0.46, terrainValueNoise( pp * 22.0 + vec2( 3.7, 9.2 ) ) )"
+    expect(fragment).toContain("normal = terrainNormal( normal,");
+    expect(fragment).toContain("reflectedLight.indirectSpecular *= 0.36;");
+    expect(fragment.split("void main()").pop()).not.toContain(
+      "planetCrackField"
     );
+  });
 
-    // Roughness: a matte ground whose grain breathes the specular slightly.
-    expect(shader.fragmentShader).toContain(
-      "roughnessFactor *= 0.9 + 0.1 * ( 0.5 + rGrain * 0.5 );"
-    );
-
-    // Bump: the grain tilts the normal against the slope (the minus, like the
-    // water ripple) along the closed-form FBM gradient, kept small.
-    expect(shader.fragmentShader).toContain(
-      "pathViewGrad = ( viewMatrix * vec4( pathWorldGrad, 0.0 ) ).xyz"
-    );
-    expect(shader.fragmentShader).toContain(
-      "normal = normalize( normal - 0.06 * pathViewGrad );"
-    );
+  it("keeps wear continuous between chunks and neutral on waypoint caps", () => {
+    for (const [start, end] of [
+      [0, 1],
+      [1, 1],
+      [1, 0],
+      [0, 0],
+    ]) {
+      const box = new BoxGeometry(0.7, 0.02, 0.85);
+      const positions = box.getAttribute("position");
+      const before = positions.array.slice();
+      setPathWearUV(box, start, end);
+      const uv = box.getAttribute("uv");
+      for (let i = 0; i < positions.count; i++) {
+        expect(uv.getX(i)).toBe(positions.getX(i) < 0 ? start : end);
+        expect(uv.getY(i)).toBeCloseTo(positions.getZ(i) / 0.425);
+      }
+      expect(positions.array).toEqual(before);
+      box.dispose();
+    }
   });
 
   it("projects the shared cloud shadow on paths", () => {

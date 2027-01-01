@@ -95,6 +95,15 @@ describe("computeVeinBurstShape", () => {
     expect(lit / samples).toBeLessThan(0.9);
   });
 
+  it("keeps the same crack centres as pixel coverage falls at distance", () => {
+    // A fully covered point in the JS crack field, just outside the board.
+    const sample = (footprint: number) =>
+      computeVeinBurstShape(0, 0, 17.3671875, 0, R, 2, 0, footprint);
+    expect(sample(0)).toBe(1);
+    expect(sample(1 / 12)).toBeCloseTo(0.5 ** 3 + 0.25 * 0.5 ** 1.5);
+    expect(sample(1)).toBeCloseTo(0.25 ** 3 + 0.25 * 0.25 ** 1.5);
+  });
+
   it("fades to zero at the disc rim (soft edge, no hard circle)", () => {
     // Nonzero at the centre, zero just inside the rim (soft falloff).
     let centreMax = 0;

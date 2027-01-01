@@ -86,6 +86,35 @@ const burst = (kind: BurstKind, onComplete = vi.fn()) => (
 );
 
 describe("generic burst layer", () => {
+  it("closes the wireframe ring around an open center", () => {
+    const geometry = BURST_SILHOUETTES.spawn;
+    const positions = geometry.getAttribute("position");
+    const uv = geometry.getAttribute("uv");
+    const parts = geometry.getAttribute("part");
+    const left = new Map<number, Vector3>();
+    const right = new Map<number, Vector3>();
+    for (let i = 0; i < positions.count; i++) {
+      if (parts.getX(i) !== 4) continue;
+      const angle = uv.getX(i);
+      const distance = uv.getY(i);
+      if (angle === 0 || angle === 1) {
+        const seam = angle === 0 ? left : right;
+        seam.set(distance, new Vector3().fromBufferAttribute(positions, i));
+      }
+    }
+    const outer = left.get(0)!;
+    const inner = left.get(0.5)!;
+    expect(Math.hypot(inner.y, inner.z)).toBeGreaterThan(0);
+    expect(Math.hypot(outer.y, outer.z)).toBeGreaterThan(
+      Math.hypot(inner.y, inner.z)
+    );
+    expect(outer.distanceTo(left.get(1)!)).toBeLessThan(1e-6);
+    expect(right.size).toBe(left.size);
+    for (const [distance, start] of left) {
+      expect(start.distanceTo(right.get(distance)!)).toBeLessThan(1e-6);
+    }
+  });
+
   it("orients cracked shield panels with the wide edge at the top", () => {
     const position = BURST_SILHOUETTES.end.getAttribute("position");
     const point = (index: number) =>
@@ -123,7 +152,7 @@ describe("generic burst layer", () => {
     expect(alpha.getX(0)).not.toBeCloseTo(alpha.getX(8));
   });
 
-  it("keeps overlapping portal spawns on the same path with distinct ribbon phases", async () => {
+  it("keeps overlapping portal spawns on the same path with distinct grid rotations", async () => {
     const fixture = await createFixture();
     await fixture.set(
       [12, 13].map((seed) => (

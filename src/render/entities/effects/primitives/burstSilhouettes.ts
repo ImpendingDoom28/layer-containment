@@ -8,6 +8,7 @@ const TRACE = 0;
 const PANEL = 1;
 const RESIDUE = 2;
 const FLARE = 3;
+const PORTAL_GRID = 4;
 
 const polar = (angle: number, radius: number, y: number): Point => [
   Math.cos(angle) * radius,
@@ -54,34 +55,39 @@ const createSilhouette = (kind: BurstKind) => {
     );
 
   if (kind === "spawn") {
-    // The helical runs open up as they leave the portal along +X.
-    const angles = [0.1, 1.38, 2.6, 3.85, 5.18];
-    angles.forEach((angle, i) => {
-      const length = [0.98, 1.17, 0.89, 1.06, 1.26][i];
-      const edge = (t: number, side: number): Point => {
-        const azimuth =
-          angle - t * 1.08 + side * (0.13 + 0.09 * Math.sin(t * Math.PI));
-        const radius = 0.15 + t * 0.28;
-        return [
-          -0.18 + length * t,
-          Math.cos(azimuth) * radius,
-          Math.sin(azimuth) * radius,
-        ];
-      };
-      for (let j = 0; j < 7; j++) {
-        const a = j / 7;
-        const b = (j + 1) / 7;
+    // An open center along +X, with UVs wrapping both ways around the torus.
+    const sides = 16;
+    const sections = 8;
+    const vertex = (u: number, v: number): Vertex => {
+      const angle = u * 2 * Math.PI;
+      const sectionAngle = v * 2 * Math.PI;
+      const radius = 0.43 + 0.14 * Math.cos(sectionAngle);
+      return [
+        [
+          Math.sin(sectionAngle) * 0.22,
+          Math.cos(angle) * radius,
+          Math.sin(angle) * radius,
+        ],
+        u,
+        v,
+      ];
+    };
+    for (let side = 0; side < sides; side++) {
+      const left = side / sides;
+      const right = (side + 1) / sides;
+      for (let section = 0; section < sections; section++) {
+        const start = section / sections;
+        const end = (section + 1) / sections;
         quad(
-          [edge(a, -1), 0, a],
-          [edge(a, 1), 1, a],
-          [edge(b, 1), 1, b],
-          [edge(b, -1), 0, b],
-          TRACE,
-          [0, 0, 0],
-          (i % 3) / 10
+          vertex(left, start),
+          vertex(right, start),
+          vertex(right, end),
+          vertex(left, end),
+          PORTAL_GRID,
+          [0, 0, 0]
         );
       }
-    });
+    }
     card(
       [
         [-0.24, -0.44, -0.49],
@@ -92,24 +98,6 @@ const createSilhouette = (kind: BurstKind) => {
       RESIDUE,
       [0, 0, 0]
     );
-    // The closing streak opens out in the same direction as the ribbons.
-    for (const angle of [0.4, 0.4 + Math.PI / 2]) {
-      const at = (x: number, width: number): Point => [
-        x,
-        Math.cos(angle) * width,
-        Math.sin(angle) * width,
-      ];
-      card(
-        [
-          at(0.1, 0.024),
-          at(0.1, -0.024),
-          at(1.15, -0.075),
-          at(1.15, 0.075),
-        ],
-        FLARE,
-        [0, 0, 0]
-      );
-    }
   }
 
   if (kind === "death") {

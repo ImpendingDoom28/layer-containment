@@ -6,7 +6,7 @@ import type { BurstKind } from "./burstSilhouettes";
 const CORE_DAMAGE_COLOR = "#ff303a";
 
 export const BURST_PROFILES = {
-  spawn: { shape: 0, still: 0.27 },
+  spawn: { shape: 0, still: 0.46 },
   death: { shape: 1, still: 0.19 },
   sale: { shape: 2, still: 0.34 },
   end: { shape: 3, still: 0.23 },
@@ -26,13 +26,15 @@ const vertexShader = /* glsl */ `
     float p = clamp(uProgress - 0.12 * part.y, 0.0, 1.0);
     vec3 q = position;
     if (uShape < 0.5) {
-      float travel = smoothstep(0.0, 0.62, p);
-      if (part.x < 0.5 || part.x > 2.5) {
-        float roll = (uVariation - 0.5) * 1.26;
+      if (part.x > 3.5) {
+        float expansion = smoothstep(0.0, 0.82, p);
+        float roll = (uVariation - 0.5) * 0.48 + 0.48 * p;
         float c = cos(roll);
         float s = sin(roll);
-        q.yz = mat2(c, s, -s, c) * q.yz * mix(0.76, 1.18, travel);
-        q.x += 0.31 * travel;
+        q *= mix(0.52, 1.0, expansion);
+        q.yz = mat2(c, s, -s, c) * q.yz;
+        q.x += mix(-0.1, 0.92, p);
+        q.y += 0.09 * expansion;
       }
     } else if (uShape < 1.5) {
       float kick = 1.0 - pow(1.0 - p, 4.0);
@@ -73,6 +75,12 @@ const fragmentShader = /* glsl */ `
 
   float fall(float a, float b, float x) { return 1.0 - smoothstep(a, b, x); }
 
+  float gridLine(float axis, float width) {
+    float distanceToLine = abs(fract(axis + 0.5) - 0.5);
+    float aa = clamp(0.7 * fwidth(axis), 0.01, 0.15);
+    return fall(max(0.0, width - aa), width + aa, distanceToLine);
+  }
+
   void main() {
     float p = vPhase;
     float u = vUv.x;
@@ -87,15 +95,8 @@ const fragmentShader = /* glsl */ `
     if (style < 0.5) {
       float ribbon = fall(0.12, 1.0, across);
       float tips = smoothstep(0.0, 0.18, v) * fall(0.68, 1.0, v);
-      a = ribbon * tips;
+      a = ribbon * tips * fall(0.34, 0.68, p) * 0.63;
       hot = fall(0.09, 0.47, across) * 0.47;
-      if (uShape < 0.5) {
-        float head = mix(0.22, 1.12, smoothstep(0.0, 0.76, p));
-        a *= (0.16 + 0.65 * fall(0.05, 0.45, abs(v - head))) *
-          smoothstep(-0.06, 0.16, p) * fall(0.53, 0.97, p);
-      } else {
-        a *= fall(0.34, 0.68, p) * 0.63;
-      }
     } else if (style < 1.5) {
       vec2 edge = min(vUv, 1.0 - vUv);
       float chamfer = smoothstep(0.075, 0.14, edge.x + edge.y);
@@ -128,10 +129,16 @@ const fragmentShader = /* glsl */ `
       }
       if (uDetail > 0.5) a *= 0.64;
       if (uDetail > 1.5 || uStatic > 0.5) a *= 0.52;
-    } else if (uShape < 0.5) {
-      float resolve = smoothstep(0.43, 0.61, p) * fall(0.62, 0.80, p);
-      a = fall(0.05, 1.0, across) * sin(v * 3.14159) * resolve * 0.82;
-      hot = 0.61 * fall(0.04, 0.54, across);
+    } else if (style > 3.5) {
+      float ribs = uDetail > 1.5 ? 8.0 : 16.0;
+      float rings = uDetail > 0.5 ? 4.0 : 8.0;
+      float width = uDetail > 1.5 ? 0.062 : 0.036;
+      float grid = max(gridLine(u * ribs, width), gridLine(v * rings, width));
+      float pulse = 0.5 + 0.5 * cos(6.283185 * (v - p * 0.55));
+      float envelope = smoothstep(-0.06, 0.14, p) * fall(0.59, 0.99, p);
+      float side = gl_FrontFacing ? 1.0 : 0.26;
+      a = grid * mix(0.54, 0.94, pulse) * envelope * side;
+      hot = 0.24 + 0.17 * pulse;
     } else if (uShape < 1.5) {
       a = (0.65 + 0.35 * fall(0.28, 0.93, v)) * fall(0.06, 0.55, p);
       hot = fall(0.2, 0.95, v) * (0.59 + 0.34 * fall(0.02, 0.34, p));

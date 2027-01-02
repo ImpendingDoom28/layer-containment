@@ -272,7 +272,7 @@ describe.each([
     type: "sniper",
     barrelName: "Elevation",
     rimName: "Elevation_Geometry_Steel",
-    depth: [1.3, 1.6],
+    depth: [0.61, 0.74],
   },
   {
     type: "laser",
@@ -320,6 +320,7 @@ describe.each([
         const tip = muzzle.muzzle!;
         expect(barrel.position.y).toBeCloseTo(tip.y, 5);
         const kick = (tip.z - barrel.position.z) * 0.15;
+        let rear = 0;
         barrel.traverse((part) => {
           const mesh = part as Mesh;
           if (!mesh.isMesh) return;
@@ -327,6 +328,7 @@ describe.each([
           for (let index = 0; index < vertices.count; index++) {
             const vertex = new Vector3().fromBufferAttribute(vertices, index);
             const point = turret.worldToLocal(mesh.localToWorld(vertex));
+            rear = Math.min(rear, point.z);
             const z = point.z - kick;
             if (z < 0) {
               // An inscribed radius fits the rear of the rifle inside
@@ -335,6 +337,7 @@ describe.each([
             }
           }
         });
+        expect(rear).toBeLessThan(-0.25);
       }
       const tips = muzzle.muzzleOffsets ?? [muzzle.muzzle!];
       expect(tips).toHaveLength(upward ? 4 : 1);

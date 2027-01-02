@@ -23,7 +23,8 @@ FINISH_NAMES = {
     GAP: "KIT • Deep recess",
 }
 SNIPER_BORE_Y = .56
-SNIPER_TIP = 1.49
+SNIPER_TIP = 1.05
+SNIPER_JAW_X = .073
 LASER_TIP = 1.1725
 LASER_AXIS = .0861  # 0.3761 from Azimuth002, 0.29 from Azimuth002 to Elevation002.
 LAUNCH_Y = .50  # Rack-local launch face before the canisters are inclined.
@@ -87,45 +88,77 @@ def sniper():
     cradle.lathe(FRAME, (0, 0, 0), "y", 12, [
         (.336, .27, .76), (.363, .27, .95), (.398, .24, .94),
     ], wear={1: .58})
-    cradle.plate(COAT, (0, .414, -.06), (.446, .108, .516), .061, .015)
+    cradle.plate(COAT, (0, .390, -.022), (.386, .096, .510), .061, .015)
     for side in (-1, 1):
-        # Each cheek carries a sliding guide and a rear damper. The rail gap
-        # opens up ahead of the saddle.
-        cradle.plate(COAT, (side*.164, .485, -.048), (.112, .223, .485), .058, .014, "x")
-        cradle.plate(FRAME, (side*.161, .587, -.043), (.056, .049, .397), .017, .008,
-                     wear=.70)
-        cradle.lathe(FRAME, (side*.151, .455, 0), "z", 8, [
-            (-.384, .041, 1), (-.354, .060, .93), (-.247, .060, .88),
-            (-.220, .039, .75), (-.08, .039, .82),
+        # Sweep up to the tall rear of the receiver from the low front
+        # mount. The cheek stays fixed while the whole rifle slides.
+        profile = [
+            (.390, .187), (.424, .241), (.503, .153), (.599, -.339),
+            (.583, -.407), (.544, -.358), (.410, -.121), (.380, .050),
+        ]
+        inset = [(.475 + (y - .475)*.88, z*.94) for y, z in profile]
+        cradle.loft(COAT, (side*.147, 0, 0), "x", [
+            (-.050, inset, .80), (-.040, profile, .93),
+            (.040, profile, .95), (.050, inset, .88),
+        ], wear={0: .32, 2: .43})
+        guide = [
+            (.477, .143), (.503, .146), (.539, .058), (.592, -.295),
+            (.578, -.328), (.548, -.292), (.501, .044), (.480, .090),
+        ]
+        inset_guide = [(.527 + (y - .527)*.82, z*.93) for y, z in guide]
+        cradle.loft(FRAME, (side*.184, 0, 0), "x", [
+            (-.027, inset_guide, .73), (0, guide, .97),
+            (.025, inset_guide, .88),
+        ], wear={0: .45, 1: .48})
+        cradle.lathe(FRAME, (side*.109, .462, 0), "z", 8, [
+            (-.358, .035, .90), (-.329, .052, .94), (-.160, .052, .88),
+            (-.123, .035, .75), (-.035, .035, .88),
         ], wear={0: .46, 2: .64})
     cradle.build()
 
     rail = Shells(group("Elevation_Geometry", gun), scale)
-    rail.plate(FRAME, (0, -.033, -.107), (.238, .137, .196), .03, .012, "z")
-    rail.plate(COAT, (0, .030, -.154), (.184, .122, .102), .032, .009)
+    # The jacket adds length and mass behind the pivot. Its roof flows
+    # into the narrower twin rails instead of ending in a separate block.
+    rail.loft(COAT, (0, 0, 0), "z", [
+        (z, [(x, y + lift) for x, y in clipped(w, h, cut)], tint)
+        for z, w, h, cut, lift, tint in [
+            (-.284, .213, .118, .031, .069, .78),
+            (-.251, .281, .181, .050, .059, .98),
+            (-.085, .290, .193, .049, .049, .94),
+            (.155, .260, .180, .037, .036, .95),
+            (.342, .218, .125, .026, .014, .96),
+            (.384, .203, .101, .021, .006, .86),
+        ]
+    ], wear={0: .52, 3: .36, 4: .40})
+    rail.loft(FRAME, (0, 0, 0), "z", [
+        (z, [(x, y + lift) for x, y in clipped(w, h, cut)], tint)
+        for z, w, h, cut, lift, tint in [
+            (-.268, .181, .074, .019, .014, .74),
+            (-.235, .237, .111, .026, -.016, .94),
+            (.017, .218, .108, .023, -.049, .90),
+            (.255, .181, .065, .016, -.046, .90),
+        ]
+    ], wear={0: .33, 2: .40})
     for side in (-1, 1):
-        center = (side*.088, 0, 0)
+        center = (side*SNIPER_JAW_X, 0, 0)
         rail.loft(COAT, center, "z", [
             (z, clipped(w, h, cut), tint) for z, w, h, cut, tint in [
-                (-.205, .114, .162, .025, .87), (-.164, .134, .200, .031, .97),
-                (.145, .134, .200, .031, .91), (.335, .104, .134, .018, .97),
-                (1.207, .104, .134, .018, .95), (1.297, .085, .115, .016, .84),
+                (.102, .102, .141, .024, .82), (.194, .119, .153, .025, .96),
+                (.385, .106, .111, .018, .94), (.502, .086, .095, .016, .94),
+                (.822, .079, .090, .015, .92), (.947, .071, .083, .014, .83),
             ]
-        ], wear={0: .41, 2: .38, 4: .32})
-        rail.plate(FRAME, (side*.124, 0, .727), (.057, .089, .842), .016, .007,
-                   "z", taper=.004, wear=.58)
-        # Separate jaws end on the configured firing plane. Keep the two
-        # working faces symmetric about the bore.
+        ], wear={1: .28, 2: .38, 4: .29})
+        rail.plate(FRAME, (side*.102, -.019, .558),
+                   (.041, .063, .544), .013, .005, "z", taper=.004, wear=.54)
         rail.loft(STEEL, center, "z", [
             (z, clipped(w, h, cut), tint) for z, w, h, cut, tint in [
-                (1.247, .086, .116, .02, .78), (1.295, .123, .169, .026, 1),
-                (1.419, .123, .169, .026, .91), (SNIPER_TIP, .091, .133, .018, 1),
+                (.893, .070, .083, .014, .75), (.928, .092, .105, .017, .95),
+                (1.014, .089, .101, .016, .89), (SNIPER_TIP, .070, .081, .014, 1),
             ]
-        ], wear={0: .66, 2: .78})
-    # A bus set below the sight line. Its thin web leaves a clean split
-    # beyond the feed instead of reading as a glowing third barrel.
-    rail.plate(FRAME, (0, -.078, .55), (.081, .058, 1.49), .019, .009)
-    rail.plate(ORANGE, (0, -.048, .58), (.048, .028, 1.34), .014, .004)
+        ], wear={0: .51, 2: .59})
+    # Below the sight line, so the last section still reads as an open fork.
+    rail.plate(FRAME, (0, -.060, .544), (.081, .041, .754), .017, .008)
+    rail.plate(ORANGE, (0, -.030, .624), (.041, .030, .585), .012, .005)
     rail.build()
 
 
@@ -352,7 +385,7 @@ def restore_contacts(obj, stem):
     elif obj.name == "Elevation_Geometry_Steel":
         for side in (-1, 1):
             lip = [p for p in points if p.y < -SNIPER_TIP+.015 and side*p.x > 0]
-            centered_loop(lip, 0, 2, side*.088, 0)
+            centered_loop(lip, 0, 2, side*SNIPER_JAW_X, 0)
             for p in lip:
                 p.y = -SNIPER_TIP
     elif obj.name == "Elevation002_Geometry_Steel":

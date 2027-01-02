@@ -201,7 +201,7 @@ describe("TowerFireFX", () => {
   });
 
   it("slides the Sniper rails horizontally without scaling them", async () => {
-    const muzzle = { x: 0, y: 0.56, z: 1.49 };
+    const muzzle = { x: 0, y: 0.56, z: 1.05 };
     const { renderer, barrel } = await createHarness({
       ...tower,
       type: "sniper",

@@ -21,7 +21,12 @@ type LevelEnteredData = {
   portalPositions: { x: number; z: number }[];
 };
 
+// Re-entering a run mid-flight must resume the same trajectory and debris.
+// A page-local salt keeps new visits varied without touching gameplay RNG.
+const skySeed = Math.floor(Math.random() * 0x100000000);
+
 type Strike = {
+  seed: number;
   id: number;
   position: [number, number, number];
   quaternion: Quaternion;
@@ -78,6 +83,7 @@ export const CometStrike: FC = () => {
           const quaternion = getSurfaceQuaternion(normal);
           return {
             id: getNextId(),
+            seed: (skySeed + run * 65536 + index) >>> 0,
             position: [impact.x, impact.y, impact.z] as [
               number,
               number,
@@ -138,6 +144,7 @@ export const CometStrike: FC = () => {
       {strikes.map((strike) => (
         <CometStrikeFX
           key={strike.id}
+          seed={strike.seed}
           position={strike.position}
           quaternion={strike.quaternion}
           onImpact={() => revealOnImpact(strike)}

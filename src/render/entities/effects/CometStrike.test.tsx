@@ -16,6 +16,7 @@ import { gameEvents } from "../../../shared/eventEmitter";
 import { CometStrike } from "./CometStrike";
 
 type StrikeProps = {
+  seed: number;
   onImpact: () => void;
   getStartedAt: () => number | undefined;
 };
@@ -135,6 +136,7 @@ describe("CometStrike", () => {
       expect(onPunch).toHaveBeenCalledWith({ worldPosition: { x: 1, z: 2 } });
       await ReactThreeTestRenderer.act(async () => startReveal());
       expect(old[0].getStartedAt()).toBeUndefined();
+      expect(fxProps[fxCount() - 2].seed).not.toBe(old[0].seed);
       old[0].onImpact();
       expect(onPunch).toHaveBeenCalledTimes(1);
       fxProps[fxCount() - 1].onImpact();
@@ -156,6 +158,9 @@ describe("CometStrike", () => {
     try {
       expect(fxCount()).toBe(before + 2);
       expect(fxProps[before].getStartedAt()).toBe(0);
+      expect(fxProps[0].seed).not.toBe(fxProps[1].seed);
+      expect(fxProps[before].seed).toBe(fxProps[0].seed);
+      expect(fxProps[before + 1].seed).toBe(fxProps[1].seed);
       expect(getReveal()?.phase).toBe("armed");
     } finally {
       await second.unmount();

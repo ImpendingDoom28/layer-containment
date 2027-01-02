@@ -21,8 +21,8 @@ const edgePanVector = new Vector3();
 const panRight = new Vector3();
 const panUp = new Vector3();
 
-export const clampZoom = (height: number) =>
-  MathUtils.clamp(height, CAMERA_ZOOM_MIN_HEIGHT, CAMERA_ZOOM_MAX_HEIGHT);
+export const clampZoom = (height: number, maxHeight = CAMERA_ZOOM_MAX_HEIGHT) =>
+  MathUtils.clamp(height, CAMERA_ZOOM_MIN_HEIGHT, maxHeight);
 export const constrainPan = (target: Vector3, offset: number, size: number) => {
   const min = offset - CAMERA_PAN_EDGE_MARGIN;
   const max = offset + size + CAMERA_PAN_EDGE_MARGIN;

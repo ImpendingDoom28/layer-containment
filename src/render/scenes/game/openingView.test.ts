@@ -10,10 +10,16 @@ import { openingView } from "./openingView";
 
 it("leaves the regular rig alone while loading or with a central entrance", () => {
   expect(openingView([])).toBeUndefined();
+  expect(openingView([[], []], 390 / 844)).toBeUndefined();
   expect(openingView([[{ x: 1, y: 0, z: 2 }]])).toBeUndefined();
 });
 
-it.each(PLAYABLE_LEVEL_IDS)("frames every strike and the core in %s", (id) => {
+const viewportAspects = [16 / 9, 390 / 844, 320 / 740];
+const scenarios = PLAYABLE_LEVEL_IDS.flatMap((id) =>
+  viewportAspects.map((aspect) => ({ id, aspect }))
+);
+
+it.each(scenarios)("frames every strike and the core in $id at $aspect", ({ id, aspect }) => {
   const file = new URL(
     `../../../../public/configs/levels/${id}.json`,
     import.meta.url
@@ -21,8 +27,8 @@ it.each(PLAYABLE_LEVEL_IDS)("frames every strike and the core in %s", (id) => {
   const { pathWaypoints } = levelConfigSchema.parse(
     JSON.parse(readFileSync(file, "utf8"))
   );
-  const view = openingView(pathWaypoints);
-  const camera = new PerspectiveCamera(CAMERA_FOV, 16 / 9);
+  const view = openingView(pathWaypoints, aspect);
+  const camera = new PerspectiveCamera(CAMERA_FOV, aspect);
   camera.rotation.order = "YXZ";
   seatRig(
     camera,

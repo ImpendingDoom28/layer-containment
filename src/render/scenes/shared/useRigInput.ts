@@ -3,6 +3,7 @@ import { useEffect, useRef, useMemo } from "react";
 
 import {
   CAMERA_START_HEIGHT,
+  CAMERA_ZOOM_MAX_HEIGHT,
   CAMERA_ZOOM_PINCH_LINE_UNITS,
   CAMERA_ZOOM_PINCH_PAGE_UNITS,
   CAMERA_ZOOM_PINCH_PIXEL_FACTOR,
@@ -40,6 +41,7 @@ export const useRigInput = (shouldStopCamera: boolean) => {
   });
   const keybindings = useSettingsStore(keybindingsSelector);
   const zoomTargetRef = useRef(CAMERA_START_HEIGHT);
+  const zoomMaxHeightRef = useRef(CAMERA_ZOOM_MAX_HEIGHT);
   // Pointer position (client px) the edge-pan direction derives from.
   const pointerRef = useRef({ x: 0, y: 0 });
   // False while the pointer sits over a camera-block area or left the window.
@@ -155,7 +157,10 @@ export const useRigInput = (shouldStopCamera: boolean) => {
         units = e.deltaY * pixelFactor;
       }
 
-      zoomTargetRef.current = clampZoom(zoomTargetRef.current + units);
+      zoomTargetRef.current = clampZoom(
+        zoomTargetRef.current + units,
+        zoomMaxHeightRef.current
+      );
     };
 
     window.addEventListener("wheel", handleWheel, { passive: false });
@@ -223,7 +228,10 @@ export const useRigInput = (shouldStopCamera: boolean) => {
       const ratio = distance / pinchStartDistanceRef.current;
       // Pinching out (ratio > 1) zooms in, so the height divides by the scale.
       const scale = Math.pow(ratio, CAMERA_ZOOM_TOUCH_STRENGTH);
-      zoomTargetRef.current = clampZoom(pinchStartHeightRef.current / scale);
+      zoomTargetRef.current = clampZoom(
+        pinchStartHeightRef.current / scale,
+        zoomMaxHeightRef.current
+      );
     };
 
     const handlePointerEnd = (e: PointerEvent) => {
@@ -288,5 +296,12 @@ export const useRigInput = (shouldStopCamera: boolean) => {
     };
   }, []);
 
-  return { moveState, zoomTargetRef, pointerRef, pointerActiveRef, handle };
+  return {
+    moveState,
+    zoomTargetRef,
+    zoomMaxHeightRef,
+    pointerRef,
+    pointerActiveRef,
+    handle,
+  };
 };

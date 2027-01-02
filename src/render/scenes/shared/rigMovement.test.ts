@@ -23,7 +23,9 @@ it("caps diagonal travel and seats the camera independently of feedback", () => 
   expect(camera.position.equals(pos)).toBe(true);
 });
 it("uses the same limits for both zoom inputs and keeps the board edge reachable", () => {
-  expect([0, 10, 100].map(clampZoom)).toEqual([5, 10, 15]);
+  expect([0, 10, 100].map((height) => clampZoom(height))).toEqual([5, 10, 15]);
+  expect(clampZoom(30, 32)).toBe(30);
+  expect(clampZoom(100, 32)).toBe(32);
   const target = new Vector3(-100, 0, 100);
   constrainPan(target, -10, 20);
   expect(target.toArray()).toEqual([-12, 0, 12]);

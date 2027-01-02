@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { useQueryFirst } from "koota/react";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   MathUtils,
   PerspectiveCamera as ThreePerspectiveCamera,
@@ -107,8 +107,8 @@ export const GameCamera = ({
   descendingComets,
 }: GameCameraProps) => {
   const { gridSize, gridOffset, pathWaypoints } = useLevelStatics();
-  const initialView = useMemo(
-    () => openingView(pathWaypoints),
+  const initialView = useCallback(
+    (aspect: number) => openingView(pathWaypoints, aspect),
     [pathWaypoints]
   );
   const tileSize = useGameStore(tileSizeSelector);

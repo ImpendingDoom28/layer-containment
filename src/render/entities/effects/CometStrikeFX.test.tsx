@@ -2,7 +2,7 @@ import { setTestStatus } from "@/testing/status";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
-import { Quaternion, Vector3 } from "three";
+import { Quaternion, Vector3, type Object3D } from "three";
 
 import { SimulationClockProvider } from "../../contexts/SimulationClockContext";
 import { useGameStore } from "../../../app/stores/useGameStore";
@@ -40,6 +40,7 @@ const QUAT = new Quaternion().setFromUnitVectors(
 
 const createHarness = async (
   props: {
+    descendingComets?: Map<Object3D, number>;
     getStartedAt?: () => number | undefined;
     onImpact?: (simTime: number) => void;
     onComplete?: () => void;
@@ -50,6 +51,7 @@ const createHarness = async (
     <SimulationClockProvider>
       <ClockCapture />
       <CometStrikeFX
+        descendingComets={props.descendingComets}
         position={POSITION}
         quaternion={QUAT}
         getStartedAt={props.getStartedAt}
@@ -160,6 +162,26 @@ describe("CometStrikeFX", () => {
     } finally {
       renderer.unmount();
     }
+  });
+
+  it("removes a descending comet from the shake inputs on impact and on unmount", async () => {
+    const descendingComets = new Map<Object3D, number>();
+    const first = await createHarness({ descendingComets });
+    try {
+      await advanceTo(first.renderer, 0);
+      await advanceTo(first.renderer, 1.2);
+      expect(descendingComets.size).toBe(1);
+      await advanceTo(first.renderer, 2.4);
+      expect(descendingComets.size).toBe(0);
+    } finally {
+      await first.renderer.unmount();
+    }
+
+    const second = await createHarness({ descendingComets });
+    await advanceTo(second.renderer, 0);
+    expect(descendingComets.size).toBe(1);
+    await second.renderer.unmount();
+    expect(descendingComets.size).toBe(0);
   });
 
   it("fires onImpact once at the strike and shows the hot core and ejecta", async () => {

@@ -1,5 +1,5 @@
 import { FC, useCallback, useEffect, useRef, useState } from "react";
-import type { Quaternion } from "three";
+import type { Object3D, Quaternion } from "three";
 import { useWorld } from "koota/react";
 
 import { useGameStore } from "../../../app/stores/useGameStore";
@@ -36,7 +36,11 @@ type Strike = {
 };
 
 // Strikes and camera feedback observe the session reveal. Neither controls waves.
-export const CometStrike: FC = () => {
+type CometStrikeProps = {
+  descendingComets?: Map<Object3D, number>;
+};
+
+export const CometStrike: FC<CometStrikeProps> = ({ descendingComets }) => {
   const { getNextId } = useNextId();
   const world = useWorld();
   const [strikes, setStrikes] = useState<Strike[]>([]);
@@ -145,6 +149,7 @@ export const CometStrike: FC = () => {
         <CometStrikeFX
           key={strike.id}
           seed={strike.seed}
+          descendingComets={descendingComets}
           position={strike.position}
           quaternion={strike.quaternion}
           onImpact={() => revealOnImpact(strike)}

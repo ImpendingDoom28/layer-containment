@@ -6,7 +6,7 @@ import {
   PerspectiveCamera as ThreePerspectiveCamera,
   Vector3,
 } from "three";
-import type { Camera } from "three";
+import type { Camera, Object3D } from "three";
 import { PerspectiveCamera } from "@react-three/drei";
 import { useLevelStatics } from "../../../app/hooks/useLevelStatics";
 import {
@@ -38,6 +38,9 @@ import {
   CAMERA_PUNCH_EXPLOSION_AMPLITUDE,
   CAMERA_PUNCH_EXPLOSION_DURATION_MS,
   CAMERA_PUNCH_ORIGIN,
+  COMET_APPROACH_SHAKE_AMPLITUDE,
+  COMET_IMPACT_SHAKE_AMPLITUDE,
+  COMET_IMPACT_SHAKE_DURATION_MS,
 } from "../../constants/cameraPunch";
 import {
   PAUSE_FOV_TIGHTEN,
@@ -51,6 +54,7 @@ import {
   CAMERA_ZOOM_Z_RATIO,
 } from "../../constants/cameraControls";
 import { useReducedMotion } from "../../../app/hooks/useReducedMotion";
+import { sampleCometApproach } from "./cometCameraShake";
 import { openingView } from "./openingView";
 import { useFixedRigCamera } from "../shared/useFixedRigCamera";
 import { useBaseHealth } from "../../../app/hooks/useBaseHealth";
@@ -93,12 +97,14 @@ type GameCameraProps = {
   movementSpeed?: number;
   shouldStopCamera: boolean;
   paused: boolean;
+  descendingComets?: ReadonlyMap<Object3D, number>;
 };
 
 export const GameCamera = ({
   movementSpeed = 10,
   shouldStopCamera,
   paused,
+  descendingComets,
 }: GameCameraProps) => {
   const { gridSize, gridOffset, pathWaypoints } = useLevelStatics();
   const initialView = useMemo(
@@ -122,6 +128,8 @@ export const GameCamera = ({
   // One pending punch at a time: a new event replaces the decaying one.
   const punchRef = useRef<PunchState>(createIdlePunch());
   const punchOffsetRef = useRef(new Vector3());
+  const cometImpactMsRef = useRef(0);
+  const cometShakeOffset = useMemo(() => new Vector3(), []);
   const fovRef = useRef(CAMERA_FOV);
   const reducedMotion = useReducedMotion();
 
@@ -209,6 +217,9 @@ export const GameCamera = ({
     const onCometImpact = (data: {
       worldPosition?: { x: number; z: number };
     }) => {
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        cometImpactMsRef.current = COMET_IMPACT_SHAKE_DURATION_MS;
+      }
       startPunch(
         CAMERA_PUNCH_COMET_IMPACT_AMPLITUDE,
         CAMERA_PUNCH_COMET_IMPACT_DURATION_MS,
@@ -216,6 +227,14 @@ export const GameCamera = ({
       );
     };
 
+    const onLevelEntered = () => {
+      cometImpactMsRef.current = 0;
+    };
+    const unsubscribeLevelEntered = gameEvents.on(
+      GameEvent.LEVEL_ENTERED,
+      onLevelEntered
+    );
+    const punchOffset = punchOffsetRef.current;
     const unsubscribeExplosion = gameEvents.on(
       GameEvent.PROJECTILE_EXPLOSION,
       onExplosion
@@ -225,11 +244,13 @@ export const GameCamera = ({
       onCometImpact
     );
     return () => {
+      unsubscribeLevelEntered();
       unsubscribeExplosion();
       unsubscribeCometImpact();
       punchRef.current = createIdlePunch();
-      camera.position.sub(punchOffsetRef.current);
-      punchOffsetRef.current.set(0, 0, 0);
+      cometImpactMsRef.current = 0;
+      camera.position.sub(punchOffset);
+      punchOffset.set(0, 0, 0);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera, gridSize, tileSize]);
@@ -347,6 +368,37 @@ export const GameCamera = ({
       );
     } else {
       punchOffsetRef.current.set(0, 0, 0);
+    }
+
+    const impactMs = Math.max(0, cometImpactMsRef.current - decMs);
+    cometImpactMsRef.current = impactMs;
+    if (!paused && !reducedMotion && (descendingComets?.size || impactMs > 0)) {
+      const distance = getTargetDistance();
+      const approach = descendingComets?.size
+        ? sampleCometApproach(
+            descendingComets,
+            camera,
+            distance,
+            cometShakeOffset
+          )
+        : 0;
+      const impact = impactMs / COMET_IMPACT_SHAKE_DURATION_MS;
+      const strength = Math.max(
+        approach * COMET_APPROACH_SHAKE_AMPLITUDE,
+        impact ** 2 * COMET_IMPACT_SHAKE_AMPLITUDE
+      );
+      if (strength > 0) {
+        const amplitude = strength * punchScale(camera, distance);
+        const time = state.clock.elapsedTime;
+        cometShakeOffset
+          .set(
+            Math.sin(time * 57) * amplitude,
+            Math.cos(time * 71) * amplitude * 0.65,
+            0
+          )
+          .applyQuaternion(camera.quaternion);
+        camera.position.add(cometShakeOffset);
+      }
     }
 
     camera.position.add(shakeOffsetRef.current);

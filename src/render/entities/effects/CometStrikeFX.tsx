@@ -3,11 +3,13 @@ import { useFrame } from "@react-three/fiber";
 import {
   DynamicDrawUsage,
   InstancedBufferAttribute,
+  MathUtils,
   Quaternion,
   Vector3,
   type Group,
   type InstancedMesh,
   type Mesh,
+  type Object3D,
   type Sprite,
 } from "three";
 
@@ -43,6 +45,7 @@ type CometStrikeFXProps = {
   onImpact?: (simTime: number) => void;
   onComplete?: () => void;
   seed?: number;
+  descendingComets?: Map<Object3D, number>;
 };
 
 export const CometStrikeFX = memo(
@@ -52,6 +55,7 @@ export const CometStrikeFX = memo(
     onImpact,
     onComplete,
     seed,
+    descendingComets,
     getStartedAt,
   }: CometStrikeFXProps) => {
     const { getSimulationTime } = useSimulationClock();
@@ -95,6 +99,13 @@ export const CometStrikeFX = memo(
       ).setUsage(DynamicDrawUsage);
     }, [seeds.length]);
 
+    useLayoutEffect(() => {
+      const head = body.current;
+      return () => {
+        if (head) descendingComets?.delete(head);
+      };
+    }, [descendingComets]);
+
     useFrame(({ clock, camera }) => {
       const root = group.current;
       if (!root || done.current) return;
@@ -104,6 +115,14 @@ export const CometStrikeFX = memo(
       const elapsed = now - start.current;
       const hit = start.current + COMET_FLIGHT_DURATION_S;
       const impact = (now - hit) / COMET_IMPACT_DURATION_S;
+      const head = body.current;
+      if (descendingComets && head) {
+        if (!reduced && now < hit) {
+          descendingComets.set(head, MathUtils.smoothstep(hit - now, 0, 0.18));
+        } else {
+          descendingComets.delete(head);
+        }
+      }
       // A throttled frame may cross both boundaries. Report the scheduled hit
       // before cleanup, independently of visibility and accessibility settings.
       if (impact >= 0 && !landed.current) {
@@ -117,7 +136,6 @@ export const CometStrikeFX = memo(
         return;
       }
 
-      const head = body.current;
       const ribbon = trail.current;
       const glow = flash.current;
       const surface = ground.current;

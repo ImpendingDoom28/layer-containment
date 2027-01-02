@@ -1,6 +1,7 @@
 import { SceneEnvironment, PlanetSurface } from "../shared/SceneEnvironment";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { AudioListenerSync } from "@webgamedevkit/audio-engine/r3f";
+import type { Object3D } from "three";
 
 import { Bridge } from "../../entities/Bridge";
 import { CanyonBasin } from "../../entities/CanyonBasin";
@@ -54,6 +55,8 @@ export const GameScene: React.FC<GameSceneProps> = ({
   const pathWidth = useGameStore(pathWidthSelector);
   const pathYOffset = useGameStore(pathYOffsetSelector);
 
+  const [descendingComets] = useState(() => new Map<Object3D, number>());
+
   const occupancy = useTileOccupancyMasks({
     gridSize,
     gridOffset,
@@ -94,6 +97,7 @@ export const GameScene: React.FC<GameSceneProps> = ({
 
       <GameCamera
         movementSpeed={10}
+        descendingComets={descendingComets}
         shouldStopCamera={shouldStopCamera}
         paused={gameStatus === "paused"}
       />
@@ -152,7 +156,7 @@ export const GameScene: React.FC<GameSceneProps> = ({
       <FocusDim />
 
       {/* Arms the portals' reveal, so they stay hidden while the comet flies. */}
-      <CometStrike />
+      <CometStrike descendingComets={descendingComets} />
     </>
   );
 };

@@ -29,6 +29,7 @@ import {
   updateLaserChargeParticles,
 } from "./laserChargeParticles";
 import { getFlashTexture } from "./primitives/glowTextures";
+import { createSniperCaseEjection } from "./sniperCaseEjection";
 import type { Tower as TowerInstance } from "../../../game/types/game";
 import { gameEvents } from "../../../shared/eventEmitter";
 import { GameEvent } from "../../../game/types/enums/events";
@@ -213,6 +214,14 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
         : null,
     [tower.type, reducedMotion]
   );
+  const caseEjection = useMemo(
+    () =>
+      tower.type === "sniper" && !reducedMotion
+        ? createSniperCaseEjection()
+        : null,
+    [tower.type, reducedMotion]
+  );
+  useEffect(() => caseEjection?.dispose, [caseEjection]);
   useEffect(
     () => () => {
       innerBeam?.removeFromParent();
@@ -251,7 +260,8 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
 
   useFrame((state) => {
     const simTime = getSimulationTime(state.clock.elapsedTime);
-    if (pendingFireRef.current) {
+    const fired = pendingFireRef.current;
+    if (fired) {
       pendingFireRef.current = false;
       lastFireSimTimeRef.current = simTime;
     }
@@ -450,6 +460,13 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
         barrel.scale.setScalar(rest.scale);
       }
       copyBarrelPose();
+    }
+
+    if (caseEjection) {
+      if (fired && barrel && fxGroupRef.current) {
+        caseEjection.launch(barrel, fxGroupRef.current);
+      }
+      caseEjection.update(ft);
     }
 
     // Muzzle flash.

@@ -4,11 +4,21 @@ import * as THREE from "three";
 import { BEAM_OPACITY, BEAM_RADIUS } from "../../graphics/beamAppearance";
 import { patchEmissiveByInstanceColor } from "../../graphics/instancedEmissivePatch";
 import { patchInstancedTrailFade } from "../../graphics/instancedTrailFadePatch";
+import {
+  sniperBulletGeometry,
+  sniperBulletMaterial,
+} from "../../graphics/sniperRound";
 import { useInstancedEntity } from "../useInstancedEntity";
 import { buildRocketGeometry } from "./rocketGeometry";
 
 const ROCKET_EMISSIVE_INTENSITY = 2;
 const TRAIL_EMISSIVE_INTENSITY = 1.4;
+const bulletInstancesContent = (
+  <>
+    <primitive object={sniperBulletGeometry} attach="geometry" />
+    <primitive object={sniperBulletMaterial} attach="material" />
+  </>
+);
 
 export type InstancedProjectilesConfig = {
   maxProjectiles?: number;
@@ -83,6 +93,14 @@ export const useProjectileMeshes = (
       instancesContent: beamInstancesContent,
     });
 
+  const { pool: bulletPool, InstancedEntity: InstancedBullets } =
+    useInstancedEntity({
+      limit: maxProjectiles,
+      defaultColor: "#ffffff",
+      castShadow: true,
+      instancesContent: bulletInstancesContent,
+    });
+
   const rocketGeometry = useMemo(() => buildRocketGeometry(), []);
   useEffect(() => () => rocketGeometry.dispose(), [rocketGeometry]);
 
@@ -146,17 +164,19 @@ export const useProjectileMeshes = (
   const pools = useMemo(
     () => ({
       beam: beamPool,
+      bullet: bulletPool,
       sphere: spherePool,
       rocket: rocketPool,
       trail: trailPool,
     }),
-    [beamPool, spherePool, rocketPool, trailPool]
+    [beamPool, bulletPool, spherePool, rocketPool, trailPool]
   );
 
   const meshes = (
     <>
       {InstancedSphereInstances}
       {InstancedBeamInstances}
+      {InstancedBullets}
       {InstancedRocketInstances}
       {reducedMotion ? null : InstancedTrailInstances}
     </>

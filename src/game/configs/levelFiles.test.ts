@@ -351,6 +351,13 @@ describe("3D asset showcase level", () => {
     const { towerTypes } = gameConfigSchema.parse(
       JSON.parse(readFileSync(gamePath, "utf8"))
     );
+    expect(level.projectiles).toContainEqual(
+      expect.objectContaining({
+        towerType: "sniper",
+        projectileType: "single",
+        speed: towerTypes.sniper!.projectileSpeed,
+      })
+    );
     for (const [stem, model] of [
       ["tower_sniper", towerTypes.sniper!.model],
       ["tower_laser", towerTypes.laser!.model],

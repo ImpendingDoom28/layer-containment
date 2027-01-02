@@ -17,6 +17,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { IsLevel, LevelProjectiles } from "../../game/ecs/traits/level";
 import { useQueryFirst, useTrait } from "koota/react";
 import type { Projectile as ProjectileInstance } from "../../game/types/game";
+import { sniperBulletGeometry, sniperBulletMaterial } from "../graphics/sniperRound";
 
 // Shared unit geometries, scaled per instance.
 const unitSphere = new SphereGeometry(1, 16, 16);
@@ -178,6 +179,26 @@ const StaticProjectile: FC<StaticProjectileProps> = memo(
           {projectile.aoeRadius !== undefined &&
             renderRing(projectile.aoeRadius)}
         </>
+      );
+    }
+
+    if (projectile.towerType === "sniper" && projectile.projectileType === "single") {
+      const direction = new Vector3(
+        projectile.targetX - projectile.startX,
+        projectile.targetY - projectile.startY,
+        projectile.targetZ - projectile.startZ
+      );
+      if (direction.lengthSq() < 1e-12) direction.set(0, 1, 0);
+      return (
+        <mesh
+          position={start}
+          quaternion={new Quaternion().setFromUnitVectors(UP, direction.normalize())}
+          geometry={sniperBulletGeometry}
+          material={sniperBulletMaterial}
+          castShadow
+          receiveShadow
+          raycast={() => null}
+        />
       );
     }
 

@@ -4,7 +4,7 @@ A 3D tower defense game built with React, TypeScript and React Three Fiber. Buil
 
 See the [feature reference](docs/features.md) for detailed mechanics and sector descriptions. Weathered rock beds run across the battlefield, with pale tracks and darker shoulders marking the enemy route. Drifting clouds dim direct light across the planet. Reflected sky and ground light keep armor and moving parts visible in shade. Game and level configuration are in `public/configs/`.
 
-Sniper, Laser and BRL share the stepped chassis and machined finishes of Basic Tower. Twin rails, spaced optics and four tall launch canisters distinguish them at board scale. See the [weapon tower Blender recipe](docs/model-refresh.md#weapon-towers).
+Sniper, Laser and BRL share the stepped chassis and machined finishes of Basic Tower. Twin rails, spaced optics and four tall launch canisters distinguish them at board scale. The Sniper fires a large, fast round and drops a spent casing with a puff of smoke. See the [weapon tower Blender recipe](docs/model-refresh.md#weapon-towers).
 
 Each sector opens with a comet strike at every entrance. Segmented gates rise from the impact sites and face down the paths, with one orange crown segment per Reinforcements pick.
 

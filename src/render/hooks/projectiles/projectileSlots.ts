@@ -8,18 +8,20 @@ import type { ChainLightPool } from "./chainLights";
 import {
   setBeamPose,
   setBoltLightPose,
-  setRocketPose,
+  setOrientedProjectilePose,
   setTrailPose,
 } from "./projectilePoses";
 
-export type VisualPoolKind = "sphere" | "beam" | "bolt" | "rocket";
+export type VisualPoolKind = "sphere" | "beam" | "bolt" | "rocket" | "bullet";
 
-const resolveVisualPool = (
-  projectileType: ProjectileStateData["projectileType"]
-): VisualPoolKind => {
+const resolveVisualPool = ({
+  projectileType,
+  towerType,
+}: ProjectileStateData): VisualPoolKind => {
   if (projectileType === "beam") return "beam";
   if (projectileType === "chain") return "bolt";
   if (projectileType === "rocket") return "rocket";
+  if (towerType === "sniper" && projectileType === "single") return "bullet";
   return "sphere";
 };
 
@@ -56,7 +58,7 @@ export const createProjectileSlots = (
     state: ProjectileStateData,
     reducedMotion: boolean
   ): Binding => {
-    const kind = resolveVisualPool(state.projectileType);
+    const kind = resolveVisualPool(state);
     const color = state.color || defaultColor;
     if (kind === "bolt") {
       // Arcs and lights can run out independently.
@@ -69,7 +71,8 @@ export const createProjectileSlots = (
     const instance = pool?.acquire() ?? -1;
     const trail =
       kind !== "beam" && !reducedMotion ? (pools.trail?.acquire() ?? -1) : -1;
-    if (instance >= 0) pool?.setColor(instance, color);
+    if (instance >= 0)
+      pool?.setColor(instance, kind === "bullet" ? "#ffffff" : color);
     if (trail >= 0) pools.trail?.setColor(trail, color);
     return { kind, instance, trail };
   };
@@ -110,8 +113,8 @@ export const createProjectileSlots = (
       if (pool && instance >= 0) {
         if (kind === "beam") {
           if (launch) setBeamPose(pool, instance, state);
-        } else if (kind === "rocket") {
-          setRocketPose(pool, instance, state, launch);
+        } else if (kind === "rocket" || kind === "bullet") {
+          setOrientedProjectilePose(pool, instance, state, launch);
         } else if (launch) {
           pool.setPosition(instance, state.startX, state.startY, state.startZ);
           pool.setScale(instance, 1, 1, 1);

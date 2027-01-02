@@ -446,7 +446,7 @@
         "turretNode": "Azimuth"
       },
       "name": "Sniper",
-      "projectileSpeed": 25,
+      "projectileSpeed": 38,
       "projectileType": "single",
       "range": 7,
       "targeting": "furthest",

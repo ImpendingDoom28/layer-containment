@@ -267,6 +267,88 @@ describe("Basic cannon geometry", () => {
   );
 });
 
+describe.each([
+  {
+    type: "sniper",
+    barrelName: "Elevation",
+    rimName: "Elevation_Geometry_Steel",
+    depth: [0.9, 1.1],
+  },
+  {
+    type: "laser",
+    barrelName: "Elevation002",
+    rimName: "Elevation002_Geometry_Steel",
+    depth: [0.04, 0.1],
+  },
+  {
+    type: "brl",
+    barrelName: "Elevation001",
+    rimName: "Cube047_2",
+    depth: [0.18, 0.26],
+  },
+] as const)("$type weapon geometry", ({ type, barrelName, rimName, depth }) => {
+  const { towerTypes } = gameConfigSchema.parse(
+    JSON.parse(readFileSync("public/configs/game.json", "utf8"))
+  );
+  const { model, muzzle } = towerTypes[type]!;
+  const upward = type === "brl";
+  const axis = upward ? "y" : "z";
+  const hingeAxis = new Vector3(1, 0, 0);
+  const tilt = upward ? (48 * Math.PI) / 180 : 0;
+
+  it.each([model.url, model.lod!.mid, model.lod!.low])(
+    "keeps each launch point centered on an open rim in %s",
+    async (url) => {
+      const buffer = readFileSync("public/" + url.split("?")[0]);
+      const { scene } = await new GLTFLoader().parseAsync(
+        new Uint8Array(buffer).buffer,
+        ""
+      );
+      const root = scene.getObjectByName(model.node)!;
+      const turret = root.getObjectByName(muzzle.turretNode!)!;
+      const barrel = turret.getObjectByName(barrelName)!;
+      expect(turret.parent).toBe(root);
+      expect(barrel.parent).toBe(turret);
+      const rim = barrel.getObjectByName(rimName) as Mesh;
+      const positions = rim.geometry.getAttribute("position");
+      const points = Array.from({ length: positions.count }, (_, i) =>
+        turret.worldToLocal(
+          rim.localToWorld(new Vector3().fromBufferAttribute(positions, i))
+        )
+      );
+      const tips = muzzle.muzzleOffsets ?? [muzzle.muzzle!];
+      expect(tips).toHaveLength(upward ? 4 : 1);
+      for (const tip of tips) {
+        const tipVector = new Vector3(tip.x, tip.y, tip.z);
+        const local = points.map((p) =>
+          p.clone().sub(tipVector).applyAxisAngle(hingeAxis, -tilt)
+        );
+        const mouth = upward
+          ? local.filter((p) => Math.abs(p.x) < 0.22 && Math.abs(p.z) < 0.175)
+          : local;
+        expect(Math.max(...mouth.map((p) => p[axis]))).toBeCloseTo(0, 5);
+        const front = mouth.filter((p) => Math.abs(p[axis]) < 0.00001);
+        expect(front.length).toBeGreaterThanOrEqual(6);
+        const center = new Box3().setFromPoints(front).getCenter(new Vector3());
+        expect(center.length()).toBeLessThan(0.00001);
+
+        // The centerline clears the jaws or inner wall before hitting the
+        // rail feed, lens, or the back of the launch well.
+        const direction = new Vector3();
+        direction[axis] = -1;
+        direction.applyAxisAngle(hingeAxis, tilt);
+        const origin = tipVector.clone().addScaledVector(direction, -0.001);
+        const [hit] = new Raycaster(
+          turret.localToWorld(origin),
+          direction.transformDirection(turret.matrixWorld)
+        ).intersectObject(barrel);
+        expect(hit.distance - 0.001).toBeGreaterThan(depth[0]);
+        expect(hit.distance - 0.001).toBeLessThan(depth[1]);
+      }
+    }
+  );
+});
+
 it("matches every logical muzzle to its fitted model under menu spin", async () => {
   const { towerTypes, tileSize } = gameConfigSchema.parse(
     JSON.parse(readFileSync("public/configs/game.json", "utf8"))
@@ -282,39 +364,49 @@ it("matches every logical muzzle to its fitted model under menu spin", async () 
   for (const type of Object.keys(towerTypes) as TowerType[]) {
     if (type === "relay") continue;
     const { model, muzzle } = towerTypes[type]!;
-    const buffer = readFileSync("public/" + model.url.split("?")[0]);
-    const { scene } = await new GLTFLoader().parseAsync(
-      new Uint8Array(buffer).buffer,
-      ""
-    );
-    const modelGroup = prepareTowerModel(
-      scene.getObjectByName(model.node)!,
-      tileSize * 0.9
-    );
-    const foot = new Group();
-    foot.position.copy(surfacePoint);
-    foot.quaternion.copy(getSurfaceQuaternion(normal));
-    spin.add(foot);
-    foot.add(modelGroup);
-    const turret = modelGroup.getObjectByName(muzzle.turretNode!)!;
-    for (const yaw of [0, 1.2, -2.6]) {
-      turret.rotation.y = yaw;
-      for (const tip of muzzle.muzzleOffsets ?? [muzzle.muzzle!]) {
-        const logical = muzzlePosition(
-          type,
-          tip,
-          yaw,
-          position,
-          400,
-          tileSize,
-          new Vector3()
-        );
-        const visible = turret.localToWorld(new Vector3(tip.x, tip.y, tip.z));
-        expect(
-          spin.localToWorld(logical).distanceTo(visible),
-          type
-        ).toBeLessThan(0.00001);
+    const urls = [model.url];
+    if (
+      model.lod &&
+      (type === "sniper" || type === "laser" || type === "brl")
+    ) {
+      urls.push(model.lod.mid, model.lod.low);
+    }
+    for (const url of urls) {
+      const buffer = readFileSync("public/" + url.split("?")[0]);
+      const { scene } = await new GLTFLoader().parseAsync(
+        new Uint8Array(buffer).buffer,
+        ""
+      );
+      const modelGroup = prepareTowerModel(
+        scene.getObjectByName(model.node)!,
+        tileSize * 0.9
+      );
+      const foot = new Group();
+      foot.position.copy(surfacePoint);
+      foot.quaternion.copy(getSurfaceQuaternion(normal));
+      spin.add(foot);
+      foot.add(modelGroup);
+      const turret = modelGroup.getObjectByName(muzzle.turretNode!)!;
+      for (const yaw of [0, 1.2, -2.6]) {
+        turret.rotation.y = yaw;
+        for (const tip of muzzle.muzzleOffsets ?? [muzzle.muzzle!]) {
+          const logical = muzzlePosition(
+            type,
+            tip,
+            yaw,
+            position,
+            400,
+            tileSize,
+            new Vector3()
+          );
+          const visible = turret.localToWorld(new Vector3(tip.x, tip.y, tip.z));
+          expect(
+            spin.localToWorld(logical).distanceTo(visible),
+            type
+          ).toBeLessThan(0.00001);
+        }
       }
+      spin.remove(foot);
     }
   }
 });

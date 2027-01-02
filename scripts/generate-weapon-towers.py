@@ -1,0 +1,387 @@
+"""Author the three weapon towers in Blender's headless mode."""
+
+from math import copysign, cos, pi, radians, sin
+import runpy
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Matrix
+
+sys.dont_write_bytecode = True
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+from model_kit import COAT, FINISHES, FRAME, GAP, STEEL, Shells, clipped, finish, link, xyz
+
+ORANGE = "sniper_tower • energy"
+CYAN = "laser • energy"
+RED = "aoe • energy"
+FINISH_NAMES = {
+    COAT: "KIT • #171717 primary armor",
+    FRAME: "KIT • Graphite machinery",
+    STEEL: "KIT • Machined edges",
+    GAP: "KIT • Deep recess",
+}
+SNIPER_TIP = 1.05
+LASER_TIP = 1.1725
+LASER_AXIS = .0861  # 0.3761 from Azimuth002, 0.29 from Azimuth002 to Elevation002.
+LAUNCH_Y = .50  # Rack-local launch face before the canisters are inclined.
+RACK_ANGLE = radians(48)
+RACK_HINGE = (0, .13, .015)
+WELLS = [(x, z) for z in (-.16, .19) for x in (-.22, .22)]
+
+
+def group(name, parent=None, location=(0, 0, 0), original=None):
+    node = link(name, parent, location)
+    if original:
+        node["name"] = original
+    return node
+
+
+def chassis(node, scale, names=()):
+    base = Shells(node, scale)
+    span = .9 / scale
+
+    def section(y, width, cut, tint):
+        return y * span, clipped(width * span, width * span, cut * span), tint
+
+    base.loft(COAT, (0, 0, 0), "y", [
+        section(0, .95, .102, .70), section(.023, 1, .114, .97),
+        section(.107, 1, .114, .97), section(.13, .95, .102, .92),
+    ], wear={2: .36})
+    base.plate(FRAME, (0, .145*span, 0), (.865*span, .061*span, .865*span),
+               .128*span, .012*span, wear=.42)
+    base.lathe(COAT, (0, 0, 0), "y", 12, [
+        (.17*span, .396*span, .78), (.24*span, .396*span, .96), (.27*span, .355*span, 1),
+    ])
+    # Stationary bearing. Its crown reaches under the yaw collar even as idle bobs.
+    base.lathe(FRAME, (0, 0, 0), "y", 16, [
+        (.26*span, .304*span, .71), (.286*span, .312*span, .88),
+        (.303*span, .276*span, .82), (.329, .276*span, .97),
+        (.35, .252*span, .88),
+    ], wear={1: .54, 3: .35})
+    for x, z in ((x, z) for x in (-.324, .324) for z in (-.324, .324)):
+        base.lathe(FRAME, (x*span, .175*span, z*span), "y", 6, [
+            (-.013, .031*span, .72), (.012, .031*span, .96), (.020, .023*span, 1),
+        ], wear={1: .56})
+    build_shells(base, names)
+
+
+def build_shells(shells, names=()):
+    shells.build()
+    for finish_name, node_name in names:
+        node = bpy.data.objects[shells.parent.name + "_" + finish_name]
+        node.name = node_name
+        node["name"] = node_name
+
+
+def sniper():
+    scale = .9 / .92
+    root = group("Tower_Sniper_ROOT")
+    root["up"], root["forward"], root["gridCell"] = "+Y", "+Z", 1.
+    pivot = group("Azimuth", root)
+    gun = group("Elevation", pivot)
+    chassis(group("Chassis_Geometry", root), scale)
+    cradle = Shells(group("Azimuth_Geometry", pivot), scale)
+    cradle.lathe(FRAME, (0, 0, 0), "y", 12, [
+        (.336, .27, .76), (.363, .27, .95), (.398, .24, .94),
+    ], wear={1: .58})
+    cradle.plate(COAT, (0, .414, -.06), (.446, .108, .516), .061, .015)
+    for side in (-1, 1):
+        # Each cheek carries a sliding guide and a rear damper. The rail gap
+        # opens up ahead of the saddle.
+        cradle.plate(COAT, (side*.164, .485, -.048), (.112, .223, .485), .058, .014, "x")
+        cradle.plate(FRAME, (side*.161, .587, -.043), (.056, .049, .397), .017, .008,
+                     wear=.70)
+        cradle.lathe(FRAME, (side*.151, .455, 0), "z", 8, [
+            (-.384, .041, 1), (-.354, .060, .93), (-.247, .060, .88),
+            (-.220, .039, .75), (-.08, .039, .82),
+        ], wear={0: .46, 2: .64})
+    cradle.build()
+
+    rail = Shells(group("Elevation_Geometry", gun), scale)
+    rail.plate(FRAME, (0, .527, -.129), (.238, .137, .319), .03, .012, "z")
+    rail.plate(COAT, (0, .59, -.225), (.184, .122, .173), .032, .009)
+    for side in (-1, 1):
+        center = (side*.088, .56, 0)
+        rail.loft(COAT, center, "z", [
+            (z, clipped(w, h, cut), tint) for z, w, h, cut, tint in [
+                (-.293, .114, .162, .025, .87), (-.245, .134, .200, .031, .97),
+                (.145, .134, .200, .031, .91), (.335, .104, .134, .018, .97),
+                (.767, .104, .134, .018, .95), (.857, .085, .115, .016, .84),
+            ]
+        ], wear={0: .41, 2: .38, 4: .32})
+        rail.plate(FRAME, (side*.124, .56, .535), (.057, .089, .458), .016, .007,
+                   "z", taper=.004, wear=.58)
+        # Separate jaws end on the configured firing plane. Keep the two
+        # working faces symmetric about the bore.
+        rail.loft(STEEL, center, "z", [
+            (z, clipped(w, h, cut), tint) for z, w, h, cut, tint in [
+                (.807, .086, .116, .02, .78), (.855, .123, .169, .026, 1),
+                (.979, .123, .169, .026, .91), (SNIPER_TIP, .091, .133, .018, 1),
+            ]
+        ], wear={0: .66, 2: .78})
+    # A bus set below the sight line. Its thin web leaves a clean split
+    # beyond the feed instead of reading as a glowing third barrel.
+    rail.plate(FRAME, (0, .482, .310), (.081, .058, 1.048), .019, .009)
+    rail.plate(ORANGE, (0, .512, .345), (.048, .028, .985), .014, .004)
+    rail.build()
+
+
+def split_collar(shells, material, origin, axis, profile, slices, wear=None):
+    # Two hollow half-rings built with radial split faces and annular caps.
+    for half in (0, pi):
+        arc = [half + .026 + (pi-.052)*i/slices for i in range(slices+1)]
+        unit = [(cos(a), sin(a)) for a in arc]
+        shells.loft(material, origin, axis, [
+            (z, [(x*outer, y*outer) for x, y in unit] +
+                [(x*inner, y*inner) for x, y in reversed(unit)], tint)
+            for z, outer, inner, tint in profile
+        ], wear)
+
+
+def laser():
+    scale = .9
+    scene_root = group("Node_0")
+    root = group("Tower_Laser_ROOT", scene_root, (-3, 0, -.3), "Tower_Laser_ROOT")
+    add_tower_metadata(root, "laser", "#00ffff")
+    pivot = group("Azimuth002", root, (0, .38, 0), "Azimuth.002")
+    gun = group("Elevation002", pivot, (0, .29, 0), "Elevation.002")
+    chassis(group("Chassis_Geometry005", root, original="Chassis_Geometry.005"),
+            scale, [(COAT, "Cube048"), (FRAME, "Cube048_1")])
+
+    saddle = Shells(group("Azimuth002_Geometry", pivot, original="Azimuth.002_Geometry"), scale)
+    saddle.lathe(FRAME, (0, 0, 0), "y", 16, [
+        (-.05, .268, .77), (-.02, .291, 1), (.04, .285, .91), (.078, .246, .86),
+    ], wear={0: .5})
+    saddle.plate(COAT, (0, .102, -.035), (.49, .165, .457), .078, .015)
+    for side in (-1, 1):
+        saddle.plate(COAT, (side*.245, .247, -.032), (.119, .299, .393), .082, .014, "x")
+        saddle.lathe(FRAME, (side*.258, .286, 0), "x", 12, [
+            (-.066, .094, .82), (-.044, .12, 1), (.044, .12, .94), (.066, .094, 1),
+        ], wear={0: .64, 2: .64})
+    build_shells(saddle, [(COAT, "Cube052"), (FRAME, "Cube052_1")])
+
+    opt = Shells(group("Elevation002_Geometry", gun, original="Elevation.002_Geometry"), scale)
+    axis = (0, LASER_AXIS, 0)
+    # The three optic modules sit in open air over a stepped support keel.
+    # The clear axial path runs above the keel even during recoil.
+    keel = [(-.316, .035), (-.238, -.140), (.141, -.149), (.438, -.176),
+            (.911, -.191), (1.110, -.145), (1.058, -.109), (-.268, -.095)]
+    opt.loft(FRAME, axis, "x", [
+        (-.089, [(y, z) for z, y in keel], .78),
+        (-.066, [(y-.014, z) for z, y in keel], .94),
+        (.066, [(y-.014, z) for z, y in keel], .94),
+        (.089, [(y, z) for z, y in keel], .78),
+    ], wear={0: .42, 2: .42})
+    # Rear radiator gets a tall back and falls away toward the focus stage.
+    for side in (-1, 1):
+        opt.loft(COAT, (side*.201, .078, 0), "z", [
+            (z, [(x, y+shift) for x, y in clipped(w, h, cut)], tint)
+            for z, w, h, cut, shift, tint in [
+                (-.326, .174, .228, .030, .038, .82),
+                (-.276, .253, .338, .039, .033, .96),
+                (-.158, .253, .338, .039, .033, .90),
+                (.188, .182, .216, .027, -.011, .96),
+                (.231, .148, .144, .025, -.028, 1),
+            ]
+        ], wear={0: .28, 3: .43})
+        for z, extension in [(-.255, .115), (-.151, .141), (-.045, .127), (.061, .105)]:
+            opt.plate(FRAME, (side*(.265+extension/2), .163-z*.18, z),
+                      (extension, .151, .065), .020, .010, "x", taper=.004, wear=.56)
+    # A rear coupler and the mid focusing collar leave two visible gaps.
+    opt.lathe(COAT, axis, "z", 16, [
+        (-.221, .114, .78), (-.176, .145, .95), (.183, .145, .91),
+        (.286, .156, 1), (.317, .139, .92), (.317, .093, .66),
+        (.267, .081, .58),
+    ], wear={2: .48, 3: .59})
+    opt.lathe(CYAN, axis, "z", 12, [(.180, .158, 1), (.219, .158, 1)])
+    split_collar(opt, FRAME, axis, "z", [
+        (.467, .125, .087, .78), (.492, .164, .104, 1), (.612, .164, .104, .90),
+        (.647, .140, .107, 1),
+    ], 6, {0: .50, 2: .68})
+    split_collar(opt, CYAN, axis, "z", [(.522, .172, .147, 1), (.553, .172, .147, 1)], 5)
+    # A compact front optic ends on the original beam plane. The thin
+    # retainer protects the inset lens without widening the optical train.
+    opt.lathe(COAT, axis, "z", 16, [
+        (.888, .111, .80), (.913, .139, .96), (.949, .154, .95),
+        (1.046, .154, .94), (1.091, .143, 1),
+    ], wear={1: .36, 3: .48})
+    opt.lathe(STEEL, axis, "z", 24, [
+        (1.047, .138, .80), (1.081, .157, 1), (1.147, .157, .94),
+        (LASER_TIP, .146, 1), (LASER_TIP, .107, .92), (1.107, .098, .67),
+        (1.080, .093, .70),
+    ], wear={0: .55, 2: .65, 3: .34})
+    opt.lathe(CYAN, axis, "z", 20, [(1.078, .084, 1), (1.089, .091, 1), (1.103, .073, 1)])
+    build_shells(opt, [(CYAN, "Cylinder031"), (FRAME, "Cylinder031_1")])
+
+
+def add_tower_metadata(root, type_id, color):
+    root["type_id"] = type_id
+    root["category"] = "TOWER"
+    root["color_hex"] = color
+    root["forward_axis_blender"] = "-Y"
+    root["units"] = "meters"
+
+
+def brl():
+    scale = .75
+    scene_root = group("Node_0")
+    root = group("Tower_AOE_ROOT", scene_root, (0, 0, -3), "Tower_AOE_ROOT")
+    add_tower_metadata(root, "aoe", "#ef4444")
+    pivot = group("Azimuth001", root, (0, .38, 0), "Azimuth.001")
+    rack = group("Elevation001", pivot, (0, .28, 0), "Elevation.001")
+    chassis(group("Chassis_Geometry004", root, original="Chassis_Geometry.004"),
+            scale, [(COAT, "Cube040_1"), (FRAME, "Cube040")])
+
+    turntable = Shells(pivot, scale)
+    turntable.lathe(FRAME, (0, 0, 0), "y", 16, [
+        (-.05, .318, .77), (-.017, .343, 1), (.041, .343, .94),
+        (.072, .305, .82), (.119, .291, .94),
+    ], wear={0: .52, 2: .44})
+    turntable.plate(FRAME, (0, .123, .014), (.70, .17, .63), .073, .018)
+    for side in (-1, 1):
+        brace = [
+            (.162, -.29), (.198, -.305), (.433, -.079), (.442, -.027),
+            (.397, .032), (.351, .022), (.165, -.139), (.141, -.181),
+        ]
+        turntable.loft(FRAME, (side*.303, 0, 0), "x", [
+            (-.047, [(y*.96, z*.92) for y, z in brace], .78),
+            (-.035, brace, 1), (.035, brace, .94),
+            (.047, [(y*.96, z*.92) for y, z in brace], .85),
+        ], wear={0: .55, 2: .55})
+    build_shells(turntable, [(FRAME, "Azimuth001_Geometry")])
+    bpy.data.objects["Azimuth001_Geometry"]["name"] = "Azimuth.001_Geometry"
+
+    cells = Shells(group("Elevation001_Geometry", rack, original="Elevation.001_Geometry"), scale)
+    cells.plate(FRAME, (0, -.095, .015), (.939, .124, .776), .104, .018, wear=.46)
+    cells.plate(COAT, (0, -.008, .015), (.930, .079, .780), .081, .014)
+    for side in (-1, 1):
+        # The side bars and cheeks carry the rack load into the raised yoke.
+        cells.plate(COAT, (side*.408, .011, .015), (.135, .176, .785), .046, .015, "x",
+                    taper=.01, wear=.41)
+        cells.plate(STEEL, (side*.451, .113, .015), (.046, .075, .709),
+                    .027, .007, "x", wear=.53)
+        cells.lathe(FRAME, (side*.39, .13, .015), "x", 10, [
+            (-.062, .085, .83), (-.044, .108, .98), (.044, .108, .92), (.062, .085, 1),
+        ], wear={0: .43, 2: .66})
+    # Squared armor blends into a recessed circular throat. These are
+    # separate shells with daylight between the four armored corners.
+    unit = [(cos(pi*(i+.5)/7), sin(pi*(i+.5)/7)) for i in range(14)]
+
+    def box(half_z, half_x):
+        return [(half_z*copysign(abs(a)**.38, a), half_x*copysign(abs(b)**.38, b))
+                for a, b in unit]
+
+    def bore(radius):
+        return [(a*radius, b*radius) for a, b in unit]
+
+    for x, z in WELLS:
+        center = (x, 0, z)
+        cells.loft(GAP, center, "y", [
+            (-.049, box(.135, .157), .73), (.015, box(.155, .180), .96),
+            (.360, box(.155, .180), .94), (.454, box(.155, .180), .90),
+            (LAUNCH_Y, box(.139, .160), 1), (LAUNCH_Y, bore(.112), .85),
+            (.457, bore(.102), .70), (.256, bore(.099), .55),
+        ], wear={0: .52, 3: .86, 4: .50})
+        cells.lathe(RED, center, "y", 12, [
+            (.259, .092, 1), (.393, .099, 1), (.393, .087, 1), (.270, .082, 1),
+        ])
+    for part in cells.parts.values():
+        verts = part[0]
+        for vertex in verts:
+            vertex[:] = rack_transform(vertex, RACK_ANGLE)
+    build_shells(cells, [(FRAME, "Cube047_1"), (GAP, "Cube047_2"),
+                         (STEEL, "Cube047_3"), (RED, "Cube047_4")])
+
+
+def rack_transform(point, angle):
+    hinge = xyz(*RACK_HINGE)
+    return hinge + Matrix.Rotation(angle, 3, "X") @ (point - hinge)
+
+
+BUILDERS = {"tower_sniper": sniper, "tower_laser": laser, "tower_aoe": brl}
+
+
+def generate(stem, output):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    for name, params in FINISHES.items():
+        finish(name, *params)
+    finish(ORANGE, (.976, .451, .086), .15, .28, 2.2)
+    finish(CYAN, (0, 1, 1), .15, .28, 2.2)
+    finish(RED, (.8631572, .05780543, .05780543), .15, .28, 2.2)
+    BUILDERS[stem]()
+    for old, name in FINISH_NAMES.items():
+        bpy.data.materials[old].name = name
+    for material in bpy.data.materials:
+        # The original energy material names and idle breathing strength
+        # survive every export. Solid finishes use the pilot's linear factors.
+        material.use_backface_culling = material.name == ORANGE
+    bpy.ops.export_scene.gltf(filepath=output, export_format="GLB",
+                              export_extras=True, export_vertex_color="ACTIVE")
+
+
+def centered_loop(points, lateral, vertical, x, y):
+    assert len(points) >= 3, "Decimation collapsed a contact ring"
+    dx = x - (min(p[lateral] for p in points) + max(p[lateral] for p in points))/2
+    dy = y - (min(p[vertical] for p in points) + max(p[vertical] for p in points))/2
+    for point in points:
+        point[lateral] += dx
+        point[vertical] += dy
+
+
+def restore_contacts(obj, stem):
+    # Blender imports game-space (x,y,z) as local (x,-z,y). Quadric
+    # decimation can move extremal points into a bevel, changing the fit
+    # or moving the shot off its rim. Keep these contact planes and centers.
+    points = [v.co for v in obj.data.vertices]
+    spans = {"tower_sniper": .92, "tower_laser": 1., "tower_aoe": 1.2}
+    if obj.name in ("Chassis_Geometry_Coating", "Cube048", "Cube040_1"):
+        span = spans[stem]
+        foot = [p for p in points if p.z < .146*span]
+        for axis in (0, 1):
+            lo = min(p[axis] for p in foot)
+            hi = max(p[axis] for p in foot)
+            for p in foot:
+                p[axis] = ((p[axis]-lo)/(hi-lo)-.5)*span
+        bottom = min(p.z for p in foot)
+        for p in foot:
+            if p.z < bottom + .009*span:
+                p.z = 0
+    elif obj.name == "Elevation_Geometry_Steel":
+        for side in (-1, 1):
+            lip = [p for p in points if p.y < -SNIPER_TIP+.015 and side*p.x > 0]
+            centered_loop(lip, 0, 2, side*.088, .56)
+            for p in lip:
+                p.y = -SNIPER_TIP
+    elif obj.name == "Elevation002_Geometry_Steel":
+        lip = [p for p in points if p.y < -LASER_TIP+.011]
+        for inner in (False, True):
+            ring = [p for p in lip if (p.x**2+(p.z-LASER_AXIS)**2 < .126**2) == inner]
+            centered_loop(ring, 0, 2, 0, LASER_AXIS)
+            for p in ring:
+                p.y = -LASER_TIP
+    elif obj.name == "Cube047_2":
+        local = [rack_transform(p, -RACK_ANGLE) for p in points]
+        for x, z in WELLS:
+            lip = [p for p in local if p.z > LAUNCH_Y-.011
+                   and abs(p.x-x) < .22 and abs(p.y+z) < .175]
+            for inner in (False, True):
+                ring = [p for p in lip if ((p.x-x)**2+(p.y+z)**2 < .131**2) == inner]
+                centered_loop(ring, 0, 1, x, -z)
+                for p in ring:
+                    p.z = LAUNCH_Y
+        for point, rack_point in zip(points, local, strict=True):
+            point[:] = rack_transform(rack_point, RACK_ANGLE)
+
+
+if __name__ == "__main__":
+    command, *args = sys.argv[sys.argv.index("--") + 1:]
+    if command == "full":
+        generate(*args)
+    elif command == "bake":
+        stem, source, output, ratio = args
+        bake = runpy.run_path(str(SCRIPTS / "blender-lodbake.py"))["bake"]
+        bake(source, output, float(ratio), refine=lambda obj: restore_contacts(obj, stem))
+    else:
+        raise ValueError(f"Unknown operation {command!r}")

@@ -351,9 +351,10 @@ describe.each([
           ).intersectObject(barrel);
           expect(hit?.object.parent).toBe(lens);
         }
-        const guides = barrel.getObjectByName("Cylinder031_1")!;
+        const guides = barrel.getObjectByName("Cylinder031_1") as Mesh;
+        expect(guides.material).toBe(rim.material);
         // The raised rail and its open slot stay on the same radial line
-        // across the core, the middle collar and the front sleeve.
+        // across the core and the optical tube.
         const step = Math.PI / 4;
         for (const z of [0.46, 0.7, 0.81, 1.025]) {
           const section = new Vector3(0, lens.position.y, z);
@@ -369,6 +370,18 @@ describe.each([
           for (let i = 0; i < 8; i++) {
             expect(hitsGuide((i + 0.5) * step), `guide ${i} at z=${z}`).toBe(true);
             expect(hitsGuide(i * step), `slot ${i} at z=${z}`).toBe(false);
+          }
+        }
+        // The tube keeps a consistent aperture along its working length.
+        for (const z of [0.7, 0.81, 1.025, 1.12]) {
+          const origin = barrel.localToWorld(new Vector3(0, lens.position.y, z));
+          for (let i = 0; i < 8; i++) {
+            const angle = i * step;
+            const direction = new Vector3(Math.cos(angle), Math.sin(angle), 0)
+              .transformDirection(barrel.matrixWorld);
+            const [wall] = new Raycaster(origin, direction).intersectObject(rim);
+            expect(wall.distance).toBeGreaterThan(0.097);
+            expect(wall.distance).toBeLessThan(0.11);
           }
         }
       }

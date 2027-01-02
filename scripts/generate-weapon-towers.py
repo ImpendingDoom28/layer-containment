@@ -210,20 +210,18 @@ def laser():
         (.308, .132, .80), (.257, .117, .58),
     ], wear={2: .37, 4: .48})
     opt.lathe(CYAN, axis, "z", 12, [(.185, .158, 1), (.209, .158, 1)])
-    opt.lathe(FRAME, axis, "z", 12, [
-        (.674, .130, .82), (.717, .156, .97), (.795, .134, .92),
-        (.919, .113, .92), (.919, .082, .73), (.674, .081, .62),
-    ], wear={0: .54, 2: .39}, closed_profile=True)
-    opt.lathe(COAT, axis, "z", 12, [
-        (.888, .113, .80), (.943, .154, .96), (1.046, .154, .94),
-        (1.093, .143, 1), (1.093, .087, .68), (.888, .079, .63),
-    ], wear={0: .37, 2: .46}, closed_profile=True)
-    opt.lathe(STEEL, axis, "z", 20, [
-        (1.055, .138, .80), (1.084, .157, 1), (1.150, .157, .94),
-        (LASER_TIP, .146, 1), (LASER_TIP, .107, .92), (1.055, .086, .64),
-    ], wear={0: .55, 2: .65, 3: .34}, closed_profile=True)
-    # Each rail runs through the center collar on the same radial line
-    # from the rear socket to the muzzle. Open slots show the lens.
+    # A single tube with a constant inner radius ties the lens chamber to
+    # the muzzle. It shares the rails' graphite finish and light bevels.
+    tube = Shells(opt.parent, scale)
+    tube.lathe(FRAME, axis, "z", 20, [
+        (.660, .132, .88), (.683, .145, .93), (.708, .141, .93),
+        (1.147, .141, .93), (LASER_TIP, .139, .93),
+        (LASER_TIP, .107, .87), (1.150, .103, .77),
+        (.683, .103, .77), (.660, .111, .82),
+    ], wear={0: .12, 3: .12, 4: .09}, closed_profile=True)
+    build_shells(tube, [(FRAME, "Elevation002_Geometry_Steel")])
+    # Continuous rails run from the rear socket along the outside of
+    # the tube. The open section shows the lens.
     for i in range(8):
         angle = 2*pi*(i+.5)/8
         c, d = cos(angle), sin(angle)
@@ -232,11 +230,11 @@ def laser():
                 (inner, -width), (outer, -width), (outer, width), (inner, width),
             ]], tint)
             for z, inner, outer, width, tint in [
-                (.248, .146, .165, .017, .79), (.328, .156, .179, .014, .94),
-                (.602, .155, .177, .014, .90), (.737, .122, .166, .014, .96),
-                (1.027, .141, .170, .015, .93), (1.149, .139, .152, .013, .87),
+                (.248, .146, .165, .015, .88), (.328, .155, .175, .014, .93),
+                (.602, .154, .174, .014, .93), (.737, .128, .171, .014, .93),
+                (1.027, .129, .167, .014, .93), (1.149, .132, .147, .013, .88),
             ]
-        ], wear={0: .30, 2: .29, 3: .28, 4: .34})
+        ], wear={0: .12, 4: .12})
     build_shells(opt, [(CYAN, "Cylinder031"), (FRAME, "Cylinder031_1")])
 
     spin = group("Laser_CoreLens", opt.parent, (0, LASER_AXIS, .393))
@@ -246,21 +244,21 @@ def laser():
                 sin(pi*i/6)*(1 + .16*cos(pi*i/2))) for i in range(12)]
     lens.loft(LASER_FOCUS, (0, 0, 0), "z", [
         (z, [(x*r, y*r) for x, y in outline], 1)
-        for z, r in [(-.093, .071), (-.054, .112), (.060, .112), (.109, .082), (.120, .056)]
+        for z, r in [(-.093, .071), (-.039, .105), (.052, .105), (.100, .083), (.120, .056)]
     ])
     for i in range(3):
         angle = 2*pi*i/3
         c, d = cos(angle), sin(angle)
-        lens.loft(STEEL, (0, 0, 0), "z", [
+        lens.loft(FRAME, (0, 0, 0), "z", [
             (z, [(c*r-d*t, d*r+c*t) for r, t in [
                 (inner, -width), (outer, -width), (outer, width), (inner, width),
             ]], tint)
             for z, inner, outer, width, tint in [
-                (-.067, .099, .122, .017, .85), (-.036, .111, .141, .024, 1),
-                (.045, .099, .137, .024, .94), (.083, .080, .106, .016, .84),
+                (-.051, .093, .114, .015, .88), (-.027, .102, .129, .017, .93),
+                (.040, .094, .126, .017, .93), (.074, .076, .098, .013, .88),
             ]
-        ], wear={0: .50, 2: .52})
-    build_shells(lens, [(LASER_FOCUS, "Laser_FocusingGlass")])
+        ], wear={0: .12, 2: .12})
+    build_shells(lens, [(LASER_FOCUS, "Laser_FocusingGlass"), (FRAME, "Laser_CoreLens_Steel")])
     group("Laser_CoreEmitter", spin, (0, 0, .121))
 
 

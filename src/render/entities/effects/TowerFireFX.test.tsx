@@ -59,7 +59,7 @@ const ClockCapture = () => {
 
 type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
-const createHarness = async () => {
+const createHarness = async (modelTower = tower) => {
   // Ref bags keep their identity across re-renders, like the real `Tower`'s
   // `useRef` props.
   const turret = new Object3D();
@@ -72,8 +72,8 @@ const createHarness = async () => {
     <SimulationClockProvider>
       <ClockCapture />
       <TowerFireFX
-        tower={tower}
-        color={tower.color}
+        tower={modelTower}
+        color={modelTower.color}
         turretNodeRef={turretRef}
         barrelNodeRef={barrelRef}
         towerHeight={1}
@@ -195,6 +195,34 @@ describe("TowerFireFX", () => {
       await advanceFrame(renderer, 1.3);
       expect(barrel.position.length()).toBeCloseTo(0, 5);
       expect(barrel.scale.x).toBeCloseTo(1, 5);
+    } finally {
+      renderer.unmount();
+    }
+  });
+
+  it("slides the Sniper rails horizontally without scaling them", async () => {
+    const muzzle = { x: 0, y: 0.56, z: 1.49 };
+    const { renderer, barrel } = await createHarness({
+      ...tower,
+      type: "sniper",
+      muzzle: { muzzle },
+    });
+    try {
+      barrel.position.set(0, muzzle.y, 0);
+      await advanceFrame(renderer, 0);
+      await ReactThreeTestRenderer.act(async () => {
+        emitFire(TOWER_ID);
+      });
+      await advanceFrame(renderer, 1);
+      expect(barrel.position.toArray()).toEqual([
+        0,
+        muzzle.y,
+        -muzzle.z * PULLBACK_FRACTION,
+      ]);
+      expect(barrel.scale.toArray()).toEqual([1, 1, 1]);
+
+      await advanceFrame(renderer, 1.3);
+      expect(barrel.position.toArray()).toEqual([0, muzzle.y, 0]);
     } finally {
       renderer.unmount();
     }

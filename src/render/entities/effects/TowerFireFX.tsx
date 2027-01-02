@@ -34,9 +34,8 @@ const FLASH_DURATION = 0.07;
 const FLASH_OPACITY = 0.9;
 const FLASH_SIZE = 0.22;
 
-// Recoil: the barrel kicks back toward its base along the muzzle axis and
-// shrinks, then springs back on an ease-out curve. Pullback is a fraction of
-// barrel length so short/long barrels read as the same kick.
+// The barrel kicks back toward its pivot along the muzzle axis and eases
+// back to rest. Scale the pullback by barrel length.
 const RECOIL_DURATION = 0.18;
 const RECOIL_PULLBACK_FRACTION = 0.15;
 const RECOIL_MIN_SCALE = 0.95;
@@ -294,9 +293,12 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
           rest.position.z + recoil.axis.z * kick
         );
       }
-      barrel.scale.setScalar(
-        rest.scale * (RECOIL_MIN_SCALE + (1 - RECOIL_MIN_SCALE) * ease)
-      );
+      // The Sniper rails slide as one rigid assembly.
+      if (tower.type !== "sniper") {
+        barrel.scale.setScalar(
+          rest.scale * (RECOIL_MIN_SCALE + (1 - RECOIL_MIN_SCALE) * ease)
+        );
+      }
       copyBarrelPose();
     } else if (barrel && barrelRestRef.current) {
       const rest = barrelRestRef.current;

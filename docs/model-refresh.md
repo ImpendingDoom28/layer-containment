@@ -77,15 +77,15 @@ Use `--tower tower_laser` to regenerate a single set, or `--output /path/to/revi
 
 | Weapon GLB | Full / mid / low triangles | Full / mid / low bytes |
 | --- | --- | --- |
-| Sniper | 1,656 / 828 / 554 | 80,540 / 59,308 / 43,292 |
+| Sniper | 1,656 / 828 / 554 | 80,576 / 58,804 / 43,352 |
 | Laser | 2,824 / 1,412 / 952 | 128,608 / 92,412 / 67,536 |
 | BRL | 2,568 / 1,284 / 866 | 114,540 / 74,152 / 53,176 |
 
 Each variant is baked directly from its full GLB. Mid uses 0.50. Low uses 0.34, the first passing step in the 0.22, 0.26, 0.30 and 0.34 sweep. At 0.22 and 0.26 the deck fasteners could collapse into invalid exported faces. BRL still failed that check at 0.30. Sniper and Laser passed the edge check at 0.30, but lost parts of the clipped foot and showed uneven bearing outlines. All 48 mesh reports from the selected bakes had zero boundary edges. The build also checks the exported edge pairs after welding split positions.
 
-The bake restores the chassis contact plane and footprint and recenters the steel rim loops. Sniper's split brake ends at local +Z 1.05. The Laser's compact objective ends at +Z 1.1725 with its lens about 0.07 units inside. BRL's armored canisters lean 48° from vertical toward turret-local +Z. The four wells return to a surface about 0.23 units behind the lips. The muzzle offsets follow the tilted launch plane and still cycle upper left, upper right, lower left and lower right. The runtime still drives yaw, recoil and idle motion through the existing pivots.
+The bake restores the chassis contact plane and footprint and recenters the steel rim loops. Sniper's elongated rails end at turret-local +Z 1.49. Their elevation pivot sits on the bore so the two rails recoil together parallel to the tile. The rear of the assembly stays inside the chassis footprint at maximum kick. The Laser's compact objective ends at +Z 1.1725 with its lens about 0.07 units inside. BRL's armored canisters lean 48° from vertical toward turret-local +Z. The four wells return to a surface about 0.23 units behind the lips. The muzzle offsets follow the tilted launch plane and still cycle upper left, upper right, lower left and lower right. The runtime still drives yaw, recoil and idle motion through the existing pivots.
 
-All 72 exported primitives carry positions, normals and normalized RGBA8 tints. The build packs normals as signed normalized bytes with `KHR_mesh_quantization`. Positions and bind transforms retain their original precision. The models need no images or UVs. Together the nine files use 713,564 bytes, up 61,796 bytes from the actual pre-refresh exports.
+All 72 exported primitives carry positions, normals and normalized RGBA8 tints. The build packs normals as signed normalized bytes with `KHR_mesh_quantization`. Positions and bind transforms retain their original precision. The models need no images or UVs. Together the nine files use 713,156 bytes, up 61,388 bytes from the actual pre-refresh exports.
 
 ## Before the refresh
 

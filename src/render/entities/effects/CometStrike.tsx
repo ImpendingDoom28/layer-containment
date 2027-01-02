@@ -18,7 +18,6 @@ import { CometStrikeFX } from "./CometStrikeFX";
 
 type LevelEnteredData = {
   run: number;
-  portalPositions: { x: number; z: number }[];
 };
 
 // Re-entering a run mid-flight must resume the same trajectory and debris.
@@ -61,25 +60,26 @@ export const CometStrike: FC<CometStrikeProps> = ({ descendingComets }) => {
   );
 
   const playStrikes = useCallback(
-    (run: number, flats: { x: number; z: number }[]) => {
+    (run: number) => {
       // The level's statics live on the world's `IsLevel` entity.
       const level = getLevel(world);
-      const gridSize = level?.gridSize ?? 0;
       const { tileSize, pathYOffset } = useGameStore.getState();
-      if (flats.length === 0 || gridSize <= 0 || tileSize <= 0) return;
-      const radius = getPlanetRadius(gridSize, tileSize);
-
-      if (level?.run !== run) return;
+      if (!level || level.run !== run || level.gridSize <= 0 || tileSize <= 0) {
+        return;
+      }
+      const radius = getPlanetRadius(level.gridSize, tileSize);
       punchEmittedRef.current = false;
 
       setStrikes(
-        flats.map((flat, index) => {
+        level.pathWaypoints.flatMap(([start], index) => {
+          if (!start) return [];
+          const flat = { x: start.x, z: start.z };
           const { surfacePoint, normal } = flatFieldToSphereSurface(
             flat.x,
             flat.z,
             radius
           );
-          const road = (level.pathWaypoints[index]?.[0]?.y ?? 0) + pathYOffset;
+          const road = start.y + pathYOffset;
           const impact = surfacePoint.addScaledVector(
             normal,
             road + ROAD_CONTACT
@@ -105,7 +105,7 @@ export const CometStrike: FC<CometStrikeProps> = ({ descendingComets }) => {
 
   useEffect(() => {
     const onLevelEntered = (data: LevelEnteredData) => {
-      playStrikes(data.run, data.portalPositions ?? []);
+      playStrikes(data.run);
     };
 
     const unsubscribe = gameEvents.on<LevelEnteredData>(
@@ -123,7 +123,6 @@ export const CometStrike: FC<CometStrikeProps> = ({ descendingComets }) => {
   useEffect(() => {
     const level = getLevel(world);
     const gridSize = level?.gridSize ?? 0;
-    const pathWaypoints = level?.pathWaypoints ?? [];
     const levelRun = level?.run ?? 0;
     const levelEntity = world.queryFirst(IsLevel);
     const cometReveal = levelEntity?.get(CometReveal) ?? null;
@@ -134,12 +133,7 @@ export const CometStrike: FC<CometStrikeProps> = ({ descendingComets }) => {
     if (gridSize <= 0 || currentRunDone) {
       return;
     }
-    playStrikes(
-      levelRun,
-      pathWaypoints
-        .filter((path) => path.length > 0)
-        .map((path) => ({ x: path[0].x, z: path[0].z }))
-    );
+    playStrikes(levelRun);
   }, [playStrikes, world]);
 
   if (strikes.length === 0) return null;

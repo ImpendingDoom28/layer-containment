@@ -14,9 +14,15 @@ import type { LevelConfigData } from "../../../game/configs/levelConfig";
 import { GameEvent } from "../../../game/types/enums/events";
 import { gameEvents } from "../../../shared/eventEmitter";
 import { CometStrike } from "./CometStrike";
+import {
+  flatCombatPointToWorldPosition,
+  getPlanetRadius,
+} from "../../../game/level/planetSurfaceMapping";
+import { ROAD_CONTACT } from "../portalPose";
 
 type StrikeProps = {
   seed: number;
+  position: [number, number, number];
   onImpact: () => void;
   getStartedAt: () => number | undefined;
 };
@@ -74,8 +80,8 @@ const fxCount = () => fxProps.length;
 // The comet reveal lives on the world's `IsLevel` entity, keyed by `LevelRun`.
 const getReveal = () => world.queryFirst(IsLevel)?.get(CometReveal) ?? null;
 const getRun = () => world.queryFirst(IsLevel)?.get(LevelRun)?.run ?? 0;
-const startReveal = () => {
-  useLevelStore.getState().initializeLevelState(world, levelData, 1);
+const startReveal = (data = levelData) => {
+  useLevelStore.getState().initializeLevelState(world, data, 1);
   armReveal(world);
   advanceReveal(world, 0);
 };
@@ -124,6 +130,38 @@ describe("CometStrike", () => {
       await renderer.unmount();
     }
   });
+
+  it.each(["mount", "level entered"])(
+    "uses the actual start height after empty paths on %s",
+    async (entry) => {
+      const raisedStarts = [{ x: -2, y: 0.4, z: 1 }, { x: 2, y: 0.9, z: -1 }];
+      const level = {
+        ...levelData,
+        pathWaypoints: [[], [raisedStarts[0]], [], [raisedStarts[1]]],
+      };
+      if (entry === "mount") startReveal(level);
+      const renderer = await mount();
+      try {
+        if (entry === "level entered") {
+          await ReactThreeTestRenderer.act(async () => startReveal(level));
+        }
+        expect(fxCount()).toBe(2);
+        for (const [i, start] of raisedStarts.entries()) {
+          const expected = flatCombatPointToWorldPosition(
+            start.x,
+            start.z,
+            start.y + useGameStore.getState().pathYOffset + ROAD_CONTACT,
+            getPlanetRadius(level.gridSize, 1)
+          );
+          for (const [axis, value] of expected.toArray().entries()) {
+            expect(fxProps[i].position[axis]).toBeCloseTo(value, 7);
+          }
+        }
+      } finally {
+        await renderer.unmount();
+      }
+    }
+  );
 
   it("emits one punch per load, even with simultaneous strikes and stale callbacks", async () => {
     startReveal();

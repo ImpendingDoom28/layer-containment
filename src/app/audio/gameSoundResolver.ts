@@ -5,6 +5,7 @@ import {
   UI_ACTION_DENIED_SFX_NOISE_DURATION_SEC,
   UI_ACTION_DENIED_SFX_NOISE_PLACEHOLDER_FREQ_HZ,
 } from "../../ui/constants/uiActionDeniedFeedback";
+import { COMET_FLIGHT_DURATION_S } from "../../game/constants/cometReveal";
 import { GameEvent } from "../../game/types/enums/events";
 
 import { isTowerFireSrcKey, type TowerFireSrcKey } from "./gameSoundConfig";
@@ -56,9 +57,14 @@ export const resolveGameSoundBuffer = async (
     case GameEvent.UPGRADE_GATE_CLOSED:
       return null;
     // The comet strike's whoosh spans the whole descent, dying into the
-    // impact (matching the FX's ~1.2 s flight).
+    // impact.
     case GameEvent.LEVEL_ENTERED:
-      return generatePlaceholderSound(audioContext, "whoosh", 1.2, 110);
+      return generatePlaceholderSound(
+        audioContext,
+        "whoosh",
+        COMET_FLIGHT_DURATION_S,
+        110
+      );
     case GameEvent.WAVE_STARTED:
       return generatePlaceholderSound(audioContext, "whoosh", 0.5, 200);
     case GameEvent.GAME_OVER:

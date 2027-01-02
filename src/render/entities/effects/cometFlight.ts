@@ -1,7 +1,6 @@
 import { type Mesh, Vector3 } from "three";
 
-// Start distance off the surface: long enough to read as a streak, short
-// enough to land in ~1s.
+// Distance from the impact point at the start of the descent.
 const COMET_START_DISTANCE = 26;
 // Incoming direction in the impact's local frame (+Y = surface normal): a
 // steep dive with a random bearing per strike.

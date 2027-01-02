@@ -141,7 +141,7 @@ describe("CometStrikeFX", () => {
     const { renderer } = await createHarness();
     try {
       await advanceTo(renderer, 0);
-      await advanceTo(renderer, 0.6);
+      await advanceTo(renderer, 1.2);
       const sprites = collect(renderer, "Sprite");
       expect(sprites.some((s) => s.visible && positionMagnitude(s) > 5)).toBe(
         true
@@ -171,21 +171,21 @@ describe("CometStrikeFX", () => {
     });
     try {
       await advanceTo(renderer, 0);
-      await advanceTo(renderer, 1.0); // still in flight
+      await advanceTo(renderer, 2.39); // still in flight
       expect(impacts).toBe(0);
 
-      await advanceTo(renderer, 1.21);
+      await advanceTo(renderer, 2.4);
       expect(impacts).toBe(1);
       expect(findDust(renderer).visible).toBe(true);
 
-      await advanceTo(renderer, 1.35);
+      await advanceTo(renderer, 2.55);
       expect(findDust(renderer).scale.x).toBeGreaterThan(4);
       const atImpact = collect(renderer, "Sprite").some(
         (s) => s.visible && positionMagnitude(s) < 0.2
       );
       expect(atImpact).toBe(true);
 
-      await advanceTo(renderer, 1.6);
+      await advanceTo(renderer, 2.8);
       expect(impacts).toBe(1);
     } finally {
       renderer.unmount();
@@ -201,14 +201,14 @@ describe("CometStrikeFX", () => {
     });
     try {
       await advanceTo(renderer, 0);
-      await advanceTo(renderer, 1.6); // flight + most of the impact
+      await advanceTo(renderer, 2.8); // flight + most of the impact
       expect(completed).toBe(0);
 
-      await advanceTo(renderer, 1.75);
+      await advanceTo(renderer, 2.95);
       expect(completed).toBe(1);
       expect(findGroup(renderer).visible).toBe(false);
 
-      await advanceTo(renderer, 2.5);
+      await advanceTo(renderer, 3.5);
       expect(completed).toBe(1);
     } finally {
       renderer.unmount();
@@ -229,10 +229,10 @@ describe("CometStrikeFX", () => {
     });
     try {
       await advanceTo(renderer, 0); // start
-      await advanceTo(renderer, 2.0); // jump straight past 1.7 s
+      await advanceTo(renderer, 3.0); // jump past the impact window
       expect(impacts).toBe(1);
       expect(completed).toBe(1);
-      await advanceTo(renderer, 3.0);
+      await advanceTo(renderer, 3.5);
       expect(impacts).toBe(1);
       expect(completed).toBe(1);
     } finally {
@@ -254,12 +254,12 @@ describe("CometStrikeFX", () => {
     });
     try {
       await advanceTo(renderer, 0);
-      await advanceTo(renderer, 0.6); // where the comet would be in flight
+      await advanceTo(renderer, 1.2); // where the comet would be in flight
 
       expect(collect(renderer, "Sprite").every((s) => !s.visible)).toBe(true);
       expect(impacts).toBe(0);
 
-      await advanceTo(renderer, 1.21);
+      await advanceTo(renderer, 2.4);
       expect(impacts).toBe(1);
       expect(
         findGroup(renderer)
@@ -267,7 +267,7 @@ describe("CometStrikeFX", () => {
           .map((child) => child.type)
       ).toEqual(["Sprite", "Mesh"]);
       expect(findDust(renderer).visible).toBe(true);
-      await advanceTo(renderer, 1.75);
+      await advanceTo(renderer, 2.95);
       expect(completed).toBe(1);
     } finally {
       renderer.unmount();
@@ -288,11 +288,11 @@ describe("CometStrikeFX", () => {
         findGroup(renderer).children.every((child) => !child.visible)
       ).toBe(true);
       start = 5;
-      await advanceTo(renderer, 6.1);
+      await advanceTo(renderer, 7.39);
       expect(events).toEqual([]);
       await advanceTo(renderer, 8);
       await advanceTo(renderer, 9);
-      expect(events).toEqual([6.2, "done"]);
+      expect(events).toEqual([7.4, "done"]);
       expect(findGroup(renderer).visible).toBe(false);
     } finally {
       await renderer.unmount();

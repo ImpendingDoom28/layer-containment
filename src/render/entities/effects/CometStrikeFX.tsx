@@ -33,6 +33,9 @@ import {
 } from "./cometGeometry";
 import { useCometMaterials } from "./useCometMaterials";
 
+// Time used to author the tumble, wake and slag motion in a full descent.
+const FLIGHT_ANIMATION_SECONDS = 1.2;
+
 type CometStrikeFXProps = {
   getStartedAt?: () => number | undefined;
   position: [number, number, number];
@@ -129,15 +132,18 @@ export const CometStrikeFX = memo(
       );
       const p = Math.max(0, impact);
       const flight = Math.min(1, elapsed / COMET_FLIGHT_DURATION_S);
+      // Slow the flight layers together. Impact finishes at its own pace.
+      const animationTime =
+        flight * FLIGHT_ANIMATION_SECONDS + Math.max(0, now - hit);
       uniforms.uImpact.value = p;
-      uniforms.uTime.value = elapsed;
+      uniforms.uTime.value = animationTime;
       uniforms.uDetail.value = detail.current;
       uniforms.uReduced.value = reduced ? 1 : 0;
 
       head.visible = !reduced && p < 0.25;
       ribbon.visible = !reduced && p < 0.32;
       if (ribbon.visible) {
-        animateFlight(head, incoming, elapsed, flight, p);
+        animateFlight(head, incoming, animationTime, flight, p);
         ribbon.position.copy(head.position);
         uniforms.uLeading.value
           .copy(incoming)
@@ -146,7 +152,13 @@ export const CometStrikeFX = memo(
       }
       batch.visible = !reduced;
       if (batch.visible)
-        animateDebris(batch, head.position, elapsed, impact, detail.current);
+        animateDebris(
+          batch,
+          head.position,
+          animationTime,
+          impact,
+          detail.current
+        );
 
       surface.visible = impact >= 0;
       glow.visible = !reduced || surface.visible;
@@ -160,7 +172,7 @@ export const CometStrikeFX = memo(
         fire.color.setRGB(2.1, 0.74, 0.16);
       } else {
         glow.position.copy(head.position).addScaledVector(incoming, -0.34);
-        glow.scale.setScalar(1.5 + 0.08 * Math.sin(elapsed * 29));
+        glow.scale.setScalar(1.5 + 0.08 * Math.sin(animationTime * 29));
         fire.opacity = 0.64;
       }
     });

@@ -112,11 +112,13 @@ describe("CometStrike", () => {
       expect(fxCount()).toBe(2);
       fxProps[0].onImpact();
       expect(getReveal()).toEqual({ run, phase: "armed", startedAt: 0 });
-      advanceReveal(world, 1.2);
+      advanceReveal(world, 2.39);
+      expect(getReveal()?.phase).toBe("armed");
+      advanceReveal(world, 2.4);
       expect(getReveal()).toMatchObject({
         run,
         phase: "revealed",
-        revealedAt: 1.2,
+        revealedAt: 2.4,
       });
     } finally {
       await renderer.unmount();
@@ -169,7 +171,7 @@ describe("CometStrike", () => {
 
   it("does not replay the strike after simulation has completed it", async () => {
     startReveal();
-    advanceReveal(world, 2);
+    advanceReveal(world, 3);
     const renderer = await mount();
     try {
       expect(fxCount()).toBe(0);

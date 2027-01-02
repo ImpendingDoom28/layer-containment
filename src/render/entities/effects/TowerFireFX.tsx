@@ -3,7 +3,10 @@ import { useFrame } from "@react-three/fiber";
 import {
   AdditiveBlending,
   Color,
+  CylinderGeometry,
   MathUtils,
+  Mesh,
+  MeshBasicMaterial,
   Sprite,
   SpriteMaterial,
   Vector3,
@@ -11,6 +14,7 @@ import {
   type Object3D,
 } from "three";
 
+import { LASER_DISCHARGE_DURATION } from "../../../game/constants/laserCharge";
 import { getFlashTexture } from "./primitives/glowTextures";
 import type { Tower as TowerInstance } from "../../../game/types/game";
 import { gameEvents } from "../../../shared/eventEmitter";
@@ -34,6 +38,8 @@ const findAncestorLod = (node: Object3D): LOD | null => {
 const FLASH_DURATION = 0.07;
 const FLASH_OPACITY = 0.9;
 const FLASH_SIZE = 0.22;
+const INNER_BEAM_RADIUS = 0.031;
+const innerBeamGeometry = new CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2);
 
 // The barrel kicks back toward its pivot along the muzzle axis and eases
 // back to rest. Scale the pullback by barrel length.
@@ -167,6 +173,24 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
     [flashSprite, spriteMaterial]
   );
 
+  const innerBeam = useMemo(
+    () =>
+      tower.type === "laser"
+        ? new Mesh(
+            innerBeamGeometry,
+            new MeshBasicMaterial({ color, toneMapped: false })
+          )
+        : null,
+    [color, tower.type]
+  );
+  useEffect(
+    () => () => {
+      innerBeam?.removeFromParent();
+      innerBeam?.material.dispose();
+    },
+    [innerBeam]
+  );
+
   // The listener only flips a flag.
   useEffect(() => {
     const towerId = tower.id;
@@ -196,6 +220,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
     const node = turretNodeRef.current;
     const barrel = barrelNodeRef.current;
     const sprite = flashSprite;
+    if (innerBeam) innerBeam.visible = false;
 
     // Resolve the model's `LOD` and the barrel's cross-level mirrors first,
     // so both the sprite anchoring and the recoil writes below read the
@@ -235,6 +260,25 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       if (sprite.parent !== spriteAnchor) {
         if (sprite.parent) sprite.parent.remove(sprite);
         spriteAnchor.add(sprite);
+      }
+      if (innerBeam && !reducedMotion && ft < LASER_DISCHARGE_DURATION) {
+        const emitter = spriteAnchor.getObjectByName("Laser_CoreEmitter");
+        if (emitter) {
+          const start = spriteAnchor.worldToLocal(
+            emitter.getWorldPosition(innerBeam.position)
+          );
+          const length = firedMuzzle.z - start.z;
+          if (length > 0) {
+            innerBeam.position.set(
+              firedMuzzle.x,
+              firedMuzzle.y,
+              start.z + length / 2
+            );
+            innerBeam.scale.set(INNER_BEAM_RADIUS, INNER_BEAM_RADIUS, length);
+            if (innerBeam.parent !== spriteAnchor) spriteAnchor.add(innerBeam);
+            innerBeam.visible = true;
+          }
+        }
       }
       if (
         sprite.position.x !== firedMuzzle.x ||

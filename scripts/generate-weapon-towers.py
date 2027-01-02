@@ -15,8 +15,7 @@ from model_kit import COAT, FINISHES, FRAME, GAP, STEEL, Shells, clipped, finish
 
 ORANGE = "sniper_tower • energy"
 CYAN = "laser • energy"
-LASER_CORE = "laser • power core"
-LASER_APERTURE = "laser • aperture"
+LASER_FOCUS = "laser • focusing lens"
 RED = "aoe • energy"
 FINISH_NAMES = {
     COAT: "KIT • #171717 primary armor",
@@ -165,8 +164,7 @@ def sniper():
 
 
 def laser():
-    finish(LASER_CORE, (.014, .66, .74), .14, .34, .90)
-    finish(LASER_APERTURE, (.012, .64, .79), .17, .29, .42)
+    finish(LASER_FOCUS, (.023, .59, .77), .17, .29, .58)
     scale = .9
     scene_root = group("Node_0")
     root = group("Tower_Laser_ROOT", scene_root, (-3, 0, -.3), "Tower_Laser_ROOT")
@@ -205,33 +203,38 @@ def laser():
         for z, extension in [(-.255, .115), (-.151, .141), (-.045, .127), (.061, .105)]:
             opt.plate(FRAME, (side*(.265+extension/2), .163-z*.18, z),
                       (extension, .151, .065), .020, .010, "x", taper=.004, wear=.56)
-    # The power cell bridges two axial sockets. Its sides stay exposed to
-    # the board camera, and the space under the barrel stays open.
+    # The core chamber is open around its rotating lens. Four short
+    # bridges link the rear housing to the forward guide assembly.
     opt.lathe(COAT, axis, "z", 16, [
         (-.221, .114, .78), (-.176, .145, .95), (.183, .145, .91),
         (.290, .156, 1), (.351, .139, .92), (.351, .103, .66),
         (.314, .101, .58),
     ], wear={2: .43, 3: .47})
     opt.lathe(CYAN, axis, "z", 12, [(.185, .158, 1), (.209, .158, 1)])
-    opt.lathe(LASER_CORE, axis, "z", 12, [
-        (.328, .103, 1), (.371, .107, 1), (.415, .140, 1),
-        (.663, .140, 1), (.719, .115, 1), (.752, .101, 1),
-    ])
-    opt.lathe(FRAME, axis, "z", 16, [
-        (.704, .119, .82), (.735, .139, 1), (.784, .137, .91),
-        (.805, .095, 1), (.864, .087, .91), (.918, .118, .88),
-    ], wear={0: .54, 2: .62, 4: .37})
-    # A compact front optic ends on the original beam plane. The thin
-    # retainer protects the inset lens without widening the optical train.
-    opt.lathe(COAT, axis, "z", 16, [
-        (.888, .111, .80), (.913, .139, .96), (.949, .154, .95),
-        (1.046, .154, .94), (1.091, .143, 1),
-    ], wear={1: .36, 3: .48})
-    opt.lathe(STEEL, axis, "z", 24, [
-        (1.047, .138, .80), (1.081, .157, 1), (1.147, .157, .94),
-        (LASER_TIP, .146, 1), (LASER_TIP, .107, .92), (1.107, .098, .67),
-        (1.080, .093, .70),
-    ], wear={0: .55, 2: .65, 3: .34})
+    for i in range(4):
+        angle = pi*(i+.5)/2
+        c, d = cos(angle), sin(angle)
+        opt.loft(FRAME, axis, "z", [
+            (z, [(c*r-d*t, d*r+c*t) for r, t in [
+                (inner, -width), (outer, -width), (outer, width), (inner, width),
+            ]], tint)
+            for z, inner, outer, width, tint in [
+                (.305, .125, .151, .021, .83), (.377, .141, .169, .022, .95),
+                (.656, .143, .168, .022, .89), (.755, .115, .145, .020, 1),
+            ]
+        ], wear={0: .43, 2: .50})
+    opt.lathe(FRAME, axis, "z", 12, [
+        (.687, .125, .82), (.737, .146, .97), (.796, .115, .92),
+        (.919, .113, .92), (.919, .082, .73), (.687, .081, .62),
+    ], wear={0: .54, 2: .39}, closed_profile=True)
+    opt.lathe(COAT, axis, "z", 12, [
+        (.888, .113, .80), (.943, .154, .96), (1.046, .154, .94),
+        (1.093, .143, 1), (1.093, .087, .68), (.888, .079, .63),
+    ], wear={0: .37, 2: .46}, closed_profile=True)
+    opt.lathe(STEEL, axis, "z", 20, [
+        (1.055, .138, .80), (1.084, .157, 1), (1.150, .157, .94),
+        (LASER_TIP, .146, 1), (LASER_TIP, .107, .92), (1.055, .086, .64),
+    ], wear={0: .55, 2: .65, 3: .34}, closed_profile=True)
     # Eight axial guide ribs surround the optical head and leave the bore clear.
     for i in range(8):
         angle = 2*pi*(i+.5)/8
@@ -249,11 +252,32 @@ def laser():
             (1.053, guide(.148, .180, .021), .94),
             (1.155, guide(.145, .159, .012), .91),
         ], wear={0: .36, 1: .42, 2: .54})
-    opt.lathe(LASER_APERTURE, axis, "z", 20, [
-        (1.078, .084, 1), (1.089, .091, 1), (1.103, .073, 1),
+    build_shells(opt, [(CYAN, "Cylinder031"), (FRAME, "Cylinder031_1")])
+
+    spin = group("Laser_CoreLens", opt.parent, (0, LASER_AXIS, .503))
+    lens = Shells(spin, scale)
+    # Three lobes make angular motion visible through the chamber windows.
+    outline = [(cos(pi*i/6)*(1 + .16*cos(pi*i/2)),
+                sin(pi*i/6)*(1 + .16*cos(pi*i/2))) for i in range(12)]
+    lens.loft(LASER_FOCUS, (0, 0, 0), "z", [
+        (z, [(x*r, y*r) for x, y in outline], 1)
+        for z, r in [(-.102, .078), (-.062, .112), (.060, .112), (.109, .082), (.120, .056)]
     ])
-    build_shells(opt, [(CYAN, "Cylinder031"), (FRAME, "Cylinder031_1"),
-                       (LASER_CORE, "Laser_PowerCore"), (LASER_APERTURE, "Laser_Aperture")])
+    for i in range(3):
+        angle = 2*pi*i/3
+        c, d = cos(angle), sin(angle)
+        lens.loft(STEEL, (0, 0, 0), "z", [
+            (z, [(c*r-d*t, d*r+c*t) for r, t in [
+                (inner, -width), (outer, -width), (outer, width), (inner, width),
+            ]], tint)
+            for z, inner, outer, width, tint in [
+                (-.067, .099, .122, .017, .85), (-.036, .111, .141, .024, 1),
+                (.045, .099, .137, .024, .94), (.083, .080, .106, .016, .84),
+            ]
+        ], wear={0: .50, 2: .52})
+    build_shells(lens, [(LASER_FOCUS, "Laser_FocusingGlass")])
+    group("Laser_CoreEmitter", spin, (0, 0, .121))
+
 
 
 def add_tower_metadata(root, type_id, color):

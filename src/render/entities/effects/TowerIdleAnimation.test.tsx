@@ -155,20 +155,29 @@ describe("updateTowerIdleRig", () => {
     );
   });
 
-  it("builds up the aperture glow during charge and restores it at discharge", () => {
+  it("spins and brightens the core lens on every detail level during charge", () => {
     const { rig, material } = makeRig(1);
-    rig.emissives[0].chargeBoost = 2;
+    rig.emissives[0].chargeBoost = 4.6;
+    const lenses = [new Object3D(), new Object3D(), new Object3D()];
+    rig.coreLenses = lenses.map((node) => ({ node, restAngle: 0.12 }));
     const time = 2;
     updateTowerIdleRig(rig, time, true, false);
     const idleGlow = material.emissiveIntensity;
 
     updateTowerIdleRig(rig, time, true, false, time - 0.16);
-    expect(material.emissiveIntensity).toBeCloseTo(idleGlow + 1);
+    expect(material.emissiveIntensity).toBeCloseTo(idleGlow + 2.3);
+    expect(lenses[0].rotation.z).toBeGreaterThan(0.12);
+    expect(lenses[1].rotation.z).toBe(lenses[0].rotation.z);
+    expect(lenses[2].rotation.z).toBe(lenses[0].rotation.z);
+
     updateTowerIdleRig(rig, time, true, false, time - 0.32);
-    expect(material.emissiveIntensity).toBeCloseTo(idleGlow + 2);
+    expect(lenses[0].rotation.z).toBeCloseTo(0.12 + 2 * Math.PI);
+    expect(material.emissiveIntensity).toBeCloseTo(idleGlow + 4.6);
     updateTowerIdleRig(rig, time, true, false);
     expect(material.emissiveIntensity).toBe(idleGlow);
-    updateTowerIdleRig(rig, time, true, true, time - 0.32);
+
+    updateTowerIdleRig(rig, time, true, true, time - 0.16);
+    expect(lenses.map((lens) => lens.rotation.z)).toEqual([0.12, 0.12, 0.12]);
     expect(material.emissiveIntensity).toBe(2);
   });
 

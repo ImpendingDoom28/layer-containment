@@ -2,7 +2,7 @@ import { setTestStatus } from "@/testing/status";
 import { useThree } from "@react-three/fiber";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Object3D, Sprite, Vector3 } from "three";
+import { Mesh, Object3D, Sprite, Vector3 } from "three";
 
 import { SimulationClockProvider } from "../../contexts/SimulationClockContext";
 import { useGameStore } from "../../../app/stores/useGameStore";
@@ -234,11 +234,17 @@ describe("TowerFireFX", () => {
     }
   });
 
-  it("keeps the Laser aperture in place during beam discharge", async () => {
-    const { renderer, barrel } = await createHarness({
+  it("connects the spinning core to the muzzle during Laser discharge", async () => {
+    const muzzle = { x: 0, y: 0.3761, z: 1.109 };
+    const { renderer, turret, barrel } = await createHarness({
       ...tower,
       type: "laser",
+      muzzle: { muzzle },
     });
+    const emitter = new Object3D();
+    emitter.name = "Laser_CoreEmitter";
+    emitter.position.set(0, 0.0861, 0.624);
+    barrel.add(emitter);
     try {
       barrel.position.y = 0.29;
       await advanceFrame(renderer, 0);
@@ -248,6 +254,12 @@ describe("TowerFireFX", () => {
       await advanceFrame(renderer, 1);
       expect(barrel.position.toArray()).toEqual([0, 0.29, 0]);
       expect(barrel.scale.toArray()).toEqual([1, 1, 1]);
+      const ray = turret.children.find((child) => child instanceof Mesh)!;
+      expect(ray.visible).toBe(true);
+      expect(ray.position.z - ray.scale.z / 2).toBeCloseTo(0.624);
+      expect(ray.position.z + ray.scale.z / 2).toBeCloseTo(muzzle.z);
+      await advanceFrame(renderer, 1.16);
+      expect(ray.visible).toBe(false);
     } finally {
       renderer.unmount();
     }

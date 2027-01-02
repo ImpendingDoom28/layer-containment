@@ -47,6 +47,7 @@ export type TowerIdleRig = {
   /** Per-tower clones of the emissive materials. */
   emissives: IdleEmissive[];
   hasChargeLights?: boolean;
+  coreLenses?: { node: Object3D; restAngle: number }[];
   phase: number;
   /** The yaw the scan oscillates around. */
   heldYaw: number;
@@ -101,12 +102,7 @@ const cloneEmissiveMaterials = (root: Object3D): IdleEmissive[] => {
   return [...clones.values()].map((material) => ({
     material,
     base: material.emissiveIntensity,
-    chargeBoost:
-      material.name === "laser • aperture"
-        ? 2.15
-        : material.name === "laser • power core"
-          ? 0.65
-          : 0,
+    chargeBoost: material.name === "laser • focusing lens" ? 4.6 : 0,
   }));
 };
 
@@ -140,6 +136,14 @@ export const registerTowerIdleAnimation = (
     }
   }
   const emissives = cloneEmissiveMaterials(modelGroup);
+  const coreLenses: NonNullable<TowerIdleRig["coreLenses"]> = [];
+  if (tower.type === "laser") {
+    modelGroup.traverse((node) => {
+      if (node.name === "Laser_CoreLens") {
+        coreLenses.push({ node, restAngle: node.rotation.z });
+      }
+    });
+  }
   const rig: TowerIdleRig = {
     towerId: tower.id,
     topNode,
@@ -147,6 +151,7 @@ export const registerTowerIdleAnimation = (
     bobAmplitude: BOB_WORLD_AMPLITUDE / modelScale,
     emissives,
     hasChargeLights: emissives.some(({ chargeBoost }) => !!chargeBoost),
+    coreLenses,
     phase: phaseForTower(tower.id),
     heldYaw: topNode?.rotation.y ?? 0,
     idleSince: null,
@@ -170,6 +175,9 @@ export const unregisterTowerIdleAnimation = (towerId: number): void => {
       delete mirror.userData[FRUSTUM_CULL_SNAPSHOT_EXCLUDE];
     }
   }
+  rig.coreLenses?.forEach(({ node, restAngle }) => {
+    node.rotation.z = restAngle;
+  });
   for (const { material, base } of rig.emissives) {
     material.emissiveIntensity = base;
     material.dispose();
@@ -188,6 +196,23 @@ export const updateTowerIdleRig = (
   chargeStartedAt = -1
 ): void => {
   const { topNode } = rig;
+  const chargeProgress =
+    reducedMotion || chargeStartedAt < 0
+      ? 0
+      : MathUtils.clamp(
+          (simTime - chargeStartedAt) / LASER_CHARGE_DURATION,
+          0,
+          1
+        );
+  // One accelerating turn brings the lens back into alignment at full charge.
+  // Drive every LOD from the same clock and rest angle.
+  if (rig.coreLenses?.length) {
+    const turn = Math.PI * 2 * chargeProgress ** 1.35;
+    for (const { node, restAngle } of rig.coreLenses) {
+      const angle = restAngle + turn;
+      if (node.rotation.z !== angle) node.rotation.z = angle;
+    }
+  }
   if (reducedMotion) {
     if (topNode) {
       topNode.position.y = rig.restY;
@@ -203,14 +228,7 @@ export const updateTowerIdleRig = (
 
   const breath =
     1 + BREATH_AMPLITUDE * Math.sin(BREATH_SPEED * simTime + rig.phase);
-  const charge =
-    chargeStartedAt < 0
-      ? 0
-      : MathUtils.smoothstep(
-          simTime - chargeStartedAt,
-          0,
-          LASER_CHARGE_DURATION
-        );
+  const charge = MathUtils.smoothstep(chargeProgress, 0, 1);
   for (const { material, base, chargeBoost = 0 } of rig.emissives) {
     material.emissiveIntensity = base * breath + chargeBoost * charge;
   }

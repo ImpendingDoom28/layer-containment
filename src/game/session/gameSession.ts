@@ -6,6 +6,7 @@ import {
   type LevelConfigData,
 } from "../configs/levelConfig";
 import { applyDifficulty } from "../configs/difficultyTransform";
+import { LASER_DISCHARGE_DURATION } from "../constants/laserCharge";
 import { worldBaseActions } from "../ecs/actions/baseActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { runMoneyActions } from "../ecs/actions/moneyActions";
@@ -221,7 +222,7 @@ export const createGameSession = ({
         frame,
         // hitThreshold is the view's reach radius; beamDuration is the
         // instant beam line's display time.
-        { hitThreshold: 0.3, beamDuration: 0.15 }
+        { hitThreshold: 0.3, beamDuration: LASER_DISCHARGE_DURATION }
       ),
     updateWaves: (frame: SimulationFrame) =>
       runWaveSystem(world, frame, ids.enemy.getNextId),

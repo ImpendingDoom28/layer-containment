@@ -278,7 +278,7 @@ describe.each([
     type: "laser",
     barrelName: "Elevation002",
     rimName: "Elevation002_Geometry_Steel",
-    depth: [0.04, 0.1],
+    depth: [0.53, 0.57],
   },
   {
     type: "brl",
@@ -340,14 +340,16 @@ describe.each([
         expect(rear).toBeLessThan(-0.25);
       }
       if (type === "laser") {
-        const core = barrel.getObjectByName("Laser_PowerCore")!;
-        const center = new Box3().setFromObject(core).getCenter(new Vector3());
+        const lens = barrel.getObjectByName("Laser_CoreLens")!;
+        const core = lens.getObjectByName("Laser_FocusingGlass")!;
+        expect(lens.getObjectByName("Laser_CoreEmitter")).toBeDefined();
+        const center = core.localToWorld(new Vector3());
         for (const view of [new Vector3(1, 0, 0), new Vector3(0, 1, 0)]) {
           const [hit] = new Raycaster(
             center.clone().add(view),
             view.negate()
           ).intersectObject(barrel);
-          expect(hit?.object).toBe(core);
+          expect(hit?.object.parent).toBe(lens);
         }
       }
       const tips = muzzle.muzzleOffsets ?? [muzzle.muzzle!];
@@ -381,11 +383,15 @@ describe.each([
         expect(hit.distance - 0.001).toBeGreaterThan(depth[0]);
         expect(hit.distance - 0.001).toBeLessThan(depth[1]);
         if (type === "laser") {
-          expect(hit.object.name).toBe("Laser_Aperture");
+          expect(hit.object.name).toBe("Laser_FocusingGlass");
           expect(tipVector.z).toBeLessThan(rimCenter.z);
-          const lens = turret.worldToLocal(hit.point);
-          expect(tipVector.z - lens.z).toBeGreaterThan(0);
-          expect(tipVector.z - lens.z).toBeLessThan(0.025);
+          const emitter = barrel.getObjectByName("Laser_CoreEmitter")!;
+          const source = turret.worldToLocal(
+            emitter.getWorldPosition(new Vector3())
+          );
+          expect(source.x).toBeCloseTo(tipVector.x, 5);
+          expect(source.y).toBeCloseTo(tipVector.y, 5);
+          expect(source.z).toBeLessThan(tipVector.z);
         }
       }
     }

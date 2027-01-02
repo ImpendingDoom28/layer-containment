@@ -203,26 +203,13 @@ def laser():
         for z, extension in [(-.255, .115), (-.151, .141), (-.045, .127), (.061, .105)]:
             opt.plate(FRAME, (side*(.265+extension/2), .163-z*.18, z),
                       (extension, .151, .065), .020, .010, "x", taper=.004, wear=.56)
-    # Recess the lens into the rear socket and leave windows between
-    # the four braces. Both ends of each brace seat inside a collar.
+    # The rear socket cups the spinning lens below the guide rails.
     opt.lathe(COAT, axis, "z", 16, [
         (-.221, .114, .78), (-.176, .145, .95), (.179, .145, .91),
         (.240, .181, 1), (.294, .181, .93), (.308, .153, 1),
         (.308, .132, .80), (.257, .117, .58),
     ], wear={2: .37, 4: .48})
     opt.lathe(CYAN, axis, "z", 12, [(.185, .158, 1), (.209, .158, 1)])
-    for i in range(4):
-        angle = pi*(i+.5)/2
-        c, d = cos(angle), sin(angle)
-        opt.loft(FRAME, axis, "z", [
-            (z, [(c*r-d*t, d*r+c*t) for r, t in [
-                (inner, -width), (outer, -width), (outer, width), (inner, width),
-            ]], tint)
-            for z, inner, outer, width, tint in [
-                (.252, .150, .166, .027, .79), (.329, .159, .182, .023, .94),
-                (.629, .158, .180, .024, .88), (.724, .145, .163, .029, .97),
-            ]
-        ], wear={0: .33, 1: .21, 2: .39})
     opt.lathe(FRAME, axis, "z", 12, [
         (.674, .130, .82), (.717, .156, .97), (.795, .134, .92),
         (.919, .113, .92), (.919, .082, .73), (.674, .081, .62),
@@ -235,24 +222,21 @@ def laser():
         (1.055, .138, .80), (1.084, .157, 1), (1.150, .157, .94),
         (LASER_TIP, .146, 1), (LASER_TIP, .107, .92), (1.055, .086, .64),
     ], wear={0: .55, 2: .65, 3: .34}, closed_profile=True)
-    # Eight guides are keyed into the socket and the muzzle collar.
-    # Their raised centers leave open slots around the optic.
+    # Each rail runs through the center collar on the same radial line
+    # from the rear socket to the muzzle. Open slots show the lens.
     for i in range(8):
         angle = 2*pi*(i+.5)/8
         c, d = cos(angle), sin(angle)
-
-        def guide(inner, outer, half_width):
-            return [(c*r-d*t, d*r+c*t) for r, t in [
-                (inner, -half_width), (outer, -half_width),
-                (outer, half_width), (inner, half_width),
-            ]]
-
         opt.loft(FRAME, axis, "z", [
-            (.731, guide(.120, .149, .014), .79),
-            (.821, guide(.113, .154, .018), .96),
-            (1.036, guide(.141, .174, .020), .94),
-            (1.151, guide(.140, .152, .014), .88),
-        ], wear={0: .29, 1: .30, 2: .39})
+            (z, [(c*r-d*t, d*r+c*t) for r, t in [
+                (inner, -width), (outer, -width), (outer, width), (inner, width),
+            ]], tint)
+            for z, inner, outer, width, tint in [
+                (.248, .146, .165, .017, .79), (.328, .156, .179, .014, .94),
+                (.602, .155, .177, .014, .90), (.737, .122, .166, .014, .96),
+                (1.027, .141, .170, .015, .93), (1.149, .139, .152, .013, .87),
+            ]
+        ], wear={0: .30, 2: .29, 3: .28, 4: .34})
     build_shells(opt, [(CYAN, "Cylinder031"), (FRAME, "Cylinder031_1")])
 
     spin = group("Laser_CoreLens", opt.parent, (0, LASER_AXIS, .393))

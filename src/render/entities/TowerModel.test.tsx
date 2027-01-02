@@ -351,6 +351,26 @@ describe.each([
           ).intersectObject(barrel);
           expect(hit?.object.parent).toBe(lens);
         }
+        const guides = barrel.getObjectByName("Cylinder031_1")!;
+        // The raised rail and its open slot stay on the same radial line
+        // across the core, the middle collar and the front sleeve.
+        const step = Math.PI / 4;
+        for (const z of [0.46, 0.7, 0.81, 1.025]) {
+          const section = new Vector3(0, lens.position.y, z);
+          const hitsGuide = (angle: number) => {
+            const radial = new Vector3(Math.cos(angle), Math.sin(angle), 0);
+            const origin = barrel.localToWorld(
+              section.clone().addScaledVector(radial, 0.25)
+            );
+            const inward = radial.negate().transformDirection(barrel.matrixWorld);
+            const ray = new Raycaster(origin, inward, 0, 0.1);
+            return ray.intersectObject(guides).length > 0;
+          };
+          for (let i = 0; i < 8; i++) {
+            expect(hitsGuide((i + 0.5) * step), `guide ${i} at z=${z}`).toBe(true);
+            expect(hitsGuide(i * step), `slot ${i} at z=${z}`).toBe(false);
+          }
+        }
       }
       const tips = muzzle.muzzleOffsets ?? [muzzle.muzzle!];
       expect(tips).toHaveLength(upward ? 4 : 1);

@@ -41,7 +41,8 @@ import {
   getEndBuildingYaw,
   getPathRenderSegments,
 } from "../../game/level/pathUtils";
-import { Portal, PORTAL_CENTER_HEIGHT } from "./Portal";
+import { Portal } from "./Portal";
+import { getPortalPose, ROAD_CONTACT } from "./portalPose";
 import { EndBuilding } from "./EndBuilding";
 
 const UNIT_SCALE = new Vector3(1, 1, 1);
@@ -148,16 +149,16 @@ export const Path: FC<PathProps> = memo(
         }
       });
       return out;
-    }, [path, segments, pathIndex, tileSize, radius, pathYOffset]);
+    }, [path, segments, tileSize, radius, pathYOffset]);
 
     const cornerTiles = useMemo(() => {
       if (!path) return [];
       return path.map((wp) =>
         flatFieldToSphereTilePose(wp.x, wp.z, radius, wp.y + pathYOffset + 0.01)
       );
-    }, [path, pathIndex, radius, pathYOffset]);
+    }, [path, radius, pathYOffset]);
 
-    // The portal shows one ring per Reinforcements pick.
+    // The portal shows one crown key per Reinforcements pick.
     const reinforcementsTier = countUpgradePicks(
       upgradeStack,
       "reinforcements"
@@ -165,34 +166,7 @@ export const Path: FC<PathProps> = memo(
 
     const portalProps = useMemo(() => {
       if (!path || path.length === 0) return null;
-      const wp = path[0];
-      const { surfacePoint, normal } = flatFieldToSphereSurface(
-        wp.x,
-        wp.z,
-        radius
-      );
-      const position = surfacePoint
-        .clone()
-        .addScaledVector(normal, wp.y + PORTAL_CENTER_HEIGHT);
-      const baseQuat = getSurfaceQuaternion(normal);
-      const yawQuat = new Quaternion().setFromAxisAngle(
-        new Vector3(0, 1, 0),
-        (segments[0]?.yaw ?? 0) + Math.PI / 2
-      );
-      const quaternion = baseQuat.clone().multiply(yawQuat);
-      return {
-        position: [position.x, position.y, position.z] as [
-          number,
-          number,
-          number,
-        ],
-        quaternion,
-        surfaceNormal: [normal.x, normal.y, normal.z] as [
-          number,
-          number,
-          number,
-        ],
-      };
+      return getPortalPose(path[0], radius, segments[0]?.yaw ?? 0);
     }, [path, radius, segments]);
 
     const endBuildingProps = useMemo(() => {
@@ -385,9 +359,10 @@ export const Path: FC<PathProps> = memo(
             size={portalEnemySize}
             // Hidden while the comet flies (`armed`), grows out of the scorch
             // once it strikes (`revealed`).
+            groundHeight={pathYOffset + ROAD_CONTACT}
             entry={
               cometReveal !== null && cometReveal.run === levelRun
-                ? { run: cometReveal.run, phase: cometReveal.phase }
+                ? cometReveal
                 : null
             }
           />

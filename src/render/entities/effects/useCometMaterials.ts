@@ -1,152 +1,78 @@
 import { useLayoutEffect, useMemo } from "react";
 import {
-  AdditiveBlending,
-  Color,
   DoubleSide,
-  MeshBasicMaterial,
   MeshStandardMaterial,
+  ShaderMaterial,
   SpriteMaterial,
+  Vector3,
 } from "three";
 
 import { getGlowTexture } from "./primitives/glowTextures";
-import { TAIL_SEGMENTS } from "./cometFlight";
+import { transparentEffectProps } from "./primitives/emissiveMaterial";
+import {
+  rockFragment,
+  rockVertex,
+  impactFragment,
+  wakeFragment,
+  wakeVertex,
+} from "./cometShaders";
 
-const COMET_TRAIL_COLOR = new Color("#8be9fd");
-const FLAME_CORE_COLOR = new Color("#fff3c4");
-const FLAME_GLOW_COLOR = new Color("#ff8c3a");
-const ROCK_COLOR = new Color("#6f6a61");
-const ROCK_LIT_COLOR = new Color("#a89c8c");
-const IMPACT_COLOR = new Color("#ffd9a0");
+export const useCometMaterials = (incoming: Vector3) => {
+  const materials = useMemo(() => {
+    const uniforms = {
+      uTime: { value: 0 },
+      uImpact: { value: 0 },
+      uIncoming: { value: incoming },
+      uLeading: { value: new Vector3() },
+      uDetail: { value: 0 },
+      uReduced: { value: 0 },
+    };
+    const rock = new ShaderMaterial({
+      uniforms,
+      vertexShader: rockVertex,
+      fragmentShader: rockFragment,
+    });
+    const wake = new ShaderMaterial({
+      ...transparentEffectProps(1, "additive"),
+      uniforms,
+      side: DoubleSide,
+      forceSinglePass: true,
+      vertexShader: wakeVertex,
+      fragmentShader: wakeFragment,
+    });
+    const dust = new ShaderMaterial({
+      ...transparentEffectProps(1),
+      uniforms,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`,
+      fragmentShader: impactFragment,
+    });
+    const fire = new SpriteMaterial({
+      ...transparentEffectProps(1, "additive"),
+      color: "#ff812d",
+      map: getGlowTexture(),
+    });
+    const chips = new MeshStandardMaterial({
+      flatShading: true,
+      roughness: 0.9,
+    });
+    return { rock, wake, fire, dust, chips, uniforms };
+  }, [incoming]);
 
-export const useCometMaterials = () => {
-  // The rocky body: darker base color so lit faces read as facets.
-  const rockMaterial = useMemo(
-    () =>
-      new MeshStandardMaterial({
-        color: ROCK_COLOR,
-        emissive: ROCK_LIT_COLOR,
-        emissiveIntensity: 0.06,
-        roughness: 0.95,
-        metalness: 0,
-        flatShading: true,
-      }),
-    []
-  );
-
-  // Flame core/glow: per-strike materials so they can flicker independently.
-  const flameCoreMaterial = useMemo(
-    () =>
-      new SpriteMaterial({
-        map: getGlowTexture(),
-        color: FLAME_CORE_COLOR,
-        transparent: true,
-        opacity: 0,
-        blending: AdditiveBlending,
-        depthWrite: false,
-      }),
-    []
-  );
-  const flameGlowMaterial = useMemo(
-    () =>
-      new SpriteMaterial({
-        map: getGlowTexture(),
-        color: FLAME_GLOW_COLOR,
-        transparent: true,
-        opacity: 0,
-        blending: AdditiveBlending,
-        depthWrite: false,
-      }),
-    []
-  );
-
-  // Tail materials are per-strike; the texture is shared.
-  const tailMaterials = useMemo(
-    () =>
-      Array.from(
-        { length: TAIL_SEGMENTS },
-        () =>
-          new SpriteMaterial({
-            map: getGlowTexture(),
-            color: COMET_TRAIL_COLOR,
-            transparent: true,
-            opacity: 0,
-            blending: AdditiveBlending,
-            depthWrite: false,
-          })
-      ),
-    []
-  );
-
-  // Impact fireball: the shared radial glow, tinted warm.
-  const fireballMaterial = useMemo(
-    () =>
-      new SpriteMaterial({
-        map: getGlowTexture(),
-        color: IMPACT_COLOR,
-        transparent: true,
-        opacity: 0,
-        blending: AdditiveBlending,
-        depthWrite: false,
-      }),
-    []
-  );
-
-  // Impact ripple: per-strike material; shared geometry.
-  const rippleMaterial = useMemo(
-    () =>
-      new MeshBasicMaterial({
-        color: IMPACT_COLOR,
-        transparent: true,
-        opacity: 0,
-        blending: AdditiveBlending,
-        depthWrite: false,
-        side: DoubleSide,
-      }),
-    []
-  );
-
-  // Debris: one shared material — all shards fade on the same timeline.
-  const shardMaterial = useMemo(
-    () =>
-      new MeshStandardMaterial({
-        color: new Color("#8a7f72"),
-        roughness: 0.9,
-        metalness: 0,
-        flatShading: true,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      }),
-    []
-  );
   useLayoutEffect(
     () => () => {
-      rockMaterial.dispose();
-      flameCoreMaterial.dispose();
-      flameGlowMaterial.dispose();
-      for (const material of tailMaterials) material.dispose();
-      fireballMaterial.dispose();
-      rippleMaterial.dispose();
-      shardMaterial.dispose();
+      const { rock, wake, fire, dust, chips } = materials;
+      rock.dispose();
+      wake.dispose();
+      fire.dispose();
+      dust.dispose();
+      chips.dispose();
     },
-    [
-      rockMaterial,
-      flameCoreMaterial,
-      flameGlowMaterial,
-      tailMaterials,
-      fireballMaterial,
-      rippleMaterial,
-      shardMaterial,
-    ]
+    [materials]
   );
-
-  return {
-    rockMaterial,
-    flameCoreMaterial,
-    flameGlowMaterial,
-    tailMaterials,
-    fireballMaterial,
-    rippleMaterial,
-    shardMaterial,
-  };
+  return materials;
 };

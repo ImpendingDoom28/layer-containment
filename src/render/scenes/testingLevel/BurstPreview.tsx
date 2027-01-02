@@ -7,7 +7,7 @@ import {
 } from "../../../game/level/planetSurfaceMapping";
 import { createBurstMaterial } from "../../entities/effects/primitives/burstMaterial";
 import { BURST_SILHOUETTES } from "../../entities/effects/primitives/burstSilhouettes";
-import { PORTAL_CENTER_HEIGHT } from "../../entities/Portal";
+import { PORTAL_CENTER_HEIGHT } from "../../entities/portalPose";
 
 type BurstPreviewProps = {
   preview: NonNullable<LevelConfigData["burstPreviews"]>[number];

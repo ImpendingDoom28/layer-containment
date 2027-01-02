@@ -2,12 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { WorldProvider } from "koota/react";
 
-import { advanceReveal, armReveal } from "../../../game/ecs/systems/revealSystem";
+import {
+  advanceReveal,
+  armReveal,
+} from "../../../game/ecs/systems/revealSystem";
 import { world } from "../../../game/ecs/world";
 import { useGameStore } from "../../../app/stores/useGameStore";
 import { useLevelStore } from "../../../app/stores/useLevelStore";
 import { CometReveal, IsLevel, LevelRun } from "../../../game/ecs/traits/level";
 import type { LevelConfigData } from "../../../game/configs/levelConfig";
+import { GameEvent } from "../../../game/types/enums/events";
+import { gameEvents } from "../../../shared/eventEmitter";
 import { CometStrike } from "./CometStrike";
 
 type StrikeProps = {
@@ -113,6 +118,30 @@ describe("CometStrike", () => {
         revealedAt: 1.2,
       });
     } finally {
+      await renderer.unmount();
+    }
+  });
+
+  it("emits one punch per load, even with simultaneous strikes and stale callbacks", async () => {
+    startReveal();
+    const onPunch = vi.fn();
+    const unsubscribe = gameEvents.on(GameEvent.COMET_IMPACT, onPunch);
+    const renderer = await mount();
+    try {
+      const old = fxProps.slice();
+      old[0].onImpact();
+      old[1].onImpact();
+      expect(onPunch).toHaveBeenCalledTimes(1);
+      expect(onPunch).toHaveBeenCalledWith({ worldPosition: { x: 1, z: 2 } });
+      await ReactThreeTestRenderer.act(async () => startReveal());
+      expect(old[0].getStartedAt()).toBeUndefined();
+      old[0].onImpact();
+      expect(onPunch).toHaveBeenCalledTimes(1);
+      fxProps[fxCount() - 1].onImpact();
+      fxProps[fxCount() - 2].onImpact();
+      expect(onPunch).toHaveBeenCalledTimes(2);
+    } finally {
+      unsubscribe();
       await renderer.unmount();
     }
   });

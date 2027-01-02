@@ -146,7 +146,8 @@ export const setOrientedProjectilePose = (
   pool: InstancedPoolRef,
   index: number,
   state: ProjectileStateData,
-  launch: boolean
+  launch: boolean,
+  scale = 1
 ) => {
   // Follow the finite-difference velocity over the apex. A stopped rocket
   // keeps its last pose, with +Y as the fallback at launch.
@@ -159,7 +160,7 @@ export const setOrientedProjectilePose = (
     index,
     tempPosition,
     tempQuaternion,
-    tempScale.set(1, 1, 1)
+    tempScale.setScalar(scale)
   );
 };
 

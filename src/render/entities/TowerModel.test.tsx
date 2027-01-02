@@ -21,6 +21,11 @@ import {
   getSurfaceQuaternion,
 } from "../../game/level/planetSurfaceMapping";
 import { buildGhostMaterials, prepareTowerModel } from "./TowerModel";
+import {
+  SNIPER_BULLET_LENGTH,
+  SNIPER_BULLET_SEAT_GAP,
+  sniperBulletGeometry,
+} from "../graphics/sniperRound";
 
 // Pin the "invalid" tint to a known red.
 vi.mock("../../ui/kit/lib/cssUtils", () => ({
@@ -319,6 +324,20 @@ describe.each([
       if (type === "sniper") {
         const tip = muzzle.muzzle!;
         expect(barrel.position.y).toBeCloseTo(tip.y, 5);
+        // Check the round's full diameter along its path out of the muzzle.
+        sniperBulletGeometry.computeBoundingBox();
+        const radius = sniperBulletGeometry.boundingBox!.max.x;
+        const seat = tip.z - SNIPER_BULLET_LENGTH - SNIPER_BULLET_SEAT_GAP;
+        for (let z = seat; z < tip.z; z += 0.003) {
+          const origin = turret.localToWorld(new Vector3(tip.x, tip.y, z));
+          for (let i = 0; i < 24; i++) {
+            const angle = (i * 2 * Math.PI) / 24;
+            const direction = new Vector3(Math.cos(angle), Math.sin(angle), 0)
+              .transformDirection(turret.matrixWorld);
+            expect(new Raycaster(origin, direction, 0, radius).intersectObject(barrel))
+              .toHaveLength(0);
+          }
+        }
         const kick = (tip.z - barrel.position.z) * 0.15;
         let rear = 0;
         barrel.traverse((part) => {

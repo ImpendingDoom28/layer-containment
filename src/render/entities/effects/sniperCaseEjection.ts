@@ -21,7 +21,7 @@ const SMOKE_LIFETIME = 0.56;
 const GRAVITY = 8;
 const UPWARD_SPEED = 0.82;
 const SIDE_SPEED = 1.55;
-const FLOOR = 0.11;
+const FLOOR = 0.031;
 
 export const createSniperCaseEjection = () => {
   const group = new Group();

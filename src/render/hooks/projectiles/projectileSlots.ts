@@ -3,6 +3,8 @@ import type { Entity, World } from "koota";
 import type { InstancedPoolRef } from "../../graphics/InstancedPool";
 import { projectileQuery } from "../../../game/ecs/systems/projectileSystem";
 import type { ProjectileStateData } from "../../../game/ecs/traits/projectile";
+import { IsLevel, LevelGrid } from "../../../game/ecs/traits/level";
+import { SNIPER_MODEL_SCALE } from "../../../game/mechanics/muzzlePosition";
 import type { ChainArcPool } from "./chainArcs";
 import type { ChainLightPool } from "./chainLights";
 import {
@@ -93,6 +95,7 @@ export const createProjectileSlots = (
       bindings.delete(entity);
     }
 
+    let bulletScale: number | undefined;
     projectiles.readEach(([state], entity) => {
       let binding = bindings.get(entity);
       const launch = !binding;
@@ -113,7 +116,13 @@ export const createProjectileSlots = (
       if (pool && instance >= 0) {
         if (kind === "beam") {
           if (launch) setBeamPose(pool, instance, state);
-        } else if (kind === "rocket" || kind === "bullet") {
+        } else if (kind === "bullet") {
+          bulletScale ??=
+            SNIPER_MODEL_SCALE *
+            (world.queryFirst(IsLevel, LevelGrid)?.get(LevelGrid)?.tileSize ??
+              1);
+          setOrientedProjectilePose(pool, instance, state, launch, bulletScale);
+        } else if (kind === "rocket") {
           setOrientedProjectilePose(pool, instance, state, launch);
         } else if (launch) {
           pool.setPosition(instance, state.startX, state.startY, state.startZ);

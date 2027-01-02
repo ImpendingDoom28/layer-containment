@@ -215,12 +215,16 @@ describe("TowerFireFX", () => {
     try {
       barrel.position.set(0, muzzle.y, 0);
       await advanceFrame(renderer, 0);
+      const round = barrel.getObjectByName("SniperLoadedRound");
+      expect(round?.visible).toBe(true);
+      expect(round?.position.z).toBeCloseTo(0.926);
       await ReactThreeTestRenderer.act(async () => {
         emitFire(TOWER_ID);
       });
       await advanceFrame(renderer, 1);
       const fullKick = -muzzle.z * PULLBACK_FRACTION;
       expect(barrel.position.toArray()).toEqual([0, muzzle.y, fullKick]);
+      expect(round?.visible).toBe(false);
       expect(barrel.scale.toArray()).toEqual([1, 1, 1]);
 
       await advanceFrame(renderer, 1.08);
@@ -234,6 +238,7 @@ describe("TowerFireFX", () => {
 
       await advanceFrame(renderer, 1.86);
       expect(barrel.position.toArray()).toEqual([0, muzzle.y, 0]);
+      expect(round?.visible).toBe(true);
     } finally {
       renderer.unmount();
     }

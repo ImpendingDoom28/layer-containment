@@ -30,6 +30,12 @@ import {
 } from "./laserChargeParticles";
 import { getFlashTexture } from "./primitives/glowTextures";
 import { createSniperCaseEjection } from "./sniperCaseEjection";
+import {
+  SNIPER_BULLET_LENGTH,
+  SNIPER_BULLET_SEAT_GAP,
+  sniperBulletGeometry,
+  sniperBulletMaterial,
+} from "../../graphics/sniperRound";
 import type { Tower as TowerInstance } from "../../../game/types/game";
 import { gameEvents } from "../../../shared/eventEmitter";
 import { GameEvent } from "../../../game/types/enums/events";
@@ -221,6 +227,20 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
         : null,
     [tower.type, reducedMotion]
   );
+  const loadedBullet = useMemo(() => {
+    if (tower.type !== "sniper") return null;
+    const bullet = new Mesh(sniperBulletGeometry, sniperBulletMaterial);
+    bullet.name = "SniperLoadedRound";
+    bullet.rotation.x = Math.PI / 2;
+    bullet.raycast = () => null;
+    return bullet;
+  }, [tower.type]);
+  useEffect(
+    () => () => {
+      loadedBullet?.removeFromParent();
+    },
+    [loadedBullet]
+  );
   useEffect(() => caseEjection?.dispose, [caseEjection]);
   useEffect(
     () => () => {
@@ -282,6 +302,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
     const node = turretNodeRef.current;
     const barrel = barrelNodeRef.current;
     const sprite = flashSprite;
+    let activeTurret = node;
     if (innerBeam) innerBeam.visible = false;
     if (chargeParticles) chargeParticles.visible = false;
 
@@ -320,6 +341,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
         lod && activeLevel && activeLevel !== lod.levels[0].object
           ? (activeLevel.getObjectByName(node.name) ?? node)
           : node;
+      activeTurret = spriteAnchor;
       if (sprite.parent !== spriteAnchor) {
         if (sprite.parent) sprite.parent.remove(sprite);
         spriteAnchor.add(sprite);
@@ -467,6 +489,35 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
         caseEjection.launch(barrel, fxGroupRef.current);
       }
       caseEjection.update(ft);
+    }
+
+    if (loadedBullet) {
+      loadedBullet.visible = false;
+      const muzzle = tower.muzzle?.muzzle;
+      if (
+        node &&
+        activeTurret &&
+        barrel &&
+        muzzle &&
+        ft >= SNIPER_RECOIL_DURATION
+      ) {
+        const activeBarrel =
+          activeTurret === node
+            ? barrel
+            : activeTurret.getObjectByName(barrel.name);
+        if (activeBarrel) {
+          if (loadedBullet.parent !== activeBarrel) {
+            activeBarrel.add(loadedBullet);
+            loadedBullet.position.set(muzzle.x, muzzle.y, muzzle.z);
+            activeBarrel.worldToLocal(
+              activeTurret.localToWorld(loadedBullet.position)
+            );
+            loadedBullet.position.z -=
+              SNIPER_BULLET_LENGTH + SNIPER_BULLET_SEAT_GAP;
+          }
+          loadedBullet.visible = true;
+        }
+      }
     }
 
     // Muzzle flash.

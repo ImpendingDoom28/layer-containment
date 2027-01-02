@@ -6,19 +6,22 @@ import {
   Vector2,
 } from "three";
 
-// Both profiles point along +Y. The bullet starts at its tail so its full
-// silhouette is visible beyond the muzzle on the launch frame.
+export const SNIPER_BULLET_LENGTH = 0.12;
+export const SNIPER_BULLET_SEAT_GAP = 0.004;
+
+// Both profiles point along +Y. The bullet origin is its tail, so it can
+// sit just behind the muzzle or start its flight at the muzzle plane.
 export const sniperBulletGeometry = new LatheGeometry(
   [
     [0, 0],
-    [0.082, 0],
-    [0.103, 0.032],
-    [0.103, 0.19],
-    [0.1, 0.22],
-    [0.078, 0.32],
-    [0.043, 0.41],
-    [0.014, 0.455],
-    [0, 0.463],
+    [0.019, 0],
+    [0.023, 0.007],
+    [0.023, 0.051],
+    [0.022, 0.062],
+    [0.018, 0.085],
+    [0.01, 0.107],
+    [0.004, 0.118],
+    [0, SNIPER_BULLET_LENGTH],
   ].map(([radius, height]) => new Vector2(radius, height)),
   12
 );
@@ -30,7 +33,7 @@ const rim = new Color("#6f7784");
 const tint = new Color();
 for (let i = 0; i < position.count; i++) {
   const y = position.getY(i);
-  tint.copy(y < 0.001 ? rim : y > 0.225 ? nose : jacket);
+  tint.copy(y < 0.001 ? rim : y > 0.063 ? nose : jacket);
   tint.toArray(colors, i * 3);
 }
 sniperBulletGeometry.setAttribute("color", new BufferAttribute(colors, 3));
@@ -47,18 +50,18 @@ export const sniperBulletMaterial = new MeshStandardMaterial({
 // The lip turns back inside the case to leave a dark, open mouth.
 export const sniperCaseGeometry = new LatheGeometry(
   [
-    [0, -0.185],
-    [0.094, -0.185],
-    [0.101, -0.165],
-    [0.09, -0.147],
-    [0.101, -0.125],
-    [0.101, 0.078],
-    [0.081, 0.123],
-    [0.081, 0.185],
-    [0.066, 0.185],
-    [0.066, 0.079],
-    [0.055, 0.049],
-    [0, 0.045],
+    [0, -0.059],
+    [0.028, -0.059],
+    [0.031, -0.052],
+    [0.027, -0.046],
+    [0.031, -0.039],
+    [0.031, 0.025],
+    [0.026, 0.04],
+    [0.026, 0.059],
+    [0.022, 0.059],
+    [0.022, 0.022],
+    [0.018, 0.015],
+    [0, 0.014],
   ].map(([radius, height]) => new Vector2(radius, height)),
   12
 );

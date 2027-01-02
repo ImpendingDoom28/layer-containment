@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import {
   AdditiveBlending,
   Color,
+  MathUtils,
   Sprite,
   SpriteMaterial,
   Vector3,
@@ -37,6 +38,8 @@ const FLASH_SIZE = 0.22;
 // The barrel kicks back toward its pivot along the muzzle axis and eases
 // back to rest. Scale the pullback by barrel length.
 const RECOIL_DURATION = 0.18;
+const SNIPER_RECOIL_HOLD = 0.1;
+const SNIPER_RECOIL_DURATION = 0.85;
 const RECOIL_PULLBACK_FRACTION = 0.15;
 const RECOIL_MIN_SCALE = 0.95;
 
@@ -253,9 +256,10 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       }
     }
 
-    // Recoil punch on the barrel only; the rest of the turret is untouched.
+    const isSniper = tower.type === "sniper";
+    const recoilDuration = isSniper ? SNIPER_RECOIL_DURATION : RECOIL_DURATION;
     const recoilActive =
-      !reducedMotion && barrel !== null && ft < RECOIL_DURATION;
+      !reducedMotion && barrel !== null && ft < recoilDuration;
     if (recoilActive) {
       if (barrelRestRef.current === null) {
         const muzzle = tower.muzzle?.muzzle;
@@ -282,8 +286,11 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       }
       const rest = barrelRestRef.current;
       const recoil = recoilVecRef.current;
-      const p = ft / RECOIL_DURATION;
-      const ease = 1 - (1 - p) ** 3;
+      // The Sniper pauses at full kick, then accelerates into its return
+      // and slows before it seats.
+      const ease = isSniper
+        ? MathUtils.smoothstep(ft, SNIPER_RECOIL_HOLD, recoilDuration)
+        : 1 - (1 - ft / recoilDuration) ** 3;
       if (recoil) {
         // axis points from tip toward base; (1 − ease) is 1 on the shot.
         const kick = recoil.length * (1 - ease);
@@ -294,7 +301,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
         );
       }
       // The Sniper rails slide as one rigid assembly.
-      if (tower.type !== "sniper") {
+      if (!isSniper) {
         barrel.scale.setScalar(
           rest.scale * (RECOIL_MIN_SCALE + (1 - RECOIL_MIN_SCALE) * ease)
         );

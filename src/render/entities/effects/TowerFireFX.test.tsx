@@ -200,7 +200,7 @@ describe("TowerFireFX", () => {
     }
   });
 
-  it("slides the Sniper rails horizontally without scaling them", async () => {
+  it("holds the Sniper rails at full kick, then returns them slowly along the bore", async () => {
     const muzzle = { x: 0, y: 0.56, z: 1.05 };
     const { renderer, barrel } = await createHarness({
       ...tower,
@@ -214,14 +214,20 @@ describe("TowerFireFX", () => {
         emitFire(TOWER_ID);
       });
       await advanceFrame(renderer, 1);
-      expect(barrel.position.toArray()).toEqual([
-        0,
-        muzzle.y,
-        -muzzle.z * PULLBACK_FRACTION,
-      ]);
+      const fullKick = -muzzle.z * PULLBACK_FRACTION;
+      expect(barrel.position.toArray()).toEqual([0, muzzle.y, fullKick]);
       expect(barrel.scale.toArray()).toEqual([1, 1, 1]);
 
-      await advanceFrame(renderer, 1.3);
+      await advanceFrame(renderer, 1.08);
+      expect(barrel.position.z).toBe(fullKick);
+
+      await advanceFrame(renderer, 1.475);
+      expect(barrel.position.x).toBe(0);
+      expect(barrel.position.y).toBe(muzzle.y);
+      expect(barrel.position.z).toBeCloseTo(fullKick / 2, 5);
+      expect(barrel.scale.toArray()).toEqual([1, 1, 1]);
+
+      await advanceFrame(renderer, 1.86);
       expect(barrel.position.toArray()).toEqual([0, muzzle.y, 0]);
     } finally {
       renderer.unmount();

@@ -20,6 +20,8 @@ export type FixedRigCameraOptions = {
   fieldSize?: number;
   /** The board's world-space origin (grid offset); the pan clamp. */
   fieldOffset?: number;
+  /** Stable for the lifetime of the level. */
+  initialView?: { x: number; z: number; height: number };
 };
 
 /**
@@ -36,6 +38,7 @@ export const useFixedRigCamera = ({
   shouldStopCamera = false,
   fieldSize = 0,
   fieldOffset = 0,
+  initialView,
 }: FixedRigCameraOptions = {}) => {
   const camera = useThree((state) => state.camera);
   const { moveState, zoomTargetRef, pointerRef, pointerActiveRef, handle } =
@@ -50,10 +53,13 @@ export const useFixedRigCamera = ({
 
   useEffect(() => {
     camera.rotation.order = "YXZ";
-    panTargetRef.current.set(0, 0, 0);
-    seatRig(camera, panTargetRef.current, CAMERA_START_HEIGHT);
+    const height = initialView?.height ?? CAMERA_START_HEIGHT;
+    zoomTargetRef.current = height;
+    zoomHeightRef.current = height;
+    panTargetRef.current.set(initialView?.x ?? 0, 0, initialView?.z ?? 0);
+    seatRig(camera, panTargetRef.current, height);
     initialized.current = true;
-  }, [camera]);
+  }, [camera, initialView, zoomTargetRef]);
 
   useFrame((state, delta) => {
     if (!initialized.current || shouldStopCamera) {

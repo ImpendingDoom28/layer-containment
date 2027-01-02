@@ -27,7 +27,7 @@ vi.mock("../../../app/hooks/useBaseHealth", () => ({
   useBaseHealth: () => 0,
 }));
 vi.mock("../../../app/hooks/useLevelStatics", () => ({
-  useLevelStatics: () => ({ gridSize: 10, gridOffset: 0 }),
+  useLevelStatics: () => ({ gridSize: 10, gridOffset: 0, pathWaypoints: [] }),
 }));
 vi.mock("../../../app/hooks/useReducedMotion", () => ({
   useReducedMotion: () => state.reduced,

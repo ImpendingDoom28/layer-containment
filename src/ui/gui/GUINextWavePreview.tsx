@@ -181,28 +181,9 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
     pathIndex,
   ]);
 
-  const worldPosition = useMemo(() => {
-    const path = pathWaypoints[pathIndex];
-    const startPosition = path?.[0];
-    const nextPosition = path?.[1];
-
-    if (!startPosition) {
-      return [0, 0, 0] as [number, number, number];
-    }
-
-    const directionX =
-      (nextPosition?.x ?? startPosition.x + 1) - startPosition.x;
-    const directionZ = (nextPosition?.z ?? startPosition.z) - startPosition.z;
-    const directionLength = Math.hypot(directionX, directionZ) || 1;
-    const sideOffsetX = (-directionZ / directionLength) * 1.1;
-    const sideOffsetZ = (directionX / directionLength) * 1.1;
-
-    return [
-      startPosition.x + sideOffsetX,
-      startPosition.y + 1.25,
-      startPosition.z + sideOffsetZ,
-    ] as [number, number, number];
-  }, [pathIndex, pathWaypoints]);
+  // Anchor the card's lower edge above the crown. A lateral world offset
+  // projects over the gate on paths that run along the Z axis.
+  const start = pathWaypoints[pathIndex]?.[0];
 
   const nextWaveNumber = currentWave + 1;
   const isNextBossWave = isBossWave(boss, nextWaveNumber);
@@ -214,16 +195,16 @@ export const GUINextWavePreview: FC<GUINextWavePreviewProps> = ({
     enemyUpgrades
   );
 
-  if (!shouldShow || !nextWaveConfig) return null;
+  if (!shouldShow || !nextWaveConfig || !start) return null;
   // On a boss wave the warning shows even without regular enemies here.
   if (portalGroups.length === 0 && !isNextBossWave) return null;
 
   return (
-    <group position={worldPosition}>
+    <group position={[start.x, start.y + 1.4, start.z]}>
       <GUIWrapper position={[0, 0.45, 0]} distanceFactor={12}>
         <UICard
           size="sm"
-          className="border w-52 border-border/80 bg-card/95 shadow-panel backdrop-blur-sm"
+          className="w-52 -translate-y-1/2 border border-border/80 bg-card/95 shadow-panel backdrop-blur-sm"
         >
           <UICardHeader className="gap-1 border-b border-border/70">
             <UITypography variant="medium" className="font-semibold">

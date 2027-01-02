@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { useQueryFirst } from "koota/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   MathUtils,
   PerspectiveCamera as ThreePerspectiveCamera,
@@ -51,6 +51,7 @@ import {
   CAMERA_ZOOM_Z_RATIO,
 } from "../../constants/cameraControls";
 import { useReducedMotion } from "../../../app/hooks/useReducedMotion";
+import { openingView } from "./openingView";
 import { useFixedRigCamera } from "../shared/useFixedRigCamera";
 import { useBaseHealth } from "../../../app/hooks/useBaseHealth";
 import {
@@ -99,7 +100,11 @@ export const GameCamera = ({
   shouldStopCamera,
   paused,
 }: GameCameraProps) => {
-  const { gridSize, gridOffset } = useLevelStatics();
+  const { gridSize, gridOffset, pathWaypoints } = useLevelStatics();
+  const initialView = useMemo(
+    () => openingView(pathWaypoints),
+    [pathWaypoints]
+  );
   const tileSize = useGameStore(tileSizeSelector);
 
   // The fixed top-down rig (pan/zoom/edge-pan input and the frame that seats
@@ -110,6 +115,7 @@ export const GameCamera = ({
     shouldStopCamera,
     fieldSize: gridSize * tileSize,
     fieldOffset: gridOffset,
+    initialView,
   });
   const shakeOffsetRef = useRef(new Vector3());
   const shakeRemainingMsRef = useRef(0);

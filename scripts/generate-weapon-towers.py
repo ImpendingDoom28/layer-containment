@@ -203,13 +203,13 @@ def laser():
         for z, extension in [(-.255, .115), (-.151, .141), (-.045, .127), (.061, .105)]:
             opt.plate(FRAME, (side*(.265+extension/2), .163-z*.18, z),
                       (extension, .151, .065), .020, .010, "x", taper=.004, wear=.56)
-    # The core chamber is open around its rotating lens. Four short
-    # bridges link the rear housing to the forward guide assembly.
+    # Recess the lens into the rear socket and leave windows between
+    # the four braces. Both ends of each brace seat inside a collar.
     opt.lathe(COAT, axis, "z", 16, [
-        (-.221, .114, .78), (-.176, .145, .95), (.183, .145, .91),
-        (.290, .156, 1), (.351, .139, .92), (.351, .103, .66),
-        (.314, .101, .58),
-    ], wear={2: .43, 3: .47})
+        (-.221, .114, .78), (-.176, .145, .95), (.179, .145, .91),
+        (.240, .181, 1), (.294, .181, .93), (.308, .153, 1),
+        (.308, .132, .80), (.257, .117, .58),
+    ], wear={2: .37, 4: .48})
     opt.lathe(CYAN, axis, "z", 12, [(.185, .158, 1), (.209, .158, 1)])
     for i in range(4):
         angle = pi*(i+.5)/2
@@ -219,13 +219,13 @@ def laser():
                 (inner, -width), (outer, -width), (outer, width), (inner, width),
             ]], tint)
             for z, inner, outer, width, tint in [
-                (.305, .125, .151, .021, .83), (.377, .141, .169, .022, .95),
-                (.656, .143, .168, .022, .89), (.755, .115, .145, .020, 1),
+                (.252, .150, .166, .027, .79), (.329, .159, .182, .023, .94),
+                (.629, .158, .180, .024, .88), (.724, .145, .163, .029, .97),
             ]
-        ], wear={0: .43, 2: .50})
+        ], wear={0: .33, 1: .21, 2: .39})
     opt.lathe(FRAME, axis, "z", 12, [
-        (.687, .125, .82), (.737, .146, .97), (.796, .115, .92),
-        (.919, .113, .92), (.919, .082, .73), (.687, .081, .62),
+        (.674, .130, .82), (.717, .156, .97), (.795, .134, .92),
+        (.919, .113, .92), (.919, .082, .73), (.674, .081, .62),
     ], wear={0: .54, 2: .39}, closed_profile=True)
     opt.lathe(COAT, axis, "z", 12, [
         (.888, .113, .80), (.943, .154, .96), (1.046, .154, .94),
@@ -235,7 +235,8 @@ def laser():
         (1.055, .138, .80), (1.084, .157, 1), (1.150, .157, .94),
         (LASER_TIP, .146, 1), (LASER_TIP, .107, .92), (1.055, .086, .64),
     ], wear={0: .55, 2: .65, 3: .34}, closed_profile=True)
-    # Eight axial guide ribs surround the optical head and leave the bore clear.
+    # Eight guides are keyed into the socket and the muzzle collar.
+    # Their raised centers leave open slots around the optic.
     for i in range(8):
         angle = 2*pi*(i+.5)/8
         c, d = cos(angle), sin(angle)
@@ -247,21 +248,21 @@ def laser():
             ]]
 
         opt.loft(FRAME, axis, "z", [
-            (.756, guide(.119, .142, .012), .79),
-            (.817, guide(.113, .154, .017), .96),
-            (1.053, guide(.148, .180, .021), .94),
-            (1.155, guide(.145, .159, .012), .91),
-        ], wear={0: .36, 1: .42, 2: .54})
+            (.731, guide(.120, .149, .014), .79),
+            (.821, guide(.113, .154, .018), .96),
+            (1.036, guide(.141, .174, .020), .94),
+            (1.151, guide(.140, .152, .014), .88),
+        ], wear={0: .29, 1: .30, 2: .39})
     build_shells(opt, [(CYAN, "Cylinder031"), (FRAME, "Cylinder031_1")])
 
-    spin = group("Laser_CoreLens", opt.parent, (0, LASER_AXIS, .503))
+    spin = group("Laser_CoreLens", opt.parent, (0, LASER_AXIS, .393))
     lens = Shells(spin, scale)
     # Three lobes make angular motion visible through the chamber windows.
     outline = [(cos(pi*i/6)*(1 + .16*cos(pi*i/2)),
                 sin(pi*i/6)*(1 + .16*cos(pi*i/2))) for i in range(12)]
     lens.loft(LASER_FOCUS, (0, 0, 0), "z", [
         (z, [(x*r, y*r) for x, y in outline], 1)
-        for z, r in [(-.102, .078), (-.062, .112), (.060, .112), (.109, .082), (.120, .056)]
+        for z, r in [(-.093, .071), (-.054, .112), (.060, .112), (.109, .082), (.120, .056)]
     ])
     for i in range(3):
         angle = 2*pi*i/3

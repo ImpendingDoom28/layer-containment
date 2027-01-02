@@ -278,7 +278,7 @@ describe.each([
     type: "laser",
     barrelName: "Elevation002",
     rimName: "Elevation002_Geometry_Steel",
-    depth: [0.53, 0.57],
+    depth: [0.64, 0.68],
   },
   {
     type: "brl",

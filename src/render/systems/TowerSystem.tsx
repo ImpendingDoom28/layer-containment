@@ -1,5 +1,7 @@
 import { FC, memo, useCallback, useMemo } from "react";
+import { useActions } from "koota/react";
 
+import { towerActions } from "../../game/ecs/actions/towerActions";
 import { getEffectiveTowerCombatStats } from "../../game/mechanics/relayBuffs";
 import type { Tower as TowerInstance, TowerType } from "../../game/types/game";
 import type { TileData } from "../../game/types/utils";
@@ -39,6 +41,7 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
     playPlacementFX,
   }) => {
     const { registerTurretNode, hasTowerTarget } = useGameSessionRuntime();
+    const { getLaserChargeStartedAt, getLaserFiredAt } = useActions(towerActions);
 
     const towerTypes = useGameStore(towerTypesSelector);
     const tileSize = useGameStore(tileSizeSelector);
@@ -98,7 +101,11 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
     return (
       <>
         {/* One shared frame loop for every tower's idle motion. */}
-        <TowerIdleAnimation hasTowerTarget={hasTowerTarget} />
+        <TowerIdleAnimation
+          hasTowerTarget={hasTowerTarget}
+          getLaserChargeStartedAt={getLaserChargeStartedAt}
+          getLaserFiredAt={getLaserFiredAt}
+        />
         <group name="towers">
           {towers.map((tower) => {
             const effectiveStats = combatStatsByTowerId.get(tower.id) ?? {
@@ -115,6 +122,7 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
                 onTurretNode={onTurretNode}
                 playPlacementFX={playPlacementFX}
                 disabled={disabledTowerIds.has(tower.id)}
+                getLaserChargeStartedAt={getLaserChargeStartedAt}
               />
             );
           })}

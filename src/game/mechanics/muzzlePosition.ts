@@ -6,6 +6,8 @@ import {
   getSurfaceQuaternion,
 } from "../level/planetSurfaceMapping";
 
+export const SNIPER_MODEL_SCALE = 0.9 / 0.92;
+
 // Rest pivot height and model scale after fitting the chassis to 90% of
 // one tile. The model parity test checks these against the shipped GLBs.
 const mounts: Record<Exclude<TowerType, "relay">, [number, number]> = {
@@ -13,7 +15,7 @@ const mounts: Record<Exclude<TowerType, "relay">, [number, number]> = {
   basic: [0.342, 0.9],
   chain: [(0.9 * 2) / 3.05, 0.9 / 3.05],
   laser: [0.342, 0.9],
-  sniper: [0, 0.9 / 0.92],
+  sniper: [0, SNIPER_MODEL_SCALE],
   slow: [0.38, 1],
 };
 

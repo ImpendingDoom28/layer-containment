@@ -133,6 +133,22 @@ describe("updateTowerIdleRig", () => {
     );
   });
 
+  it("keeps the firing pose and its LOD mirror until the beam disappears", () => {
+    const { rig, top } = makeRig(1);
+    const mirror = new Object3D();
+    rig.mirroredTopNodes = [mirror];
+    top.rotation.y = 0.8;
+    updateTowerIdleRig(rig, 5, false, false, -1, 5, 0.15);
+    updateTowerIdleRig(rig, 5.1, false, false, -1, 5.1, 0.05);
+    expect(top.rotation.y).toBe(0.8);
+    expect(top.position.y).toBe(rig.restY);
+    expect(mirror.rotation.y).toBe(0.8);
+    expect(mirror.position.y).toBe(rig.restY);
+    updateTowerIdleRig(rig, 5.15, false, false);
+    updateTowerIdleRig(rig, 5.3, false, false);
+    expect(top.rotation.y).not.toBe(0.8);
+  });
+
   it("leaves the yaw to the sim while aiming and adopts the sim's aim as the held yaw", () => {
     const { rig, top } = makeRig(1);
     top.rotation.y = 0.8;
@@ -153,6 +169,32 @@ describe("updateTowerIdleRig", () => {
       0.8 + SCAN_AMPLITUDE * Math.sin(SCAN_SPEED * idleFor),
       6
     );
+  });
+
+  it("spins and brightens the core lens on every detail level during charge", () => {
+    const { rig, material } = makeRig(1);
+    rig.emissives[0].chargeBoost = 4.6;
+    const lenses = [new Object3D(), new Object3D(), new Object3D()];
+    rig.coreLenses = lenses.map((node) => ({ node, restAngle: 0.12 }));
+    const time = 2;
+    updateTowerIdleRig(rig, time, true, false);
+    const idleGlow = material.emissiveIntensity;
+
+    updateTowerIdleRig(rig, time, true, false, time - 0.16);
+    expect(material.emissiveIntensity).toBeCloseTo(idleGlow + 2.3);
+    expect(lenses[0].rotation.z).toBeGreaterThan(0.12);
+    expect(lenses[1].rotation.z).toBe(lenses[0].rotation.z);
+    expect(lenses[2].rotation.z).toBe(lenses[0].rotation.z);
+
+    updateTowerIdleRig(rig, time, true, false, time - 0.32);
+    expect(lenses[0].rotation.z).toBeCloseTo(0.12 + 2 * Math.PI);
+    expect(material.emissiveIntensity).toBeCloseTo(idleGlow + 4.6);
+    updateTowerIdleRig(rig, time, true, false);
+    expect(material.emissiveIntensity).toBe(idleGlow);
+
+    updateTowerIdleRig(rig, time, true, true, time - 0.16);
+    expect(lenses.map((lens) => lens.rotation.z)).toEqual([0.12, 0.12, 0.12]);
+    expect(material.emissiveIntensity).toBe(2);
   });
 
   it("restores the rest pose under reduced motion", () => {

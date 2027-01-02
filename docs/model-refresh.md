@@ -65,6 +65,28 @@ The pilot passes `restore_contacts` to the baker after decimation and before the
 
 All 40 mesh reports from the four bakes showed zero boundary edges. The build also counts edges by position in the GLBs because Blender can drop collapsed triangles after reporting a clean mesh. At 0.22 Basic lost fastener faces and the clipped outline of its upper deck, and Troop’s visor collapsed into a sliver. A sweep from 0.26 through 0.46 in steps of 0.04 first preserved the visor at 0.30 and the tower corners and bearing outline at 0.34. Judge the low variants at the 20-unit transition. The historical counts below remain the pre-refresh measurements.
 
+## Weapon towers
+
+[Generate the weapon towers](../scripts/bake-weapon-towers.py) with Blender 4.2.2 LTS and Python 3.10 or newer. The [Blender source](../scripts/generate-weapon-towers.py) uses the same clipped profiles and linear finish tints as the pilot. Run from the repository root with Blender on PATH or set `BLENDER` to the executable. The script also finds the standard macOS installation.
+
+```sh
+python3 scripts/bake-weapon-towers.py
+```
+
+Use `--tower tower_laser` to regenerate a single set, or `--output /path/to/review` to generate the assets outside the game tree. The [original Sniper command](../scripts/generate-sniper-tower-model.py) now runs this recipe for Sniper and both of its variants.
+
+| Weapon GLB | Full / mid / low triangles | Full / mid / low bytes |
+| --- | --- | --- |
+| Sniper | 1,656 / 828 / 554 | 80,596 / 57,420 / 41,360 |
+| Laser | 3,076 / 1,538 / 1,036 | 142,080 / 99,704 / 71,004 |
+| BRL | 2,568 / 1,284 / 866 | 114,540 / 74,152 / 53,176 |
+
+Each variant is baked directly from its full GLB. Mid uses 0.50. Low uses 0.34, the first passing step in the 0.22, 0.26, 0.30 and 0.34 sweep. At 0.22 and 0.26 the deck fasteners could collapse into invalid exported faces. BRL still failed that check at 0.30. Sniper and Laser passed the edge check at 0.30, but lost parts of the clipped foot and showed uneven bearing outlines. All 54 mesh reports from the selected bakes had zero boundary edges. The build also checks the exported edge pairs after welding split positions.
+
+The bake restores the chassis contact plane and footprint and recenters the muzzle rim loops. Sniper's rails taper forward from a long rear receiver over a swept support. The split brake ends at turret-local +Z 1.05. Its pivot sits on the bore so the rifle recoils as one piece parallel to the tile, with the rear staying inside the chassis footprint at maximum kick. The Laser's lens spins inside the turret body between the cooling fins. Two rectangular roof slots show the rotating lens from above. Eight graphite rails run from the barrel coupling along the optical tube, which has a nominal 0.206-unit bore. An internal ray links the rotating lens to the outgoing beam. The rim ends at +Z 1.1725 and the outgoing beam starts at +Z 1.109. BRL's armored canisters lean 48° from vertical toward turret-local +Z. The four wells return to a surface about 0.23 units behind the lips. The muzzle offsets follow the tilted launch plane and still cycle upper left, upper right, lower left and lower right. The runtime still drives yaw, recoil and idle motion through the existing pivots.
+
+All 81 exported primitives carry positions, normals and normalized RGBA8 tints. The build packs normals as signed normalized bytes with `KHR_mesh_quantization`. Positions and bind transforms retain their original precision. The models need no images or UVs. Together the nine files use 734,032 bytes, up 82,264 bytes from the actual pre-refresh exports.
+
 ## Before the refresh
 
 ![Blender comparison of the original seven towers, seven enemies, base, buildings, two bosses and six rubble variants](model-roster-before.jpg)

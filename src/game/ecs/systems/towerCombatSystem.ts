@@ -1,6 +1,11 @@
 import { cacheQuery, type Entity, Not, type World } from "koota";
 import { Vector3 } from "three";
 
+import {
+  isLaserDischarging,
+  LASER_CHARGE_DURATION,
+  LASER_DISCHARGE_DURATION,
+} from "../../constants/laserCharge";
 import { DEPLOY_DURATION } from "../../constants/towerDeployment";
 import { muzzlePosition } from "../../mechanics/muzzlePosition";
 import { computeChainAdditionalHits } from "../../mechanics/chainLightning";
@@ -30,10 +35,7 @@ import {
 } from "../traits/tower";
 import { Position } from "../traits/position";
 import { IsRun, RunStatus } from "../traits/gameRun";
-import {
-  GameConfigScalars,
-  GameConfigTowerTypes,
-} from "../traits/gameConfig";
+import { GameConfigScalars, GameConfigTowerTypes } from "../traits/gameConfig";
 import type { Enemy, TowerConfig, TowerType } from "../../types/game";
 import { towerFireReceipt } from "../traits/event";
 import {
@@ -221,10 +223,20 @@ export const createTowerCombatSystem = (
           // Disabled: release any held target so `hasTowerTarget` goes false
           // and the re-enabled tower re-selects on its first live frame.
           if (entity.has(IsDisabled)) {
+            fireState.chargeStartedAt = -1;
             const heldTarget = entity.targetFor(Targeting);
             if (heldTarget) {
               entity.remove(Targeting(heldTarget));
             }
+            return;
+          }
+
+          const charges =
+            grid.type === "laser" && cfg.projectileType === "beam";
+          if (
+            charges &&
+            isLaserDischarging(fireState.lastFireTime, currentTime)
+          ) {
             return;
           }
 
@@ -310,6 +322,28 @@ export const createTowerCombatSystem = (
             );
             steppedYaw = stepYaw(currentYaw, desiredYaw, frame.deltaSeconds);
             turretYaw.yaw = steppedYaw;
+          }
+
+          const readyAt = fireState.lastFireTime + fireRate.value;
+          if (charges) {
+            if (!pickedTarget) {
+              fireState.chargeStartedAt = -1;
+              return;
+            }
+            const chargeAt = readyAt - LASER_CHARGE_DURATION;
+            if (fireState.chargeStartedAt < 0 && currentTime >= chargeAt) {
+              // Keep continuous fire on its cooldown boundary. A newly
+              // acquired target starts a full visible charge on this tick.
+              fireState.chargeStartedAt = cachedIsStale
+                ? currentTime
+                : Math.max(chargeAt, currentTime - frame.deltaSeconds);
+            }
+            if (
+              fireState.chargeStartedAt < 0 ||
+              currentTime < fireState.chargeStartedAt + LASER_CHARGE_DURATION
+            ) {
+              return;
+            }
           }
 
           if (
@@ -451,14 +485,19 @@ export const createTowerCombatSystem = (
             targetId: firedTarget.id,
             pierceEnemyIds,
             chainAdditionalHits,
+            beamExpiresAt: charges
+              ? currentTime + LASER_DISCHARGE_DURATION
+              : undefined,
           });
 
           lastTarget.id = firedTarget.id;
           fireState.lastFireTime = currentTime;
+          if (charges) fireState.chargeStartedAt = -1;
           world.spawn(
             towerFireReceipt({
               towerId: grid.id,
               towerType: grid.type,
+              laserFiredAt: charges ? currentTime : undefined,
               worldPosition: {
                 x: startWorld.x,
                 y: startWorld.y,

@@ -26,12 +26,14 @@ const setup = () => {
   const sphere = createMesh();
   const rocket = createMesh();
   const beam = createMesh();
+  const bullet = createMesh();
   const trail = createMesh();
   const slots = createProjectileSlots(
     {
       sphere: sphere.pool,
       rocket: rocket.pool,
       beam: beam.pool,
+      bullet: bullet.pool,
       trail: trail.pool,
     },
     arcs,
@@ -57,10 +59,35 @@ const setup = () => {
     arcs.dispose();
     world.destroy();
   });
-  return { spawn, sync, slots, arcs, lights, sphere, rocket, beam, trail };
+  return {
+    spawn,
+    sync,
+    slots,
+    arcs,
+    lights,
+    sphere,
+    rocket,
+    beam,
+    bullet,
+    trail,
+  };
 };
 
 describe("projectile visual slots", () => {
+  it("launches the Sniper bullet at the muzzle and turns its nose along the shot", () => {
+    const { spawn, sync, bullet, sphere } = setup();
+    spawn({ towerType: "sniper", startX: 3, currentX: 4, velocityX: 38 });
+    sync();
+    expect(sphere.pool.isInUse(0)).toBe(false);
+    expect(bullet.pool.isInUse(0)).toBe(true);
+    expect(bullet.slot.position.x).toBe(3);
+    expect(
+      new Vector3(0, 1, 0).applyQuaternion(bullet.slot.quaternion).x
+    ).toBeCloseTo(1);
+    sync();
+    expect(bullet.slot.position.x).toBe(4);
+  });
+
   it("reuses a full trail pool on same-id replacement and poses the rocket at launch first", () => {
     const { spawn, sync, sphere, rocket, trail } = setup();
     const first = spawn({});

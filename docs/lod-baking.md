@@ -13,12 +13,12 @@ The [renderer](../src/render/graphics/lod.ts) switches by camera-to-object dista
 
 ## Bake a pair
 
-For Basic and Troop use the [pilot build](model-refresh.md#pilot-reference) to preserve vertex color packing, the reviewed low ratios and the post-decimation corrections to the muzzle and boot soles. For other models, run from the repo root. Replace `tower_laser` with the assigned stem. Set `BLENDER` to your executable if needed.
+For Basic and Troop use the [pilot build](model-refresh.md#pilot-reference) to preserve vertex color packing, the reviewed low ratios and the post-decimation corrections to the muzzle and boot soles. For Sniper, Laser and BRL use the [weapon tower build](model-refresh.md#weapon-towers) to preserve the contact corrections, reviewed low ratios and packed vertex attributes. For other models, run from the repo root. Replace `tower_slow` with the assigned stem. Set `BLENDER` to your executable if needed.
 
 ```sh
 (
   set -e
-  name=tower_laser
+  name=tower_slow
   blender="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"
   models="$PWD/public/assets/models"
   low=0.22

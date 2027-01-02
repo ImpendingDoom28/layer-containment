@@ -6,6 +6,7 @@ import type { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegments
 import { useWorld } from "koota/react";
 
 import type { InstancedPoolStats } from "../graphics/InstancedPool";
+import { BEAM_EMISSIVE_INTENSITY } from "../graphics/beamAppearance";
 import { getCssColorValue } from "../../ui/kit/lib/cssUtils";
 import { projectileQuery } from "../../game/ecs/systems/projectileSystem";
 import type { ProjectileStateData } from "../../game/ecs/traits/projectile";
@@ -47,7 +48,7 @@ export const useInstancedProjectiles = (
     projectileSize = 0.1,
     defaultColor = getCssColorValue("scene-white"),
     emissiveIntensity = 0.8,
-    beamEmissiveIntensity = 1.5,
+    beamEmissiveIntensity = BEAM_EMISSIVE_INTENSITY,
   } = config;
 
   const world = useWorld();

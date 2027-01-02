@@ -2,8 +2,9 @@ import { setTestStatus } from "@/testing/status";
 import { useThree } from "@react-three/fiber";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Object3D, Sprite, Vector3 } from "three";
+import { InstancedMesh, Matrix4, Mesh, Object3D, Sprite, Vector3 } from "three";
 
+import { BEAM_RADIUS } from "../../graphics/beamAppearance";
 import { SimulationClockProvider } from "../../contexts/SimulationClockContext";
 import { useGameStore } from "../../../app/stores/useGameStore";
 import { useSettingsStore } from "../../../app/stores/useSettingsStore";
@@ -59,7 +60,10 @@ const ClockCapture = () => {
 
 type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
-const createHarness = async () => {
+const createHarness = async (
+  modelTower = tower,
+  getLaserChargeStartedAt?: (towerId: number) => number
+) => {
   // Ref bags keep their identity across re-renders, like the real `Tower`'s
   // `useRef` props.
   const turret = new Object3D();
@@ -72,11 +76,12 @@ const createHarness = async () => {
     <SimulationClockProvider>
       <ClockCapture />
       <TowerFireFX
-        tower={tower}
-        color={tower.color}
+        tower={modelTower}
+        color={modelTower.color}
         turretNodeRef={turretRef}
         barrelNodeRef={barrelRef}
         towerHeight={1}
+        getLaserChargeStartedAt={getLaserChargeStartedAt}
       />
     </SimulationClockProvider>
   );
@@ -195,6 +200,98 @@ describe("TowerFireFX", () => {
       await advanceFrame(renderer, 1.3);
       expect(barrel.position.length()).toBeCloseTo(0, 5);
       expect(barrel.scale.x).toBeCloseTo(1, 5);
+    } finally {
+      renderer.unmount();
+    }
+  });
+
+  it("holds the Sniper rails at full kick, then returns them slowly along the bore", async () => {
+    const muzzle = { x: 0, y: 0.56, z: 1.05 };
+    const { renderer, barrel } = await createHarness({
+      ...tower,
+      type: "sniper",
+      muzzle: { muzzle },
+    });
+    try {
+      barrel.position.set(0, muzzle.y, 0);
+      await advanceFrame(renderer, 0);
+      const round = barrel.getObjectByName("SniperLoadedRound");
+      expect(round?.visible).toBe(true);
+      expect(round?.position.z).toBeCloseTo(0.926);
+      await ReactThreeTestRenderer.act(async () => {
+        emitFire(TOWER_ID);
+      });
+      await advanceFrame(renderer, 1);
+      const fullKick = -muzzle.z * PULLBACK_FRACTION;
+      expect(barrel.position.toArray()).toEqual([0, muzzle.y, fullKick]);
+      expect(round?.visible).toBe(false);
+      expect(barrel.scale.toArray()).toEqual([1, 1, 1]);
+
+      await advanceFrame(renderer, 1.08);
+      expect(barrel.position.z).toBe(fullKick);
+
+      await advanceFrame(renderer, 1.475);
+      expect(barrel.position.x).toBe(0);
+      expect(barrel.position.y).toBe(muzzle.y);
+      expect(barrel.position.z).toBeCloseTo(fullKick / 2, 5);
+      expect(barrel.scale.toArray()).toEqual([1, 1, 1]);
+
+      await advanceFrame(renderer, 1.86);
+      expect(barrel.position.toArray()).toEqual([0, muzzle.y, 0]);
+      expect(round?.visible).toBe(true);
+    } finally {
+      renderer.unmount();
+    }
+  });
+
+  it("connects the spinning core to the muzzle during Laser discharge", async () => {
+    const muzzle = { x: 0, y: 0.3761, z: 1.109 };
+    let chargeAt = 0.5;
+    const { renderer, turret, barrel } = await createHarness(
+      { ...tower, type: "laser", muzzle: { muzzle } },
+      () => chargeAt
+    );
+    turret.scale.setScalar(0.9);
+    const core = new Object3D();
+    core.name = "Laser_CoreLens";
+    core.position.set(0, 0.0861, 0.032);
+    barrel.add(core);
+    const emitter = new Object3D();
+    emitter.name = "Laser_CoreEmitter";
+    emitter.position.set(0, 0.0861, 0.153);
+    barrel.add(emitter);
+    try {
+      barrel.position.y = 0.29;
+      await advanceFrame(renderer, 0.7);
+      const motes = turret.getObjectByName(
+        "LaserChargeParticles"
+      ) as InstancedMesh;
+      expect(motes.visible).toBe(true);
+      const matrix = new Matrix4();
+      motes.getMatrixAt(0, matrix);
+      expect(new Vector3().setFromMatrixPosition(matrix).z).toBeCloseTo(0.001);
+      chargeAt = -1;
+      await ReactThreeTestRenderer.act(async () => {
+        emitFire(TOWER_ID);
+      });
+      await advanceFrame(renderer, 1);
+      expect(barrel.position.toArray()).toEqual([0, 0.29, 0]);
+      expect(barrel.scale.toArray()).toEqual([1, 1, 1]);
+      const ray = turret.children.find(
+        (child) => child instanceof Mesh && child !== motes
+      )!;
+      expect(ray.visible).toBe(true);
+      expect(ray.position.z - ray.scale.z / 2).toBeCloseTo(0.153);
+      expect(ray.position.z + ray.scale.z / 2).toBeCloseTo(muzzle.z);
+      expect(ray.scale.x * turret.scale.x).toBeCloseTo(BEAM_RADIUS);
+      await advanceFrame(renderer, 1.06);
+      motes.getMatrixAt(0, matrix);
+      expect(new Vector3().setFromMatrixPosition(matrix).z).toBeGreaterThan(
+        0.5
+      );
+      await advanceFrame(renderer, 1.16);
+      expect(ray.visible).toBe(false);
+      expect(motes.visible).toBe(false);
     } finally {
       renderer.unmount();
     }

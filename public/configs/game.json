@@ -246,10 +246,10 @@
       "minRange": 2.5,
       "model": {
         "node": "Tower_AOE_ROOT",
-        "url": "assets/models/tower_aoe.glb?v=1",
+        "url": "assets/models/tower_aoe.glb?v=2",
         "lod": {
-          "mid": "assets/models/lod-mid/tower_aoe.glb?v=1",
-          "low": "assets/models/lod-low/tower_aoe.glb?v=1"
+          "mid": "assets/models/lod-mid/tower_aoe.glb?v=2",
+          "low": "assets/models/lod-low/tower_aoe.glb?v=2"
         }
       },
       "muzzle": {
@@ -257,23 +257,23 @@
         "muzzleOffsets": [
           {
             "x": -0.22,
-            "y": 0.78,
-            "z": -0.16
+            "y": 0.78762867,
+            "z": 0.17286573
           },
           {
             "x": 0.22,
-            "y": 0.78,
-            "z": -0.16
+            "y": 0.78762867,
+            "z": 0.17286573
           },
           {
             "x": -0.22,
-            "y": 0.78,
-            "z": 0.19
+            "y": 0.52752798,
+            "z": 0.40706144
           },
           {
             "x": 0.22,
-            "y": 0.78,
-            "z": 0.19
+            "y": 0.52752798,
+            "z": 0.40706144
           }
         ],
         "turretNode": "Azimuth001"
@@ -365,17 +365,17 @@
       "maxPierce": 5,
       "model": {
         "node": "Tower_Laser_ROOT",
-        "url": "assets/models/tower_laser.glb?v=1",
+        "url": "assets/models/tower_laser.glb?v=10",
         "lod": {
-          "mid": "assets/models/lod-mid/tower_laser.glb?v=1",
-          "low": "assets/models/lod-low/tower_laser.glb?v=1"
+          "mid": "assets/models/lod-mid/tower_laser.glb?v=10",
+          "low": "assets/models/lod-low/tower_laser.glb?v=10"
         }
       },
       "muzzle": {
         "muzzle": {
           "x": 0,
           "y": 0.3761,
-          "z": 1.1725
+          "z": 1.109
         },
         "barrelNode": "Elevation002",
         "turretNode": "Azimuth002"
@@ -430,10 +430,10 @@
       "minRange": 4,
       "model": {
         "node": "Tower_Sniper_ROOT",
-        "url": "assets/models/tower_sniper.glb?v=2",
+        "url": "assets/models/tower_sniper.glb?v=5",
         "lod": {
-          "mid": "assets/models/lod-mid/tower_sniper.glb?v=3",
-          "low": "assets/models/lod-low/tower_sniper.glb?v=3"
+          "mid": "assets/models/lod-mid/tower_sniper.glb?v=6",
+          "low": "assets/models/lod-low/tower_sniper.glb?v=6"
         }
       },
       "muzzle": {
@@ -446,7 +446,7 @@
         "turretNode": "Azimuth"
       },
       "name": "Sniper",
-      "projectileSpeed": 25,
+      "projectileSpeed": 38,
       "projectileType": "single",
       "range": 7,
       "targeting": "furthest",

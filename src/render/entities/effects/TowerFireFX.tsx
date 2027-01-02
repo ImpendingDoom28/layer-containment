@@ -3,6 +3,10 @@ import { useFrame } from "@react-three/fiber";
 import {
   AdditiveBlending,
   Color,
+  CylinderGeometry,
+  MathUtils,
+  Mesh,
+  MeshStandardMaterial,
   Sprite,
   SpriteMaterial,
   Vector3,
@@ -10,7 +14,28 @@ import {
   type Object3D,
 } from "three";
 
+import {
+  isLaserDischarging,
+  LASER_CHARGE_DURATION,
+  LASER_DISCHARGE_DURATION,
+} from "../../../game/constants/laserCharge";
+import {
+  BEAM_EMISSIVE_INTENSITY,
+  BEAM_OPACITY,
+  BEAM_RADIUS,
+} from "../../graphics/beamAppearance";
+import {
+  createLaserChargeParticles,
+  updateLaserChargeParticles,
+} from "./laserChargeParticles";
 import { getFlashTexture } from "./primitives/glowTextures";
+import { createSniperCaseEjection } from "./sniperCaseEjection";
+import {
+  SNIPER_BULLET_LENGTH,
+  SNIPER_BULLET_SEAT_GAP,
+  sniperBulletGeometry,
+  sniperBulletMaterial,
+} from "../../graphics/sniperRound";
 import type { Tower as TowerInstance } from "../../../game/types/game";
 import { gameEvents } from "../../../shared/eventEmitter";
 import { GameEvent } from "../../../game/types/enums/events";
@@ -33,11 +58,14 @@ const findAncestorLod = (node: Object3D): LOD | null => {
 const FLASH_DURATION = 0.07;
 const FLASH_OPACITY = 0.9;
 const FLASH_SIZE = 0.22;
+const innerBeamGeometry = new CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2);
+const scratch = new Vector3();
 
-// Recoil: the barrel kicks back toward its base along the muzzle axis and
-// shrinks, then springs back on an ease-out curve. Pullback is a fraction of
-// barrel length so short/long barrels read as the same kick.
+// The barrel kicks back toward its pivot along the muzzle axis and eases
+// back to rest. Scale the pullback by barrel length.
 const RECOIL_DURATION = 0.18;
+const SNIPER_RECOIL_HOLD = 0.1;
+const SNIPER_RECOIL_DURATION = 0.85;
 const RECOIL_PULLBACK_FRACTION = 0.15;
 const RECOIL_MIN_SCALE = 0.95;
 
@@ -50,6 +78,7 @@ type TowerFireFXProps = {
   turretNodeRef: { current: Object3D | null };
   barrelNodeRef: { current: Object3D | null };
   towerHeight: number;
+  getLaserChargeStartedAt?: (towerId: number) => number;
 };
 
 /** Per-tower firing feedback driven by the `TOWER_FIRE` event. Animates in
@@ -61,14 +90,16 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
   turretNodeRef,
   barrelNodeRef,
   towerHeight,
+  getLaserChargeStartedAt,
 }) => {
-  const { getSimulationTime } = useSimulationClock();
+  const { getSimulationTime, getCombatTime } = useSimulationClock();
   const reducedMotion = useReducedMotion();
 
   // A flag (rather than recording the event's time) keeps the effect on the
   // simulation clock.
   const pendingFireRef = useRef(false);
   const lastFireSimTimeRef = useRef(-Infinity);
+  const laserFiredAtRef = useRef<number | undefined>(undefined);
   // The muzzle point the most recent shot left, in the turret node's local
   // frame. Null until the first shot.
   const lastFiredMuzzleRef = useRef<{
@@ -165,15 +196,79 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
     [flashSprite, spriteMaterial]
   );
 
-  // The listener only flips a flag.
+  const innerBeam = useMemo(
+    () =>
+      tower.type === "laser"
+        ? new Mesh(
+            innerBeamGeometry,
+            new MeshStandardMaterial({
+              color,
+              emissive: color,
+              emissiveIntensity: BEAM_EMISSIVE_INTENSITY,
+              transparent: true,
+              opacity: BEAM_OPACITY,
+              toneMapped: false,
+            })
+          )
+        : null,
+    [color, tower.type]
+  );
+  const chargeParticles = useMemo(
+    () =>
+      tower.type === "laser" && !reducedMotion
+        ? createLaserChargeParticles()
+        : null,
+    [tower.type, reducedMotion]
+  );
+  const caseEjection = useMemo(
+    () =>
+      tower.type === "sniper" && !reducedMotion
+        ? createSniperCaseEjection()
+        : null,
+    [tower.type, reducedMotion]
+  );
+  const loadedBullet = useMemo(() => {
+    if (tower.type !== "sniper") return null;
+    const bullet = new Mesh(sniperBulletGeometry, sniperBulletMaterial);
+    bullet.name = "SniperLoadedRound";
+    bullet.rotation.x = Math.PI / 2;
+    bullet.raycast = () => null;
+    return bullet;
+  }, [tower.type]);
+  useEffect(
+    () => () => {
+      loadedBullet?.removeFromParent();
+    },
+    [loadedBullet]
+  );
+  useEffect(() => caseEjection?.dispose, [caseEjection]);
+  useEffect(
+    () => () => {
+      innerBeam?.removeFromParent();
+      innerBeam?.material.dispose();
+    },
+    [innerBeam]
+  );
+  useEffect(
+    () => () => {
+      chargeParticles?.removeFromParent();
+      chargeParticles?.dispose();
+      chargeParticles?.material.dispose();
+    },
+    [chargeParticles]
+  );
+
+  // Capture the shot here and update its scene objects in the frame loop.
   useEffect(() => {
     const towerId = tower.id;
     const onFire = (data: {
       towerId?: number;
+      laserFiredAt?: number;
       muzzleLocal?: { x: number; y: number; z: number } | null;
     }) => {
       if (data && data.towerId === towerId) {
         pendingFireRef.current = true;
+        laserFiredAtRef.current = data.laserFiredAt;
         lastFiredMuzzleRef.current = data.muzzleLocal ?? null;
       }
     };
@@ -185,15 +280,31 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
 
   useFrame((state) => {
     const simTime = getSimulationTime(state.clock.elapsedTime);
-    if (pendingFireRef.current) {
+    const fired = pendingFireRef.current;
+    if (fired) {
       pendingFireRef.current = false;
       lastFireSimTimeRef.current = simTime;
     }
     const ft = simTime - lastFireSimTimeRef.current;
+    const combatTime = innerBeam
+      ? getCombatTime(state.clock.elapsedTime)
+      : simTime;
+    const dischargeAge =
+      laserFiredAtRef.current === undefined
+        ? ft
+        : combatTime - laserFiredAtRef.current;
+    const discharging =
+      laserFiredAtRef.current === undefined
+        ? ft >= 0 && ft < LASER_DISCHARGE_DURATION
+        : dischargeAge >= 0 &&
+          isLaserDischarging(laserFiredAtRef.current, combatTime);
 
     const node = turretNodeRef.current;
     const barrel = barrelNodeRef.current;
     const sprite = flashSprite;
+    let activeTurret = node;
+    if (innerBeam) innerBeam.visible = false;
+    if (chargeParticles) chargeParticles.visible = false;
 
     // Resolve the model's `LOD` and the barrel's cross-level mirrors first,
     // so both the sprite anchoring and the recoil writes below read the
@@ -230,9 +341,58 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
         lod && activeLevel && activeLevel !== lod.levels[0].object
           ? (activeLevel.getObjectByName(node.name) ?? node)
           : node;
+      activeTurret = spriteAnchor;
       if (sprite.parent !== spriteAnchor) {
         if (sprite.parent) sprite.parent.remove(sprite);
         spriteAnchor.add(sprite);
+      }
+      if (innerBeam && discharging) {
+        const emitter = spriteAnchor.getObjectByName("Laser_CoreEmitter");
+        if (emitter) {
+          const start = spriteAnchor.worldToLocal(
+            emitter.getWorldPosition(innerBeam.position)
+          );
+          const length = firedMuzzle.z - start.z;
+          if (length > 0) {
+            innerBeam.position.set(
+              firedMuzzle.x,
+              firedMuzzle.y,
+              start.z + length / 2
+            );
+            const radius = BEAM_RADIUS / spriteAnchor.getWorldScale(scratch).x;
+            innerBeam.scale.set(radius, radius, length);
+            if (innerBeam.parent !== spriteAnchor) spriteAnchor.add(innerBeam);
+            innerBeam.visible = true;
+          }
+        }
+      }
+      if (chargeParticles) {
+        const chargeAt = getLaserChargeStartedAt?.(tower.id) ?? -1;
+        const charge =
+          chargeAt < 0
+            ? 0
+            : MathUtils.clamp(
+                (combatTime - chargeAt) / LASER_CHARGE_DURATION,
+                0,
+                1
+              );
+        if (charge > 0 || discharging) {
+          const core = spriteAnchor.getObjectByName("Laser_CoreLens");
+          if (core) {
+            if (chargeParticles.parent !== spriteAnchor)
+              spriteAnchor.add(chargeParticles);
+            const center = spriteAnchor.worldToLocal(
+              core.getWorldPosition(scratch)
+            );
+            updateLaserChargeParticles(
+              chargeParticles,
+              center,
+              firedMuzzle,
+              charge,
+              dischargeAge
+            );
+          }
+        }
       }
       if (
         sprite.position.x !== firedMuzzle.x ||
@@ -254,9 +414,14 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       }
     }
 
-    // Recoil punch on the barrel only; the rest of the turret is untouched.
+    const isSniper = tower.type === "sniper";
+    const recoilDuration = isSniper ? SNIPER_RECOIL_DURATION : RECOIL_DURATION;
+    // The Laser charges and discharges through a fixed aperture.
     const recoilActive =
-      !reducedMotion && barrel !== null && ft < RECOIL_DURATION;
+      tower.type !== "laser" &&
+      !reducedMotion &&
+      barrel !== null &&
+      ft < recoilDuration;
     if (recoilActive) {
       if (barrelRestRef.current === null) {
         const muzzle = tower.muzzle?.muzzle;
@@ -283,8 +448,11 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       }
       const rest = barrelRestRef.current;
       const recoil = recoilVecRef.current;
-      const p = ft / RECOIL_DURATION;
-      const ease = 1 - (1 - p) ** 3;
+      // The Sniper pauses at full kick, then accelerates into its return
+      // and slows before it seats.
+      const ease = isSniper
+        ? MathUtils.smoothstep(ft, SNIPER_RECOIL_HOLD, recoilDuration)
+        : 1 - (1 - ft / recoilDuration) ** 3;
       if (recoil) {
         // axis points from tip toward base; (1 − ease) is 1 on the shot.
         const kick = recoil.length * (1 - ease);
@@ -294,9 +462,12 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
           rest.position.z + recoil.axis.z * kick
         );
       }
-      barrel.scale.setScalar(
-        rest.scale * (RECOIL_MIN_SCALE + (1 - RECOIL_MIN_SCALE) * ease)
-      );
+      // The Sniper rails slide as one rigid assembly.
+      if (!isSniper) {
+        barrel.scale.setScalar(
+          rest.scale * (RECOIL_MIN_SCALE + (1 - RECOIL_MIN_SCALE) * ease)
+        );
+      }
       copyBarrelPose();
     } else if (barrel && barrelRestRef.current) {
       const rest = barrelRestRef.current;
@@ -311,6 +482,42 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
         barrel.scale.setScalar(rest.scale);
       }
       copyBarrelPose();
+    }
+
+    if (caseEjection) {
+      if (fired && barrel && fxGroupRef.current) {
+        caseEjection.launch(barrel, fxGroupRef.current);
+      }
+      caseEjection.update(ft);
+    }
+
+    if (loadedBullet) {
+      loadedBullet.visible = false;
+      const muzzle = tower.muzzle?.muzzle;
+      if (
+        node &&
+        activeTurret &&
+        barrel &&
+        muzzle &&
+        ft >= SNIPER_RECOIL_DURATION
+      ) {
+        const activeBarrel =
+          activeTurret === node
+            ? barrel
+            : activeTurret.getObjectByName(barrel.name);
+        if (activeBarrel) {
+          if (loadedBullet.parent !== activeBarrel) {
+            activeBarrel.add(loadedBullet);
+            loadedBullet.position.set(muzzle.x, muzzle.y, muzzle.z);
+            activeBarrel.worldToLocal(
+              activeTurret.localToWorld(loadedBullet.position)
+            );
+            loadedBullet.position.z -=
+              SNIPER_BULLET_LENGTH + SNIPER_BULLET_SEAT_GAP;
+          }
+          loadedBullet.visible = true;
+        }
+      }
     }
 
     // Muzzle flash.

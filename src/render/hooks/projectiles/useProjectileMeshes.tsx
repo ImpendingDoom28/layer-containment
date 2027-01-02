@@ -1,13 +1,24 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 
+import { BEAM_OPACITY, BEAM_RADIUS } from "../../graphics/beamAppearance";
 import { patchEmissiveByInstanceColor } from "../../graphics/instancedEmissivePatch";
 import { patchInstancedTrailFade } from "../../graphics/instancedTrailFadePatch";
+import {
+  sniperBulletGeometry,
+  sniperBulletMaterial,
+} from "../../graphics/sniperRound";
 import { useInstancedEntity } from "../useInstancedEntity";
 import { buildRocketGeometry } from "./rocketGeometry";
 
 const ROCKET_EMISSIVE_INTENSITY = 2;
 const TRAIL_EMISSIVE_INTENSITY = 1.4;
+const bulletInstancesContent = (
+  <>
+    <primitive object={sniperBulletGeometry} attach="geometry" />
+    <primitive object={sniperBulletMaterial} attach="material" />
+  </>
+);
 
 export type InstancedProjectilesConfig = {
   maxProjectiles?: number;
@@ -48,13 +59,13 @@ export const useProjectileMeshes = (
   const beamInstancesContent = useMemo(
     () => (
       <>
-        <cylinderGeometry args={[0.05, 0.05, 1, 8]} />
+        <cylinderGeometry args={[BEAM_RADIUS, BEAM_RADIUS, 1, 8]} />
         <meshStandardMaterial
           color={defaultColor}
           emissive={defaultColor}
           emissiveIntensity={beamEmissiveIntensity}
           transparent
-          opacity={0.9}
+          opacity={BEAM_OPACITY}
           toneMapped={false}
           onBeforeCompile={patchEmissiveByInstanceColor}
         />
@@ -80,6 +91,14 @@ export const useProjectileMeshes = (
       defaultColor,
       frustumCulled: false,
       instancesContent: beamInstancesContent,
+    });
+
+  const { pool: bulletPool, InstancedEntity: InstancedBullets } =
+    useInstancedEntity({
+      limit: maxProjectiles,
+      defaultColor: "#ffffff",
+      castShadow: true,
+      instancesContent: bulletInstancesContent,
     });
 
   const rocketGeometry = useMemo(() => buildRocketGeometry(), []);
@@ -145,17 +164,19 @@ export const useProjectileMeshes = (
   const pools = useMemo(
     () => ({
       beam: beamPool,
+      bullet: bulletPool,
       sphere: spherePool,
       rocket: rocketPool,
       trail: trailPool,
     }),
-    [beamPool, spherePool, rocketPool, trailPool]
+    [beamPool, bulletPool, spherePool, rocketPool, trailPool]
   );
 
   const meshes = (
     <>
       {InstancedSphereInstances}
       {InstancedBeamInstances}
+      {InstancedBullets}
       {InstancedRocketInstances}
       {reducedMotion ? null : InstancedTrailInstances}
     </>

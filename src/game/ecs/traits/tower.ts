@@ -31,7 +31,7 @@ export const TowerGrid = trait<TowerGridData>({
 /**
  * Hot per-frame fire state; no React hook subscribes, so writes are view-free.
  */
-export const TowerFireState = trait({ lastFireTime: 0 });
+export const TowerFireState = trait({ lastFireTime: 0, chargeStartedAt: -1 });
 export type TowerFireStateData = TraitRecord<typeof TowerFireState>;
 
 // Last full target re-pick; `-1` = never picked.

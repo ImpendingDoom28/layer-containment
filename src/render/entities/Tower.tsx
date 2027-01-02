@@ -106,6 +106,7 @@ type TowerProps = {
   onTurretNode?: (towerId: number, node: Object3D | null) => void;
   /** True while inside a corrupter's field: neither fires nor tracks. */
   disabled?: boolean;
+  getLaserChargeStartedAt?: (towerId: number) => number;
 };
 
 type TowerContentProps = Omit<TowerProps, "tower"> & { tower: TowerInstance };
@@ -124,6 +125,7 @@ const TowerContent: FC<TowerContentProps> = memo(
     effectiveRange,
     onTurretNode,
     disabled = false,
+    getLaserChargeStartedAt,
   }) => {
     syncSharedMaterials();
     const towerBaseRadius = useGameStore(towerBaseRadiusSelector);
@@ -445,6 +447,7 @@ const TowerContent: FC<TowerContentProps> = memo(
               turretNodeRef={turretNodeRef}
               barrelNodeRef={barrelNodeRef}
               towerHeight={towerHeight}
+              getLaserChargeStartedAt={getLaserChargeStartedAt}
             />
           )}
         </group>

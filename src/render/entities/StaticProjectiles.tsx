@@ -14,9 +14,11 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { IsLevel, LevelProjectiles } from "../../game/ecs/traits/level";
+import { IsLevel, LevelGrid, LevelProjectiles } from "../../game/ecs/traits/level";
 import { useQueryFirst, useTrait } from "koota/react";
 import type { Projectile as ProjectileInstance } from "../../game/types/game";
+import { sniperBulletGeometry, sniperBulletMaterial } from "../graphics/sniperRound";
+import { SNIPER_MODEL_SCALE } from "../../game/mechanics/muzzlePosition";
 
 // Shared unit geometries, scaled per instance.
 const unitSphere = new SphereGeometry(1, 16, 16);
@@ -91,6 +93,7 @@ export const StaticProjectiles: FC<StaticProjectilesProps> = memo(
     // The level's statics live on the world's `IsLevel` entity.
     const levelEntity = useQueryFirst(IsLevel);
     const projectiles = useTrait(levelEntity, LevelProjectiles) ?? [];
+    const tileSize = useTrait(levelEntity, LevelGrid)?.tileSize ?? 1;
 
     return (
       <group name="static-projectiles">
@@ -99,6 +102,7 @@ export const StaticProjectiles: FC<StaticProjectilesProps> = memo(
             key={projectile.id}
             projectile={projectile}
             yOffset={yOffset}
+            tileSize={tileSize}
           />
         ))}
       </group>
@@ -111,10 +115,11 @@ StaticProjectiles.displayName = "StaticProjectiles";
 type StaticProjectileProps = {
   projectile: ProjectileInstance;
   yOffset: number;
+  tileSize: number;
 };
 
 const StaticProjectile: FC<StaticProjectileProps> = memo(
-  ({ projectile, yOffset }) => {
+  ({ projectile, yOffset, tileSize }) => {
     const start = useMemo(
       () => new Vector3(projectile.startX, projectile.startY + yOffset, projectile.startZ),
       [projectile.startX, projectile.startY, projectile.startZ, yOffset]
@@ -178,6 +183,27 @@ const StaticProjectile: FC<StaticProjectileProps> = memo(
           {projectile.aoeRadius !== undefined &&
             renderRing(projectile.aoeRadius)}
         </>
+      );
+    }
+
+    if (projectile.towerType === "sniper" && projectile.projectileType === "single") {
+      const direction = new Vector3(
+        projectile.targetX - projectile.startX,
+        projectile.targetY - projectile.startY,
+        projectile.targetZ - projectile.startZ
+      );
+      if (direction.lengthSq() < 1e-12) direction.set(0, 1, 0);
+      return (
+        <mesh
+          position={start}
+          quaternion={new Quaternion().setFromUnitVectors(UP, direction.normalize())}
+          scale={SNIPER_MODEL_SCALE * tileSize}
+          geometry={sniperBulletGeometry}
+          material={sniperBulletMaterial}
+          castShadow
+          receiveShadow
+          raycast={() => null}
+        />
       );
     }
 

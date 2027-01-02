@@ -21,6 +21,11 @@ import {
   getSurfaceQuaternion,
 } from "../../game/level/planetSurfaceMapping";
 import { buildGhostMaterials, prepareTowerModel } from "./TowerModel";
+import {
+  SNIPER_BULLET_LENGTH,
+  SNIPER_BULLET_SEAT_GAP,
+  sniperBulletGeometry,
+} from "../graphics/sniperRound";
 
 // Pin the "invalid" tint to a known red.
 vi.mock("../../ui/kit/lib/cssUtils", () => ({
@@ -267,6 +272,194 @@ describe("Basic cannon geometry", () => {
   );
 });
 
+describe.each([
+  {
+    type: "sniper",
+    barrelName: "Elevation",
+    rimName: "Elevation_Geometry_Steel",
+    depth: [0.61, 0.74],
+  },
+  {
+    type: "laser",
+    barrelName: "Elevation002",
+    rimName: "Elevation002_Geometry_Steel",
+    depth: [1.00, 1.04],
+  },
+  {
+    type: "brl",
+    barrelName: "Elevation001",
+    rimName: "Cube047_2",
+    depth: [0.18, 0.26],
+  },
+] as const)("$type weapon geometry", ({ type, barrelName, rimName, depth }) => {
+  const { towerTypes } = gameConfigSchema.parse(
+    JSON.parse(readFileSync("public/configs/game.json", "utf8"))
+  );
+  const { model, muzzle } = towerTypes[type]!;
+  const upward = type === "brl";
+  const axis = upward ? "y" : "z";
+  const hingeAxis = new Vector3(1, 0, 0);
+  const tilt = upward ? (48 * Math.PI) / 180 : 0;
+
+  it.each([model.url, model.lod!.mid, model.lod!.low])(
+    "aligns each launch point with the physical bore in %s",
+    async (url) => {
+      const buffer = readFileSync("public/" + url.split("?")[0]);
+      const { scene } = await new GLTFLoader().parseAsync(
+        new Uint8Array(buffer).buffer,
+        ""
+      );
+      const root = scene.getObjectByName(model.node)!;
+      const turret = root.getObjectByName(muzzle.turretNode!)!;
+      const barrel = turret.getObjectByName(barrelName)!;
+      expect(turret.parent).toBe(root);
+      expect(barrel.parent).toBe(turret);
+      const rim = barrel.getObjectByName(rimName) as Mesh;
+      const positions = rim.geometry.getAttribute("position");
+      const points = Array.from({ length: positions.count }, (_, i) =>
+        turret.worldToLocal(
+          rim.localToWorld(new Vector3().fromBufferAttribute(positions, i))
+        )
+      );
+      if (type === "sniper") {
+        const tip = muzzle.muzzle!;
+        expect(barrel.position.y).toBeCloseTo(tip.y, 5);
+        // Check the round's full diameter along its path out of the muzzle.
+        sniperBulletGeometry.computeBoundingBox();
+        const radius = sniperBulletGeometry.boundingBox!.max.x;
+        const seat = tip.z - SNIPER_BULLET_LENGTH - SNIPER_BULLET_SEAT_GAP;
+        for (let z = seat; z < tip.z; z += 0.003) {
+          const origin = turret.localToWorld(new Vector3(tip.x, tip.y, z));
+          for (let i = 0; i < 24; i++) {
+            const angle = (i * 2 * Math.PI) / 24;
+            const direction = new Vector3(Math.cos(angle), Math.sin(angle), 0)
+              .transformDirection(turret.matrixWorld);
+            expect(new Raycaster(origin, direction, 0, radius).intersectObject(barrel))
+              .toHaveLength(0);
+          }
+        }
+        const kick = (tip.z - barrel.position.z) * 0.15;
+        let rear = 0;
+        barrel.traverse((part) => {
+          const mesh = part as Mesh;
+          if (!mesh.isMesh) return;
+          const vertices = mesh.geometry.getAttribute("position");
+          for (let index = 0; index < vertices.count; index++) {
+            const vertex = new Vector3().fromBufferAttribute(vertices, index);
+            const point = turret.worldToLocal(mesh.localToWorld(vertex));
+            rear = Math.min(rear, point.z);
+            const z = point.z - kick;
+            if (z < 0) {
+              // An inscribed radius fits the rear of the rifle inside
+              // the clipped chassis at every turret yaw.
+              expect(Math.hypot(point.x, z)).toBeLessThan(0.46);
+            }
+          }
+        });
+        expect(rear).toBeLessThan(-0.25);
+      }
+      if (type === "laser") {
+        const lens = barrel.getObjectByName("Laser_CoreLens")!;
+        const housing = barrel.getObjectByName("Laser_CoreHousing") as Mesh;
+        expect(lens.getObjectByName("Laser_CoreEmitter")).toBeDefined();
+        expect(Math.abs(lens.position.z)).toBeLessThan(0.08);
+        // See motion through both roof slots. The bridge and side wall
+        // should still enclose the chamber.
+        const viewCore = (x: number, z: number, view: Vector3) => {
+          const target = barrel.localToWorld(new Vector3(x, lens.position.y, z));
+          const start = target.clone().add(view);
+          const [hit] = new Raycaster(start, view.negate()).intersectObject(barrel);
+          return hit?.object;
+        };
+        for (const x of [-0.025, 0, 0.025]) {
+          for (const z of [-0.003, 0.088]) {
+            expect(viewCore(x, z, new Vector3(0, 1, 0))?.parent).toBe(lens);
+          }
+          expect(viewCore(x, 0.043, new Vector3(0, 1, 0))).toBe(housing);
+        }
+        const side = viewCore(0, lens.position.z, new Vector3(1, 0, 0));
+        expect(side).toBeDefined();
+        expect(side?.parent).not.toBe(lens);
+        const guides = barrel.getObjectByName("Cylinder031_1") as Mesh;
+        expect(guides.material).toBe(rim.material);
+        expect(housing.material).toBe(rim.material);
+        // The raised rails stay in phase along the optical tube.
+        const step = Math.PI / 4;
+        for (const z of [0.46, 0.7, 0.81, 1.025]) {
+          const section = new Vector3(0, lens.position.y, z);
+          const hitsGuide = (angle: number) => {
+            const radial = new Vector3(Math.cos(angle), Math.sin(angle), 0);
+            const origin = barrel.localToWorld(
+              section.clone().addScaledVector(radial, 0.25)
+            );
+            const inward = radial.negate().transformDirection(barrel.matrixWorld);
+            const ray = new Raycaster(origin, inward, 0, 0.1);
+            return ray.intersectObject(guides).length > 0;
+          };
+          for (let i = 0; i < 8; i++) {
+            expect(hitsGuide((i + 0.5) * step), `guide ${i} at z=${z}`).toBe(true);
+            expect(hitsGuide(i * step), `slot ${i} at z=${z}`).toBe(false);
+          }
+        }
+        // The tube keeps a consistent aperture along its working length.
+        for (const z of [0.7, 0.81, 1.025, 1.12]) {
+          const origin = barrel.localToWorld(new Vector3(0, lens.position.y, z));
+          for (let i = 0; i < 8; i++) {
+            const angle = i * step;
+            const direction = new Vector3(Math.cos(angle), Math.sin(angle), 0)
+              .transformDirection(barrel.matrixWorld);
+            const [wall] = new Raycaster(origin, direction).intersectObject(rim);
+            expect(wall.distance).toBeGreaterThan(0.097);
+            expect(wall.distance).toBeLessThan(0.11);
+          }
+        }
+      }
+      const tips = muzzle.muzzleOffsets ?? [muzzle.muzzle!];
+      expect(tips).toHaveLength(upward ? 4 : 1);
+      for (const tip of tips) {
+        const tipVector = new Vector3(tip.x, tip.y, tip.z);
+        const rimCenter = tipVector.clone();
+        if (type === "laser") rimCenter.z = 1.1725;
+        const local = points.map((p) =>
+          p.clone().sub(rimCenter).applyAxisAngle(hingeAxis, -tilt)
+        );
+        const mouth = upward
+          ? local.filter((p) => Math.abs(p.x) < 0.22 && Math.abs(p.z) < 0.175)
+          : local;
+        expect(Math.max(...mouth.map((p) => p[axis]))).toBeCloseTo(0, 5);
+        const front = mouth.filter((p) => Math.abs(p[axis]) < 0.00001);
+        expect(front.length).toBeGreaterThanOrEqual(6);
+        const center = new Box3().setFromPoints(front).getCenter(new Vector3());
+        expect(center.length()).toBeLessThan(0.00001);
+
+        // The centerline clears the jaws or inner wall before hitting the
+        // rail feed, lens, or the back of the launch well.
+        const direction = new Vector3();
+        direction[axis] = -1;
+        direction.applyAxisAngle(hingeAxis, tilt);
+        const origin = rimCenter.clone().addScaledVector(direction, -0.001);
+        const [hit] = new Raycaster(
+          turret.localToWorld(origin),
+          direction.transformDirection(turret.matrixWorld)
+        ).intersectObject(barrel);
+        expect(hit.distance - 0.001).toBeGreaterThan(depth[0]);
+        expect(hit.distance - 0.001).toBeLessThan(depth[1]);
+        if (type === "laser") {
+          expect(hit.object.name).toBe("Laser_FocusingGlass");
+          expect(tipVector.z).toBeLessThan(rimCenter.z);
+          const emitter = barrel.getObjectByName("Laser_CoreEmitter")!;
+          const source = turret.worldToLocal(
+            emitter.getWorldPosition(new Vector3())
+          );
+          expect(source.x).toBeCloseTo(tipVector.x, 5);
+          expect(source.y).toBeCloseTo(tipVector.y, 5);
+          expect(source.z).toBeLessThan(tipVector.z);
+        }
+      }
+    }
+  );
+});
+
 it("matches every logical muzzle to its fitted model under menu spin", async () => {
   const { towerTypes, tileSize } = gameConfigSchema.parse(
     JSON.parse(readFileSync("public/configs/game.json", "utf8"))
@@ -282,39 +475,49 @@ it("matches every logical muzzle to its fitted model under menu spin", async () 
   for (const type of Object.keys(towerTypes) as TowerType[]) {
     if (type === "relay") continue;
     const { model, muzzle } = towerTypes[type]!;
-    const buffer = readFileSync("public/" + model.url.split("?")[0]);
-    const { scene } = await new GLTFLoader().parseAsync(
-      new Uint8Array(buffer).buffer,
-      ""
-    );
-    const modelGroup = prepareTowerModel(
-      scene.getObjectByName(model.node)!,
-      tileSize * 0.9
-    );
-    const foot = new Group();
-    foot.position.copy(surfacePoint);
-    foot.quaternion.copy(getSurfaceQuaternion(normal));
-    spin.add(foot);
-    foot.add(modelGroup);
-    const turret = modelGroup.getObjectByName(muzzle.turretNode!)!;
-    for (const yaw of [0, 1.2, -2.6]) {
-      turret.rotation.y = yaw;
-      for (const tip of muzzle.muzzleOffsets ?? [muzzle.muzzle!]) {
-        const logical = muzzlePosition(
-          type,
-          tip,
-          yaw,
-          position,
-          400,
-          tileSize,
-          new Vector3()
-        );
-        const visible = turret.localToWorld(new Vector3(tip.x, tip.y, tip.z));
-        expect(
-          spin.localToWorld(logical).distanceTo(visible),
-          type
-        ).toBeLessThan(0.00001);
+    const urls = [model.url];
+    if (
+      model.lod &&
+      (type === "sniper" || type === "laser" || type === "brl")
+    ) {
+      urls.push(model.lod.mid, model.lod.low);
+    }
+    for (const url of urls) {
+      const buffer = readFileSync("public/" + url.split("?")[0]);
+      const { scene } = await new GLTFLoader().parseAsync(
+        new Uint8Array(buffer).buffer,
+        ""
+      );
+      const modelGroup = prepareTowerModel(
+        scene.getObjectByName(model.node)!,
+        tileSize * 0.9
+      );
+      const foot = new Group();
+      foot.position.copy(surfacePoint);
+      foot.quaternion.copy(getSurfaceQuaternion(normal));
+      spin.add(foot);
+      foot.add(modelGroup);
+      const turret = modelGroup.getObjectByName(muzzle.turretNode!)!;
+      for (const yaw of [0, 1.2, -2.6]) {
+        turret.rotation.y = yaw;
+        for (const tip of muzzle.muzzleOffsets ?? [muzzle.muzzle!]) {
+          const logical = muzzlePosition(
+            type,
+            tip,
+            yaw,
+            position,
+            400,
+            tileSize,
+            new Vector3()
+          );
+          const visible = turret.localToWorld(new Vector3(tip.x, tip.y, tip.z));
+          expect(
+            spin.localToWorld(logical).distanceTo(visible),
+            type
+          ).toBeLessThan(0.00001);
+        }
       }
+      spin.remove(foot);
     }
   }
 });

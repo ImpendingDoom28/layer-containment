@@ -72,7 +72,7 @@ class Shells:
         self.scale = scale
         self.parts = {}
 
-    def loft(self, mat, origin, axis, rings, wear=None):
+    def loft(self, mat, origin, axis, rings, wear=None, *, closed_profile=False):
         # Each section gives axial offset, 2D perimeter and a linear edge tint.
         # Wear keys select the strip between ring k and ring k+1.
         verts, faces, colors, bands = self.parts.setdefault(mat, ([], [], [], []))
@@ -92,9 +92,18 @@ class Shells:
                     p, q = k+j, k+(j+1) % n
                     faces.append((p, q, q+n, p+n))
                     bands.append((wear or {}).get(i-1, 0))
-        bands.extend((0, 0))
-        faces.append(tuple(reversed(range(start, start+n))))
-        faces.append(tuple(range(len(verts)-n, len(verts))))
+        if closed_profile:
+            # Join the last inner ring to the first outer ring to seal
+            # the walls of a through-bore without capping the bore itself.
+            end = len(verts) - n
+            for j in range(n):
+                k = (j+1) % n
+                faces.append((end+j, end+k, start+k, start+j))
+                bands.append((wear or {}).get(len(rings)-1, 0))
+        else:
+            bands.extend((0, 0))
+            faces.append(tuple(reversed(range(start, start+n))))
+            faces.append(tuple(range(len(verts)-n, len(verts))))
 
     def plate(self, mat, origin, size, cut, edge=None, axis="y", taper=0, wear=.18):
         w, h, d = size
@@ -110,12 +119,12 @@ class Shells:
         rings.append(section(r, e+taper, PANEL_TINT))
         self.loft(mat, origin, axis, rings, {0: wear, 2: wear} if e else None)
 
-    def lathe(self, mat, origin, axis, sides, profile, wear=None):
+    def lathe(self, mat, origin, axis, sides, profile, wear=None, *, closed_profile=False):
         unit = [(cos(tau*(j+.5)/sides), sin(tau*(j+.5)/sides)) for j in range(sides)]
         self.loft(mat, origin, axis, [
             (depth, [(a*r, b*r) for a, b in unit], tint)
             for depth, r, tint in profile
-        ], wear)
+        ], wear, closed_profile=closed_profile)
 
     def build(self):
         for mat, (verts, faces, colors, bands) in self.parts.items():

@@ -41,13 +41,15 @@ export const computeTrailPose = (
   velocityX: number,
   velocityY: number,
   velocityZ: number,
-  projectileSize: number
+  projectileSize: number,
+  maxLength = TRAIL_MAX_LENGTH
 ): TrailPose | null => {
   const speed = Math.hypot(velocityX, velocityY, velocityZ);
   if (speed < 1e-6) return null;
 
   const length = Math.min(
     TRAIL_MAX_LENGTH,
+    maxLength,
     Math.max(TRAIL_MIN_LENGTH, speed * TRAIL_LENGTH_FACTOR)
   );
   const width = Math.max(TRAIL_MIN_WIDTH, projectileSize * TRAIL_WIDTH_FACTOR);
@@ -72,6 +74,18 @@ export const setTrailPose = (
   projectileSize: number,
   launch: boolean
 ) => {
+  // A large bullet's wake should only appear after it clears the muzzle.
+  const maxLength =
+    state.towerType === "sniper" && state.projectileType === "single"
+      ? launch
+        ? 0
+        : Math.hypot(
+            state.currentX - state.startX,
+            state.currentY - state.startY,
+            state.currentZ - state.startZ
+          )
+      : TRAIL_MAX_LENGTH;
+  if (maxLength === 0) return;
   const pose = computeTrailPose(
     launch ? state.startX : state.currentX,
     launch ? state.startY : state.currentY,
@@ -79,7 +93,8 @@ export const setTrailPose = (
     state.velocityX,
     state.velocityY,
     state.velocityZ,
-    projectileSize
+    projectileSize,
+    maxLength
   );
   if (pose)
     pool.setTransform(index, pose.position, pose.quaternion, pose.scale);
@@ -127,11 +142,12 @@ const setTravelDirection = ({
   return speed;
 };
 
-export const setRocketPose = (
+export const setOrientedProjectilePose = (
   pool: InstancedPoolRef,
   index: number,
   state: ProjectileStateData,
-  launch: boolean
+  launch: boolean,
+  scale = 1
 ) => {
   // Follow the finite-difference velocity over the apex. A stopped rocket
   // keeps its last pose, with +Y as the fallback at launch.
@@ -144,7 +160,7 @@ export const setRocketPose = (
     index,
     tempPosition,
     tempQuaternion,
-    tempScale.set(1, 1, 1)
+    tempScale.setScalar(scale)
   );
 };
 

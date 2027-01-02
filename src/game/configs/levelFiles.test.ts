@@ -337,9 +337,10 @@ describe("3D asset showcase level", () => {
     expect(distance).toBeLessThanOrEqual(corrupter!.corrupterAura!.radius);
   });
 
-  it("shows Basic, Sniper and an unupgraded Troop with versioned LODs", () => {
-    expect(level.towers.some((t) => t.type === "basic")).toBe(true);
-    expect(level.towers.some((t) => t.type === "sniper")).toBe(true);
+  it("shows the weapon towers and an unupgraded Troop with versioned LODs", () => {
+    for (const type of ["basic", "sniper", "laser", "brl"]) {
+      expect(level.towers.some((t) => t.type === type)).toBe(true);
+    }
     expect(
       level.enemies.some(
         (e) => e.type === "basic" && !e.model && e.upgrades.length === 0
@@ -350,8 +351,17 @@ describe("3D asset showcase level", () => {
     const { towerTypes } = gameConfigSchema.parse(
       JSON.parse(readFileSync(gamePath, "utf8"))
     );
+    expect(level.projectiles).toContainEqual(
+      expect.objectContaining({
+        towerType: "sniper",
+        projectileType: "single",
+        speed: towerTypes.sniper!.projectileSpeed,
+      })
+    );
     for (const [stem, model] of [
       ["tower_sniper", towerTypes.sniper!.model],
+      ["tower_laser", towerTypes.laser!.model],
+      ["tower_aoe", towerTypes.brl!.model],
       ["tower_basic", towerTypes.basic!.model],
       ["troop", ENEMY_MODELS.basic],
     ] as const) {

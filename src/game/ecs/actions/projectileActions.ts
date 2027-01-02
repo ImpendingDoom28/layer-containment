@@ -30,6 +30,7 @@ export type ProjectileSpawnParams = {
   aoeRadius?: number;
   maxPierce?: number;
   pierceEnemyIds?: number[];
+  beamExpiresAt?: number;
   /** Chain lightning: ordered extra hops. */
   chainAdditionalHits?: ChainAdditionalHit[];
 };
@@ -106,6 +107,7 @@ const paramsToState = (params: ProjectileSpawnParams): ProjectileStateData => {
     pierceEnemyIds: params.pierceEnemyIds,
     chainQueue: isChain ? [...(params.chainAdditionalHits ?? [])] : undefined,
     beamElapsedTime: 0,
+    beamExpiresAt: params.beamExpiresAt,
     beamProcessed: false,
     pendingHit: false,
     finalFlash: false,

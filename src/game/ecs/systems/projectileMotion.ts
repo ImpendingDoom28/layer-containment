@@ -8,14 +8,6 @@ import {
 } from "./projectileHit";
 
 const scratchTargetWorld = new Vector3();
-/**
- * Linear (non-homing) shots advance by `speed * delta` per frame and only test
- * the frame endpoint against the hit threshold, so a fast shot (the sniper's
- * 25 u/s covers 0.83 u at 30 FPS) can step clean over the target sphere and
- * expire without ever registering a hit. Subdivide the step so no sub-step is
- * longer than the hit threshold: every crossing is then sampled inside the
- * zone, and the shot still lands on the frame its endpoint reaches the target.
- */
 const LINEAR_STEP_SUBDIVISION_MAX = 0.25;
 
 export const stepRocket = (
@@ -85,12 +77,8 @@ export const stepLinear = (
     return;
   }
 
-  // Subdivide the frame step so no sub-step is longer than the hit threshold:
-  // a fast shot (the sniper's 25 u/s covers 0.83 u at 30 FPS) would otherwise
-  // step clean over the target sphere between two endpoint samples and expire
-  // without ever registering a hit. The hit settles on the first sub-step whose
-  // endpoint reaches the threshold — the same frame the unsampled shot would
-  // have landed on, just never skipped.
+  // Subdivide fast shots so they cannot step over the target's hit radius
+  // between frames.
   const stepLength =
     Math.hypot(
       projectile.velocityX,
@@ -161,7 +149,11 @@ export const stepBeam = (
   }
 
   projectile.beamElapsedTime += ctx.delta;
-  if (projectile.beamElapsedTime >= ctx.beamDuration) {
+  const expired =
+    projectile.beamExpiresAt === undefined
+      ? projectile.beamElapsedTime >= ctx.beamDuration
+      : ctx.currentTime >= projectile.beamExpiresAt;
+  if (expired) {
     ctx.toRemove.push(projectile.id);
   }
 };

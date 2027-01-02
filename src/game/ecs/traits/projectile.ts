@@ -38,6 +38,8 @@ export type ProjectileStateData = {
   chainQueue?: Array<{ enemyId: number; damage: number }>;
   /** Beam only: seconds the beam line has been displayed. */
   beamElapsedTime: number;
+  /** Absolute simulation deadline for beams that hold a tower's aim. */
+  beamExpiresAt?: number;
   /** Beam only: the pierce set has already been settled. */
   beamProcessed: boolean;
   /** Set when the projectile crossed the hit threshold while paused; held at

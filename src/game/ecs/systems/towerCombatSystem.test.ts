@@ -12,6 +12,7 @@ import { publishGameConfigToWorld } from "../publishGameConfig";
 import { runActions } from "../actions/runActions";
 import { towerActions } from "../actions/towerActions";
 import { towerFireReceipt } from "../traits/event";
+import { GameConfigTowerTypes } from "../traits/gameConfig";
 import {
   IsProjectile,
   ProjectileState,
@@ -26,6 +27,8 @@ import {
   TowerTargeting as TowerTargetingTrait,
 } from "../traits/tower";
 import { testWorld } from "../world";
+import { runProjectiles } from "./projectileSystem";
+import { LASER_DISCHARGE_DURATION } from "../../constants/laserCharge";
 
 const findTowerEntityById = (world: World, towerId: number) =>
   world.query(IsTower).find((e) => e.get(TowerGrid)?.id === towerId);
@@ -375,6 +378,99 @@ describe("createTowerCombatSystem turret aim", () => {
       testWorld.queryFirst(towerFireReceipt)?.get(towerFireReceipt)
         ?.worldPosition
     ).toEqual({ x: shot.startX, y: shot.startY, z: shot.startZ });
+  });
+});
+
+describe("Laser charge", () => {
+  beforeEach(() => {
+    const laser: TowerConfig = {
+      ...basicConfig,
+      id: "laser",
+      fireRate: 2,
+      projectileType: "beam",
+      projectileSpeed: 0,
+      muzzle: {
+        turretNode: "Azimuth002",
+        muzzle: { x: 0, y: 0.3761, z: 1.109 },
+      },
+    };
+    testWorld.set(GameConfigTowerTypes, {
+      ...testWorld.get(GameConfigTowerTypes)!,
+      laser,
+    });
+    towerActions(testWorld).spawnTower(tower.id, "laser", 0, 0, 0, 0);
+  });
+
+  it("charges before the first shot and uses the cooldown to charge subsequent shots", () => {
+    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 1.5 });
+    tick(3);
+    expect(towerActions(testWorld).getLaserChargeStartedAt(tower.id)).toBe(3);
+    tick(3.3);
+    expect(shots()).toHaveLength(0);
+
+    tick(3.33);
+    expect(shots()).toHaveLength(1);
+    expect(shots()[0].startZ).toBeCloseTo(0.9 * 1.109, 5);
+    expect(towerActions(testWorld).getLaserChargeStartedAt(tower.id)).toBe(-1);
+
+    tick(5.02);
+    expect(
+      towerActions(testWorld).getLaserChargeStartedAt(tower.id)
+    ).toBeCloseTo(5.01);
+    expect(shots()).toHaveLength(1);
+    tick(5.34);
+    expect(shots()).toHaveLength(2);
+  });
+
+  it("drops the charge when the target leaves or the tower is disabled", () => {
+    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 1.5 });
+    tick(3);
+    expect(towerActions(testWorld).getLaserChargeStartedAt(tower.id)).toBe(3);
+    enemyActions(testWorld).removeEnemy(1);
+    tick(3.2);
+    expect(towerActions(testWorld).getLaserChargeStartedAt(tower.id)).toBe(-1);
+
+    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(2), x: 0, z: 1.5 });
+    tick(3.25);
+    expect(towerActions(testWorld).getLaserChargeStartedAt(tower.id)).toBe(
+      3.25
+    );
+    findTowerEntityById(testWorld, tower.id)!.add(IsDisabled);
+    tick(3.65);
+    expect(towerActions(testWorld).getLaserChargeStartedAt(tower.id)).toBe(-1);
+    expect(shots()).toHaveLength(0);
+  });
+
+  it("holds its firing yaw until the beam expires, even if its target dies", () => {
+    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(1), x: 0, z: 1.5 });
+    tick(3);
+    const firedAt = 3.33;
+    tick(firedAt);
+    const shotYaw = combat.getTurretYaw(tower.id);
+    expect(shots()).toHaveLength(1);
+    const expiresAt = firedAt + LASER_DISCHARGE_DURATION;
+    expect(shots()[0].beamExpiresAt).toBe(expiresAt);
+    enemyActions(testWorld).removeEnemy(1);
+    enemyActions(testWorld).spawnEnemy({ ...makeEnemy(2), x: 1.5, z: 0 });
+    const advance = (time: number) => {
+      tick(time);
+      runProjectiles(
+        testWorld,
+        {
+          deltaSeconds: 0.1,
+          simulationTimeSeconds: time,
+          canResolveGameplay: true,
+        },
+        { beamDuration: LASER_DISCHARGE_DURATION, hitThreshold: 0.3 }
+      );
+    };
+    advance(firedAt);
+    advance(expiresAt - 0.01);
+    expect(combat.getTurretYaw(tower.id)).toBe(shotYaw);
+    expect(shots()).toHaveLength(1);
+    advance(expiresAt);
+    expect(combat.getTurretYaw(tower.id)).not.toBe(shotYaw);
+    expect(shots()).toHaveLength(0);
   });
 });
 

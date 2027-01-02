@@ -280,7 +280,7 @@ describe("runProjectiles receipts", () => {
   });
 
   it("settles a fast linear shot that would otherwise tunnel past the target", () => {
-    // The sniper's 25 u/s shot covers 0.83 world units per 30 FPS frame — more
+    // The Sniper's 38 u/s shot covers 1.27 world units per 30 FPS frame — more
     // than twice the 0.3 hit threshold — so an endpoint-only hit test lets the
     // shot step clean over a stationary target on the launch line and expire
     // without damage. The system must subdivide the step and still land the hit.
@@ -298,12 +298,12 @@ describe("runProjectiles receipts", () => {
       targetZ: 0,
       targetId: 1,
       damage: 120,
-      speed: 25,
+      speed: 38,
       range: 7,
       color: "#f97316",
     });
 
-    // 30 FPS frames: the shot needs ~0.28s to cross 7 units.
+    // 30 FPS frames: the shot needs about 0.18 s to cross 7 units.
     const slowFrame = { ...frame, deltaSeconds: 1 / 30 };
     for (let i = 0; i < 20; i += 1) {
       runProjectiles(world, slowFrame, { ...config, hitThreshold: 0.3 });

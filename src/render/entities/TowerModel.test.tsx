@@ -278,7 +278,7 @@ describe.each([
     type: "laser",
     barrelName: "Elevation002",
     rimName: "Elevation002_Geometry_Steel",
-    depth: [0.64, 0.68],
+    depth: [1.00, 1.04],
   },
   {
     type: "brl",
@@ -341,20 +341,30 @@ describe.each([
       }
       if (type === "laser") {
         const lens = barrel.getObjectByName("Laser_CoreLens")!;
-        const core = lens.getObjectByName("Laser_FocusingGlass")!;
+        const housing = barrel.getObjectByName("Laser_CoreHousing") as Mesh;
         expect(lens.getObjectByName("Laser_CoreEmitter")).toBeDefined();
-        const center = core.localToWorld(new Vector3());
-        for (const view of [new Vector3(1, 0, 0), new Vector3(0, 1, 0)]) {
-          const [hit] = new Raycaster(
-            center.clone().add(view),
-            view.negate()
-          ).intersectObject(barrel);
-          expect(hit?.object.parent).toBe(lens);
+        expect(Math.abs(lens.position.z)).toBeLessThan(0.08);
+        // See motion through both roof slots. The bridge and side wall
+        // should still enclose the chamber.
+        const viewCore = (x: number, z: number, view: Vector3) => {
+          const target = barrel.localToWorld(new Vector3(x, lens.position.y, z));
+          const start = target.clone().add(view);
+          const [hit] = new Raycaster(start, view.negate()).intersectObject(barrel);
+          return hit?.object;
+        };
+        for (const x of [-0.025, 0, 0.025]) {
+          for (const z of [-0.003, 0.088]) {
+            expect(viewCore(x, z, new Vector3(0, 1, 0))?.parent).toBe(lens);
+          }
+          expect(viewCore(x, 0.043, new Vector3(0, 1, 0))).toBe(housing);
         }
+        const side = viewCore(0, lens.position.z, new Vector3(1, 0, 0));
+        expect(side).toBeDefined();
+        expect(side?.parent).not.toBe(lens);
         const guides = barrel.getObjectByName("Cylinder031_1") as Mesh;
         expect(guides.material).toBe(rim.material);
-        // The raised rail and its open slot stay on the same radial line
-        // across the core and the optical tube.
+        expect(housing.material).toBe(rim.material);
+        // The raised rails stay in phase along the optical tube.
         const step = Math.PI / 4;
         for (const z of [0.46, 0.7, 0.81, 1.025]) {
           const section = new Vector3(0, lens.position.y, z);

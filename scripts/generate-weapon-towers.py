@@ -163,6 +163,44 @@ def sniper():
     rail.build()
 
 
+def laser_core_housing(parent, scale, axis):
+    cover = Shells(parent, scale)
+    cover.loft(FRAME, axis, "z", [
+        (z, clipped(w, h, corner), tint)
+        for z, w, h, corner, tint in [
+            (-.269, .289, .300, .036, .87),
+            (-.205, .344, .333, .040, .93),
+            (.119, .334, .333, .040, .93),
+            (.194, .296, .275, .033, .90),
+            (.194, .223, .222, .031, .72),
+            (.139, .284, .289, .033, .74),
+            (-.269, .252, .253, .033, .77),
+        ]
+    ], wear={0: .13, 2: .08}, closed_profile=True)
+    build_shells(cover, [(FRAME, "Laser_CoreHousing")])
+    housing = bpy.data.objects["Laser_CoreHousing"]
+
+    # The windows flare toward the outer face so the lip doesn't hide the
+    # lens when the camera looks down on the turret at an angle.
+    for z in (-.003, .088):
+        cutter_node = group("WindowCutter", parent)
+        cutter = Shells(cutter_node, scale)
+        cutter.loft(FRAME, (0, LASER_AXIS, z), "y", [
+            (.110, clipped(.061, .148, .006), .71),
+            (.149, clipped(.061, .148, .006), .73),
+            (.180, clipped(.078, .168, .009), .90),
+        ])
+        cutter.build()
+        tool = cutter_node.children[0]
+        cut = housing.modifiers.new("Top viewing slot", "BOOLEAN")
+        cut.object = tool
+        cut.operation = "DIFFERENCE"
+        bpy.context.view_layer.objects.active = housing
+        bpy.ops.object.modifier_apply(modifier=cut.name)
+        bpy.data.objects.remove(tool, do_unlink=True)
+        bpy.data.objects.remove(cutter_node, do_unlink=True)
+
+
 def laser():
     finish(LASER_FOCUS, (.023, .59, .77), .17, .29, .58)
     scale = .9
@@ -188,28 +226,34 @@ def laser():
 
     opt = Shells(group("Elevation002_Geometry", gun, original="Elevation.002_Geometry"), scale)
     axis = (0, LASER_AXIS, 0)
-    # Rear radiator gets a tall back and falls away toward the focus stage.
+    # Keep the radiator shoulders outside the rotor chamber.
     for side in (-1, 1):
-        opt.loft(COAT, (side*.201, .078, 0), "z", [
-            (z, [(x, y+shift) for x, y in clipped(w, h, cut)], tint)
-            for z, w, h, cut, shift, tint in [
-                (-.326, .174, .228, .030, .038, .82),
-                (-.276, .253, .338, .039, .033, .96),
-                (-.158, .253, .338, .039, .033, .90),
-                (.188, .182, .216, .027, -.011, .96),
-                (.231, .148, .144, .025, -.028, 1),
-            ]
-        ], wear={0: .28, 3: .43})
+        radiator = []
+        for z, width, height, cut, shift, tint in [
+            (-.326, .174, .228, .030, .038, .82),
+            (-.276, .253, .338, .039, .033, .96),
+            (-.158, .253, .338, .039, .033, .90),
+            (.188, .182, .216, .027, -.011, .96),
+            (.231, .148, .144, .025, -.028, 1),
+        ]:
+            inner, outer = .147, .201 + width/2
+            center = side*(inner + outer)/2
+            outline = [(x+center, y+shift) for x, y in clipped(outer-inner, height, cut)]
+            radiator.append((z, outline, tint))
+        opt.loft(COAT, (0, .078, 0), "z", radiator, wear={0: .28, 3: .43})
         for z, extension in [(-.255, .115), (-.151, .141), (-.045, .127), (.061, .105)]:
             opt.plate(FRAME, (side*(.265+extension/2), .163-z*.18, z),
                       (extension, .151, .065), .020, .010, "x", taper=.004, wear=.56)
-    # The rear socket cups the spinning lens below the guide rails.
+    # The open coupling carries the beam out from the chamber to the tube.
     opt.lathe(COAT, axis, "z", 16, [
-        (-.221, .114, .78), (-.176, .145, .95), (.179, .145, .91),
+        (.152, .138, .78), (.179, .145, .91),
         (.240, .181, 1), (.294, .181, .93), (.308, .153, 1),
-        (.308, .132, .80), (.257, .117, .58),
-    ], wear={2: .37, 4: .48})
-    opt.lathe(CYAN, axis, "z", 12, [(.185, .158, 1), (.209, .158, 1)])
+        (.308, .132, .80), (.257, .117, .58), (.152, .112, .62),
+    ], wear={1: .37, 3: .48}, closed_profile=True)
+    opt.lathe(CYAN, axis, "z", 12, [
+        (.185, .158, 1), (.209, .158, 1), (.209, .138, 1), (.185, .138, 1),
+    ], closed_profile=True)
+    laser_core_housing(opt.parent, scale, axis)
     # A single tube with a constant inner radius ties the lens chamber to
     # the muzzle. It shares the rails' graphite finish and light bevels.
     tube = Shells(opt.parent, scale)
@@ -220,8 +264,7 @@ def laser():
         (.683, .103, .77), (.660, .111, .82),
     ], wear={0: .12, 3: .12, 4: .09}, closed_profile=True)
     build_shells(tube, [(FRAME, "Elevation002_Geometry_Steel")])
-    # Continuous rails run from the rear socket along the outside of
-    # the tube. The open section shows the lens.
+    # Continuous rails run from the barrel coupling along the tube.
     for i in range(8):
         angle = 2*pi*(i+.5)/8
         c, d = cos(angle), sin(angle)
@@ -237,7 +280,7 @@ def laser():
         ], wear={0: .12, 4: .12})
     build_shells(opt, [(CYAN, "Cylinder031"), (FRAME, "Cylinder031_1")])
 
-    spin = group("Laser_CoreLens", opt.parent, (0, LASER_AXIS, .393))
+    spin = group("Laser_CoreLens", opt.parent, (0, LASER_AXIS, .032))
     lens = Shells(spin, scale)
     # Three lobes make angular motion visible through the chamber windows.
     outline = [(cos(pi*i/6)*(1 + .16*cos(pi*i/2)),

@@ -243,7 +243,7 @@ describe("TowerFireFX", () => {
     });
     const emitter = new Object3D();
     emitter.name = "Laser_CoreEmitter";
-    emitter.position.set(0, 0.0861, 0.514);
+    emitter.position.set(0, 0.0861, 0.153);
     barrel.add(emitter);
     try {
       barrel.position.y = 0.29;
@@ -256,7 +256,7 @@ describe("TowerFireFX", () => {
       expect(barrel.scale.toArray()).toEqual([1, 1, 1]);
       const ray = turret.children.find((child) => child instanceof Mesh)!;
       expect(ray.visible).toBe(true);
-      expect(ray.position.z - ray.scale.z / 2).toBeCloseTo(0.514);
+      expect(ray.position.z - ray.scale.z / 2).toBeCloseTo(0.153);
       expect(ray.position.z + ray.scale.z / 2).toBeCloseTo(muzzle.z);
       await advanceFrame(renderer, 1.16);
       expect(ray.visible).toBe(false);

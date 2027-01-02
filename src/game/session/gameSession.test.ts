@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as difficultyConfig from "../configs/difficultyConfig";
 import type { LevelConfigData } from "../configs/levelConfig";
+import {
+  COMET_FLIGHT_DURATION_S,
+  PORTAL_REVEAL_DURATION_S,
+} from "../constants/cometReveal";
 import { effectActions } from "../ecs/actions/effectActions";
 import { enemyActions } from "../ecs/actions/enemyActions";
 import { projectileActions } from "../ecs/actions/projectileActions";
@@ -52,7 +56,8 @@ const frame: SimulationFrame = {
 };
 
 const settleReveal = (session: GameSession) => {
-  for (const viewTimeSeconds of [0, 2.6])
+  const settledAt = COMET_FLIGHT_DURATION_S + PORTAL_REVEAL_DURATION_S + 0.4;
+  for (const viewTimeSeconds of [0, settledAt])
     session.tick({
       ...frame,
       simulationTimeSeconds: 0,
@@ -562,8 +567,9 @@ it("holds the first wave through flight, pause and portal rise without a rendere
   for (const [time, running] of [
     [0, true],
     [10, false],
-    [2.49, true],
-    [2.51, true],
+    [2.39, true],
+    [3.69, true],
+    [3.71, true],
   ] as const) {
     session.tick({
       ...frame,
@@ -572,7 +578,7 @@ it("holds the first wave through flight, pause and portal rise without a rendere
     });
     session.startWave();
     expect(world.queryFirst(IsRun)?.get(WaveCounter)?.currentWave).toBe(
-      time === 2.51 ? 1 : 0
+      time === 3.71 ? 1 : 0
     );
   }
 });

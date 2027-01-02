@@ -3,6 +3,10 @@ import { Ray, Vector3 } from "three";
 import { it, expect, vi } from "vitest";
 
 import { BoardPickSurface } from "../shared/BoardPickSurface";
+import {
+  COMET_FLIGHT_DURATION_S,
+  PORTAL_REVEAL_DURATION_S,
+} from "../../../game/constants/cometReveal";
 import { makeSession } from "../../../testing/session";
 import { towerActions } from "../../../game/ecs/actions/towerActions";
 import { getEffectiveBalance } from "../../../game/ecs/actions/moneyActions";
@@ -30,13 +34,14 @@ it.each([
     step(0);
     expect(getEffectiveBalance(world)).toBe(gold);
     expect(towerActions(world).placeTower("basic", 0, 0, true)).toBeDefined();
-    step(2.6);
+    const settledAt = COMET_FLIGHT_DURATION_S + PORTAL_REVEAL_DURATION_S + 0.4;
+    step(settledAt);
     expect(getEffectiveBalance(world)).toBe(gold - 10);
     session.startWave();
-    step(2.7);
+    step(settledAt + 0.1);
     const first = getEnemySnapshots(world)[0];
     expect(first).toBeDefined();
-    step(2.75);
+    step(settledAt + 0.15);
     expect(getEnemySnapshots(world)[0].x).toBeGreaterThan(first.x);
     expect(world.queryFirst(IsRun)?.get(WaveCounter)?.currentWave).toBe(1);
   }

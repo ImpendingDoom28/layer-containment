@@ -365,17 +365,17 @@
       "maxPierce": 5,
       "model": {
         "node": "Tower_Laser_ROOT",
-        "url": "assets/models/tower_laser.glb?v=3",
+        "url": "assets/models/tower_laser.glb?v=4",
         "lod": {
-          "mid": "assets/models/lod-mid/tower_laser.glb?v=3",
-          "low": "assets/models/lod-low/tower_laser.glb?v=3"
+          "mid": "assets/models/lod-mid/tower_laser.glb?v=4",
+          "low": "assets/models/lod-low/tower_laser.glb?v=4"
         }
       },
       "muzzle": {
         "muzzle": {
           "x": 0,
           "y": 0.3761,
-          "z": 1.1725
+          "z": 1.109
         },
         "barrelNode": "Elevation002",
         "turretNode": "Azimuth002"

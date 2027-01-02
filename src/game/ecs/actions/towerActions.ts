@@ -309,7 +309,7 @@ export const towerActions = createActions((world) => {
     /** Resets the per-tower combat state to defaults WITHOUT destroying the tower. */
     resetTowerCombatState: (): void => {
       for (const entity of world.query(IsTower)) {
-        entity.set(TowerFireState, { lastFireTime: 0 });
+        entity.set(TowerFireState, { lastFireTime: 0, chargeStartedAt: -1 });
         entity.set(LastTarget, { id: -1 });
         entity.set(TurretYaw, { yaw: 0 });
         entity.set(MuzzleCursor, { index: 0 });
@@ -323,6 +323,10 @@ export const towerActions = createActions((world) => {
     /** The logical yaw the turret has eased toward so far (0 before the first swing). */
     getTurretYaw: (towerId: number): number =>
       towerEntitiesById.get(towerId)?.get(TurretYaw)?.yaw ?? 0,
+
+    getLaserChargeStartedAt: (towerId: number): number =>
+      towerEntitiesById.get(towerId)?.get(TowerFireState)?.chargeStartedAt ??
+      -1,
 
     /** True while the tower has a live picked target. */
     hasTowerTarget: (towerId: number): boolean => {

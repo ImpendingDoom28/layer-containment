@@ -297,7 +297,7 @@ describe.each([
   const tilt = upward ? (48 * Math.PI) / 180 : 0;
 
   it.each([model.url, model.lod!.mid, model.lod!.low])(
-    "keeps each launch point centered on an open rim in %s",
+    "aligns each launch point with the physical bore in %s",
     async (url) => {
       const buffer = readFileSync("public/" + url.split("?")[0]);
       const { scene } = await new GLTFLoader().parseAsync(
@@ -354,8 +354,10 @@ describe.each([
       expect(tips).toHaveLength(upward ? 4 : 1);
       for (const tip of tips) {
         const tipVector = new Vector3(tip.x, tip.y, tip.z);
+        const rimCenter = tipVector.clone();
+        if (type === "laser") rimCenter.z = 1.1725;
         const local = points.map((p) =>
-          p.clone().sub(tipVector).applyAxisAngle(hingeAxis, -tilt)
+          p.clone().sub(rimCenter).applyAxisAngle(hingeAxis, -tilt)
         );
         const mouth = upward
           ? local.filter((p) => Math.abs(p.x) < 0.22 && Math.abs(p.z) < 0.175)
@@ -371,13 +373,20 @@ describe.each([
         const direction = new Vector3();
         direction[axis] = -1;
         direction.applyAxisAngle(hingeAxis, tilt);
-        const origin = tipVector.clone().addScaledVector(direction, -0.001);
+        const origin = rimCenter.clone().addScaledVector(direction, -0.001);
         const [hit] = new Raycaster(
           turret.localToWorld(origin),
           direction.transformDirection(turret.matrixWorld)
         ).intersectObject(barrel);
         expect(hit.distance - 0.001).toBeGreaterThan(depth[0]);
         expect(hit.distance - 0.001).toBeLessThan(depth[1]);
+        if (type === "laser") {
+          expect(hit.object.name).toBe("Laser_Aperture");
+          expect(tipVector.z).toBeLessThan(rimCenter.z);
+          const lens = turret.worldToLocal(hit.point);
+          expect(tipVector.z - lens.z).toBeGreaterThan(0);
+          expect(tipVector.z - lens.z).toBeLessThan(0.025);
+        }
       }
     }
   );

@@ -234,6 +234,25 @@ describe("TowerFireFX", () => {
     }
   });
 
+  it("keeps the Laser aperture in place during beam discharge", async () => {
+    const { renderer, barrel } = await createHarness({
+      ...tower,
+      type: "laser",
+    });
+    try {
+      barrel.position.y = 0.29;
+      await advanceFrame(renderer, 0);
+      await ReactThreeTestRenderer.act(async () => {
+        emitFire(TOWER_ID);
+      });
+      await advanceFrame(renderer, 1);
+      expect(barrel.position.toArray()).toEqual([0, 0.29, 0]);
+      expect(barrel.scale.toArray()).toEqual([1, 1, 1]);
+    } finally {
+      renderer.unmount();
+    }
+  });
+
   it("recoils relative to the barrel's rest transform, not absolute rest", async () => {
     const { renderer, barrel } = await createHarness();
     try {

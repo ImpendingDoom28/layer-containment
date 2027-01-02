@@ -155,6 +155,23 @@ describe("updateTowerIdleRig", () => {
     );
   });
 
+  it("builds up the aperture glow during charge and restores it at discharge", () => {
+    const { rig, material } = makeRig(1);
+    rig.emissives[0].chargeBoost = 2;
+    const time = 2;
+    updateTowerIdleRig(rig, time, true, false);
+    const idleGlow = material.emissiveIntensity;
+
+    updateTowerIdleRig(rig, time, true, false, time - 0.16);
+    expect(material.emissiveIntensity).toBeCloseTo(idleGlow + 1);
+    updateTowerIdleRig(rig, time, true, false, time - 0.32);
+    expect(material.emissiveIntensity).toBeCloseTo(idleGlow + 2);
+    updateTowerIdleRig(rig, time, true, false);
+    expect(material.emissiveIntensity).toBe(idleGlow);
+    updateTowerIdleRig(rig, time, true, true, time - 0.32);
+    expect(material.emissiveIntensity).toBe(2);
+  });
+
   it("restores the rest pose under reduced motion", () => {
     const { rig, top, material } = makeRig(1);
     updateTowerIdleRig(rig, 1, false, false);

@@ -1,5 +1,11 @@
-import { MeshStandardMaterial, type Mesh, type Object3D } from "three";
+import {
+  MathUtils,
+  MeshStandardMaterial,
+  type Mesh,
+  type Object3D,
+} from "three";
 
+import { LASER_CHARGE_DURATION } from "../../../game/constants/laserCharge";
 import type { Tower as TowerInstance } from "../../../game/types/game";
 import { FRUSTUM_CULL_SNAPSHOT_EXCLUDE } from "../../graphics/frustumCulling";
 import { mirrorNodeTransformAcrossLodLevels } from "../../graphics/lod";
@@ -24,6 +30,7 @@ type IdleEmissive = {
   material: MeshStandardMaterial;
   /** Rest emissive intensity the breathing oscillates around. */
   base: number;
+  chargeBoost?: number;
 };
 
 export type TowerIdleRig = {
@@ -39,6 +46,7 @@ export type TowerIdleRig = {
   bobAmplitude: number;
   /** Per-tower clones of the emissive materials. */
   emissives: IdleEmissive[];
+  hasChargeLights?: boolean;
   phase: number;
   /** The yaw the scan oscillates around. */
   heldYaw: number;
@@ -93,6 +101,12 @@ const cloneEmissiveMaterials = (root: Object3D): IdleEmissive[] => {
   return [...clones.values()].map((material) => ({
     material,
     base: material.emissiveIntensity,
+    chargeBoost:
+      material.name === "laser • aperture"
+        ? 2.15
+        : material.name === "laser • power core"
+          ? 0.65
+          : 0,
   }));
 };
 
@@ -125,12 +139,14 @@ export const registerTowerIdleAnimation = (
       mirror.userData[FRUSTUM_CULL_SNAPSHOT_EXCLUDE] = true;
     }
   }
+  const emissives = cloneEmissiveMaterials(modelGroup);
   const rig: TowerIdleRig = {
     towerId: tower.id,
     topNode,
     restY: topNode?.position.y ?? 0,
     bobAmplitude: BOB_WORLD_AMPLITUDE / modelScale,
-    emissives: cloneEmissiveMaterials(modelGroup),
+    emissives,
+    hasChargeLights: emissives.some(({ chargeBoost }) => !!chargeBoost),
     phase: phaseForTower(tower.id),
     heldYaw: topNode?.rotation.y ?? 0,
     idleSince: null,
@@ -168,7 +184,8 @@ export const updateTowerIdleRig = (
   rig: TowerIdleRig,
   simTime: number,
   isAiming: boolean,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  chargeStartedAt = -1
 ): void => {
   const { topNode } = rig;
   if (reducedMotion) {
@@ -186,8 +203,16 @@ export const updateTowerIdleRig = (
 
   const breath =
     1 + BREATH_AMPLITUDE * Math.sin(BREATH_SPEED * simTime + rig.phase);
-  for (const { material, base } of rig.emissives) {
-    material.emissiveIntensity = base * breath;
+  const charge =
+    chargeStartedAt < 0
+      ? 0
+      : MathUtils.smoothstep(
+          simTime - chargeStartedAt,
+          0,
+          LASER_CHARGE_DURATION
+        );
+  for (const { material, base, chargeBoost = 0 } of rig.emissives) {
+    material.emissiveIntensity = base * breath + chargeBoost * charge;
   }
 
   if (!topNode) return;

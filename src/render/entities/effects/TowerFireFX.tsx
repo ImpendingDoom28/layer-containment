@@ -258,8 +258,12 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
 
     const isSniper = tower.type === "sniper";
     const recoilDuration = isSniper ? SNIPER_RECOIL_DURATION : RECOIL_DURATION;
+    // The Laser charges and discharges through a fixed aperture.
     const recoilActive =
-      !reducedMotion && barrel !== null && ft < recoilDuration;
+      tower.type !== "laser" &&
+      !reducedMotion &&
+      barrel !== null &&
+      ft < recoilDuration;
     if (recoilActive) {
       if (barrelRestRef.current === null) {
         const muzzle = tower.muzzle?.muzzle;

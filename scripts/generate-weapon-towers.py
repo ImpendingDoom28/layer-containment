@@ -16,6 +16,7 @@ from model_kit import COAT, FINISHES, FRAME, GAP, STEEL, Shells, clipped, finish
 ORANGE = "sniper_tower • energy"
 CYAN = "laser • energy"
 LASER_CORE = "laser • power core"
+LASER_APERTURE = "laser • aperture"
 RED = "aoe • energy"
 FINISH_NAMES = {
     COAT: "KIT • #171717 primary armor",
@@ -165,6 +166,7 @@ def sniper():
 
 def laser():
     finish(LASER_CORE, (.014, .66, .74), .14, .34, .90)
+    finish(LASER_APERTURE, (.012, .64, .79), .17, .29, .42)
     scale = .9
     scene_root = group("Node_0")
     root = group("Tower_Laser_ROOT", scene_root, (-3, 0, -.3), "Tower_Laser_ROOT")
@@ -230,9 +232,28 @@ def laser():
         (LASER_TIP, .146, 1), (LASER_TIP, .107, .92), (1.107, .098, .67),
         (1.080, .093, .70),
     ], wear={0: .55, 2: .65, 3: .34})
-    opt.lathe(CYAN, axis, "z", 20, [(1.078, .084, 1), (1.089, .091, 1), (1.103, .073, 1)])
+    # Eight axial guide ribs surround the optical head and leave the bore clear.
+    for i in range(8):
+        angle = 2*pi*(i+.5)/8
+        c, d = cos(angle), sin(angle)
+
+        def guide(inner, outer, half_width):
+            return [(c*r-d*t, d*r+c*t) for r, t in [
+                (inner, -half_width), (outer, -half_width),
+                (outer, half_width), (inner, half_width),
+            ]]
+
+        opt.loft(FRAME, axis, "z", [
+            (.756, guide(.119, .142, .012), .79),
+            (.817, guide(.113, .154, .017), .96),
+            (1.053, guide(.148, .180, .021), .94),
+            (1.155, guide(.145, .159, .012), .91),
+        ], wear={0: .36, 1: .42, 2: .54})
+    opt.lathe(LASER_APERTURE, axis, "z", 20, [
+        (1.078, .084, 1), (1.089, .091, 1), (1.103, .073, 1),
+    ])
     build_shells(opt, [(CYAN, "Cylinder031"), (FRAME, "Cylinder031_1"),
-                       (LASER_CORE, "Laser_PowerCore")])
+                       (LASER_CORE, "Laser_PowerCore"), (LASER_APERTURE, "Laser_Aperture")])
 
 
 def add_tower_metadata(root, type_id, color):

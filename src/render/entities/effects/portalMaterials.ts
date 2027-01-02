@@ -1,6 +1,8 @@
-import { DoubleSide, ShaderMaterial } from "three";
+import { Color, DoubleSide, ShaderMaterial } from "three";
 
 import { transparentEffectProps } from "./primitives/emissiveMaterial";
+
+export const DEFAULT_PORTAL_COLOR = new Color().setRGB(0.0224, 1, 0.232);
 
 const output = /* glsl */ `
   #include <tonemapping_fragment>
@@ -13,7 +15,8 @@ const common = /* glsl */ `
   uniform float uRise;
   uniform float uDetail;
   uniform float uFloor;
-  const vec3 green = vec3(0.028, 1.25, 0.29);
+  uniform vec3 uColor;
+  vec3 energyColor() { return uColor * 1.25; }
   const vec3 ember = vec3(2.7, 0.45, 0.028);
   float fall(float a, float b, float x) { return 1.0 - smoothstep(a, b, x); }
 `;
@@ -43,7 +46,7 @@ const rimVertex = /* glsl */ `
       * vec3(0.53, 0.71, 0.86);
     float heat = fall(0.14, 0.93, uRise);
     float accent = uTier / 3.0 * smoothstep(0.48, 0.52, length(position.xy));
-    vec3 guide = mix(green, ember, max(heat, accent));
+    vec3 guide = mix(energyColor(), ember, max(heat, accent));
     vColor = part.y < 1.0 ? metal + heat * ember * (0.012 + 0.16 * part.y)
       : (part.y > 1.5 ? ember * 1.12 : guide * (length(position.xy) < 0.42 ? 0.38 : 1.0));
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -91,10 +94,10 @@ const aperture = /* glsl */ `
     float veil = pow(min(r, 1.), 3.) * (0.18 + 0.29 * current);
     float band = fall(0.0, 0.055, abs(r - 0.79 - 0.075 * eddy));
     float heat = fall(0.16, 0.85, uRise);
-    vec3 tint = mix(green, ember, heat);
+    vec3 tint = mix(energyColor(), ember, heat);
     vec3 col = vec3(0.002, 0.014, 0.026) + tint *
       (veil + 0.14 * lines + 0.24 * band * current + 1.22 * rim);
-    col += vec3(0.36, 0.62, 0.48) * rim + vec3(0.0, 0.08, 0.13) * current * min(1., d);
+    col += vec3(0.46) * rim + vec3(0.0, 0.08, 0.13) * current * min(1., d);
     float density = gl_FrontFacing ? 0.94 : 0.40;
     gl_FragColor = vec4(col, mix(density, 1.0, rim) * fall(0.99, 1.12, r));
     ${output}
@@ -112,7 +115,7 @@ const contact = /* glsl */ `
     float pool = fall(0.0, 0.6, r);
     float seam = abs(p.x) - (0.22 + p.y * 0.1);
     float rail = fall(0.005, 0.034, abs(seam)) * fall(0.04, 0.49, abs(p.y));
-    vec3 c = mix(green, ember, heat);
+    vec3 c = mix(energyColor(), ember, heat);
     gl_FragColor = vec4(c * (0.12 * pool + 0.68 * rail + heat * pool), shade * 0.68);
     ${output}
   }
@@ -120,6 +123,7 @@ const contact = /* glsl */ `
 
 export const createPortalMaterials = () => {
   const uniforms = {
+    uColor: { value: DEFAULT_PORTAL_COLOR.clone() },
     uTime: { value: 0 },
     uTier: { value: 0 },
     uRise: { value: 1 },

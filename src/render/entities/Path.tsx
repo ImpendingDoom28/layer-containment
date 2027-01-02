@@ -18,7 +18,12 @@ import { createPathMaterial, setPathWearUV } from "../graphics/pathMaterial";
 import { getCssColorValue } from "../../ui/kit/lib/cssUtils";
 import { GUINextWavePreview } from "../../ui/gui/GUINextWavePreview";
 import { useLevelStatics } from "../../app/hooks/useLevelStatics";
-import { CometReveal, IsLevel, LevelRun } from "../../game/ecs/traits/level";
+import {
+  CometReveal,
+  IsLevel,
+  LevelRun,
+  PortalLastEnemyColor,
+} from "../../game/ecs/traits/level";
 import {
   pathWidthSelector,
   pathYOffsetSelector,
@@ -90,6 +95,7 @@ export const Path: FC<PathProps> = memo(
     // from a previous scene can never match.
     const levelEntity = useQueryFirst(IsLevel);
     const cometReveal = useTrait(levelEntity, CometReveal) ?? null;
+    const portalColor = useTrait(levelEntity, PortalLastEnemyColor)?.[pathIndex];
     const levelRun = useTrait(levelEntity, LevelRun)?.run ?? 0;
     const tileSize = useGameStore(tileSizeSelector);
     const pathYOffset = useGameStore(pathYOffsetSelector);
@@ -357,6 +363,7 @@ export const Path: FC<PathProps> = memo(
             reinforcementsTier={reinforcementsTier}
             // `null` keeps the portal at its default size.
             size={portalEnemySize}
+            color={portalColor}
             // Hidden while the comet flies (`armed`), grows out of the scorch
             // once it strikes (`revealed`).
             groundHeight={pathYOffset + ROAD_CONTACT}

@@ -13,7 +13,10 @@ import {
 } from "../graphics/effectDetail";
 import { markDynamic } from "../graphics/freezeSubtree";
 import { PORTAL_FIELD, PORTAL_RIM } from "./effects/portalGeometry";
-import { createPortalMaterials } from "./effects/portalMaterials";
+import {
+  createPortalMaterials,
+  DEFAULT_PORTAL_COLOR,
+} from "./effects/portalMaterials";
 import { PORTAL_CENTER_HEIGHT } from "./portalPose";
 
 const getPortalScale = (size: number | null) =>
@@ -26,6 +29,7 @@ type PortalProps = {
   groundHeight?: number;
   reinforcementsTier?: number;
   size?: number | null;
+  color?: string;
   entry?: CometReveal | null;
 };
 
@@ -37,6 +41,7 @@ export const Portal = memo(
     groundHeight = 0.01,
     reinforcementsTier = 0,
     size = null,
+    color,
     entry,
   }: PortalProps) => {
     const group = useRef<Group>(null);
@@ -64,6 +69,10 @@ export const Portal = memo(
         pool.dispose();
       };
     }, [rim, aperture, pool]);
+
+    useLayoutEffect(() => {
+      uniforms.uColor.value.set(color || DEFAULT_PORTAL_COLOR);
+    }, [color, uniforms]);
 
     useFrame(({ clock, camera }) => {
       const root = group.current;

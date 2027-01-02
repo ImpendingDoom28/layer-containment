@@ -23,6 +23,7 @@ import {
   LevelGrid,
   LevelProjectiles,
   LevelPaths,
+  PortalLastEnemyColor,
   LevelRun,
   LevelWaves,
   LevelWaters,
@@ -73,6 +74,7 @@ export const levelActions = createActions((world) => ({
         tileSize: data.tileSize,
       }),
       LevelPaths(data.pathWaypoints),
+      PortalLastEnemyColor(),
       LevelWaves({
         totalWaves: data.totalWaves,
         waveConfigs: data.waveConfigs,

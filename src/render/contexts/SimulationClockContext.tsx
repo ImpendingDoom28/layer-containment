@@ -23,6 +23,8 @@ export type SimulationClockValue = {
   getSimulationTime: GetSimulationTime;
   /** Pause-aware time for effects that follow the simulation speed. */
   getEffectTime: GetSimulationTime;
+  /** The combat clock used for shot and charge deadlines. */
+  getCombatTime: GetSimulationTime;
   /** Eases 1 → 0 over ~200ms; scale per-frame deltas by it. */
   getTimeScale: GetTimeScale;
   /** True while the world is stopped. */
@@ -51,6 +53,7 @@ export const SimulationClockProvider: FC<Props> = ({ clock, children }) =>
   clock ? (
     <ClockValue
       getSimulationTime={clock.viewTime}
+      getCombatTime={clock.now}
       effectSpeed={SIM_SPEED}
       getTimeScale={clock.timeScale}
     >
@@ -76,8 +79,15 @@ const ClockValue: FC<
   Props &
     Pick<SimulationClockValue, "getSimulationTime" | "getTimeScale"> & {
       effectSpeed?: number;
+      getCombatTime?: GetSimulationTime;
     }
-> = ({ getSimulationTime, effectSpeed = 1, getTimeScale, children }) => {
+> = ({
+  getSimulationTime,
+  getCombatTime = getSimulationTime,
+  effectSpeed = 1,
+  getTimeScale,
+  children,
+}) => {
   const gameStatus = useRunStatus();
   const isPageVisible = useGameStore(isPageVisibleSelector);
   const pauseWhenTabHidden = useSettingsStore(pauseWhenTabHiddenSelector);
@@ -96,10 +106,17 @@ const ClockValue: FC<
     (): SimulationClockValue => ({
       getSimulationTime,
       getEffectTime: (rawNow) => getSimulationTime(rawNow) * effectSpeed,
+      getCombatTime,
       getTimeScale,
       shouldStopMovement,
     }),
-    [getSimulationTime, effectSpeed, getTimeScale, shouldStopMovement]
+    [
+      getSimulationTime,
+      getCombatTime,
+      effectSpeed,
+      getTimeScale,
+      shouldStopMovement,
+    ]
   );
 
   return (

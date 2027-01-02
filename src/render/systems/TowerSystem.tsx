@@ -41,7 +41,7 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
     playPlacementFX,
   }) => {
     const { registerTurretNode, hasTowerTarget } = useGameSessionRuntime();
-    const { getLaserChargeStartedAt } = useActions(towerActions);
+    const { getLaserChargeStartedAt, getLaserFiredAt } = useActions(towerActions);
 
     const towerTypes = useGameStore(towerTypesSelector);
     const tileSize = useGameStore(tileSizeSelector);
@@ -104,6 +104,7 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
         <TowerIdleAnimation
           hasTowerTarget={hasTowerTarget}
           getLaserChargeStartedAt={getLaserChargeStartedAt}
+          getLaserFiredAt={getLaserFiredAt}
         />
         <group name="towers">
           {towers.map((tower) => {
@@ -121,6 +122,7 @@ export const TowerSystem: FC<TowerSystemProps> = memo(
                 onTurretNode={onTurretNode}
                 playPlacementFX={playPlacementFX}
                 disabled={disabledTowerIds.has(tower.id)}
+                getLaserChargeStartedAt={getLaserChargeStartedAt}
               />
             );
           })}

@@ -161,7 +161,11 @@ export const stepBeam = (
   }
 
   projectile.beamElapsedTime += ctx.delta;
-  if (projectile.beamElapsedTime >= ctx.beamDuration) {
+  const expired =
+    projectile.beamExpiresAt === undefined
+      ? projectile.beamElapsedTime >= ctx.beamDuration
+      : ctx.currentTime >= projectile.beamExpiresAt;
+  if (expired) {
     ctx.toRemove.push(projectile.id);
   }
 };

@@ -133,6 +133,22 @@ describe("updateTowerIdleRig", () => {
     );
   });
 
+  it("keeps the firing pose and its LOD mirror until the beam disappears", () => {
+    const { rig, top } = makeRig(1);
+    const mirror = new Object3D();
+    rig.mirroredTopNodes = [mirror];
+    top.rotation.y = 0.8;
+    updateTowerIdleRig(rig, 5, false, false, -1, 5, 0.15);
+    updateTowerIdleRig(rig, 5.1, false, false, -1, 5.1, 0.05);
+    expect(top.rotation.y).toBe(0.8);
+    expect(top.position.y).toBe(rig.restY);
+    expect(mirror.rotation.y).toBe(0.8);
+    expect(mirror.position.y).toBe(rig.restY);
+    updateTowerIdleRig(rig, 5.15, false, false);
+    updateTowerIdleRig(rig, 5.3, false, false);
+    expect(top.rotation.y).not.toBe(0.8);
+  });
+
   it("leaves the yaw to the sim while aiming and adopts the sim's aim as the held yaw", () => {
     const { rig, top } = makeRig(1);
     top.rotation.y = 0.8;

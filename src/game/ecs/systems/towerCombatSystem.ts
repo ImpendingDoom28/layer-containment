@@ -1,7 +1,11 @@
 import { cacheQuery, type Entity, Not, type World } from "koota";
 import { Vector3 } from "three";
 
-import { LASER_CHARGE_DURATION } from "../../constants/laserCharge";
+import {
+  isLaserDischarging,
+  LASER_CHARGE_DURATION,
+  LASER_DISCHARGE_DURATION,
+} from "../../constants/laserCharge";
 import { DEPLOY_DURATION } from "../../constants/towerDeployment";
 import { muzzlePosition } from "../../mechanics/muzzlePosition";
 import { computeChainAdditionalHits } from "../../mechanics/chainLightning";
@@ -227,6 +231,15 @@ export const createTowerCombatSystem = (
             return;
           }
 
+          const charges =
+            grid.type === "laser" && cfg.projectileType === "beam";
+          if (
+            charges &&
+            isLaserDischarging(fireState.lastFireTime, currentTime)
+          ) {
+            return;
+          }
+
           const tower = toTowerSnapshot(entity, cachedTowerTypes);
 
           const isVisible = (enemy: Enemy) =>
@@ -312,8 +325,6 @@ export const createTowerCombatSystem = (
           }
 
           const readyAt = fireState.lastFireTime + fireRate.value;
-          const charges =
-            grid.type === "laser" && cfg.projectileType === "beam";
           if (charges) {
             if (!pickedTarget) {
               fireState.chargeStartedAt = -1;
@@ -474,6 +485,9 @@ export const createTowerCombatSystem = (
             targetId: firedTarget.id,
             pierceEnemyIds,
             chainAdditionalHits,
+            beamExpiresAt: charges
+              ? currentTime + LASER_DISCHARGE_DURATION
+              : undefined,
           });
 
           lastTarget.id = firedTarget.id;
@@ -483,6 +497,7 @@ export const createTowerCombatSystem = (
             towerFireReceipt({
               towerId: grid.id,
               towerType: grid.type,
+              laserFiredAt: charges ? currentTime : undefined,
               worldPosition: {
                 x: startWorld.x,
                 y: startWorld.y,

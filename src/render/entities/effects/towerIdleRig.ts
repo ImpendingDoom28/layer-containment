@@ -5,7 +5,10 @@ import {
   type Object3D,
 } from "three";
 
-import { LASER_CHARGE_DURATION } from "../../../game/constants/laserCharge";
+import {
+  LASER_CHARGE_DURATION,
+  LASER_DISCHARGE_DURATION,
+} from "../../../game/constants/laserCharge";
 import type { Tower as TowerInstance } from "../../../game/types/game";
 import { FRUSTUM_CULL_SNAPSHOT_EXCLUDE } from "../../graphics/frustumCulling";
 import { mirrorNodeTransformAcrossLodLevels } from "../../graphics/lod";
@@ -114,7 +117,7 @@ export const registerTowerIdleAnimation = (
   unregisterTowerIdleAnimation(tower.id);
   const topNodeName = tower.muzzle?.turretNode ?? tower.idleNode;
   const topNode = topNodeName
-    ? modelGroup.getObjectByName(topNodeName) ?? null
+    ? (modelGroup.getObjectByName(topNodeName) ?? null)
     : null;
   // Excluded from the culling staleness snapshot: the displacement is
   // centimeters, far inside the culling margin.
@@ -193,14 +196,17 @@ export const updateTowerIdleRig = (
   simTime: number,
   isAiming: boolean,
   reducedMotion: boolean,
-  chargeStartedAt = -1
+  chargeStartedAt = -1,
+  combatTime = simTime,
+  dischargeRemaining = 0
 ): void => {
   const { topNode } = rig;
+  const holdsAim = isAiming || dischargeRemaining > 0;
   const chargeProgress =
     reducedMotion || chargeStartedAt < 0
       ? 0
       : MathUtils.clamp(
-          (simTime - chargeStartedAt) / LASER_CHARGE_DURATION,
+          (combatTime - chargeStartedAt) / LASER_CHARGE_DURATION,
           0,
           1
         );
@@ -216,7 +222,8 @@ export const updateTowerIdleRig = (
   if (reducedMotion) {
     if (topNode) {
       topNode.position.y = rig.restY;
-      if (!isAiming) topNode.rotation.y = rig.heldYaw;
+      if (holdsAim) rig.heldYaw = topNode.rotation.y;
+      else topNode.rotation.y = rig.heldYaw;
       copyNodePose(rig.mirroredTopNodes, topNode);
     }
     for (const { material, base } of rig.emissives) {
@@ -228,16 +235,22 @@ export const updateTowerIdleRig = (
 
   const breath =
     1 + BREATH_AMPLITUDE * Math.sin(BREATH_SPEED * simTime + rig.phase);
-  const charge = MathUtils.smoothstep(chargeProgress, 0, 1);
+  const charge = Math.max(
+    MathUtils.smoothstep(chargeProgress, 0, 1),
+    (0.65 * dischargeRemaining) / LASER_DISCHARGE_DURATION
+  );
   for (const { material, base, chargeBoost = 0 } of rig.emissives) {
     material.emissiveIntensity = base * breath + chargeBoost * charge;
   }
 
   if (!topNode) return;
   topNode.position.y =
-    rig.restY + rig.bobAmplitude * Math.sin(BOB_SPEED * simTime + rig.phase);
+    dischargeRemaining > 0
+      ? rig.restY
+      : rig.restY +
+        rig.bobAmplitude * Math.sin(BOB_SPEED * simTime + rig.phase);
 
-  if (isAiming) {
+  if (holdsAim) {
     rig.heldYaw = topNode.rotation.y;
     rig.idleSince = null;
     copyNodePose(rig.mirroredTopNodes, topNode);
@@ -248,9 +261,7 @@ export const updateTowerIdleRig = (
   // Timed from idle, so the scan starts from the held yaw (the middle).
   topNode.rotation.y =
     rig.heldYaw +
-    SCAN_AMPLITUDE *
-      fadeIn *
-      Math.sin(SCAN_SPEED * (simTime - rig.idleSince));
+    SCAN_AMPLITUDE * fadeIn * Math.sin(SCAN_SPEED * (simTime - rig.idleSince));
   copyNodePose(rig.mirroredTopNodes, topNode);
 };
 
@@ -259,10 +270,7 @@ export const updateTowerIdleRig = (
  * other levels (no-op when the model renders without LOD levels). Called after
  * every pose write so the decimated levels always carry the current aim / bob.
  */
-const copyNodePose = (
-  mirrored: Object3D[] | null,
-  source: Object3D
-): void => {
+const copyNodePose = (mirrored: Object3D[] | null, source: Object3D): void => {
   if (!mirrored) return;
   for (const node of mirrored) {
     node.position.copy(source.position);

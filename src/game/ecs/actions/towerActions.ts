@@ -328,6 +328,13 @@ export const towerActions = createActions((world) => {
       towerEntitiesById.get(towerId)?.get(TowerFireState)?.chargeStartedAt ??
       -1,
 
+    getLaserFiredAt: (towerId: number): number => {
+      const entity = towerEntitiesById.get(towerId);
+      return entity?.get(TowerGrid)?.type === "laser"
+        ? entity.get(TowerFireState)?.lastFireTime ?? 0
+        : 0;
+    },
+
     /** True while the tower has a live picked target. */
     hasTowerTarget: (towerId: number): boolean => {
       const entity = towerEntitiesById.get(towerId);

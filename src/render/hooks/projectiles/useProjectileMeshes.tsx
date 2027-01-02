@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 
+import { BEAM_OPACITY, BEAM_RADIUS } from "../../graphics/beamAppearance";
 import { patchEmissiveByInstanceColor } from "../../graphics/instancedEmissivePatch";
 import { patchInstancedTrailFade } from "../../graphics/instancedTrailFadePatch";
 import { useInstancedEntity } from "../useInstancedEntity";
@@ -48,13 +49,13 @@ export const useProjectileMeshes = (
   const beamInstancesContent = useMemo(
     () => (
       <>
-        <cylinderGeometry args={[0.05, 0.05, 1, 8]} />
+        <cylinderGeometry args={[BEAM_RADIUS, BEAM_RADIUS, 1, 8]} />
         <meshStandardMaterial
           color={defaultColor}
           emissive={defaultColor}
           emissiveIntensity={beamEmissiveIntensity}
           transparent
-          opacity={0.9}
+          opacity={BEAM_OPACITY}
           toneMapped={false}
           onBeforeCompile={patchEmissiveByInstanceColor}
         />

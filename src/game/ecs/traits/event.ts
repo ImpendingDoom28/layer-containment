@@ -99,6 +99,7 @@ export const projectileExplosionReceipt = trait(
 export type TowerFireData = {
   towerId: number;
   towerType: TowerType;
+  laserFiredAt?: number;
   worldPosition: WorldPositionData;
   muzzleLocal: WorldPositionData | null;
 };

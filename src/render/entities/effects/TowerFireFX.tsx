@@ -6,7 +6,7 @@ import {
   CylinderGeometry,
   MathUtils,
   Mesh,
-  MeshBasicMaterial,
+  MeshStandardMaterial,
   Sprite,
   SpriteMaterial,
   Vector3,
@@ -14,7 +14,20 @@ import {
   type Object3D,
 } from "three";
 
-import { LASER_DISCHARGE_DURATION } from "../../../game/constants/laserCharge";
+import {
+  isLaserDischarging,
+  LASER_CHARGE_DURATION,
+  LASER_DISCHARGE_DURATION,
+} from "../../../game/constants/laserCharge";
+import {
+  BEAM_EMISSIVE_INTENSITY,
+  BEAM_OPACITY,
+  BEAM_RADIUS,
+} from "../../graphics/beamAppearance";
+import {
+  createLaserChargeParticles,
+  updateLaserChargeParticles,
+} from "./laserChargeParticles";
 import { getFlashTexture } from "./primitives/glowTextures";
 import type { Tower as TowerInstance } from "../../../game/types/game";
 import { gameEvents } from "../../../shared/eventEmitter";
@@ -38,8 +51,8 @@ const findAncestorLod = (node: Object3D): LOD | null => {
 const FLASH_DURATION = 0.07;
 const FLASH_OPACITY = 0.9;
 const FLASH_SIZE = 0.22;
-const INNER_BEAM_RADIUS = 0.031;
 const innerBeamGeometry = new CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2);
+const scratch = new Vector3();
 
 // The barrel kicks back toward its pivot along the muzzle axis and eases
 // back to rest. Scale the pullback by barrel length.
@@ -58,6 +71,7 @@ type TowerFireFXProps = {
   turretNodeRef: { current: Object3D | null };
   barrelNodeRef: { current: Object3D | null };
   towerHeight: number;
+  getLaserChargeStartedAt?: (towerId: number) => number;
 };
 
 /** Per-tower firing feedback driven by the `TOWER_FIRE` event. Animates in
@@ -69,14 +83,16 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
   turretNodeRef,
   barrelNodeRef,
   towerHeight,
+  getLaserChargeStartedAt,
 }) => {
-  const { getSimulationTime } = useSimulationClock();
+  const { getSimulationTime, getCombatTime } = useSimulationClock();
   const reducedMotion = useReducedMotion();
 
   // A flag (rather than recording the event's time) keeps the effect on the
   // simulation clock.
   const pendingFireRef = useRef(false);
   const lastFireSimTimeRef = useRef(-Infinity);
+  const laserFiredAtRef = useRef<number | undefined>(undefined);
   // The muzzle point the most recent shot left, in the turret node's local
   // frame. Null until the first shot.
   const lastFiredMuzzleRef = useRef<{
@@ -178,10 +194,24 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       tower.type === "laser"
         ? new Mesh(
             innerBeamGeometry,
-            new MeshBasicMaterial({ color, toneMapped: false })
+            new MeshStandardMaterial({
+              color,
+              emissive: color,
+              emissiveIntensity: BEAM_EMISSIVE_INTENSITY,
+              transparent: true,
+              opacity: BEAM_OPACITY,
+              toneMapped: false,
+            })
           )
         : null,
     [color, tower.type]
+  );
+  const chargeParticles = useMemo(
+    () =>
+      tower.type === "laser" && !reducedMotion
+        ? createLaserChargeParticles()
+        : null,
+    [tower.type, reducedMotion]
   );
   useEffect(
     () => () => {
@@ -190,16 +220,26 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
     },
     [innerBeam]
   );
+  useEffect(
+    () => () => {
+      chargeParticles?.removeFromParent();
+      chargeParticles?.dispose();
+      chargeParticles?.material.dispose();
+    },
+    [chargeParticles]
+  );
 
-  // The listener only flips a flag.
+  // Capture the shot here and update its scene objects in the frame loop.
   useEffect(() => {
     const towerId = tower.id;
     const onFire = (data: {
       towerId?: number;
+      laserFiredAt?: number;
       muzzleLocal?: { x: number; y: number; z: number } | null;
     }) => {
       if (data && data.towerId === towerId) {
         pendingFireRef.current = true;
+        laserFiredAtRef.current = data.laserFiredAt;
         lastFiredMuzzleRef.current = data.muzzleLocal ?? null;
       }
     };
@@ -216,11 +256,24 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
       lastFireSimTimeRef.current = simTime;
     }
     const ft = simTime - lastFireSimTimeRef.current;
+    const combatTime = innerBeam
+      ? getCombatTime(state.clock.elapsedTime)
+      : simTime;
+    const dischargeAge =
+      laserFiredAtRef.current === undefined
+        ? ft
+        : combatTime - laserFiredAtRef.current;
+    const discharging =
+      laserFiredAtRef.current === undefined
+        ? ft >= 0 && ft < LASER_DISCHARGE_DURATION
+        : dischargeAge >= 0 &&
+          isLaserDischarging(laserFiredAtRef.current, combatTime);
 
     const node = turretNodeRef.current;
     const barrel = barrelNodeRef.current;
     const sprite = flashSprite;
     if (innerBeam) innerBeam.visible = false;
+    if (chargeParticles) chargeParticles.visible = false;
 
     // Resolve the model's `LOD` and the barrel's cross-level mirrors first,
     // so both the sprite anchoring and the recoil writes below read the
@@ -261,7 +314,7 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
         if (sprite.parent) sprite.parent.remove(sprite);
         spriteAnchor.add(sprite);
       }
-      if (innerBeam && !reducedMotion && ft < LASER_DISCHARGE_DURATION) {
+      if (innerBeam && discharging) {
         const emitter = spriteAnchor.getObjectByName("Laser_CoreEmitter");
         if (emitter) {
           const start = spriteAnchor.worldToLocal(
@@ -274,9 +327,38 @@ export const TowerFireFX: FC<TowerFireFXProps> = ({
               firedMuzzle.y,
               start.z + length / 2
             );
-            innerBeam.scale.set(INNER_BEAM_RADIUS, INNER_BEAM_RADIUS, length);
+            const radius = BEAM_RADIUS / spriteAnchor.getWorldScale(scratch).x;
+            innerBeam.scale.set(radius, radius, length);
             if (innerBeam.parent !== spriteAnchor) spriteAnchor.add(innerBeam);
             innerBeam.visible = true;
+          }
+        }
+      }
+      if (chargeParticles) {
+        const chargeAt = getLaserChargeStartedAt?.(tower.id) ?? -1;
+        const charge =
+          chargeAt < 0
+            ? 0
+            : MathUtils.clamp(
+                (combatTime - chargeAt) / LASER_CHARGE_DURATION,
+                0,
+                1
+              );
+        if (charge > 0 || discharging) {
+          const core = spriteAnchor.getObjectByName("Laser_CoreLens");
+          if (core) {
+            if (chargeParticles.parent !== spriteAnchor)
+              spriteAnchor.add(chargeParticles);
+            const center = spriteAnchor.worldToLocal(
+              core.getWorldPosition(scratch)
+            );
+            updateLaserChargeParticles(
+              chargeParticles,
+              center,
+              firedMuzzle,
+              charge,
+              dischargeAge
+            );
           }
         }
       }

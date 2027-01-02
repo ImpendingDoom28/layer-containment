@@ -1,7 +1,6 @@
-import { IcosahedronGeometry, RingGeometry } from "three";
+import { IcosahedronGeometry, PlaneGeometry } from "three";
 
-// Shared thin-band ring geometry for the impact ripple.
-export const sharedRingGeometry = new RingGeometry(0.92, 1, 32);
+export const sharedCometPlane = new PlaneGeometry(1, 1);
 
 // Shared low-poly shard geometry for the impact debris.
 export const sharedShardGeometry = new IcosahedronGeometry(1, 0);
@@ -9,7 +8,7 @@ export const sharedShardGeometry = new IcosahedronGeometry(1, 0);
 // Shared comet-body geometry: a geodesic with deterministic per-vertex jitter
 // (stable across strikes, test-friendly).
 const makeRockGeometry = (): IcosahedronGeometry => {
-  const geometry = new IcosahedronGeometry(1, 1);
+  const geometry = new IcosahedronGeometry(1, 2);
   const position = geometry.attributes["position"];
   for (let i = 0; i < position.count; i += 1) {
     const jitter =
@@ -24,8 +23,8 @@ const makeRockGeometry = (): IcosahedronGeometry => {
         );
     position.setXYZ(
       i,
-      position.getX(i) * jitter,
-      position.getY(i) * jitter,
+      position.getX(i) * jitter * 1.14,
+      position.getY(i) * jitter * 0.91,
       position.getZ(i) * jitter
     );
   }

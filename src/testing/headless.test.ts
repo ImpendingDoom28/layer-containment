@@ -18,7 +18,7 @@ it("replays seeded actions without a browser, including purchases and the upgrad
     const id = run.snapshot().towers[0].id;
     expect(run.command({ type: "sell", id })).toBe(true);
     expect(run.status().balance).toBe(150);
-    run.advanceUntil((state) => state.ready, 100);
+    run.advanceUntil((state) => state.ready, 150);
     expect(run.command({ type: "wave" })).toBe(true);
     const { choices } = run.advanceUntil(
       (state) => !!state.choices.length,
@@ -74,7 +74,7 @@ it("reproduces a wave offer with the same seed and varies it across seeds", asyn
       },
     });
     try {
-      run.advanceUntil((s) => s.ready, 100);
+      run.advanceUntil((s) => s.ready, 150);
       run.command({ type: "wave" });
       return run.advanceUntil((s) => s.choices.length > 0, 500).choices;
     } finally {

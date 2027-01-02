@@ -2,7 +2,7 @@ import { setTestStatus } from "@/testing/status";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ReactThreeTestRenderer from "@react-three/test-renderer";
 import { useThree } from "@react-three/fiber";
-import { Quaternion, Vector3 } from "three";
+import { Quaternion, Vector3, type Object3D } from "three";
 
 import { SimulationClockProvider } from "../../contexts/SimulationClockContext";
 import { useGameStore } from "../../../app/stores/useGameStore";
@@ -40,6 +40,8 @@ const QUAT = new Quaternion().setFromUnitVectors(
 
 const createHarness = async (
   props: {
+    descendingComets?: Map<Object3D, number>;
+    getStartedAt?: () => number | undefined;
     onImpact?: (simTime: number) => void;
     onComplete?: () => void;
   } = {}
@@ -49,8 +51,10 @@ const createHarness = async (
     <SimulationClockProvider>
       <ClockCapture />
       <CometStrikeFX
+        descendingComets={props.descendingComets}
         position={POSITION}
         quaternion={QUAT}
+        getStartedAt={props.getStartedAt}
         onImpact={onImpact}
         onComplete={onComplete}
       />
@@ -68,6 +72,7 @@ const advanceTo = async (renderer: Renderer, rawTime: number) => {
 
 // RTTR's three instance differs from this file's, so match by `.type` string.
 type SceneObject = {
+  name: string;
   type: string;
   position: { x: number; y: number; z: number };
   quaternion: { x: number; y: number; z: number; w: number };
@@ -95,13 +100,8 @@ const findGroup = (renderer: Renderer): SceneObject => {
   return group!;
 };
 
-const findRipple = (renderer: Renderer): SceneObject => {
-  const ring = collect(renderer, "Mesh").find(
-    (o) => o.geometry?.type === "RingGeometry"
-  );
-  expect(ring).toBeDefined();
-  return ring!;
-};
+const findDust = (renderer: Renderer) =>
+  collect(renderer, "Mesh").find((o) => o.name === "comet-dust")!;
 
 const positionMagnitude = (o: SceneObject): number =>
   Math.hypot(o.position.x, o.position.y, o.position.z);
@@ -143,7 +143,7 @@ describe("CometStrikeFX", () => {
     const { renderer } = await createHarness();
     try {
       await advanceTo(renderer, 0);
-      await advanceTo(renderer, 0.6);
+      await advanceTo(renderer, 1.2);
       const sprites = collect(renderer, "Sprite");
       expect(sprites.some((s) => s.visible && positionMagnitude(s) > 5)).toBe(
         true
@@ -158,14 +158,33 @@ describe("CometStrikeFX", () => {
       );
       expect(meshes.some((m) => m.visible && m.position.y > 1)).toBe(true);
 
-      // No impact yet: the ripple is still collapsed.
-      expect(findRipple(renderer).scale.x).toBeLessThanOrEqual(1e-3);
+      expect(findDust(renderer).visible).toBe(false);
     } finally {
       renderer.unmount();
     }
   });
 
-  it("fires onImpact once at the strike and shows the fireball + ripple", async () => {
+  it("removes a descending comet from the shake inputs on impact and on unmount", async () => {
+    const descendingComets = new Map<Object3D, number>();
+    const first = await createHarness({ descendingComets });
+    try {
+      await advanceTo(first.renderer, 0);
+      await advanceTo(first.renderer, 1.2);
+      expect(descendingComets.size).toBe(1);
+      await advanceTo(first.renderer, 2.4);
+      expect(descendingComets.size).toBe(0);
+    } finally {
+      await first.renderer.unmount();
+    }
+
+    const second = await createHarness({ descendingComets });
+    await advanceTo(second.renderer, 0);
+    expect(descendingComets.size).toBe(1);
+    await second.renderer.unmount();
+    expect(descendingComets.size).toBe(0);
+  });
+
+  it("fires onImpact once at the strike and shows the hot core and ejecta", async () => {
     let impacts = 0;
     const { renderer } = await createHarness({
       onImpact: () => {
@@ -174,28 +193,28 @@ describe("CometStrikeFX", () => {
     });
     try {
       await advanceTo(renderer, 0);
-      await advanceTo(renderer, 1.0); // still in flight
+      await advanceTo(renderer, 2.39); // still in flight
       expect(impacts).toBe(0);
 
-      await advanceTo(renderer, 1.21);
+      await advanceTo(renderer, 2.4);
       expect(impacts).toBe(1);
-      expect(findRipple(renderer).scale.x).toBeGreaterThan(0);
+      expect(findDust(renderer).visible).toBe(true);
 
-      await advanceTo(renderer, 1.35);
-      expect(findRipple(renderer).scale.x).toBeGreaterThan(0.1);
+      await advanceTo(renderer, 2.55);
+      expect(findDust(renderer).scale.x).toBeGreaterThan(4);
       const atImpact = collect(renderer, "Sprite").some(
-        (s) => s.visible && positionMagnitude(s) < 1e-3
+        (s) => s.visible && positionMagnitude(s) < 0.2
       );
       expect(atImpact).toBe(true);
 
-      await advanceTo(renderer, 1.6);
+      await advanceTo(renderer, 2.8);
       expect(impacts).toBe(1);
     } finally {
       renderer.unmount();
     }
   });
 
-  it("invokes onComplete once once the whole strike (flight + impact) has settled", async () => {
+  it("invokes onComplete once the whole strike (flight + impact) has settled", async () => {
     let completed = 0;
     const { renderer } = await createHarness({
       onComplete: () => {
@@ -204,13 +223,14 @@ describe("CometStrikeFX", () => {
     });
     try {
       await advanceTo(renderer, 0);
-      await advanceTo(renderer, 1.6); // flight + most of the impact
+      await advanceTo(renderer, 2.8); // flight + most of the impact
       expect(completed).toBe(0);
 
-      await advanceTo(renderer, 1.75);
+      await advanceTo(renderer, 2.95);
       expect(completed).toBe(1);
+      expect(findGroup(renderer).visible).toBe(false);
 
-      await advanceTo(renderer, 2.5);
+      await advanceTo(renderer, 3.5);
       expect(completed).toBe(1);
     } finally {
       renderer.unmount();
@@ -231,10 +251,10 @@ describe("CometStrikeFX", () => {
     });
     try {
       await advanceTo(renderer, 0); // start
-      await advanceTo(renderer, 2.0); // jump straight past 1.7 s
+      await advanceTo(renderer, 3.0); // jump past the impact window
       expect(impacts).toBe(1);
       expect(completed).toBe(1);
-      await advanceTo(renderer, 3.0);
+      await advanceTo(renderer, 3.5);
       expect(impacts).toBe(1);
       expect(completed).toBe(1);
     } finally {
@@ -256,17 +276,48 @@ describe("CometStrikeFX", () => {
     });
     try {
       await advanceTo(renderer, 0);
-      await advanceTo(renderer, 0.6); // where the comet would be in flight
+      await advanceTo(renderer, 1.2); // where the comet would be in flight
 
       expect(collect(renderer, "Sprite").every((s) => !s.visible)).toBe(true);
       expect(impacts).toBe(0);
 
-      await advanceTo(renderer, 1.21);
+      await advanceTo(renderer, 2.4);
       expect(impacts).toBe(1);
-      await advanceTo(renderer, 1.75);
+      expect(
+        findGroup(renderer)
+          .children.filter((child) => child.visible)
+          .map((child) => child.type)
+      ).toEqual(["Sprite", "Mesh"]);
+      expect(findDust(renderer).visible).toBe(true);
+      await advanceTo(renderer, 2.95);
       expect(completed).toBe(1);
     } finally {
       renderer.unmount();
+    }
+  });
+
+  it("waits for the session clock and reports the scheduled impact before late cleanup", async () => {
+    const events: (number | string)[] = [];
+    let start: number | undefined;
+    const { renderer } = await createHarness({
+      getStartedAt: () => start,
+      onImpact: (time) => events.push(time),
+      onComplete: () => events.push("done"),
+    });
+    try {
+      await advanceTo(renderer, 3);
+      expect(
+        findGroup(renderer).children.every((child) => !child.visible)
+      ).toBe(true);
+      start = 5;
+      await advanceTo(renderer, 7.39);
+      expect(events).toEqual([]);
+      await advanceTo(renderer, 8);
+      await advanceTo(renderer, 9);
+      expect(events).toEqual([7.4, "done"]);
+      expect(findGroup(renderer).visible).toBe(false);
+    } finally {
+      await renderer.unmount();
     }
   });
 

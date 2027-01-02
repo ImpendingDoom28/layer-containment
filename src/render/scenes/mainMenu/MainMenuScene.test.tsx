@@ -201,9 +201,9 @@ describe("MainMenuScene shared scene wiring", () => {
       await advanceTo(renderer, 1);
       expect(enemyActions(testWorld).getLivingEnemyCount()).toBe(0);
 
-      // The impact is at 1.2s, followed by a 1s rise and 0.3s buffer.
-      advanceReveal(testWorld, 1.2);
-      await advanceTo(renderer, 2.4);
+      // The impact is at 2.4s, followed by a 1s rise and 0.3s buffer.
+      advanceReveal(testWorld, 2.4);
+      await advanceTo(renderer, 3.6);
       expect(enemyActions(testWorld).getLivingEnemyCount()).toBe(0);
 
       await advanceTo(renderer, 5);

@@ -49,7 +49,7 @@ import { useEnemyHealthBar } from "./useEnemyHealthBar";
 import { useEnemyFades } from "./useEnemyFades";
 import { useEnemyHit } from "./useEnemyHit";
 import { EnemyBody } from "./EnemyBody";
-import { PORTAL_CENTER_HEIGHT } from "./Portal";
+import { PORTAL_CENTER_HEIGHT } from "./portalPose";
 
 type EnemyProps = {
   entity: Entity;

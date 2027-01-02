@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { COMET_FLIGHT_DURATION_S } from "../game/constants/cometReveal";
 import type { PlayableLevelId } from "../game/configs/playableLevels";
 import { tileToWorldCoordinate } from "../game/level/grid";
 import { getPathLength, getPositionAlongPath } from "../game/level/pathUtils";
@@ -64,11 +65,16 @@ export const playScenario = async (
   defend = true
 ) => {
   const seed = 91;
+  const stepSeconds = 1 / 15;
+  // Keep seeded combat runs on the same simulation ticks when the cinematic
+  // changes length. The first step still stamps the reveal's start time.
+  const extraFlightTime = COMET_FLIGHT_DURATION_S - 1.2;
   const run = await createHeadlessRun({
     level,
     difficulty,
     seed,
-    stepSeconds: 1 / 15,
+    stepSeconds,
+    viewTime: (time) => time > stepSeconds ? time + extraFlightTime : time,
   });
   const waves = [];
   let placed = 0;

@@ -24,7 +24,7 @@ export const LEVEL_CONFIG_FILE_IDS = [
 ] as const;
 
 // Public fetch key. The generated manifest also versions content-only changes.
-export const LEVEL_CONFIG_CACHE_BUST = 4;
+export const LEVEL_CONFIG_CACHE_BUST = 5;
 
 export type PlayableLevelId = (typeof PLAYABLE_LEVEL_IDS)[number];
 

@@ -82,6 +82,11 @@ export type LevelProjectilesData = Projectile[];
 /** SoA monotonic load id; a fresh id per (re)load prevents stale reveals from matching the current load. */
 export const LevelRun = trait({ run: 0 });
 
+/** Most recent portal spawn color by path index, cleared with the level. */
+export const PortalLastEnemyColor = trait(
+  (): Partial<Record<number, string>> => ({})
+);
+
 /**
  * AoS comet reveal: `null` when none in flight, else the load's `run`, `phase`
  * (`armed`/`revealed`) and `revealedAt` (view-clock impact time). The wave-1

@@ -326,6 +326,11 @@ export type LevelConfigFiles = (typeof LEVEL_CONFIG_FILE_IDS)[number];
 
 export const DEFAULT_STARTING_HEALTH = 20;
 
+const previewPosition = z.object({
+  x: z.number().finite(),
+  z: z.number().finite(),
+});
+
 export const levelConfigSchema = z.object({
   name: z.string().min(1),
   /** Human-facing name shown in the level picker. */
@@ -358,7 +363,11 @@ export const levelConfigSchema = z.object({
   towers: z.array(towerSchema).default([]),
   enemies: z.array(enemySchema).default([]),
   projectiles: z.array(projectileSchema).default([]),
-  /** Frozen combat cues for the asset showcase. */
+  /** Frozen effects for the asset showcase. */
+  portalPreviews: z
+    .array(previewPosition.extend({ tier: z.number().int().min(0).max(3) }))
+    .optional(),
+  cometPreview: previewPosition.optional(),
   burstPreviews: z
     .array(
       z.object({

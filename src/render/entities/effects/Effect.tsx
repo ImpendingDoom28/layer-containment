@@ -6,7 +6,7 @@ import {
   type EffectDetail,
 } from "../../graphics/effectDetail";
 import { markDynamic } from "../../graphics/freezeSubtree";
-import { PORTAL_CENTER_HEIGHT } from "../Portal";
+import { PORTAL_CENTER_HEIGHT } from "../portalPose";
 import { useBurstFrames, type BurstFrame } from "./BurstEffects";
 import { createBurstDebris, getBurstSurface } from "./primitives/burstDebris";
 import {

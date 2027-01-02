@@ -1,5 +1,5 @@
 import { FC, useCallback, useEffect, useRef, useState } from "react";
-import { Quaternion } from "three";
+import type { Object3D, Quaternion } from "three";
 import { useWorld } from "koota/react";
 
 import { useGameStore } from "../../../app/stores/useGameStore";
@@ -13,73 +13,88 @@ import {
 import { gameEvents } from "../../../shared/eventEmitter";
 import { GameEvent } from "../../../game/types/enums/events";
 import { useNextId } from "../../../app/hooks/useNextId";
+import { ROAD_CONTACT } from "../portalPose";
 import { CometStrikeFX } from "./CometStrikeFX";
 
 type LevelEnteredData = {
   run: number;
-  portalPositions: { x: number; z: number }[];
 };
 
+// Re-entering a run mid-flight must resume the same trajectory and debris.
+// A page-local salt keeps new visits varied without touching gameplay RNG.
+const skySeed = Math.floor(Math.random() * 0x100000000);
+
 type Strike = {
+  seed: number;
   id: number;
   position: [number, number, number];
-  quaternion: { x: number; y: number; z: number; w: number };
+  quaternion: Quaternion;
+  run: number;
   // The flat-field position the strike maps to (the camera punch aims at it).
   flat: { x: number; z: number };
 };
 
 // Strikes and camera feedback observe the session reveal. Neither controls waves.
-export const CometStrike: FC = () => {
+type CometStrikeProps = {
+  descendingComets?: Map<Object3D, number>;
+};
+
+export const CometStrike: FC<CometStrikeProps> = ({ descendingComets }) => {
   const { getNextId } = useNextId();
   const world = useWorld();
   const [strikes, setStrikes] = useState<Strike[]>([]);
-  // The first strike to land flips the reveal and aims the punch at its impact.
+  // Simultaneous strikes share one camera punch.
   const punchEmittedRef = useRef(false);
 
   const finishStrike = useCallback((id: number) => {
     setStrikes((prev) => prev.filter((strike) => strike.id !== id));
   }, []);
 
-  const revealOnImpact = useCallback((flat: Strike["flat"]) => {
-    if (punchEmittedRef.current) return;
-    punchEmittedRef.current = true;
-    gameEvents.emit(GameEvent.COMET_IMPACT, { worldPosition: flat });
-  }, []);
+  const revealOnImpact = useCallback(
+    ({ flat, run }: Strike) => {
+      if (punchEmittedRef.current || getLevel(world)?.run !== run) return;
+      punchEmittedRef.current = true;
+      gameEvents.emit(GameEvent.COMET_IMPACT, { worldPosition: flat });
+    },
+    [world]
+  );
 
   const playStrikes = useCallback(
-    (run: number, flats: { x: number; z: number }[]) => {
+    (run: number) => {
       // The level's statics live on the world's `IsLevel` entity.
       const level = getLevel(world);
-      const gridSize = level?.gridSize ?? 0;
-      const { tileSize } = useGameStore.getState();
-      if (flats.length === 0 || gridSize <= 0 || tileSize <= 0) return;
-      const radius = getPlanetRadius(gridSize, tileSize);
-
-      if (level?.run !== run) return;
+      const { tileSize, pathYOffset } = useGameStore.getState();
+      if (!level || level.run !== run || level.gridSize <= 0 || tileSize <= 0) {
+        return;
+      }
+      const radius = getPlanetRadius(level.gridSize, tileSize);
       punchEmittedRef.current = false;
 
       setStrikes(
-        flats.map((flat) => {
+        level.pathWaypoints.flatMap(([start], index) => {
+          if (!start) return [];
+          const flat = { x: start.x, z: start.z };
           const { surfacePoint, normal } = flatFieldToSphereSurface(
             flat.x,
             flat.z,
             radius
           );
-          const impact = surfacePoint.clone().addScaledVector(normal, 0.05);
+          const road = start.y + pathYOffset;
+          const impact = surfacePoint.addScaledVector(
+            normal,
+            road + ROAD_CONTACT
+          );
           const quaternion = getSurfaceQuaternion(normal);
           return {
             id: getNextId(),
+            seed: (skySeed + run * 65536 + index) >>> 0,
             position: [impact.x, impact.y, impact.z] as [
               number,
               number,
               number,
             ],
-            quaternion: {
-              x: quaternion.x,
-              y: quaternion.y,
-              z: quaternion.z,
-              w: quaternion.w,
-            },
+            quaternion,
+            run,
             flat,
           };
         })
@@ -90,7 +105,7 @@ export const CometStrike: FC = () => {
 
   useEffect(() => {
     const onLevelEntered = (data: LevelEnteredData) => {
-      playStrikes(data.run, data.portalPositions ?? []);
+      playStrikes(data.run);
     };
 
     const unsubscribe = gameEvents.on<LevelEnteredData>(
@@ -108,7 +123,6 @@ export const CometStrike: FC = () => {
   useEffect(() => {
     const level = getLevel(world);
     const gridSize = level?.gridSize ?? 0;
-    const pathWaypoints = level?.pathWaypoints ?? [];
     const levelRun = level?.run ?? 0;
     const levelEntity = world.queryFirst(IsLevel);
     const cometReveal = levelEntity?.get(CometReveal) ?? null;
@@ -119,12 +133,7 @@ export const CometStrike: FC = () => {
     if (gridSize <= 0 || currentRunDone) {
       return;
     }
-    playStrikes(
-      levelRun,
-      pathWaypoints
-        .filter((path) => path.length > 0)
-        .map((path) => ({ x: path[0].x, z: path[0].z }))
-    );
+    playStrikes(levelRun);
   }, [playStrikes, world]);
 
   if (strikes.length === 0) return null;
@@ -133,17 +142,15 @@ export const CometStrike: FC = () => {
       {strikes.map((strike) => (
         <CometStrikeFX
           key={strike.id}
+          seed={strike.seed}
+          descendingComets={descendingComets}
           position={strike.position}
-          quaternion={
-            new Quaternion(
-              strike.quaternion.x,
-              strike.quaternion.y,
-              strike.quaternion.z,
-              strike.quaternion.w
-            )
-          }
-          onImpact={() => revealOnImpact(strike.flat)}
-          getStartedAt={() => world.queryFirst(IsLevel)?.get(CometReveal)?.startedAt}
+          quaternion={strike.quaternion}
+          onImpact={() => revealOnImpact(strike)}
+          getStartedAt={() => {
+            const reveal = world.queryFirst(IsLevel)?.get(CometReveal);
+            return reveal?.run === strike.run ? reveal.startedAt : undefined;
+          }}
           onComplete={() => finishStrike(strike.id)}
         />
       ))}

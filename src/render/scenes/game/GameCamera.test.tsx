@@ -1,5 +1,5 @@
 import ReactThreeTestRenderer from "@react-three/test-renderer";
-import { PerspectiveCamera } from "three";
+import { Object3D, PerspectiveCamera } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { CAMERA_FOV } from "../../constants/cameraControls";
@@ -27,7 +27,7 @@ vi.mock("../../../app/hooks/useBaseHealth", () => ({
   useBaseHealth: () => 0,
 }));
 vi.mock("../../../app/hooks/useLevelStatics", () => ({
-  useLevelStatics: () => ({ gridSize: 10, gridOffset: 0 }),
+  useLevelStatics: () => ({ gridSize: 10, gridOffset: 0, pathWaypoints: [] }),
 }));
 vi.mock("../../../app/hooks/useReducedMotion", () => ({
   useReducedMotion: () => state.reduced,
@@ -38,6 +38,7 @@ beforeEach(() => {
   vi.stubGlobal("window", { matchMedia: () => ({ matches: state.reduced }) });
   useGameStore.setState({ tileSize: 1 });
   state.camera = new PerspectiveCamera(CAMERA_FOV);
+  state.distance = 10;
   state.reduced = false;
 });
 afterEach(() => {
@@ -81,5 +82,38 @@ it.each([GameEvent.COMET_IMPACT, GameEvent.UI_ACTION_DENIED])(
     expect(offsets[1]! / offsets[0]!).toBeCloseTo(4);
     expect(offsets[2]).toBe(0);
     expect(errors).not.toHaveBeenCalled();
+  }
+);
+
+
+it.each([
+  { x: 0, z: -4, fade: 1, paused: false, shakes: true },
+  { x: 0, z: -4, fade: 0, paused: false, shakes: false },
+  { x: 0, z: -4, fade: 1, paused: true, shakes: false },
+  { x: 0, z: -18, fade: 1, paused: false, shakes: false },
+  { x: 8, z: -4, fade: 1, paused: false, shakes: false },
+  { x: 0, z: 4, fade: 1, paused: false, shakes: false },
+])(
+  "shakes only for a nearby visible comet in flight ($x, $z, $fade, $paused)",
+  async ({ x, z, fade, paused, shakes }) => {
+    const camera = state.camera!;
+    const comet = new Object3D();
+    comet.position.set(x, 0, z);
+    const initial = camera.position.clone();
+    const renderer = await ReactThreeTestRenderer.create(
+      <GameCamera
+        shouldStopCamera={false}
+        paused={paused}
+        descendingComets={new Map([[comet, fade]])}
+      />
+    );
+    try {
+      await ReactThreeTestRenderer.act(async () => {
+        await renderer.advanceFrames(1, 0.01);
+      });
+      expect(camera.position.distanceTo(initial) > 0).toBe(shakes);
+    } finally {
+      await renderer.unmount();
+    }
   }
 );

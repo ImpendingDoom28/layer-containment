@@ -23,7 +23,7 @@ export const GameEvent = {
    * positions so the `CometStrike` orchestrator can arm its one-shot load
    * comet. The main menu emits the same event. */
   LEVEL_ENTERED: "level_entered",
-  /** The load comet struck (~1.2s after level entered). Carries the impact
+  /** The load comet struck. Carries the impact
    * position. Visual-only: no extra audio plays. */
   COMET_IMPACT: "comet_impact",
   WAVE_STARTED: "wave_started",

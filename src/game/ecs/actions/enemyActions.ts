@@ -21,6 +21,7 @@ import {
   GameConfigEnemyTypes,
   GameConfigEnemyUpgrades,
 } from "../traits/gameConfig";
+import { IsLevel, PortalLastEnemyColor } from "../traits/level";
 import { PathSwap } from "../traits/pathSwap";
 import {
   enemyDiscoveredReceipt,
@@ -361,6 +362,14 @@ export const enemyActions = createActions((world) => {
           lastCrossAt: 0,
         })
       );
+    }
+    const levelEntity = world.queryFirst(IsLevel, PortalLastEnemyColor);
+    const colors = levelEntity?.get(PortalLastEnemyColor);
+    if (levelEntity && colors?.[pathIndex] !== enemy.color) {
+      levelEntity.set(PortalLastEnemyColor, {
+        ...colors,
+        [pathIndex]: enemy.color,
+      });
     }
     return enemy;
   };

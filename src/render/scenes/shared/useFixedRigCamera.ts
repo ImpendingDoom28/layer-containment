@@ -4,6 +4,7 @@ import { MathUtils, Vector3 } from "three";
 
 import {
   CAMERA_START_HEIGHT,
+  CAMERA_ZOOM_MAX_HEIGHT,
   CAMERA_ZOOM_DAMP_LAMBDA,
   CAMERA_ZOOM_Z_RATIO,
 } from "../../constants/cameraControls";
@@ -20,6 +21,10 @@ export type FixedRigCameraOptions = {
   fieldSize?: number;
   /** The board's world-space origin (grid offset); the pan clamp. */
   fieldOffset?: number;
+  /** Stable for the lifetime of the level. Sample the canvas when seating. */
+  initialView?: (
+    aspect: number
+  ) => { x: number; z: number; height: number } | undefined;
 };
 
 /**
@@ -36,10 +41,18 @@ export const useFixedRigCamera = ({
   shouldStopCamera = false,
   fieldSize = 0,
   fieldOffset = 0,
+  initialView,
 }: FixedRigCameraOptions = {}) => {
   const camera = useThree((state) => state.camera);
-  const { moveState, zoomTargetRef, pointerRef, pointerActiveRef, handle } =
-    useRigInput(shouldStopCamera);
+  const getState = useThree((state) => state.get);
+  const {
+    moveState,
+    zoomTargetRef,
+    zoomMaxHeightRef,
+    pointerRef,
+    pointerActiveRef,
+    handle,
+  } = useRigInput(shouldStopCamera);
   const initialized = useRef(false);
   const reducedMotion = useReducedMotion();
 
@@ -50,10 +63,18 @@ export const useFixedRigCamera = ({
 
   useEffect(() => {
     camera.rotation.order = "YXZ";
-    panTargetRef.current.set(0, 0, 0);
-    seatRig(camera, panTargetRef.current, CAMERA_START_HEIGHT);
+    const { width, height: canvasHeight } = getState().size;
+    const view = initialView?.(
+      width > 0 && canvasHeight > 0 ? width / canvasHeight : 16 / 9
+    );
+    const height = view?.height ?? CAMERA_START_HEIGHT;
+    zoomMaxHeightRef.current = Math.max(CAMERA_ZOOM_MAX_HEIGHT, height);
+    zoomTargetRef.current = height;
+    zoomHeightRef.current = height;
+    panTargetRef.current.set(view?.x ?? 0, 0, view?.z ?? 0);
+    seatRig(camera, panTargetRef.current, height);
     initialized.current = true;
-  }, [camera]);
+  }, [camera, getState, initialView, zoomMaxHeightRef, zoomTargetRef]);
 
   useFrame((state, delta) => {
     if (!initialized.current || shouldStopCamera) {

@@ -43,6 +43,7 @@ type Scenario = {
   difficulty: DifficultyId;
   seed: number;
   stepSeconds?: number;
+  viewTime?: (simulationTime: number) => number;
   fixture?: LevelConfigData;
 };
 
@@ -92,9 +93,10 @@ export const createHeadlessRun = async (options: Scenario) => {
   const history: Command[] = [];
   const running = () => getRunStatus(world) === "playing";
   const now = () => steps * stepSeconds;
+  const viewTime = () => options.viewTime?.(now()) ?? now();
   const clock: SimClock = {
     now,
-    viewTime: now,
+    viewTime,
     timeScale: () => Number(running()),
     isStopped: () => !running(),
     tick: (deltaSeconds, _raw, onStep) => {
@@ -103,6 +105,7 @@ export const createHeadlessRun = async (options: Scenario) => {
       onStep({
         deltaSeconds,
         simulationTimeSeconds: now(),
+        viewTimeSeconds: viewTime(),
         canResolveGameplay: true,
       });
     },

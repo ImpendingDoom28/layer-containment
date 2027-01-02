@@ -6,6 +6,7 @@ import { Quaternion } from "three";
 import { EnemyModel } from "../../src/render/entities/EnemyModel";
 import { UpgradeEffect } from "../../src/render/entities/effects/UpgradeEffect";
 import { CometStrikeFX } from "../../src/render/entities/effects/CometStrikeFX";
+import { COMET_FLIGHT_DURATION_S } from "../../src/game/constants/cometReveal";
 import { loadGameConfig } from "../../src/game/configs/gameConfig";
 import { SimulationClockProvider } from "../../src/render/contexts/SimulationClockContext";
 import { useGameStore } from "../../src/app/stores/useGameStore";
@@ -28,7 +29,7 @@ const Scene = () => {
     // model's commit before starting the timeline so slow loads cost no frames.
     const id = requestAnimationFrame(() => {
       advance(0);
-      advance(impact ? 1.38 : 0.625);
+      advance(impact ? COMET_FLIGHT_DURATION_S + 0.18 : 0.625);
       document.body.dataset.ready = "true";
     });
     return () => cancelAnimationFrame(id);

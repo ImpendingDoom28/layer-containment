@@ -1,11 +1,17 @@
-import { SceneEnvironment, PlanetSurface } from "../shared/SceneEnvironment";
 import { FC, useCallback, useEffect, useState } from "react";
 import { useQuery, useWorld } from "koota/react";
 
+import { createSimClock } from "../../../app/simClock";
+import { SimulationClockProvider } from "../../contexts/SimulationClockContext";
+import { SceneEnvironment, PlanetSurface } from "../shared/SceneEnvironment";
 import { runCorrupterAuraSystem } from "../../../game/ecs/systems/corrupterAuraSystem";
 import { LevelSystem } from "../../systems/LevelSystem";
 import { Grid } from "../../entities/Grid";
 import { Path } from "../../entities/Path";
+import { COMET_FLIGHT_DURATION_S } from "../../../game/constants/cometReveal";
+import { flatFieldToSphereTilePose } from "../../../game/level/planetSurfaceMapping";
+import { CometStrikeFX } from "../../entities/effects/CometStrikeFX";
+import { getPortalPose } from "../../entities/portalPose";
 import { Portal } from "../../entities/Portal";
 import { Building } from "../../entities/Building";
 import { WaterBasin } from "../../entities/WaterBasin";
@@ -34,16 +40,9 @@ import { IsEnemy } from "../../../game/ecs/traits/enemy";
 // Stable no-op keeps the memoized `Grid` from re-rendering.
 const noopPlaceTower = () => undefined;
 
-// One portal per tier (1-3), right of the projectile row: the level's own `Path`
-// portal always renders at tier 0.
-const REINFORCEMENT_PORTALS: {
-  tier: number;
-  position: [number, number, number];
-}[] = [
-  { tier: 1, position: [3.5, 0.5, 5.5] },
-  { tier: 2, position: [5.5, 0.5, 5.5] },
-  { tier: 3, position: [7.5, 0.5, 5.5] },
-];
+// Sample the same impact as the visual fixture on the frozen showcase clock.
+const previewClock = createSimClock({ frozen: true });
+const previewStart = () => -COMET_FLIGHT_DURATION_S - 0.18;
 
 /**
  * Static 3D asset showcase. Deliberately does NOT mount `EntitiesSystem`, so no
@@ -65,11 +64,19 @@ export const TestingLevelScene: FC = () => {
   const tileSize = useGameStore(tileSizeSelector);
   const pathWidth = useGameStore(pathWidthSelector);
   const enemyEntities = useQuery(IsEnemy);
-  const [burstPreviews, setBurstPreviews] =
-    useState<LevelConfigData["burstPreviews"]>();
+  const [previews, setPreviews] =
+    useState<
+      Pick<LevelConfigData, "burstPreviews" | "portalPreviews" | "cometPreview">
+    >();
   const onLevelLoaded = useCallback((level: LevelConfigData) => {
-    setBurstPreviews(level.burstPreviews);
+    const { burstPreviews, portalPreviews, cometPreview } = level;
+    setPreviews({ burstPreviews, portalPreviews, cometPreview });
   }, []);
+  const impact = previews?.cometPreview;
+  const pose =
+    impact && radius > 0
+      ? flatFieldToSphereTilePose(impact.x, impact.z, radius, 0.02)
+      : null;
   const disabledTowerIds = useDisabledTowerIds();
   const world = useWorld();
   const isLevelConfigLoaded = useLevelStore(isLevelConfigLoadedSelector);
@@ -108,10 +115,6 @@ export const TestingLevelScene: FC = () => {
 
       <PlanetTileDecorations occupancy={occupancy} />
 
-      {pathWaypoints.map((_, index) => (
-        <Path key={index} pathIndex={index} />
-      ))}
-
       {buildings.map((building) => (
         <Building key={building.id} building={building} />
       ))}
@@ -135,7 +138,7 @@ export const TestingLevelScene: FC = () => {
 
       <StaticProjectiles />
 
-      {burstPreviews?.map((preview) => (
+      {previews?.burstPreviews?.map((preview) => (
         <BurstPreview
           key={`${preview.kind}-${preview.x}-${preview.z}`}
           preview={preview}
@@ -143,14 +146,27 @@ export const TestingLevelScene: FC = () => {
         />
       ))}
 
-      {/* Reinforcements upgrade shown as spawn portals, tiers 1-3. */}
-      {REINFORCEMENT_PORTALS.map(({ tier, position }) => (
-        <Portal
-          key={`reinforcement-${tier}`}
-          position={position}
-          reinforcementsTier={tier}
-        />
-      ))}
+      <SimulationClockProvider clock={previewClock}>
+        {pathWaypoints.map((_, index) => (
+          <Path key={index} pathIndex={index} />
+        ))}
+
+        {previews?.portalPreviews?.map(({ tier, x, z }) => (
+          <Portal
+            key={tier}
+            {...getPortalPose({ x, y: 0, z }, radius, -Math.PI / 2)}
+            reinforcementsTier={tier}
+          />
+        ))}
+        {pose && (
+          <CometStrikeFX
+            seed={42}
+            position={pose.position.toArray()}
+            quaternion={pose.quaternion}
+            getStartedAt={previewStart}
+          />
+        )}
+      </SimulationClockProvider>
     </>
   );
 };

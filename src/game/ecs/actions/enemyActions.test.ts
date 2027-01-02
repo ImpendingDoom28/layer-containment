@@ -12,6 +12,8 @@ import { worldBaseActions } from "./baseActions";
 import { getEnemySnapshots } from "../selectors/enemySnapshots";
 import { EnemyState, IsEnemy, requestEnemyDeath } from "../traits/enemy";
 import { isBase } from "../traits/base";
+import { GameConfigEnemyTypes } from "../traits/gameConfig";
+import { IsLevel, PortalLastEnemyColor } from "../traits/level";
 import { FacingDirection } from "../traits/facing";
 import { damageRequest } from "../traits/damage";
 import { EnemySlow, slowRequest } from "../traits/slow";
@@ -118,6 +120,54 @@ describe("enemyActions", () => {
     const enemies = getEnemySnapshots(testWorld);
     expect(enemies).toHaveLength(1);
     expect(enemies[0].health).toBe(100);
+  });
+
+  it("keeps the last spawn color per portal until the level resets", () => {
+    const world = createWorld();
+    const level = {
+      run: 1,
+      gridSize: 10,
+      radius: 50,
+      gridOffset: 0,
+      tileSize: 1,
+      pathWaypoints: [
+        [
+          { x: 0, y: 0, z: 0 },
+          { x: 10, y: 0, z: 0 },
+        ],
+        [
+          { x: 0, y: 0, z: 2 },
+          { x: 10, y: 0, z: 2 },
+        ],
+      ],
+      totalWaves: 0,
+      waveConfigs: [],
+      boss: null,
+      buildings: [],
+      enemyWeights: null,
+      waters: [],
+      canyons: [],
+      blockage: null,
+      projectiles: [],
+      quests: [],
+    };
+    const basic: EnemyConfig = { ...baseEnemy(0, 100), id: "basic" };
+    world.add(GameConfigEnemyTypes({ basic } as Record<EnemyType, EnemyConfig>));
+    levelActions(world).spawnLevelEntity(level);
+    const actions = enemyActions(world);
+
+    actions.spawnLevelEnemy(() => 1, "basic", [], 0);
+    actions.spawnLevelEnemy(() => 2, "basic", [], 1, {
+      isBoss: true,
+      color: "#f90",
+    });
+    actions.spawnLevelEnemy(() => 3, "basic", [], 0, { color: "#08f" });
+    actions.clearAllEnemies();
+
+    const getColors = () => world.queryFirst(IsLevel)?.get(PortalLastEnemyColor);
+    expect(getColors()).toEqual({ 0: "#08f", 1: "#f90" });
+    levelActions(world).spawnLevelEntity({ ...level, run: 2 });
+    expect(getColors()).toEqual({});
   });
 
   it("sets the initial facing along the path at spawn", () => {

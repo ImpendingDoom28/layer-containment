@@ -1,262 +1,247 @@
-import { FC, memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Mesh, Sprite, type Group, type Quaternion } from "three";
+import {
+  DynamicDrawUsage,
+  InstancedBufferAttribute,
+  MathUtils,
+  Quaternion,
+  Vector3,
+  type Group,
+  type InstancedMesh,
+  type Mesh,
+  type Object3D,
+  type Sprite,
+} from "three";
 
 import {
   COMET_FLIGHT_DURATION_S,
   COMET_IMPACT_DURATION_S,
 } from "../../../game/constants/cometReveal";
 import { useSimulationClock } from "../../contexts/SimulationClockContext";
+import { useLodMode } from "../../contexts/LodContext";
+import {
+  sampleEffectDetail,
+  type EffectDetail,
+} from "../../graphics/effectDetail";
+import { markDynamic } from "../../graphics/freezeSubtree";
 import { useReducedMotion } from "../../../app/hooks/useReducedMotion";
 import { createRandomStream } from "../../../game/mechanics/randomStream";
 import { sampleCometIncoming, animateFlight } from "./cometFlight";
-import { animateDebris, makeShardSeeds } from "./cometDebris";
+import { createDebrisAnimator, makeShardSeeds } from "./cometDebris";
 import {
   sharedRockGeometry,
   sharedShardGeometry,
-  sharedRingGeometry,
+  sharedCometPlane,
 } from "./cometGeometry";
 import { useCometMaterials } from "./useCometMaterials";
 
-const FIREBALL_FRACTION = 0.55;
-const RIPPLE_RADIUS = 2.1;
-const RIPPLE_OPACITY = 0.2;
+// Time used to author the tumble, wake and slag motion in a full descent.
+const FLIGHT_ANIMATION_SECONDS = 1.2;
 
 type CometStrikeFXProps = {
   getStartedAt?: () => number | undefined;
   position: [number, number, number];
   quaternion: Quaternion;
-  /** Called once when the comet reaches the surface; receives the simulation
-   * time of the impact so the portal reveal can be armed at the strike and
-   * the wave system can hold wave 1 until the portal settles. */
   onImpact?: (simTime: number) => void;
   onComplete?: () => void;
   seed?: number;
+  descendingComets?: Map<Object3D, number>;
 };
 
-/** Level-load comet strike. Flight and impact animate on the pause-aware
- * simulation clock and the component unmounts itself via `onComplete`. Under
- * `prefers-reduced-motion` the comet flight is skipped; the impact flash +
- * ripple still mark the portal's location. */
-export const CometStrikeFX: FC<CometStrikeFXProps> = memo(
-  ({ position, quaternion, onImpact, onComplete, seed, getStartedAt }) => {
+export const CometStrikeFX = memo(
+  ({
+    position,
+    quaternion,
+    onImpact,
+    onComplete,
+    seed,
+    descendingComets,
+    getStartedAt,
+  }: CometStrikeFXProps) => {
     const { getSimulationTime } = useSimulationClock();
-    const reducedMotion = useReducedMotion();
+    const reduced = useReducedMotion();
+    const mode = useLodMode();
+    const group = useRef<Group>(null);
+    const body = useRef<Mesh>(null);
+    const trail = useRef<Mesh>(null);
+    const flash = useRef<Sprite>(null);
+    const ground = useRef<Mesh>(null);
+    const shards = useRef<InstancedMesh>(null);
+    const start = useRef<number | undefined>(undefined);
+    const landed = useRef(false);
+    const done = useRef(false);
+    const detail = useRef<EffectDetail | undefined>(undefined);
 
-    const groupRef = useRef<Group>(null);
-    const bodyRef = useRef<Mesh>(null);
-    const flameCoreRef = useRef<Sprite>(null);
-    const flameGlowRef = useRef<Sprite>(null);
-    const tailRefs = useRef<(Sprite | null)[]>([]);
-    const fireballRef = useRef<Sprite>(null);
-    const rippleRef = useRef<Mesh>(null);
-    const shardRefs = useRef<(Mesh | null)[]>([]);
-    // Strike start time on the pause-aware simulation clock.
-    const startTimeRef = useRef<number | null>(null);
-    const doneRef = useRef(false);
-    // Fires `onImpact` exactly once, at the moment of the strike.
-    const impactFiredRef = useRef(false);
-
-    // Sampled once so the whole flight shares one incoming line.
-    const { incoming, seeds } = useMemo(() => {
+    const { incoming, seeds, animateDebris, inverse, scratch } = useMemo(() => {
       const random =
         seed === undefined ? Math.random : createRandomStream(seed);
+      const direction = sampleCometIncoming(undefined, random);
+      const seeds = makeShardSeeds(random);
       return {
-        incoming: sampleCometIncoming(undefined, random),
-        seeds: makeShardSeeds(random),
+        incoming: direction,
+        seeds,
+        animateDebris: createDebrisAnimator(seeds, direction),
+        inverse: new Quaternion(),
+        scratch: new Vector3(),
       };
     }, [seed]);
+    const { rock, wake, fire, dust, chips, uniforms } =
+      useCometMaterials(incoming);
 
-    // Lie the group flat on the surface; applied imperatively because the
-    // group's quaternion is a read-only property.
     useLayoutEffect(() => {
-      groupRef.current?.quaternion.copy(quaternion);
-    }, [quaternion]);
+      if (group.current) markDynamic(group.current);
+      const batch = shards.current;
+      if (!batch || batch.instanceColor) return;
+      batch.instanceMatrix.setUsage(DynamicDrawUsage);
+      batch.instanceColor = new InstancedBufferAttribute(
+        new Float32Array(seeds.length * 3),
+        3
+      ).setUsage(DynamicDrawUsage);
+    }, [seeds.length]);
 
-    const {
-      rockMaterial,
-      flameCoreMaterial,
-      flameGlowMaterial,
-      tailMaterials,
-      fireballMaterial,
-      rippleMaterial,
-      shardMaterial,
-    } = useCometMaterials();
-
-    // Reset the transform if unmounted mid-flight (scene transition) so no
-    // leftover pose leaks into the next scene.
-    useEffect(() => {
-      const shards = shardRefs.current;
-      const tails = tailRefs.current;
-      const ripple = rippleRef.current;
-      const fireball = fireballRef.current;
-      const flameGlow = flameGlowRef.current;
-      const flameCore = flameCoreRef.current;
-      const body = bodyRef.current;
+    useLayoutEffect(() => {
+      const head = body.current;
       return () => {
-        if (body) body.visible = false;
-        if (flameCore) flameCore.visible = false;
-        if (flameGlow) flameGlow.visible = false;
-        for (const tail of tails) {
-          if (tail) tail.visible = false;
-        }
-        if (fireball) fireball.visible = false;
-        if (ripple) ripple.scale.setScalar(0);
-        for (const shard of shards) {
-          if (shard) shard.visible = false;
-        }
+        if (head) descendingComets?.delete(head);
       };
-    }, []);
+    }, [descendingComets]);
 
-    useFrame((state) => {
-      if (doneRef.current) return;
-      startTimeRef.current ??= getStartedAt?.() ?? getSimulationTime(state.clock.elapsedTime);
-      const elapsed =
-        getSimulationTime(state.clock.elapsedTime) - startTimeRef.current;
-      if (elapsed < 0) return;
-
-      const flightProgress = Math.min(elapsed / COMET_FLIGHT_DURATION_S, 1);
-      const impactElapsed = elapsed - COMET_FLIGHT_DURATION_S;
-      const impactProgress =
-        impactElapsed < 0
-          ? 0
-          : Math.min(impactElapsed / COMET_IMPACT_DURATION_S, 1);
-
-      // Reveal the portal before the completion return: a large delta (throttled
-      // tab) can jump past the impact window, and onImpact must still fire once
-      // or the portal stays hidden. Report the deterministic impact time, not
-      // the observing frame's time.
-      if (impactElapsed >= 0 && !impactFiredRef.current) {
-        impactFiredRef.current = true;
-        onImpact?.((startTimeRef.current ?? 0) + COMET_FLIGHT_DURATION_S);
+    useFrame(({ clock, camera }) => {
+      const root = group.current;
+      if (!root || done.current) return;
+      const now = getSimulationTime(clock.elapsedTime);
+      start.current ??= getStartedAt ? getStartedAt() : now;
+      if (start.current === undefined || now < start.current) return;
+      const elapsed = now - start.current;
+      const hit = start.current + COMET_FLIGHT_DURATION_S;
+      const impact = (now - hit) / COMET_IMPACT_DURATION_S;
+      const head = body.current;
+      if (descendingComets && head) {
+        if (!reduced && now < hit) {
+          descendingComets.set(head, MathUtils.smoothstep(hit - now, 0, 0.18));
+        } else {
+          descendingComets.delete(head);
+        }
       }
-
-      if (impactProgress >= 1) {
-        doneRef.current = true;
-        if (bodyRef.current) bodyRef.current.visible = false;
-        if (flameCoreRef.current) flameCoreRef.current.visible = false;
-        if (flameGlowRef.current) flameGlowRef.current.visible = false;
-        for (const tail of tailRefs.current) {
-          if (tail) tail.visible = false;
-        }
-        if (fireballRef.current) fireballRef.current.visible = false;
-        if (rippleRef.current) rippleRef.current.scale.setScalar(0);
-        rippleMaterial.opacity = 0;
-        for (const shard of shardRefs.current) {
-          if (shard) shard.visible = false;
-        }
-        shardMaterial.opacity = 0;
+      // A throttled frame may cross both boundaries. Report the scheduled hit
+      // before cleanup, independently of visibility and accessibility settings.
+      if (impact >= 0 && !landed.current) {
+        landed.current = true;
+        onImpact?.(hit);
+      }
+      if (impact >= 1) {
+        root.visible = false;
+        done.current = true;
         onComplete?.();
         return;
       }
 
-      animateFlight(
-        incoming,
-        elapsed,
-        flightProgress,
-        reducedMotion,
-        bodyRef.current,
-        flameCoreRef.current,
-        flameGlowRef.current,
-        tailRefs.current
+      const ribbon = trail.current;
+      const glow = flash.current;
+      const surface = ground.current;
+      const batch = shards.current;
+      if (!head || !ribbon || !glow || !surface || !batch) return;
+      detail.current = sampleEffectDetail(
+        mode,
+        camera,
+        root,
+        scratch,
+        detail.current
       );
-      // --- Impact ---
-      if (impactElapsed >= 0) {
-        const fb = Math.min(impactProgress / FIREBALL_FRACTION, 1);
-        const fbEase = 1 - (1 - fb) ** 2;
-        if (fireballRef.current) {
-          fireballRef.current.visible = true;
-          fireballRef.current.scale.setScalar(
-            0.5 + RIPPLE_RADIUS * 1.4 * fbEase
-          );
-          fireballMaterial.opacity = (1 - fb) * 0.95;
-        }
+      const p = Math.max(0, impact);
+      const flight = Math.min(1, elapsed / COMET_FLIGHT_DURATION_S);
+      // Slow the flight layers together. Impact finishes at its own pace.
+      const animationTime =
+        flight * FLIGHT_ANIMATION_SECONDS + Math.max(0, now - hit);
+      uniforms.uImpact.value = p;
+      uniforms.uTime.value = animationTime;
+      uniforms.uDetail.value = detail.current;
+      uniforms.uReduced.value = reduced ? 1 : 0;
 
-        const ease = 1 - (1 - impactProgress) ** 3;
-        if (rippleRef.current) {
-          rippleRef.current.scale.setScalar(
-            Math.max(RIPPLE_RADIUS * ease, 1e-4)
-          );
-          rippleMaterial.opacity = (1 - impactProgress) ** 1.5 * RIPPLE_OPACITY;
-        }
+      head.visible = !reduced && p < 0.25;
+      ribbon.visible = !reduced && p < 0.32;
+      if (ribbon.visible) {
+        animateFlight(head, incoming, animationTime, flight, p);
+        ribbon.position.copy(head.position);
+        uniforms.uLeading.value
+          .copy(incoming)
+          .negate()
+          .applyQuaternion(inverse.copy(head.quaternion).invert());
+      }
+      batch.visible = !reduced;
+      if (batch.visible)
+        animateDebris(
+          batch,
+          head.position,
+          animationTime,
+          impact,
+          detail.current
+        );
 
-        if (!reducedMotion) {
-          animateDebris(shardRefs.current, seeds, ease, impactElapsed);
-          shardMaterial.opacity =
-            impactProgress > 0.7 ? (1 - impactProgress) / 0.3 : 1;
-        }
+      surface.visible = impact >= 0;
+      glow.visible = !reduced || surface.visible;
+      if (surface.visible) {
+        surface.scale.setScalar(reduced ? 2.25 : 4.6);
+        glow.position.set(0, 0.15, 0);
+        glow.scale.setScalar(reduced ? 1.3 : 1.65 + 1.45 * p);
+        fire.opacity = reduced
+          ? 0.32 * (1 - p)
+          : 1.55 * Math.max(0, 1 - 2 * p) ** 2;
+        fire.color.setRGB(2.1, 0.74, 0.16);
+      } else {
+        glow.position.copy(head.position).addScaledVector(incoming, -0.34);
+        glow.scale.setScalar(1.5 + 0.08 * Math.sin(animationTime * 29));
+        fire.opacity = 0.64;
       }
     });
 
     return (
-      <group ref={groupRef} position={position}>
-        {/* Comet body */}
+      <group
+        name="comet-strike"
+        ref={group}
+        position={position}
+        quaternion={quaternion}
+      >
         <mesh
-          ref={bodyRef}
+          name="comet-rock"
+          ref={body}
           geometry={sharedRockGeometry}
-          material={rockMaterial}
+          material={rock}
           visible={false}
           raycast={() => null}
         />
-
-        {/* Flame core + glow at the body's lower tip */}
-        <sprite
-          ref={flameCoreRef}
-          material={flameCoreMaterial}
-          visible={false}
-          raycast={() => null}
-        />
-        <sprite
-          ref={flameGlowRef}
-          material={flameGlowMaterial}
-          visible={false}
-          raycast={() => null}
-        />
-
-        {/* Tail */}
-        {tailMaterials.map((material, index) => (
-          <sprite
-            key={`comet-tail-${index}`}
-            ref={(el) => {
-              if (el) tailRefs.current[index] = el;
-            }}
-            material={material}
-            visible={false}
-            raycast={() => null}
-          />
-        ))}
-
-        {/* Impact fireball */}
-        <sprite
-          ref={fireballRef}
-          material={fireballMaterial}
-          visible={false}
-          raycast={() => null}
-        />
-
-        {/* Impact ripple */}
         <mesh
-          ref={rippleRef}
-          geometry={sharedRingGeometry}
-          material={rippleMaterial}
-          rotation={[-Math.PI / 2, 0, 0]}
-          scale={0}
+          name="comet-wake"
+          ref={trail}
+          geometry={sharedCometPlane}
+          material={wake}
+          visible={false}
+          frustumCulled={false}
           raycast={() => null}
         />
-
-        {/* Impact debris */}
-        {seeds.map((_, index) => (
-          <mesh
-            key={`comet-shard-${index}`}
-            ref={(el) => {
-              if (el) shardRefs.current[index] = el;
-            }}
-            geometry={sharedShardGeometry}
-            material={shardMaterial}
-            visible={false}
-            raycast={() => null}
-          />
-        ))}
+        <sprite
+          ref={flash}
+          material={fire}
+          visible={false}
+          raycast={() => null}
+        />
+        <mesh
+          name="comet-dust"
+          ref={ground}
+          geometry={sharedCometPlane}
+          material={dust}
+          rotation={[-Math.PI / 2, 0, 0]}
+          visible={false}
+          raycast={() => null}
+        />
+        <instancedMesh
+          name="comet-debris"
+          ref={shards}
+          args={[sharedShardGeometry, chips, seeds.length]}
+          visible={false}
+          frustumCulled={false}
+          raycast={() => null}
+        />
       </group>
     );
   }

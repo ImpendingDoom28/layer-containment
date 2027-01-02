@@ -419,6 +419,28 @@ describe("3D asset showcase level", () => {
     });
   });
 
+  it("shows a frozen impact and all four portal states", () => {
+    const previews = level.portalPreviews ?? [];
+    expect(previews.map(({ tier }) => tier)).toEqual([0, 1, 2, 3]);
+    expect(level.cometPreview).toBeDefined();
+    const poses = [...previews, level.cometPreview!];
+    const tile = waypointToTileUnclamped(
+      { ...level.cometPreview!, y: 0 },
+      level.gridSize,
+      TILE_SIZE
+    );
+    expect(
+      level.waters.some(
+        (water) => water.gridX === tile.gridX && water.gridZ === tile.gridZ
+      )
+    ).toBe(false);
+    expect(new Set(poses.map(({ x, z }) => `${x},${z}`)).size).toBe(5);
+    for (const { x, z } of poses) {
+      expect(Math.abs(x)).toBeLessThan(level.gridSize / 2);
+      expect(Math.abs(z)).toBeLessThan(level.gridSize / 2);
+    }
+  });
+
   it("shows a same-color preview of every combat burst", () => {
     const previews = level.burstPreviews ?? [];
     expect(previews.map(({ kind }) => kind)).toEqual([

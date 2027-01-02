@@ -365,10 +365,10 @@
       "maxPierce": 5,
       "model": {
         "node": "Tower_Laser_ROOT",
-        "url": "assets/models/tower_laser.glb?v=2",
+        "url": "assets/models/tower_laser.glb?v=3",
         "lod": {
-          "mid": "assets/models/lod-mid/tower_laser.glb?v=2",
-          "low": "assets/models/lod-low/tower_laser.glb?v=2"
+          "mid": "assets/models/lod-mid/tower_laser.glb?v=3",
+          "low": "assets/models/lod-low/tower_laser.glb?v=3"
         }
       },
       "muzzle": {

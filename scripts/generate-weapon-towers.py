@@ -15,6 +15,7 @@ from model_kit import COAT, FINISHES, FRAME, GAP, STEEL, Shells, clipped, finish
 
 ORANGE = "sniper_tower • energy"
 CYAN = "laser • energy"
+LASER_CORE = "laser • power core"
 RED = "aoe • energy"
 FINISH_NAMES = {
     COAT: "KIT • #171717 primary armor",
@@ -162,19 +163,8 @@ def sniper():
     rail.build()
 
 
-def split_collar(shells, material, origin, axis, profile, slices, wear=None):
-    # Two hollow half-rings built with radial split faces and annular caps.
-    for half in (0, pi):
-        arc = [half + .026 + (pi-.052)*i/slices for i in range(slices+1)]
-        unit = [(cos(a), sin(a)) for a in arc]
-        shells.loft(material, origin, axis, [
-            (z, [(x*outer, y*outer) for x, y in unit] +
-                [(x*inner, y*inner) for x, y in reversed(unit)], tint)
-            for z, outer, inner, tint in profile
-        ], wear)
-
-
 def laser():
+    finish(LASER_CORE, (.014, .66, .74), .14, .34, .90)
     scale = .9
     scene_root = group("Node_0")
     root = group("Tower_Laser_ROOT", scene_root, (-3, 0, -.3), "Tower_Laser_ROOT")
@@ -198,16 +188,6 @@ def laser():
 
     opt = Shells(group("Elevation002_Geometry", gun, original="Elevation.002_Geometry"), scale)
     axis = (0, LASER_AXIS, 0)
-    # The three optic modules sit in open air over a stepped support keel.
-    # The clear axial path runs above the keel even during recoil.
-    keel = [(-.316, .035), (-.238, -.140), (.141, -.149), (.438, -.176),
-            (.911, -.191), (1.110, -.145), (1.058, -.109), (-.268, -.095)]
-    opt.loft(FRAME, axis, "x", [
-        (-.089, [(y, z) for z, y in keel], .78),
-        (-.066, [(y-.014, z) for z, y in keel], .94),
-        (.066, [(y-.014, z) for z, y in keel], .94),
-        (.089, [(y, z) for z, y in keel], .78),
-    ], wear={0: .42, 2: .42})
     # Rear radiator gets a tall back and falls away toward the focus stage.
     for side in (-1, 1):
         opt.loft(COAT, (side*.201, .078, 0), "z", [
@@ -223,18 +203,22 @@ def laser():
         for z, extension in [(-.255, .115), (-.151, .141), (-.045, .127), (.061, .105)]:
             opt.plate(FRAME, (side*(.265+extension/2), .163-z*.18, z),
                       (extension, .151, .065), .020, .010, "x", taper=.004, wear=.56)
-    # A rear coupler and the mid focusing collar leave two visible gaps.
+    # The power cell bridges two axial sockets. Its sides stay exposed to
+    # the board camera, and the space under the barrel stays open.
     opt.lathe(COAT, axis, "z", 16, [
         (-.221, .114, .78), (-.176, .145, .95), (.183, .145, .91),
-        (.286, .156, 1), (.317, .139, .92), (.317, .093, .66),
-        (.267, .081, .58),
-    ], wear={2: .48, 3: .59})
-    opt.lathe(CYAN, axis, "z", 12, [(.180, .158, 1), (.219, .158, 1)])
-    split_collar(opt, FRAME, axis, "z", [
-        (.467, .125, .087, .78), (.492, .164, .104, 1), (.612, .164, .104, .90),
-        (.647, .140, .107, 1),
-    ], 6, {0: .50, 2: .68})
-    split_collar(opt, CYAN, axis, "z", [(.522, .172, .147, 1), (.553, .172, .147, 1)], 5)
+        (.290, .156, 1), (.351, .139, .92), (.351, .103, .66),
+        (.314, .101, .58),
+    ], wear={2: .43, 3: .47})
+    opt.lathe(CYAN, axis, "z", 12, [(.185, .158, 1), (.209, .158, 1)])
+    opt.lathe(LASER_CORE, axis, "z", 12, [
+        (.328, .103, 1), (.371, .107, 1), (.415, .140, 1),
+        (.663, .140, 1), (.719, .115, 1), (.752, .101, 1),
+    ])
+    opt.lathe(FRAME, axis, "z", 16, [
+        (.704, .119, .82), (.735, .139, 1), (.784, .137, .91),
+        (.805, .095, 1), (.864, .087, .91), (.918, .118, .88),
+    ], wear={0: .54, 2: .62, 4: .37})
     # A compact front optic ends on the original beam plane. The thin
     # retainer protects the inset lens without widening the optical train.
     opt.lathe(COAT, axis, "z", 16, [
@@ -247,7 +231,8 @@ def laser():
         (1.080, .093, .70),
     ], wear={0: .55, 2: .65, 3: .34})
     opt.lathe(CYAN, axis, "z", 20, [(1.078, .084, 1), (1.089, .091, 1), (1.103, .073, 1)])
-    build_shells(opt, [(CYAN, "Cylinder031"), (FRAME, "Cylinder031_1")])
+    build_shells(opt, [(CYAN, "Cylinder031"), (FRAME, "Cylinder031_1"),
+                       (LASER_CORE, "Laser_PowerCore")])
 
 
 def add_tower_metadata(root, type_id, color):

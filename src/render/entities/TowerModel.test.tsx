@@ -339,6 +339,17 @@ describe.each([
         });
         expect(rear).toBeLessThan(-0.25);
       }
+      if (type === "laser") {
+        const core = barrel.getObjectByName("Laser_PowerCore")!;
+        const center = new Box3().setFromObject(core).getCenter(new Vector3());
+        for (const view of [new Vector3(1, 0, 0), new Vector3(0, 1, 0)]) {
+          const [hit] = new Raycaster(
+            center.clone().add(view),
+            view.negate()
+          ).intersectObject(barrel);
+          expect(hit?.object).toBe(core);
+        }
+      }
       const tips = muzzle.muzzleOffsets ?? [muzzle.muzzle!];
       expect(tips).toHaveLength(upward ? 4 : 1);
       for (const tip of tips) {
